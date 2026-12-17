@@ -25,6 +25,11 @@ def main():
     errs = g.check_lesson(bad)
     assert any("quiz[0]" in e for e in errs) and any("glossary" in e for e in errs), errs
 
+    q = {"question": "?", "options": ["a", "b"], "answer": 0}
+    T = {"quiz": [dict(q, kind="concept"), dict(q, kind="apply"), dict(q, kind="result"), dict(q, kind="result"),
+                  dict(q, kind="detail"), dict(q, kind="apply")]}
+    assert g.tidy_quiz(T) == 2 and [x["kind"] for x in T["quiz"]] == ["concept", "apply", "result", "apply"], T
+
     removed = g.ground_numbers(L, PAPER_TEXT)
     assert removed == 1, removed
     assert [b["value"] for b in L["results"]["bars"]] == [28.88, 33.04, 46.69]

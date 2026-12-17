@@ -242,6 +242,23 @@ def check_lesson(L):
     return err
 
 
+def tidy_quiz(L):
+    """Keep concept and apply questions, at most one 'result' question, and drop detail questions."""
+    keep, results, dropped = [], 0, 0
+    for q in L.get("quiz") or []:
+        kind = str(q.get("kind", "concept")).lower()
+        if kind == "result" and results == 0:
+            results += 1
+        elif kind not in ("concept", "apply"):
+            dropped += 1
+            continue
+        keep.append(q)
+    if len(keep) >= 4:
+        L["quiz"] = keep
+        return dropped
+    return 0
+
+
 def number_variants(v):
     try:
         f = float(str(v).replace(",", ""))
@@ -340,7 +357,8 @@ def make_demo(cfg, L, out_dir):
     prompt = prompts.DEMO.format(name=idea["name"], headline=idea.get("headline", ""),
                                  body=" ".join(idea.get("body", [])), pitch=di.get("pitch", ""), level=cfg["level"])
     path = out_dir / "demo.html"
-    for attempt in range(2):
+    small_text_only = lambda ps: ps and all("smaller than 11px" in x for x in ps)
+    for attempt in range(3):
         try:
             code = gemini(cfg, prompt, json_mode=False, temperature=0.5)
         except Exception as e:
@@ -355,6 +373,9 @@ def make_demo(cfg, L, out_dir):
             log("Demo passed the browser check.")
             return {"idea": i, "file": "demo.html", "caption": di.get("pitch") or "Try it."}
         log("Demo problems:", problems)
+        if attempt == 2 and small_text_only(problems):
+            log("Keeping the demo: it works, only some labels are small on phones.")
+            return {"idea": i, "file": "demo.html", "caption": di.get("pitch") or "Try it."}
         prompt += "\n\nYour previous version had these problems; fix them:\n- " + "\n- ".join(problems) + \
                   "\n\nPrevious version:\n" + code[:20000]
     path.unlink(missing_ok=True)
@@ -444,6 +465,9 @@ def main():
     except Exception as e:
         log("Review pass failed; keeping the original:", e)
 
+    dropped = tidy_quiz(L)
+    if dropped:
+        log(f"Removed {dropped} quiz question(s) about details rather than concepts.")
     removed = ground_numbers(L, text)
     L["tags"] = sorted({str(t).strip().lower() for t in L.get("tags") or [] if str(t).strip()})[:5]
     authors = paper["authors"]

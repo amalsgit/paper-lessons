@@ -91,9 +91,12 @@ Return JSON with exactly this shape:
  }},
  "results": {{"title": "a finding stated as a sentence", "caption": "metric, setting, higher/lower is better", "unit": "", "bars": [{{"label": "...", "value": 12.3, "highlight": false}}]}},
  "limits": [{{"title": "short", "text": "1-2 sentences"}}],
- "quiz": [{{"question": "...", "options": ["...", "...", "..."], "answer": 0, "why": "1-2 sentences"}}],
+ "quiz": [{{"kind": "concept | apply | result", "question": "...", "options": ["...", "...", "..."], "answer": 0, "why": "1-2 sentences"}}],
  "glossary": [{{"term": "...", "meaning": "one or two plain sentences"}}]
 }}
+Quiz "kind": "concept" = why an idea works; "apply" = use an idea in a new situation outside this paper;
+"result" = a finding of this paper (at most 1). Label honestly; questions about implementation details
+(settings, coefficients, formats, schedules, dataset names) are not allowed at all.
 Sizes: 3-4 ideas, 5-8 steps, 2-5 evidence bars, 3-7 result bars (same metric and setting only,
 or set "results" to null), 2-4 limits, 6-8 quiz questions, 6-10 glossary terms.
 
@@ -144,7 +147,9 @@ Fix these problems in the lesson JSON below, changing as little else as possible
 2. Quiz quality. Each quiz question must test understanding of a concept (why it works, what would
    change, how to apply it elsewhere). Rewrite any question that tests an implementation detail of
    the paper (hyperparameters, noise schedules, masking details, dataset or benchmark names, exact
-   numbers). At most 1 question may be about a specific result of this paper.
+   numbers, coefficients, data formats). At most 1 question may be about a specific result of this paper.
+   Give every quiz question a "kind": "concept", "apply" or "result" (see above), and include at
+   least 2 "apply" questions about situations outside this paper.
 3. Each "answer" index must point at the correct option, and correct answers should not all sit in
    the same position.
 Do not add numbers. Keep every key and the same JSON shape. Return the complete corrected JSON.
