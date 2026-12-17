@@ -15,7 +15,7 @@ Usage:
   python scripts/generate.py --dry-run       # only show which paper would be picked
   python scripts/generate.py --render tests/sample_lesson.json --out /tmp/x   # render a saved lesson JSON
 """
-import argparse, datetime as dt, html, json, os, pathlib, re, subprocess, sys, time
+import argparse, datetime as dt, html, json, os, pathlib, re, shutil, subprocess, sys, time
 import xml.etree.ElementTree as ET
 
 import requests, yaml
@@ -368,6 +368,8 @@ def main():
     ap.add_argument("--render", help="render a saved lesson JSON without calling Gemini")
     ap.add_argument("--out", help="output folder for --render")
     ap.add_argument("--date", help="lesson date, YYYY-MM-DD (default: today, UTC)")
+    ap.add_argument("--paper", help="use this arXiv id instead of picking a trending paper")
+    ap.add_argument("--replace", action="store_true", help="delete the lesson already made for this date and make it again")
     a = ap.parse_args()
     cfg = yaml.safe_load((ROOT / "config.yml").read_text())
 
@@ -379,14 +381,32 @@ def main():
         return
 
     manifest = json.loads(MANIFEST.read_text()) if MANIFEST.exists() else []
-    done_ids = {e.get("arxiv_id") for e in manifest}
     today = a.date or dt.datetime.now(dt.timezone.utc).date().isoformat()
+    if a.replace and not a.dry_run:
+        for e in [e for e in manifest if e["date"] == today]:
+            log(f"Replacing {e['slug']}")
+            shutil.rmtree(LESSONS / e["slug"], ignore_errors=True)
+        manifest = [e for e in manifest if e["date"] != today]
+        MANIFEST.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
+    done_ids = {e.get("arxiv_id") for e in manifest}
     if any(e["date"] == today for e in manifest) and not a.dry_run:
         log(f"There is already a lesson for {today}; nothing to do.")
         return
 
-    cands = candidates(cfg, done_ids)
-    paper, reason = pick(cfg, cands)
+    if a.paper:
+        pid = re.sub(r"v\d+$", "", a.paper.strip().rsplit("/", 1)[-1])
+        meta = arxiv_meta([pid])
+        if pid not in meta:
+            raise SystemExit(f"arXiv has no paper {pid}")
+        votes = 0
+        try:
+            votes = next((p["upvotes"] for p in hf_trending() if p["id"] == pid), 0)
+        except Exception:
+            pass
+        cands, paper, reason = [], dict(meta[pid], upvotes=votes), "chosen by hand"
+    else:
+        cands = candidates(cfg, done_ids)
+        paper, reason = pick(cfg, cands)
     if not paper:
         log("No new paper found today.")
         return

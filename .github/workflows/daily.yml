@@ -4,6 +4,15 @@ on:
   schedule:
     - cron: "17 1 * * *"   # every day at 01:17 UTC (06:47 in India). Change to suit you.
   workflow_dispatch:         # lets you run it by hand from the Actions tab
+    inputs:
+      paper:
+        description: "arXiv id to teach (leave empty to pick today's trending paper)"
+        required: false
+        default: ""
+      replace:
+        description: "Replace today's lesson if there already is one"
+        type: boolean
+        default: false
   push:
     branches: [main]         # re-publish the site when you change it
 
@@ -31,6 +40,8 @@ jobs:
         uses: ./.github/actions/make-lesson
         with:
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+          paper: ${{ inputs.paper }}
+          replace: ${{ inputs.replace }}
 
       - name: Collect the website files
         run: |

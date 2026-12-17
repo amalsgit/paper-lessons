@@ -3,6 +3,12 @@ description: Generate today's lesson with Gemini, test it in a browser, and comm
 inputs:
   gemini_api_key:
     required: true
+  paper:
+    required: false
+    default: ""
+  replace:
+    required: false
+    default: "false"
 runs:
   using: composite
   steps:
@@ -22,15 +28,20 @@ runs:
       shell: bash
       env:
         GEMINI_API_KEY: ${{ inputs.gemini_api_key }}
+        PAPER: ${{ inputs.paper }}
+        REPLACE: ${{ inputs.replace }}
       run: |
         if [ -z "$GEMINI_API_KEY" ]; then echo "::error::Add a GEMINI_API_KEY secret (Settings → Secrets and variables → Actions)"; exit 1; fi
-        python scripts/generate.py
+        args=()
+        if [ -n "$PAPER" ]; then args+=(--paper "$PAPER"); fi
+        if [ "$REPLACE" = "true" ]; then args+=(--replace); fi
+        python scripts/generate.py "${args[@]}"
     - name: Save the lesson to the repository
       shell: bash
       run: |
         git config user.name "paper-lessons bot"
         git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-        git add lessons
+        git add -A lessons
         if git diff --cached --quiet; then echo "No new lesson today."; exit 0; fi
         git commit -m "Lesson for $(date -u +%F)"
         git push
