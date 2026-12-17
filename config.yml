@@ -1,0 +1,36 @@
+# Settings for the daily lesson. Edit these, commit, and the next run uses them.
+
+# Your field, in words. Used in the prompts.
+field_name: Image processing and computer vision
+
+# arXiv categories that count as your field (https://arxiv.org/category_taxonomy).
+arxiv_categories: [cs.CV, eess.IV]
+
+# beginner | intermediate | expert
+level: intermediate
+
+# Tell the AI who you are, so it pitches the lesson right.
+learner_profile: >
+  Comfortable with Python and the basics of machine learning and neural networks
+  (training, loss functions, convolutions, transformers at a high level).
+  Wants to understand the underlying concepts and how they work, more than
+  the paper's benchmark numbers. Learns best from analogies, small worked
+  examples and things to try.
+
+# How to pick the paper:
+#   educational = the AI picks, from the top trending papers in your field, the one that teaches the most transferable concept
+#   top         = simply the most upvoted paper in your field
+selection: educational
+candidates: 6        # how many top papers the AI chooses from
+min_upvotes: 2       # ignore papers with fewer Hugging Face upvotes
+
+# Gemini model. "gemini-flash-latest" always points at Google's current Flash model.
+# Check https://ai.google.dev/gemini-api/docs/models for names and free-tier limits.
+gemini_model: gemini-flash-latest
+
+# Ask the AI for one small custom interactive demo per lesson.
+# It is tested in a real browser; if it fails, the lesson is published without it.
+demo: true
+
+# Longest paper text sent to the AI (characters). The references section is always cut.
+max_paper_chars: 150000

@@ -1,0 +1,44 @@
+name: Daily lesson
+
+on:
+  schedule:
+    - cron: "17 1 * * *"   # every day at 01:17 UTC (06:47 in India). Change to suit you.
+  workflow_dispatch:         # lets you run it by hand from the Actions tab
+  push:
+    branches: [main]         # re-publish the site when you change it
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: daily-lesson
+  cancel-in-progress: false
+
+jobs:
+  lesson:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Make today's lesson
+        if: github.event_name != 'push'
+        uses: ./.github/actions/make-lesson
+        with:
+          gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+
+      - name: Collect the website files
+        run: |
+          mkdir _site
+          cp -r index.html glossary.html assets lessons .nojekyll _site/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,42 @@
+{
+ "title": "Teacher–student learning on a sphere",
+ "subtitle": "You'll understand how a model can learn from 360° images without labels, by matching a slow teacher across rotations.",
+ "minutes": 18,
+ "intro": ["Most vision models only ever see level, flat photos. Point a 360° camera at an angle and they get confused, because of how spherical images are stored.", "Today's paper fixes this with three general ideas you'll meet again and again: **map projections**, **self-supervised teacher–student training**, and **free labels from exact geometry**."],
+ "tags": ["self-supervised learning", "panoramas", "jepa"],
+ "ideas": [
+  {"name": "Map projections", "headline": "a sphere can't be flattened without stretching",
+   "body": ["A 360° image records every direction around the camera, which is a sphere. To store it as a rectangle we use the **equirectangular projection**: longitude across, latitude down.", "Each row has the same width, but the circle of latitude φ is only `cos φ` as long as the equator, so that row is stretched `1 / cos φ` times.", "The paper weights each patch by `cos φ` so stretched polar patches don't count too much."],
+   "analogy": "It's why Greenland looks as big as Africa on a world map.",
+   "check": {"question": "How much is a row at latitude 60° stretched?", "options": ["Not at all", "2×", "60×"], "answer": 1, "why": "1 / cos 60° = 2."}},
+  {"name": "Teacher–student training", "headline": "predict a slow teacher's features, not pixels",
+   "body": ["A **student** sees a damaged view and predicts the features a **teacher** produces from the clean view.", "The teacher is an exponential moving average of the student, so its targets change slowly and training stays stable."],
+   "analogy": "Like learning to sing from a recording of yourself last week: the target improves, but never jumps.",
+   "check": {"question": "What does a high EMA momentum do?", "options": ["Makes the teacher change slowly", "Makes the student learn faster", "Hides more patches"], "answer": 0, "why": "The teacher averages over many past students."}},
+  {"name": "Free labels from geometry", "headline": "an exact transform gives exact pairs",
+   "body": ["Rotating a camera on the spot hides nothing, so every pixel in the rotated image has an exact partner in the upright one.", "The paper rotates the student's view and asks it to match the upright teacher at the same real-world direction."],
+   "analogy": "Turning a globe in your hands: Paris is still Paris, just somewhere else in your view.",
+   "check": {"question": "Why are the pairs exact?", "options": ["A depth sensor measures them", "Rotation maps every ray to exactly one ray", "The teacher guesses them"], "answer": 1, "why": "Rotation about a fixed point is a one-to-one map of directions."}}
+ ],
+ "demo_idea": {"idea": 0, "pitch": "Drag a latitude slider and watch a circle on the sphere stretch in the flat image."},
+ "together": {"summary": ["360°-JEPA is a teacher–student model trained without labels on panoramas, with one twist: the student's view is rotated, and targets are paired by exact ray geometry."],
+  "steps": [
+   {"title": "Take a panorama", "role": "data", "short": "No labels needed", "detail": "Any unlabeled 360° image works."},
+   {"title": "Rotate and mask", "role": "student", "short": "Random tilt, half the patches hidden", "detail": "The student gets a tilted copy with half its patches hidden."},
+   {"title": "Teacher sees it upright", "role": "teacher", "short": "Full view, no gradients", "detail": "The EMA teacher encodes the clean, upright panorama."},
+   {"title": "Match by ray", "role": "loss", "short": "Same direction, same features", "detail": "Each student patch is compared with the teacher feature at the same real-world direction, weighted by `cos φ`."},
+   {"title": "Keep only the student", "role": "output", "short": "Same speed as before", "detail": "The teacher and predictor are thrown away after training."}
+  ]},
+ "insight": {"question": "Which part gives most of the robustness to tilt?", "options": ["Predicting the hidden patches", "Matching visible patches to the upright teacher", "A bigger teacher"], "answer": 1,
+  "reveal": ["Surprisingly, it's the patches the student can already see. Matching a warped patch to its upright features directly teaches the model to undo distortion."],
+  "takeaway": "Correspondence teaches more than augmentation.",
+  "evidence": {"caption": "Rotated segmentation gain (mIoU points), V-JEPA 2.1-L", "unit": "", "bars": [{"label": "Visible patches, upright targets", "value": 13.06, "highlight": true}, {"label": "Whole method", "value": 13.65, "highlight": false}]}},
+ "results": {"title": "Only ray transport moves the needle", "caption": "Rotated segmentation, mIoU, higher is better", "unit": "", "bars": [{"label": "Unadapted", "value": 28.88}, {"label": "Rotation augmentation", "value": 33.04}, {"label": "A number the paper never says", "value": 99.99}, {"label": "360°-JEPA", "value": 46.69, "highlight": true}]},
+ "limits": [{"title": "Rotation only", "text": "A moving camera breaks the exact pairing."}, {"title": "Gravity trade-off", "text": "Full upside-down robustness weakens the floor-is-down cue for depth."}],
+ "quiz": [
+  {"question": "Why predict features instead of pixels?", "options": ["Pixels hold unpredictable detail", "Features are always smaller", "Pixels can't be compared"], "answer": 0, "why": "Pixel targets push the model to blur."},
+  {"question": "Turning the camera left (yaw) does what to the flat image?", "options": ["Warps the poles", "Slides it sideways", "Blurs it"], "answer": 1, "why": "Yaw only shifts longitude."},
+  {"question": "Where else could exact correspondence give free labels?", "options": ["Two photos of different rooms", "A fisheye lens with known calibration", "People walking in a video"], "answer": 1, "why": "Known calibration gives an exact pixel mapping."}
+ ],
+ "glossary": [{"term": "Equirectangular (ERP)", "meaning": "Unrolling a sphere like a world map."}, {"term": "EMA teacher", "meaning": "A slow moving average of the student."}, {"term": "Correspondence", "meaning": "Which pixel in one view equals which in another."}]
+}

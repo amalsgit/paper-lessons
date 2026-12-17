@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glossary · Paper lessons</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+<style>
+.letter{font-size:28px;font-weight:600;border-bottom:2px solid var(--line);margin:28px 0 4px;padding-bottom:4px}
+.term{display:grid;grid-template-columns:minmax(0,240px) minmax(0,1fr);gap:16px;padding:12px 0;border-bottom:2px solid var(--con)}
+.term b{font-size:18px}
+.term p{margin:0 0 4px}
+.term a{font-size:14px;color:var(--sub)}
+@media(max-width:600px){.term{grid-template-columns:minmax(0,1fr);gap:4px}}
+</style>
+</head>
+<body>
+<nav class="top"><div class="scroll"><a href="./">Lessons</a><a href="glossary.html">Glossary</a></div></nav>
+<header class="band">
+<div class="in">
+<h1>Your glossary</h1>
+<p class="meta" id="count">Every term from every lesson, in one place.</p>
+<label for="q" class="meta" style="display:block;margin-bottom:6px">Search terms and meanings</label>
+<input type="search" id="q" placeholder="e.g. EMA, projection">
+<div id="g"></div>
+<p id="empty" class="meta" hidden style="margin-top:16px">No terms match that search.</p>
+</div>
+</header>
+<script>
+{
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let terms=[];
+const draw=()=>{const q=document.getElementById('q').value.trim().toLowerCase();
+ const hit=terms.filter(t=>!q||(t.term+' '+t.meaning).toLowerCase().includes(q));let last='',h='';
+ for(const t of hit){const L=t.term[0].toUpperCase();if(L!==last){h+=`<div class="letter">${esc(/[A-Z]/.test(L)?L:'#')}</div>`;last=L}
+  h+=`<div class="term"><b>${esc(t.term)}</b><div><p>${esc(t.meaning)}</p>${t.from.map(f=>`<a href="${esc(f.path)}">From: ${esc(f.title)}</a>`).join(' · ')}</div></div>`}
+ document.getElementById('g').innerHTML=h;document.getElementById('empty').hidden=hit.length>0};
+fetch('lessons/index.json',{cache:'no-store'}).then(r=>r.json()).then(list=>{
+ const m=new Map();
+ for(const e of list.sort((a,b)=>a.date.localeCompare(b.date)))for(const g of e.glossary||[]){const k=g.term.toLowerCase();
+  if(!m.has(k))m.set(k,{term:g.term,meaning:g.meaning,from:[]});m.get(k).from.push({path:e.path,title:e.title})}
+ terms=[...m.values()].sort((a,b)=>a.term.localeCompare(b.term,undefined,{sensitivity:'base'}));
+ document.getElementById('count').textContent=`${terms.length} terms from ${list.length} lesson${list.length===1?'':'s'}.`;draw()});
+document.getElementById('q').addEventListener('input',draw);
+}
+</script>
+</body>
+</html>

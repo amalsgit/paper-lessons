@@ -1,0 +1,404 @@
+#!/usr/bin/env python3
+"""Make today's lesson.
+
+1. Find today's trending papers in your field (Hugging Face daily papers + arXiv categories).
+2. Pick one (most upvoted, or the most educational one chosen by Gemini).
+3. Download its full text from arXiv.
+4. Gemini pass 1: study notes with exact numbers and quotes.
+5. Gemini pass 2: a concept-first lesson as JSON, checked and repaired once if needed.
+6. Remove any chart number that can't be found in the paper text.
+7. Optionally, Gemini writes a small interactive demo, tested in a real browser.
+8. Render lessons/<date>-<slug>/index.html and add it to lessons/index.json.
+
+Usage:
+  python scripts/generate.py                 # the daily run (needs GEMINI_API_KEY)
+  python scripts/generate.py --dry-run       # only show which paper would be picked
+  python scripts/generate.py --render tests/sample_lesson.json --out /tmp/x   # render a saved lesson JSON
+"""
+import argparse, datetime as dt, html, json, os, pathlib, re, subprocess, sys, time
+import xml.etree.ElementTree as ET
+
+import requests, yaml
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import prompts  # noqa: E402
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+LESSONS = ROOT / "lessons"
+MANIFEST = LESSONS / "index.json"
+TEMPLATE = ROOT / "template" / "lesson.html"
+UA = {"User-Agent": "paper-lessons/1.0 (personal study site)"}
+NS = {"a": "http://www.w3.org/2005/Atom", "x": "http://arxiv.org/schemas/atom"}
+
+
+def log(*a):
+    print(*a, file=sys.stderr, flush=True)
+
+
+# ---------------------------------------------------------------- papers
+
+def hf_trending(limit=100):
+    r = requests.get("https://huggingface.co/api/daily_papers", params={"limit": limit}, headers=UA, timeout=30)
+    r.raise_for_status()
+    out = []
+    for item in r.json():
+        p = item.get("paper") or {}
+        if p.get("id"):
+            out.append({"id": p["id"], "upvotes": p.get("upvotes", 0) or 0})
+    return out
+
+
+def arxiv_query(params):
+    for attempt in range(3):
+        r = requests.get("https://export.arxiv.org/api/query", params=params, headers=UA, timeout=60)
+        if r.status_code == 200:
+            break
+        time.sleep(5 * (attempt + 1))
+    r.raise_for_status()
+    out = {}
+    for e in ET.fromstring(r.content).findall("a:entry", NS):
+        aid = re.sub(r"v\d+$", "", e.find("a:id", NS).text.rsplit("/abs/", 1)[-1])
+        out[aid] = {
+            "id": aid,
+            "title": " ".join(e.find("a:title", NS).text.split()),
+            "abstract": " ".join(e.find("a:summary", NS).text.split()),
+            "categories": [c.get("term") for c in e.findall("a:category", NS)],
+            "authors": [a.find("a:name", NS).text for a in e.findall("a:author", NS)],
+        }
+    return out
+
+
+def arxiv_meta(ids):
+    meta = {}
+    for i in range(0, len(ids), 50):
+        chunk = ids[i:i + 50]
+        meta.update(arxiv_query({"id_list": ",".join(chunk), "max_results": len(chunk)}))
+        time.sleep(3)  # arXiv asks for a pause between API calls
+    return meta
+
+
+def candidates(cfg, done_ids):
+    cats = set(cfg["arxiv_categories"])
+    try:
+        trending = [p for p in hf_trending() if p["id"] not in done_ids and p["upvotes"] >= cfg.get("min_upvotes", 0)]
+    except Exception as e:  # Hugging Face down: fall back to newest arXiv papers
+        log("Hugging Face list failed:", e)
+        trending = []
+    meta = arxiv_meta([p["id"] for p in trending]) if trending else {}
+    out = [dict(meta[p["id"]], upvotes=p["upvotes"]) for p in trending
+           if p["id"] in meta and cats & set(meta[p["id"]]["categories"])]
+    out.sort(key=lambda p: -p["upvotes"])
+    if not out:
+        log("No trending paper in the field; using the newest arXiv papers instead.")
+        q = " OR ".join(f"cat:{c}" for c in cats)
+        latest = arxiv_query({"search_query": q, "sortBy": "submittedDate", "sortOrder": "descending", "max_results": 20})
+        out = [dict(p, upvotes=0) for p in latest.values() if p["id"] not in done_ids]
+    return out
+
+
+def pick(cfg, cands):
+    if not cands:
+        return None, "no candidates"
+    if cfg.get("selection") != "educational" or len(cands) == 1 or not os.environ.get("GEMINI_API_KEY"):
+        return cands[0], "most upvoted"
+    top = cands[: cfg.get("candidates", 6)]
+    listing = "\n\n".join(f"[{p['id']}] {p['title']} ({p['upvotes']} upvotes)\n{p['abstract'][:1200]}" for p in top)
+    try:
+        ans = gemini(cfg, prompts.PICK.format(field=cfg["field_name"], profile=cfg["learner_profile"],
+                                              level=cfg["level"], papers=listing))
+        chosen = next((p for p in top if p["id"] == str(ans.get("arxiv_id", "")).strip()), None)
+        if chosen:
+            return chosen, ans.get("reason", "")
+    except Exception as e:
+        log("Pick step failed, using most upvoted:", e)
+    return cands[0], "most upvoted"
+
+
+def html_to_text(t):
+    t = re.sub(r"(?s)<(script|style)\b.*?</\1>", " ", t)
+    t = re.sub(r'(?s)<math[^>]*alttext="([^"]*)".*?</math>', lambda m: " $" + html.unescape(m.group(1)) + "$ ", t)
+    t = re.sub(r"(?s)<(h[1-6])[^>]*>", "\n\n## ", t)
+    t = re.sub(r"(?s)</?(p|div|tr|li|figcaption|table)[^>]*>", "\n", t)
+    t = re.sub(r"<[^>]+>", " ", t)
+    t = html.unescape(t)
+    t = re.sub(r"[ \t]+", " ", t)
+    t = re.sub(r"\n\s*\n+", "\n", t)
+    m = re.search(r"\n## *Abstract", t)
+    if m:
+        t = t[m.start():]
+    m = re.search(r"\n## *(References|Bibliography)\b", t)
+    if m:
+        t = t[: m.start()]
+    return t.strip()
+
+
+def full_text(paper, max_chars):
+    try:
+        r = requests.get(f"https://arxiv.org/html/{paper['id']}", headers=UA, timeout=90)
+        if r.status_code == 200 and "ltx_" in r.text:
+            text = html_to_text(r.text)
+            if len(text) > 5000:
+                return text[:max_chars], "full text"
+    except Exception as e:
+        log("Full text failed:", e)
+    log("No HTML full text on arXiv; teaching from the abstract only.")
+    return paper["abstract"], "abstract only"
+
+
+# ---------------------------------------------------------------- Gemini
+
+def gemini(cfg, prompt, json_mode=True, temperature=0.4):
+    key = os.environ["GEMINI_API_KEY"]
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{cfg['gemini_model']}:generateContent"
+    body = {"contents": [{"role": "user", "parts": [{"text": prompt}]}],
+            "generationConfig": {"temperature": temperature}}
+    if json_mode:
+        body["generationConfig"]["responseMimeType"] = "application/json"
+    last = None
+    for attempt in range(5):
+        r = requests.post(url, headers={"x-goog-api-key": key, "Content-Type": "application/json"},
+                          json=body, timeout=600)
+        if r.status_code in (429, 500, 502, 503, 504):
+            last = f"{r.status_code}: {r.text[:300]}"
+            wait = 30 * (attempt + 1)
+            log(f"Gemini busy ({r.status_code}); retrying in {wait}s")
+            time.sleep(wait)
+            continue
+        if r.status_code != 200:
+            raise RuntimeError(f"Gemini error {r.status_code}: {r.text[:500]}")
+        data = r.json()
+        try:
+            parts = data["candidates"][0]["content"]["parts"]
+        except (KeyError, IndexError):
+            raise RuntimeError(f"Gemini returned no text: {json.dumps(data)[:500]}")
+        text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
+        if not json_mode:
+            return text
+        text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
+        return json.loads(text)
+    raise RuntimeError(f"Gemini kept failing: {last}")
+
+
+# ---------------------------------------------------------------- checks
+
+def check_lesson(L):
+    err = []
+    def opts_ok(o, where):
+        if not isinstance(o, dict):
+            err.append(f"{where} is missing"); return
+        ops = o.get("options")
+        if not isinstance(ops, list) or len(ops) < 2:
+            err.append(f"{where}.options needs 2+ options")
+        elif not isinstance(o.get("answer"), int) or not 0 <= o["answer"] < len(ops):
+            err.append(f"{where}.answer must be a valid 0-based index")
+    for k in ("title", "subtitle", "intro", "ideas", "quiz", "glossary"):
+        if not L.get(k):
+            err.append(f"'{k}' is missing or empty")
+    ideas = L.get("ideas") or []
+    if not 2 <= len(ideas) <= 5:
+        err.append("need 3-4 ideas")
+    for i, d in enumerate(ideas):
+        if not d.get("name") or not d.get("body"):
+            err.append(f"ideas[{i}] needs name and body")
+        opts_ok(d.get("check"), f"ideas[{i}].check")
+    for i, q in enumerate(L.get("quiz") or []):
+        if not q.get("question"):
+            err.append(f"quiz[{i}].question missing")
+        opts_ok(q, f"quiz[{i}]")
+    if L.get("insight"):
+        opts_ok(L["insight"], "insight")
+    for i, g in enumerate(L.get("glossary") or []):
+        if not g.get("term") or not g.get("meaning"):
+            err.append(f"glossary[{i}] needs term and meaning")
+    return err
+
+
+def number_variants(v):
+    try:
+        f = float(str(v).replace(",", ""))
+    except ValueError:
+        return {str(v)}
+    out = {str(v)}
+    for d in range(0, 4):  # same value written with different decimals (78.2 / 78.20), never rounded
+        s = f"{f:.{d}f}"
+        if abs(float(s) - f) < 1e-9:
+            out.add(s)
+            if f >= 1000:
+                out.add(f"{f:,.{d}f}")
+    return out
+
+
+def found_in(text, v):
+    flat = text.replace("{,}", ",").replace("\\,", "")
+    for s in number_variants(v):
+        if re.search(r"(?<![\d.])" + re.escape(s) + r"(?![\d])", flat):
+            return True
+    return False
+
+
+def ground_numbers(L, text):
+    """Drop any bar whose number is not in the paper. Returns how many were removed."""
+    removed = 0
+    for key in ("results",):
+        if L.get(key) and isinstance(L[key].get("bars"), list):
+            keep = [b for b in L[key]["bars"] if found_in(text, b.get("value"))]
+            removed += len(L[key]["bars"]) - len(keep)
+            L[key]["bars"] = keep
+            if len(keep) < 2:
+                L[key] = None
+    ev = (L.get("insight") or {}).get("evidence")
+    if ev and isinstance(ev.get("bars"), list):
+        keep = [b for b in ev["bars"] if found_in(text, b.get("value"))]
+        removed += len(ev["bars"]) - len(keep)
+        ev["bars"] = keep
+        if not keep:
+            L["insight"]["evidence"] = None
+    return removed
+
+
+def browser_check(paths, kind):
+    """Open pages in headless Chromium; returns {path: [problems]}."""
+    cmd = ["node", str(ROOT / "scripts" / "check_pages.cjs"), kind, *map(str, paths)]
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+    try:
+        return json.loads(p.stdout)
+    except json.JSONDecodeError:
+        return {str(x): [f"checker failed: {p.stderr[-500:]}"] for x in paths}
+
+
+# ---------------------------------------------------------------- render
+
+def slugify(s):
+    s = re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
+    return "-".join(s.split("-")[:6]) or "lesson"
+
+
+def render(L, out_dir):
+    out_dir.mkdir(parents=True, exist_ok=True)
+    data = json.dumps(L, ensure_ascii=False, indent=1).replace("</", "<\\/")
+    page = TEMPLATE.read_text().replace("__TITLE__", html.escape(L["title"])).replace("__DATA__", data)
+    (out_dir / "index.html").write_text(page)
+    (out_dir / "lesson.json").write_text(json.dumps(L, ensure_ascii=False, indent=1))
+
+
+def manifest_entry(L):
+    return {"slug": L["slug"], "date": L["date"], "path": f"lessons/{L['slug']}/", "title": L["title"],
+            "subtitle": L.get("subtitle", ""), "paper_title": L["paper"]["title"], "arxiv_id": L["paper"]["arxiv_id"],
+            "minutes": L.get("minutes"), "tags": L.get("tags", []), "model": L.get("model"),
+            "glossary": L.get("glossary", [])}
+
+
+# ---------------------------------------------------------------- main
+
+def make_demo(cfg, L, out_dir):
+    di = L.pop("demo_idea", None)
+    if not cfg.get("demo") or not isinstance(di, dict):
+        return None
+    i = di.get("idea", 0)
+    if not isinstance(i, int) or not 0 <= i < len(L["ideas"]):
+        i = 0
+    idea = L["ideas"][i]
+    prompt = prompts.DEMO.format(name=idea["name"], headline=idea.get("headline", ""),
+                                 body=" ".join(idea.get("body", [])), pitch=di.get("pitch", ""), level=cfg["level"])
+    path = out_dir / "demo.html"
+    for attempt in range(2):
+        try:
+            code = gemini(cfg, prompt, json_mode=False, temperature=0.5)
+        except Exception as e:
+            log("Demo generation failed:", e)
+            return None
+        code = re.sub(r"^```(?:html)?\s*|\s*```$", "", code.strip())
+        if not code.lstrip().lower().startswith("<!doctype html"):
+            code = "<!DOCTYPE html>\n" + code
+        path.write_text(code)
+        problems = browser_check([path], "demo").get(str(path), ["no result"])
+        if not problems:
+            log("Demo passed the browser check.")
+            return {"idea": i, "file": "demo.html", "caption": di.get("pitch") or "Try it."}
+        log("Demo problems:", problems)
+        prompt += "\n\nYour previous version had these problems; fix them:\n- " + "\n- ".join(problems) + \
+                  "\n\nPrevious version:\n" + code[:20000]
+    path.unlink(missing_ok=True)
+    log("Demo dropped; the lesson is published without it.")
+    return None
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--render", help="render a saved lesson JSON without calling Gemini")
+    ap.add_argument("--out", help="output folder for --render")
+    ap.add_argument("--date", help="lesson date, YYYY-MM-DD (default: today, UTC)")
+    a = ap.parse_args()
+    cfg = yaml.safe_load((ROOT / "config.yml").read_text())
+
+    if a.render:
+        L = json.loads(pathlib.Path(a.render).read_text())
+        out = pathlib.Path(a.out or (LESSONS / L["slug"]))
+        render(L, out)
+        print(out / "index.html")
+        return
+
+    manifest = json.loads(MANIFEST.read_text()) if MANIFEST.exists() else []
+    done_ids = {e.get("arxiv_id") for e in manifest}
+    today = a.date or dt.datetime.now(dt.timezone.utc).date().isoformat()
+    if any(e["date"] == today for e in manifest) and not a.dry_run:
+        log(f"There is already a lesson for {today}; nothing to do.")
+        return
+
+    cands = candidates(cfg, done_ids)
+    paper, reason = pick(cfg, cands)
+    if not paper:
+        log("No new paper found today.")
+        return
+    log(f"Picked {paper['id']} ({paper['upvotes']} upvotes): {paper['title']} — {reason}")
+    if a.dry_run:
+        for p in cands[:10]:
+            print(f"{p['upvotes']:>4}  {p['id']}  {p['title'][:90]}")
+        return
+
+    text, source = full_text(paper, cfg.get("max_paper_chars", 150000))
+    log(f"Paper text: {len(text):,} characters ({source})")
+    common = dict(title=paper["title"], arxiv_id=paper["id"])
+
+    notes = gemini(cfg, prompts.EXTRACT.format(text=text, **common), temperature=0.2)
+    log("Notes ready.")
+    teach = prompts.TEACH.format(profile=cfg["learner_profile"], level=cfg["level"], field=cfg["field_name"],
+                                 notes=json.dumps(notes, ensure_ascii=False, indent=1), text=text[:60000], **common)
+    L = gemini(cfg, teach, temperature=0.5)
+    errors = check_lesson(L)
+    if errors:
+        log("Fixing lesson:", errors)
+        L = gemini(cfg, prompts.FIX.format(errors="\n".join(errors), previous=json.dumps(L, ensure_ascii=False)),
+                   temperature=0.2)
+        errors = check_lesson(L)
+        if errors:
+            raise SystemExit("Lesson still invalid: " + "; ".join(errors))
+
+    removed = ground_numbers(L, text)
+    L["tags"] = sorted({str(t).strip().lower() for t in L.get("tags") or [] if str(t).strip()})[:5]
+    authors = paper["authors"]
+    L.update({
+        "date": today,
+        "slug": f"{today}-{slugify(L['title'])}",
+        "model": f"Gemini ({cfg['gemini_model']})",
+        "paper": {"title": paper["title"], "arxiv_id": paper["id"], "url": f"https://arxiv.org/abs/{paper['id']}",
+                  "upvotes": paper["upvotes"], "authors": (authors[0] + " et al.") if len(authors) > 2 else " and ".join(authors)},
+        "notes": {"removed_numbers": removed, "source": source, "why_this_paper": reason},
+    })
+    out = LESSONS / L["slug"]
+    out.mkdir(parents=True, exist_ok=True)
+    L["demo"] = make_demo(cfg, L, out)
+    render(L, out)
+
+    problems = browser_check([out / "index.html"], "lesson").get(str(out / "index.html"), ["no result"])
+    if problems:
+        raise SystemExit("Lesson page failed the browser check: " + "; ".join(problems))
+
+    manifest = [e for e in manifest if e["slug"] != L["slug"]] + [manifest_entry(L)]
+    MANIFEST.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
+    log(f"Published {out.relative_to(ROOT)} ({removed} unverified numbers removed, demo: {'yes' if L['demo'] else 'no'})")
+
+
+if __name__ == "__main__":
+    main()

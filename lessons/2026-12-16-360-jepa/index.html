@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Concepts behind 360°-JEPA</title>
+<meta name="claude:search" content="An interactive concept lesson built around the computer vision paper 360°-JEPA: equirectangular panoramas, self-supervised learning, JEPA teacher–student training with EMA, and using known geometry as free supervision. You tilt a virtual camera to see equirectangular distortion, compare pixel and feature prediction, tune an EMA teacher, hover patches to see student–teacher ray correspondence, step through the training loop, predict a key finding, and take a quiz with flashcards. Clean white page with black type, safety-yellow highlights and blue result bars, like an interactive explainer or paper walkthrough.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#1a1a19);--ink:light-dark(#141414,#f2f2ee);--sub:light-dark(#55554f,#b4b4ad);
+--con:light-dark(#d8d8d4,#2e2e2b);--con2:light-dark(#efefec,#232321);--line:light-dark(#141414,#f2f2ee);
+--y:#ffe600;--blue:light-dark(#2f5bd3,#6b8cf0);--gray:light-dark(#a3a39e,#5e5e5a);--ok:light-dark(#1d7a3e,#5cc98a);--bad:light-dark(#c4001f,#ff6b7d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,60px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(34px,5vw,52px);line-height:1.05;font-weight:600;margin:0 0 10px;letter-spacing:-.01em}
+h2{font-size:clamp(26px,3.4vw,38px);line-height:1.08;font-weight:600;margin:0 0 12px}
+h3{font-size:19px;margin:0 0 6px}
+p{margin:0 0 12px;max-width:68ch}
+a{color:inherit}
+.meta{color:var(--sub);font-size:15px;margin-bottom:18px}
+.alt{background:var(--con2)}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:2px solid var(--line)}
+nav .scroll{display:flex;gap:4px;max-width:1240px;margin:0 auto;padding:6px max(5vw,16px)}
+nav a{flex:none;text-decoration:none;font-size:15px;padding:10px 12px;border-radius:6px;white-space:nowrap}
+nav a:hover,nav a:focus-visible{background:var(--con)}
+nav a.done::after{content:" ✓";color:var(--ok);font-weight:700}
+.scroll{overflow-x:auto}
+.cv{width:100%;height:auto;display:block;border:2px solid var(--line);background:#222;touch-action:none;cursor:crosshair}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,300px);gap:24px;align-items:start}
+@media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr)}}
+.ctl{display:grid;gap:12px}
+label{font-size:15px;font-weight:600;display:flex;justify-content:space-between;gap:8px}
+label output{font-weight:400;color:var(--sub);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;height:44px;accent-color:var(--ink);margin:0}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+button{font:inherit;font-size:15px;min-height:44px;padding:8px 14px;border:2px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;cursor:pointer}
+button:hover{background:var(--con)}
+button:focus-visible,input:focus-visible,a:focus-visible,.card:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.chk{display:flex;align-items:center;gap:10px;font-weight:500;min-height:44px;justify-content:flex-start}
+.chk input{width:22px;height:22px;accent-color:var(--ink)}
+.read{border-left:6px solid var(--y);padding:10px 14px;background:var(--con2);font-size:16px;margin-top:4px}
+.read b{font-variant-numeric:tabular-nums}
+.big{font-size:clamp(20px,2.4vw,26px);line-height:1.3;font-weight:500;max-width:46ch;margin:18px 0 0}
+.mark{background:var(--y);color:#141414;padding:0 4px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+.cap{font-size:14px;color:var(--sub);margin:6px 0 0;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.tag{display:inline-block;font-size:14px;font-weight:700;padding:2px 8px;border-radius:4px}
+.tS{background:var(--y);color:#141414}.tT{background:var(--ink);color:var(--bg)}
+/* pipeline */
+.pipe{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:18px 0}
+@media(max-width:760px){.pipe{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.node{border:2px solid var(--con);border-radius:10px;padding:10px;font-size:15px;line-height:1.35;transition:border-color .2s,background .2s;background:var(--bg)}
+.node b{display:block;font-size:16px}
+.node canvas{width:100%;display:block;margin-bottom:6px;border-radius:4px}
+.node.on{border-color:var(--line);background:var(--y);color:#141414}
+.node.on.t{background:var(--ink);color:var(--bg)}
+.lane{font-size:13px;font-weight:700;color:var(--sub);grid-column:1/-1;margin-top:4px}
+.stepbox{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;border-top:2px solid var(--line);padding-top:14px}
+.stepbox .n{font-size:46px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
+@media(max-width:560px){.stepbox{grid-template-columns:minmax(0,1fr)}}
+.eq{font-family:ui-monospace,Menlo,monospace;font-size:15px;background:var(--con2);padding:2px 6px;border-radius:4px}
+/* choices */
+.opts{display:grid;gap:8px;max-width:760px}
+.opts button{text-align:left;justify-content:flex-start;display:block;width:100%}
+.opts button.right{background:var(--ok);color:#fff;border-color:var(--ok)}
+.opts button.wrong{background:var(--bad);color:#fff;border-color:var(--bad)}
+.fb{margin-top:10px;font-size:16px}
+[hidden]{display:none!important}
+/* bars */
+.bars{display:grid;gap:14px;margin-top:10px}
+.bar{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr);gap:12px;align-items:center}
+@media(max-width:560px){.bar{grid-template-columns:minmax(0,1fr)}}
+.bar .nm{font-size:15px;font-weight:600;line-height:1.25}
+.bar .nm small{display:block;font-weight:400;color:var(--sub);font-size:13px}
+.trk{display:grid;gap:3px}
+.r{display:flex;align-items:center;gap:8px;font-size:14px;font-variant-numeric:tabular-nums}
+.r i{display:block;height:16px;border-radius:0 4px 4px 0;background:var(--gray);transition:width .5s}
+.r.a i{background:var(--blue)}
+.r.hl i{background:var(--y);outline:2px solid var(--line);outline-offset:-2px}
+@media(prefers-reduced-motion:reduce){.r i,.node{transition:none}}
+.legend{display:flex;gap:16px;font-size:14px;color:var(--sub);flex-wrap:wrap}
+.legend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px;background:var(--gray)}
+.legend span.a::before{background:var(--blue)}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:2px;background:var(--line);border:2px solid var(--line);margin-top:28px}
+.facts div{background:var(--bg);padding:14px 16px;font-size:15px}
+.facts b{display:block;font-size:34px;line-height:1.1;font-weight:600;font-variant-numeric:tabular-nums}
+/* C vs P */
+.viz{display:flex;align-items:flex-end;gap:3px;height:90px;border-bottom:2px solid var(--line);margin:10px 0}
+.viz i{flex:1;background:var(--ink);border-radius:2px 2px 0 0}
+.viz.p i{background:var(--blue)}
+.viz.c i.neg{align-self:flex-start}
+.card{border:2px solid var(--line);border-radius:10px;padding:16px;background:var(--bg)}
+ul{margin:0;padding-left:20px}li{margin-bottom:8px;max-width:68ch}
+/* quiz + cards */
+.q{border-top:2px solid var(--con);padding:18px 0}
+.q h3{font-size:18px}
+.score{font-size:clamp(40px,6vw,64px);font-weight:600;line-height:1}
+.flash{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.fc{text-align:left;min-height:120px;display:block;width:100%;border-radius:10px;padding:14px;background:var(--bg)}
+.fc b{display:block;font-size:18px;margin-bottom:4px}
+.fc span{font-size:15px;color:var(--sub)}
+.fc.open{background:var(--ink);color:var(--bg)}.fc.open span{color:var(--bg)}
+footer{font-size:14px;color:var(--sub)}
+</style>
+</head>
+<body>
+<nav aria-label="Lesson sections"><div class="scroll" id="nav">
+<a href="../../">← All lessons</a>
+<a href="#see" data-s="see">1 · 360° images</a>
+<a href="#ssl" data-s="ssl">2 · Learning without labels</a>
+<a href="#jepa" data-s="jepa">3 · Teacher and student</a>
+<a href="#rays" data-s="rays">4 · Free labels from geometry</a>
+<a href="#loop" data-s="loop">5 · Putting it together</a>
+<a href="#guess" data-s="guess">6 · The key insight</a>
+<a href="#flavours" data-s="flavours">7 · Two kinds of target</a>
+<a href="#quiz" data-s="quiz">8 · Quiz</a>
+<a href="#cards" data-s="cards">9 · Flashcards</a>
+</div></nav>
+
+<section class="band" id="see">
+<div class="in">
+<h1>Concepts behind 360°-JEPA</h1>
+<div class="meta">Today’s trending computer vision paper · #1 on Hugging Face Papers (159 upvotes) · <a href="https://arxiv.org/abs/2612.22573">arXiv 2612.22573</a> · about 25 minutes</div>
+<p>Four ideas, each one you can try for yourself, and then how today’s paper combines them. <b>Idea 1: how a 360° image is stored, and why that breaks ordinary vision models.</b></p>
+<div class="hero">
+<div>
+<canvas id="hero" class="cv" width="960" height="480" aria-label="A 360° room panorama in equirectangular form; drag to turn the camera"></canvas>
+<p class="cap"><span>A 360° photo of a room, unrolled like a world map. Drag it, or use the sliders.</span><span>Sample scene, drawn in code</span></p>
+</div>
+<div class="ctl">
+<label for="yaw">Turn (yaw) <output id="oyaw">0°</output></label>
+<input type="range" id="yaw" min="-180" max="180" value="0">
+<label for="pitch">Tilt (pitch) <output id="opitch">0°</output></label>
+<input type="range" id="pitch" min="-90" max="90" value="0">
+<label for="roll">Roll <output id="oroll">0°</output></label>
+<input type="range" id="roll" min="-180" max="180" value="0">
+<div class="btns" role="group" aria-label="Presets">
+<button data-p="0,0,0">Upright</button><button data-p="90,0,0">Turn 90°</button><button data-p="0,60,0">Tilt 60°</button><button data-p="0,0,180">Upside down</button>
+</div>
+<label class="chk" for="grid"><input type="checkbox" id="grid" checked> Show the real horizon and grid</label>
+<div class="read" id="heroRead"></div>
+</div>
+</div>
+<p class="big">A 360° camera records every direction around it, which is a sphere. To store that as a normal image it’s unrolled <span class="mark">like a world map</span> (the <b>equirectangular projection</b>): longitude goes across, latitude goes down.</p>
+<div class="two" style="margin-top:18px">
+<div><h3>The rule to remember</h3><p>Each row of the image has the same width, but a circle of latitude φ on the sphere is only cos φ as long as the equator. So a row at latitude φ is stretched <b>1 / cos φ</b> times: 2× at 60°, 6× at 80°, and infinitely at the pole. That’s why Greenland looks as big as Africa on a world map.</p></div>
+<div><h3>Why it matters for AI</h3><p>Vision models learn from ordinary photos, where the horizon is level and nothing is stretched. Try <b>Turn 90°</b>: the image only slides sideways, which models cope with. Then try <b>Tilt 60°</b>: the yellow horizon bends into a wave and objects move into the stretched zones. Models break here: one scores 3.66 mIoU (almost zero) on objects near the poles.</p></div>
+</div>
+</div>
+</section>
+
+<section class="band alt" id="ssl">
+<div class="in">
+<h2>Idea 2 · Learning without labels: hide part of the input, then predict it</h2>
+<p>Labelling millions of 360° images by hand is too expensive. <b>Self-supervised learning</b> invents a task whose answer is already in the data, called a <b>pretext task</b>. The classic one: hide part of the image and make the model guess it. To guess well, it has to understand what it’s looking at.</p>
+<p>The big design question is <b>what</b> to predict for the hidden part. Pick one:</p>
+<div class="btns" role="group" aria-label="Prediction target" id="sslb"><button data-m="px" aria-pressed="false">Predict the pixels</button><button data-m="ft" aria-pressed="false">Predict the features</button></div>
+<div class="two" style="margin-top:16px">
+<div class="card"><h3>The hidden patch: a bookshelf</h3><p style="font-size:15px;color:var(--sub)">Three equally believable versions of what could be behind the mask</p>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px"><canvas class="sh" width="120" height="120"></canvas><canvas class="sh" width="120" height="120"></canvas><canvas class="sh" width="120" height="120"></canvas></div>
+<button id="reshuffle" style="margin-top:10px">Show other possibilities</button></div>
+<div class="card" id="sslOut"><h3>Choose a target on the left</h3><p>Then see what the model is pushed to learn.</p></div>
+</div>
+</div>
+</section>
+
+<section class="band" id="jepa">
+<div class="in">
+<h2>Idea 3 · JEPA: a student predicts what a slower teacher sees</h2>
+<p>If the target is <i>features</i>, someone has to produce them. A <b>JEPA</b> (Joint-Embedding Predictive Architecture) uses two copies of the same network:</p>
+<ul>
+<li>The <b>student</b> sees a damaged view (masked, or here also rotated). A small <b>predictor</b> on top guesses the features of the full view.</li>
+<li>The <b>teacher</b> sees the clean view and produces the target features. It isn’t trained by the loss (a <b>stop-gradient</b>). Its weights are an <b>exponential moving average (EMA)</b> of the student’s: <span class="eq">teacher ← m·teacher + (1−m)·student</span>.</li>
+</ul>
+<p>Why a slow teacher? If both sides could chase each other freely, the easiest “solution” is to output the same constant for everything, which is called <b>collapse</b>. A slow, smooth teacher gives stable targets. Move the slider to see what the momentum <b>m</b> does to one weight over training:</p>
+<div class="two" style="margin-top:8px">
+<div><svg id="ema" width="100%" height="220" role="img" aria-label="Student weight (noisy) and EMA teacher weight (smooth) over training steps"></svg>
+<div class="legend"><span>Student: jumps with every batch</span><span class="a">Teacher: EMA of the student</span></div></div>
+<div class="ctl"><label for="mom">Momentum m <output id="omom">0.96</output></label><input type="range" id="mom" min="0" max="0.995" step="0.005" value="0.96">
+<div class="btns"><button data-m="0.5">m = 0.5</button><button data-m="0.96">m = 0.96</button><button data-m="0.995">m = 0.995</button></div>
+<div class="read" id="emaRead"></div></div>
+</div>
+
+</div>
+</section>
+
+<section class="band alt" id="rays">
+<div class="in">
+<h2>Idea 4 · Free labels from geometry: when you know the transformation exactly</h2>
+<p>A general trick in vision: if you transform an image in a way you can calculate exactly, you get a perfect pairing between the two versions for free. Self-supervised methods use this all the time (flips, crops, known lens distortion). For a 360° camera there’s an unusually clean version. Turning the camera on the spot doesn’t reveal or hide any surface. Each viewing direction (a <b>ray</b>) just moves somewhere else on the flat image, and you can calculate where with <span class="eq">u<sub>T</sub> = R<sub>T</sub><sup>−1</sup> R<sub>S</sub> u</span>. That gives free, exact training pairs, with no depth and no labels. <b>Hover or tap a patch on the student’s view</b> to find the same ray in the teacher’s view.</p>
+<div class="two">
+<div><canvas id="stu" class="cv" width="640" height="320" aria-label="Student view: rotated and half masked"></canvas>
+<p class="cap"><span><span class="tag tS">Student</span> rotated, half masked, 256×512</span><span>grid = 16×32 patches</span></p></div>
+<div><canvas id="tea" class="cv" width="640" height="320" aria-label="Teacher view: upright and complete" style="cursor:default"></canvas>
+<p class="cap"><span><span class="tag tT">Teacher</span> upright, complete, 384×768</span><span>yellow outline = same patch of the world</span></p></div>
+</div>
+<div class="two" style="margin-top:14px">
+<div class="ctl">
+<label for="tilt">Student’s tilt <output id="otilt">55°</output></label>
+<input type="range" id="tilt" min="0" max="90" value="55">
+<div class="btns"><button id="rnd">New random rotation</button><button id="mskBtn" aria-pressed="true">Masking on</button></div>
+</div>
+<div class="read" id="rayRead">Hover or tap a patch on the student view.</div>
+</div>
+</div>
+</section>
+
+<section class="band" id="loop">
+<div class="in">
+<h2>Putting it together: how the paper uses the four ideas</h2>
+<p>360°-JEPA is a JEPA (idea 3) trained without labels (idea 2) on panoramas (idea 1). Its one new ingredient is that the student’s view is <b>rotated</b> and the targets are paired by exact ray geometry (idea 4). Step through one training step. Yellow is the student’s path, black is the teacher’s.</p>
+<div class="pipe" id="pipe">
+<div class="lane">Student path · learns by gradient</div>
+<div class="node" id="n-rot"><canvas id="th1" width="256" height="128"></canvas><b>Rotate + mask</b>random tilt 0–90°, half the 512 patches hidden</div>
+<div class="node" id="n-stu"><b>Student encoder</b>a normal pretrained ViT (e.g. DINOv3-L). Sees only the 256 visible patches</div>
+<div class="node" id="n-pred"><b>Predictor</b>small 12-layer transformer. Guesses features for all 512 patches</div>
+<div class="node" id="n-loss"><b>Loss</b>hidden patches + ½ × visible patches, each weighted by cos(latitude)</div>
+<div class="lane">Teacher path · no gradients</div>
+<div class="node t" id="n-tea0"><canvas id="th2" width="256" height="128"></canvas><b>Same panorama, upright</b>full view, higher resolution 384×768</div>
+<div class="node t" id="n-tea"><b>Teacher encoder</b>a slow-moving copy of the student (EMA, momentum 0.996)</div>
+<div class="node t" id="n-ray"><b>Ray transport</b>for each student patch, look up the teacher’s feature at the same real-world direction</div>
+<div class="node t" id="n-ema"><b>Update</b>student learns from the loss; teacher drifts slowly towards the student</div>
+</div>
+<div class="stepbox">
+<div class="n" id="sn">1</div>
+<div><h3 id="st"></h3><p id="sx" style="margin:0"></p></div>
+<div class="btns"><button id="sp" aria-label="Previous step">← Back</button><button id="sf" aria-label="Next step">Next →</button></div>
+</div>
+</div>
+</section>
+
+<section class="band alt" id="guess">
+<div class="in">
+<h2>The key insight: make a prediction first</h2>
+<p>The student predicts features for <b>hidden</b> patches (the classic JEPA puzzle) and for <b>visible</b> patches in the teacher’s upright frame. Which do you think gives most of the robustness to tilt?</p>
+<div class="opts" id="gopts">
+<button data-k="0">Predicting the hidden patches: filling in what it can’t see</button>
+<button data-k="1">Predicting the visible patches, but as the upright teacher sees them</button>
+<button data-k="2">Using a higher-resolution teacher</button>
+<button data-k="3">Simply training on rotated images (rotating student and teacher together)</button>
+</div>
+<div id="greveal" hidden>
+<p class="fb" id="gfb"></p>
+<div class="two" style="margin-top:12px">
+<div class="card">
+<h3>Where the +13.65-point tilt gain comes from</h3>
+<p style="font-size:15px;color:var(--sub)">V-JEPA 2.1-L, rotated segmentation (mIoU), average of 3 seeds</p>
+<div class="bars">
+<div class="bar"><div class="nm">Visible patches, upright targets</div><div class="r hl"><i style="width:95.7%"></i>+13.06</div></div>
+<div class="bar"><div class="nm">Everything else</div><div class="r"><i style="width:4.3%"></i>+0.59</div></div>
+</div>
+</div>
+<div class="card">
+<h3>It even works with nothing hidden</h3>
+<p style="font-size:15px;color:var(--sub)">DINOv3-L, rotated segmentation (mIoU)</p>
+<div class="bars">
+<div class="bar"><div class="nm">0% masked, same frame</div><div class="r"><i style="width:65.4%"></i>39.24</div></div>
+<div class="bar"><div class="nm">0% masked, upright teacher</div><div class="r a"><i style="width:81.4%"></i>48.82</div></div>
+<div class="bar"><div class="nm">50% masked, upright teacher</div><div class="r a"><i style="width:83.4%"></i>50.04</div></div>
+</div>
+</div>
+</div>
+<p style="margin-top:14px"><b>Takeaway:</b> this isn’t really about filling gaps. Matching a <i>warped</i> patch to its <i>upright</i> features directly teaches the encoder to undo projection distortion. Hiding patches adds a smaller, separate benefit from learning global context.</p>
+<h3 style="margin-top:26px">The same lesson from another angle: augmentation isn’t enough</h3>
+<p>Every method below gets the same unlabeled panoramas and the same compute. Only the one that pairs rotated patches with <b>upright</b> targets copes with tilt. Showing rotated images to a model (augmentation) is different from telling it which rotated patch equals which upright patch (correspondence).</p>
+<p style="font-size:15px;color:var(--sub);margin:0">Segmentation accuracy on rotated panoramas, mIoU, V-JEPA 2.1-L</p>
+<div class="bars" id="base"></div>
+<p style="margin-top:14px">Because it’s only a training recipe, it’s cheap: about 1.5 GPU-hours. It worked on 15 of 16 pretrained models, and the deployed model runs exactly as fast as before.</p>
+</div>
+</div>
+</section>
+
+<section class="band alt" id="flavours">
+<div class="in">
+<h2>Two kinds of target: regression or buckets</h2>
+<p>A general choice in representation learning, and the paper tests both. You can ask the student to match the teacher’s <b>exact numbers</b> (regression), or to match <b>which category</b> the teacher puts a patch in (a probability distribution over learned clusters, as in DINO). The choice shapes what the features become good at.</p>
+<div class="two">
+<div class="card">
+<h3>360°-JEPA-C · continuous</h3>
+<p>Predict the teacher’s exact feature vector for each patch (L1 distance).</p>
+<div class="viz c" id="vc" aria-hidden="true"></div>
+<p style="margin:0">Keeps smooth, metric detail, so it’s <b>best for geometry</b>: depth (+10.94 δ₁ points on DINOv3-L), surface normals and ray matching.</p>
+</div>
+<div class="card">
+<h3>360°-JEPA-P · probabilistic</h3>
+<p>Predict which of 8,192 learned “concept buckets” a patch falls in (cross-entropy, DINO-style sharpening).</p>
+<div class="viz p" id="vp" aria-hidden="true"></div>
+<p style="margin:0">Groups patches into stable concepts, so it’s <b>best for meaning</b>: segmentation (polar 19.72 → 46.78) and all 10 cross-dataset transfer scores.</p>
+</div>
+</div>
+<p style="margin-top:16px">Ray transport helps <b>both</b>, and the gains add up: aligning frames and choosing the target type are independent decisions.</p>
+<h3 style="margin-top:26px">Where the idea stops working</h3>
+<ul>
+<li><b>Rotation only.</b> It needs the camera to stay in one spot. Moving cameras (360° video) bring parallax and occlusion, so the exact pairing breaks. The authors name this as the next step.</li>
+<li><b>Upside-down robustness costs some depth.</b> Training with fully random rotations weakens the “floor is down” cue that depth estimation relies on. Tilts of up to 90° suit ground robots and cars; full rotations suit drones.</li>
+<li><b>Fine pixel detail</b> tasks such as denoising still need extra decoder tricks, because it aligns 16×16 patches rather than pixels.</li>
+</ul>
+</div>
+</section>
+
+<section class="band" id="quiz">
+<div class="in">
+<div style="display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap"><h2 style="margin:0">Check yourself</h2><div><span class="score" id="score">0/7</span></div></div>
+<div id="qs"></div>
+<button id="qreset">Reset quiz</button>
+</div>
+</section>
+
+<section class="band alt" id="cards">
+<div class="in">
+<h2>Flashcards for today’s new terms</h2>
+<p>Say the meaning out loud, then tap to check.</p>
+<div class="flash" id="flash"></div>
+</div>
+</section>
+
+<footer class="band"><div class="in">Lesson based on the full text of “360°-JEPA: Latent Prediction Is All You Need” (Zhang et al., 2026), <a href="https://arxiv.org/abs/2612.22573">arXiv 2612.22573</a>. Every number is from the paper. The room panorama is a drawing made for this lesson, not data from the paper.</div></footer>
+
+<script>
+{
+const D=Math.PI/180, A=3, B=2.4, F=1.5, C=1.2;
+const rot=(y,p,r)=>{y*=D;p*=D;r*=D;const cy=Math.cos(y),sy=Math.sin(y),cp=Math.cos(p),sp=Math.sin(p),cr=Math.cos(r),sr=Math.sin(r);
+ return [cy*cp,cy*sp*sr-sy*cr,cy*sp*cr+sy*sr, sy*cp,sy*sp*sr+cy*cr,sy*sp*cr-cy*sr, -sp,cp*sr,cp*cr]};
+const mul=(M,v)=>[M[0]*v[0]+M[1]*v[1]+M[2]*v[2],M[3]*v[0]+M[4]*v[1]+M[5]*v[2],M[6]*v[0]+M[7]*v[1]+M[8]*v[2]];
+const mulT=(M,v)=>[M[0]*v[0]+M[3]*v[1]+M[6]*v[2],M[1]*v[0]+M[4]*v[1]+M[7]*v[2],M[2]*v[0]+M[5]*v[1]+M[8]*v[2]];
+const dir=(lo,la)=>[Math.cos(la)*Math.cos(lo),Math.cos(la)*Math.sin(lo),Math.sin(la)];
+const ll=d=>{const n=Math.hypot(d[0],d[1],d[2]);return [Math.atan2(d[1],d[0]),Math.asin(Math.max(-1,Math.min(1,d[2]/n)))]};
+const erp=(lo,la,W,H)=>[(lo/(2*Math.PI)+.5)*W,(.5-la/Math.PI)*H];
+const books=[[228,0,43],[34,34,34],[255,230,0],[70,100,160],[210,210,204],[150,95,60]];
+const fr=x=>x-Math.floor(x);
+
+function scene(x,y,z,grid){
+ let t=1e9,f=0,s;
+ if(x>1e-9){s=A/x;if(s<t){t=s;f=1}}else if(x<-1e-9){s=-A/x;if(s<t){t=s;f=2}}
+ if(y>1e-9){s=B/y;if(s<t){t=s;f=3}}else if(y<-1e-9){s=-B/y;if(s<t){t=s;f=4}}
+ if(z>1e-9){s=C/z;if(s<t){t=s;f=5}}else if(z<-1e-9){s=F/-z;if(s<t){t=s;f=6}}
+ const px=x*t,py=y*t,pz=z*t;let c;
+ if(f===1){c=[214,214,208];
+  if(Math.abs(py)<.55&&pz<.7){c=Math.abs(py)>.48||pz>.63?[60,40,28]:[104,68,44];
+   if(Math.abs(py)<.38&&pz>-1.3&&pz<.5&&Math.abs(pz+.35)>.05)c=[118,78,50];
+   if((py+.38)**2+(pz+.35)**2<.003)c=[240,205,60]}
+  else if(pz<-F+.1)c=[72,72,70]}
+ else if(f===3){c=[224,222,216];
+  if(Math.abs(px)<1.15&&pz>-.25&&pz<.95){
+   if(Math.abs(px)>1.08||pz<-.18||pz>.88||Math.abs(px)<.035||Math.abs(pz-.35)<.03)c=[250,250,248];
+   else if(pz<.05+.12*Math.sin(px*2.6))c=[110,150,90];
+   else{const k=(pz+.25)/1.2;c=[205-95*k,228-60*k,245-20*k]}}
+  else if(pz<-F+.1)c=[72,72,70]}
+ else if(f===2){c=[204,204,198];
+  if(Math.abs(py)<.75&&pz>-.15&&pz<.65){
+   if(Math.abs(py)>.7||pz<-.1||pz>.6)c=[25,25,25];
+   else if(Math.abs(py-.15)<.02||Math.abs(pz-.3)<.02)c=[25,25,25];
+   else if(py>.15&&pz>.3)c=[228,0,43];else if(py<.15&&pz<.3)c=[255,230,0];else c=[245,244,238]}
+  else if(pz<-F+.1)c=[72,72,70]}
+ else if(f===4){c=[208,208,202];
+  if(Math.abs(px)<1&&pz<.75){const rel=fr((pz+F)/.45)*.45,sh=Math.floor((pz+F)/.45),i=Math.floor((px+1)*9);
+   if(rel<.05||Math.abs(px)>.94||pz>.7)c=[150,105,65];
+   else if(rel<.38-.1*((i*37+sh*11)%5)/5&&fr((px+1)*9)>.08)c=books[(i+sh*3)%6];else c=[66,48,34]}
+  else if(pz<-F+.1)c=[72,72,70]}
+ else if(f===5){const r=px*px+py*py;c=r<.12?[255,230,0]:r<.16?[40,40,40]:[242,240,235]}
+ else{
+  if(Math.abs(px)<1.4&&Math.abs(py)<1){c=(Math.abs(px)>1.28||Math.abs(py)>.88)?[200,200,194]:[72,74,80]}
+  else{const st=Math.floor(py*2.5),v=((st*73)%7+7)%7/7*26;c=[172+v,128+v*.7,86+v*.4];
+   if(fr(py*2.5)<.05||fr(px*.8+st*.37)<.015)c=[120,86,56]}}
+ const k=Math.max(.55,1.1-.06*t);c=[c[0]*k,c[1]*k,c[2]*k];
+ if(grid){const la=Math.asin(Math.max(-1,Math.min(1,z))),lo=Math.atan2(y,x),g=30*D;
+  if(Math.abs(la)<.012){return [255,230,0]}
+  const dl=Math.abs(lo/g-Math.round(lo/g))*g*Math.cos(la),da=Math.abs(la/g-Math.round(la/g))*g;
+  if(dl<.006||da<.006)c=[c[0]*.55+12,c[1]*.55+12,c[2]*.55+12]}
+ return c}
+
+const objs=[["Door",[A,0,-.35]],["Window",[0,B,.35]],["Painting",[-A,0,.25]],["Shelf",[0,-B,-.4]],["Lamp",[0,0,C]],["Rug",[0,0,-F]]];
+
+function render(cv,R,o){
+ const W=cv.width,H=cv.height,ctx=cv.getContext('2d'),img=ctx.createImageData(W,H),p=img.data;
+ const cl=[],sl=[];for(let i=0;i<W;i++){const lo=((i+.5)/W-.5)*2*Math.PI;cl.push(Math.cos(lo));sl.push(Math.sin(lo))}
+ let q=0;
+ for(let j=0;j<H;j++){const la=(.5-(j+.5)/H)*Math.PI,ca=Math.cos(la),sa=Math.sin(la),row=Math.floor(j/H*16);
+  for(let i=0;i<W;i++){const u0=ca*cl[i],u1=ca*sl[i],u2=sa;
+   const x=R[0]*u0+R[1]*u1+R[2]*u2,y=R[3]*u0+R[4]*u1+R[5]*u2,z=R[6]*u0+R[7]*u1+R[8]*u2;
+   let c=scene(x,y,z,o.grid);
+   if(o.mask&&o.mask.has(row*32+Math.floor(i/W*32))){const h=((i+j)>>2)%3===0?.34:.22;c=[c[0]*h,c[1]*h,c[2]*h]}
+   if(o.cells&&(i%(W/32)<1||j%(H/16)<1)){c=[c[0]*.6,c[1]*.6,c[2]*.6]}
+   p[q++]=c[0];p[q++]=c[1];p[q++]=c[2];p[q++]=255}}
+ ctx.putImageData(img,0,0);
+ if(o.labels){ctx.font=`600 ${Math.round(W/48)}px "Hanken Grotesk",sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';
+  for(const [n,v] of objs){const [lo,la]=ll(mulT(R,v)),[ex,ey]=erp(lo,la,W,H),w=ctx.measureText(n).width+16,h=W/30;
+   const cx=Math.min(W-w/2-2,Math.max(w/2+2,ex)),cy=Math.min(H-h/2-2,Math.max(h/2+2,ey));
+   ctx.fillStyle='rgba(20,20,20,.86)';ctx.beginPath();ctx.roundRect(cx-w/2,cy-h/2,w,h,h/2);ctx.fill();ctx.fillStyle='#fff';ctx.fillText(n,cx,cy+1)}}
+ return ctx.getImageData(0,0,W,H)}
+
+let st={};try{st=JSON.parse(localStorage.getItem('lesson:2026-12-16-360-jepa')||'{}')}catch(e){}
+const save=()=>{try{localStorage.setItem('lesson:2026-12-16-360-jepa',JSON.stringify(st))}catch(e){}};
+st.done=st.done||{};st.quiz=st.quiz||{};
+const done=s=>{st.done[s]=1;save();markNav()};
+const markNav=()=>document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('done',!!st.done[a.dataset.s]));
+markNav();
+
+/* 1 hero */
+const hero=document.getElementById('hero'),Y=document.getElementById('yaw'),P=document.getElementById('pitch'),Ro=document.getElementById('roll'),G=document.getElementById('grid'),hr=document.getElementById('heroRead');
+let raf=0,moved=0;
+const drawHero=()=>{raf=0;const y=+Y.value,p=+P.value,r=+Ro.value;
+ ['yaw','pitch','roll'].forEach((k,i)=>document.getElementById('o'+k).textContent=[y,p,r][i]+'°');
+ const R=rot(y,p,r);render(hero,R,{grid:G.checked,labels:1});
+ const [,la]=ll(mulT(R,objs[0][1])),s=1/Math.max(.02,Math.cos(la));
+ hr.innerHTML=`The door now sits at latitude <b>${Math.round(la/D)}°</b>, so it’s drawn <b>${s<10?s.toFixed(1):'>10'}×</b> wider than it really is. ${s>2?'A model trained on normal photos has never seen a door like this.':'Near the horizon, things look almost normal.'}`;
+ if(Math.abs(p)>=30||Math.abs(r)>=30){if(!moved){moved=1;done('see')}}};
+const qh=()=>{if(!raf)raf=requestAnimationFrame(drawHero)};
+[Y,P,Ro,G].forEach(e=>e.addEventListener('input',qh));
+document.querySelectorAll('[data-p]').forEach(b=>b.addEventListener('click',()=>{const v=b.dataset.p.split(',');Y.value=v[0];P.value=v[1];Ro.value=v[2];qh()}));
+let drag=null;
+hero.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY,+Y.value,+P.value];hero.setPointerCapture(e.pointerId)});
+hero.addEventListener('pointermove',e=>{if(!drag)return;const k=360/hero.clientWidth;
+ let y=drag[2]-(e.clientX-drag[0])*k;y=((y+180)%360+360)%360-180;Y.value=Math.round(y);
+ P.value=Math.round(Math.max(-90,Math.min(90,drag[3]+(e.clientY-drag[1])*k)));qh()});
+hero.addEventListener('pointerup',()=>drag=null);hero.addEventListener('pointercancel',()=>drag=null);
+drawHero();
+
+/* 2 rays */
+const sc=document.getElementById('stu'),tc=document.getElementById('tea'),T=document.getElementById('tilt'),rr=document.getElementById('rayRead'),mb=document.getElementById('mskBtn');
+let ay=30,ar=20,mask=new Set(),useMask=true,sImg,tImg,hov=null;
+const newMask=()=>{mask=new Set();const q=[[0,0],[0,16],[8,0],[8,16]];
+ for(const [r0,c0] of q){const h=3+Math.floor(Math.random()*4),w=6+Math.floor(Math.random()*9),r=r0+Math.floor(Math.random()*(8-h+1)),c=c0+Math.floor(Math.random()*(16-w+1));
+  for(let i=r;i<r+h;i++)for(let j=c;j<c+w;j++)mask.add(i*32+j)}
+ while(mask.size<256)mask.add(Math.floor(Math.random()*512));};
+const RS=()=>rot(ay,+T.value,ar);
+const drawRays=()=>{document.getElementById('otilt').textContent=T.value+'°';
+ sImg=render(sc,RS(),{mask:useMask?mask:null,cells:1,labels:1});
+ if(!tImg)tImg=render(tc,rot(0,0,0),{labels:1});else tc.getContext('2d').putImageData(tImg,0,0);
+ if(hov)overlay(hov[0],hov[1])};
+function path(ctx,pts,W){ctx.beginPath();let px=null;for(const [x,y] of pts){if(px===null||Math.abs(x-px)>W/2)ctx.moveTo(x,y);else ctx.lineTo(x,y);px=x}}
+function overlay(col,row){
+ const sx=sc.getContext('2d'),tx=tc.getContext('2d'),W=sc.width,H=sc.height,Wt=tc.width,Ht=tc.height,R=RS();
+ sx.putImageData(sImg,0,0);tx.putImageData(tImg,0,0);
+ const cw=W/32,ch=H/16;sx.lineWidth=4;sx.strokeStyle='#141414';sx.strokeRect(col*cw,row*ch,cw,ch);sx.lineWidth=2;sx.strokeStyle='#ffe600';sx.strokeRect(col*cw,row*ch,cw,ch);
+ const lo0=(col/32-.5)*2*Math.PI,lo1=((col+1)/32-.5)*2*Math.PI,la0=(.5-row/16)*Math.PI,la1=(.5-(row+1)/16)*Math.PI,pts=[],N=24;
+ const add=(lo,la)=>{const [a,b]=ll(mul(R,dir(lo,la)));pts.push(erp(a,b,Wt,Ht))};
+ for(let i=0;i<=N;i++)add(lo0+(lo1-lo0)*i/N,la0);for(let i=0;i<=N;i++)add(lo1,la0+(la1-la0)*i/N);
+ for(let i=0;i<=N;i++)add(lo1-(lo1-lo0)*i/N,la1);for(let i=0;i<=N;i++)add(lo0,la1-(la1-la0)*i/N);
+ tx.lineJoin='round';path(tx,pts,Wt);tx.lineWidth=6;tx.strokeStyle='#141414';tx.stroke();path(tx,pts,Wt);tx.lineWidth=3;tx.strokeStyle='#ffe600';tx.stroke();
+ const las=(la0+la1)/2,los=(lo0+lo1)/2,[lot,lat]=ll(mul(R,dir(los,las))),[ex,ey]=erp(lot,lat,Wt,Ht);
+ tx.fillStyle='#ffe600';tx.strokeStyle='#141414';tx.lineWidth=2;tx.beginPath();tx.arc(ex,ey,6,0,7);tx.fill();tx.stroke();
+ const w=Math.cos(las),area=Math.cos(las)/Math.max(.01,Math.cos(lat)),hid=useMask&&mask.has(row*32+col);
+ rr.innerHTML=`Student patch at latitude <b>${Math.round(las/D)}°</b> → teacher latitude <b>${Math.round(lat/D)}°</b>. Loss weight cos(lat) = <b>${w.toFixed(2)}</b>. On the sphere it covers <b>${area.toFixed(2)}×</b> the area of a teacher patch.<br>${hid?'<b>Hidden</b> from the student, so it has to infer this patch from the surrounding context.':'<b>Visible</b> to the student, but warped. Matching it to the upright features is the signal that matters most (section 4).'}`;
+ done('rays')}
+const pick=e=>{const r=sc.getBoundingClientRect(),c=Math.floor((e.clientX-r.left)/r.width*32),w=Math.floor((e.clientY-r.top)/r.height*16);
+ if(c<0||c>31||w<0||w>15)return;if(!hov||hov[0]!==c||hov[1]!==w){hov=[c,w];overlay(c,w)}};
+sc.addEventListener('pointermove',pick);sc.addEventListener('pointerdown',pick);
+let rq=0;T.addEventListener('input',()=>{if(!rq)rq=requestAnimationFrame(()=>{rq=0;drawRays()})});
+document.getElementById('rnd').addEventListener('click',()=>{ay=Math.random()*360-180;ar=Math.random()*360-180;T.value=Math.round(Math.random()*90);newMask();drawRays()});
+mb.addEventListener('click',()=>{useMask=!useMask;mb.setAttribute('aria-pressed',useMask);mb.textContent=useMask?'Masking on':'Masking off';drawRays()});
+newMask();hov=[8,6];drawRays();rr.textContent='Hover or tap a patch on the student view.';
+
+/* 3 loop */
+render(document.getElementById('th1'),rot(30,55,20),{mask:new Set([...mask])});
+render(document.getElementById('th2'),rot(0,0,0),{});
+const steps=[
+ [['n-rot','n-tea0'],'Take one unlabeled panorama','It comes from a pool of 85k panoramas of indoor and street scenes, with no labels at all. The teacher keeps it upright. The student gets a randomly rotated copy (a random axis, tilted 0–90°) with half its 512 patches hidden in four blocks.'],
+ [['n-stu'],'The student encodes what it can see','An ordinary pretrained Vision Transformer such as DINOv3-L or V-JEPA 2.1-L, with no spherical layers added. It processes only the 256 visible patches, at 256×512 resolution.'],
+ [['n-pred'],'The predictor guesses features for every patch','A small transformer (12 layers, width 384) takes the student’s output and predicts a feature for all 512 positions, visible and hidden.'],
+ [['n-tea'],'The teacher encodes the full, upright view','The teacher is a slow-moving average of the student (EMA). It sees everything at a higher 384×768 resolution, and no gradients flow through it. Its output is the target.'],
+ [['n-ray'],'Ray transport lines the two up','For each student patch, rotate its direction back with u_T = R_T⁻¹R_S u, find that spot on the teacher’s grid, and read the teacher’s feature there (bilinear, wrapping around the seam). This is exact geometry, not a learned guess.'],
+ [['n-loss'],'Score the guesses','Loss = hidden patches + 0.5 × visible patches. Each patch is weighted by cos(latitude), because patches near the poles cover less of the real sphere. Variant C uses an L1 distance on vectors; variant P uses cross-entropy over 8,192 prototypes.'],
+ [['n-ema'],'Update, then throw the extras away','The student learns from the loss and the teacher drifts slowly towards it (momentum 0.996). After one pass (about 1.5 GPU-hours), the predictor and teacher are discarded. You deploy the original model at its original speed.']];
+let si=0;const showStep=()=>{document.querySelectorAll('.node').forEach(n=>n.classList.remove('on'));steps[si][0].forEach(id=>document.getElementById(id).classList.add('on'));
+ document.getElementById('sn').textContent=si+1;document.getElementById('st').textContent=steps[si][1];document.getElementById('sx').textContent=steps[si][2];
+ document.getElementById('sp').disabled=si===0;document.getElementById('sf').textContent=si===steps.length-1?'Start again ↺':'Next →';if(si===steps.length-1)done('loop')};
+document.getElementById('sp').addEventListener('click',()=>{if(si>0){si--;showStep()}});
+document.getElementById('sf').addEventListener('click',()=>{si=si===steps.length-1?0:si+1;showStep()});
+showStep();
+
+/* 4 guess */
+const gfbText=['Not quite, and this is the surprise. Hidden patches are what JEPAs are known for, but here they contribute very little to tilt robustness.','Yes. The student can already see those pixels, but warped, and having to match the upright teacher’s features is what teaches it to undo the distortion.','The higher-resolution teacher helps depth (about +4 points), but it isn’t the main source of tilt robustness.','No. Rotating both student and teacher together gets only 33.04 rotated mIoU, against 46.69 with an upright teacher. The answer is the visible patches.'];
+const showGuess=k=>{document.querySelectorAll('#gopts button').forEach(b=>{b.classList.remove('right','wrong');if(b.dataset.k==='1')b.classList.add('right');else if(+b.dataset.k===k)b.classList.add('wrong')});
+ document.getElementById('gfb').textContent=gfbText[k];document.getElementById('greveal').hidden=false};
+document.querySelectorAll('#gopts button').forEach(b=>b.addEventListener('click',()=>{st.guess=+b.dataset.k;save();showGuess(st.guess);done('guess')}));
+if(st.guess!=null)showGuess(st.guess);
+
+/* 5 results */
+const base=[['Unadapted model',28.88],['MAE · reconstruct pixels',30.43],['Vanilla JEPA',30.68],['Rotation augmentation',33.04],['iBOT · self-distillation',33.34],['360°-JEPA',46.69,1]];
+document.getElementById('base').innerHTML=base.map(([n,v,h])=>`<div class="bar"><div class="nm">${n}</div><div class="r ${h?'a':''}" title="${n}: ${v} mIoU"><i style="width:${v/60*100}%"></i>${v.toFixed(2)}</div></div>`).join('');
+
+
+/* 2 ssl */
+const shc=[...document.querySelectorAll('.sh')],pal=[[228,0,43],[34,34,34],[255,230,0],[70,100,160],[210,210,204],[150,95,60],[40,120,80]];
+let shelves=[];
+const mkShelf=()=>{const s=[];for(let r=0;r<3;r++){let x=4;while(x<116){const w=6+Math.floor(Math.random()*9),h=22+Math.floor(Math.random()*12);s.push([x,r*40+36-h,w-1,h,pal[Math.floor(Math.random()*pal.length)]]);x+=w}}return s};
+const drawShelf=(cv,books)=>{const c=cv.getContext('2d');c.fillStyle='rgb(66,48,34)';c.fillRect(0,0,120,120);for(const [x,y,w,h,k] of books){c.fillStyle=`rgb(${k})`;c.fillRect(x,y,w,h)}c.fillStyle='rgb(150,105,65)';for(let r=0;r<3;r++)c.fillRect(0,r*40+36,120,4)};
+let mode=null;
+const sslOut=document.getElementById('sslOut');
+const drawSSL=()=>{shelves=[mkShelf(),mkShelf(),mkShelf()];shc.forEach((cv,i)=>drawShelf(cv,shelves[i]));if(mode)showSSL(mode)};
+const showSSL=m=>{mode=m;document.querySelectorAll('#sslb button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m));
+ if(m==='px'){sslOut.innerHTML='<h3>Pixel target: the best guess is a blur</h3><canvas id="avg" width="120" height="120" style="width:40%;display:block;margin:6px 0 10px;border-radius:4px"></canvas><p style="margin:0">The exact book colours can’t be known, so a model that minimises pixel error learns to output the <b>average</b> of all possibilities: a grey-brown smear. It spends its effort on details nobody can predict.</p>';
+  const c=document.getElementById('avg').getContext('2d'),d=shc.map(cv=>cv.getContext('2d').getImageData(0,0,120,120).data),o=c.createImageData(120,120);
+  for(let i=0;i<o.data.length;i++)o.data[i]=i%4===3?255:(d[0][i]+d[1][i]+d[2][i])/3;
+  const k=c.createImageData(120,120);for(let y=0;y<120;y++)for(let x=0;x<120;x++){let t=[0,0,0],n=0;for(let dy=-4;dy<=4;dy+=2)for(let dx=-4;dx<=4;dx+=2){const xx=Math.min(119,Math.max(0,x+dx)),yy=Math.min(119,Math.max(0,y+dy)),q=(yy*120+xx)*4;t[0]+=o.data[q];t[1]+=o.data[q+1];t[2]+=o.data[q+2];n++}const q=(y*120+x)*4;k.data[q]=t[0]/n;k.data[q+1]=t[1]/n;k.data[q+2]=t[2]/n;k.data[q+3]=255}
+  c.putImageData(k,0,0)}
+ else sslOut.innerHTML='<h3>Feature target: the answer is the same every time</h3><div class="bars" style="margin:8px 0 12px">'+[['object','bookshelf',94],['surface','vertical, facing you',88],['distance','about 2–3 m',80],['book colours','unknown, ignored',8]].map(([a,b,v])=>`<div class="bar"><div class="nm">${a}<small>${b}</small></div><div class="r a"><i style="width:${v}%"></i>${v>50?'confident':'not encoded'}</div></div>`).join('')+'</div><p style="margin:0">All three versions share the same <b>meaning</b>. Predicting features (an abstract summary) lets the model skip the unpredictable details and learn what matters. This is the core idea of JEPA, and the reason 360°-JEPA predicts features rather than pixels.</p>';
+ done('ssl')};
+document.querySelectorAll('#sslb button').forEach(b=>b.addEventListener('click',()=>showSSL(b.dataset.m)));
+document.getElementById('reshuffle').addEventListener('click',drawSSL);
+drawSSL();
+
+/* 3 ema */
+const svg=document.getElementById('ema'),mom=document.getElementById('mom');
+const walk=[];{let w=0,seed=7;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647-.5};for(let i=0;i<300;i++){w+=.012+rnd()*.5;walk.push(w+rnd()*1.6)}}
+const drawEMA=()=>{const m=+mom.value,W=svg.clientWidth||600,H=220,t=[];let v=walk[0];for(const x of walk){v=m*v+(1-m)*x;t.push(v)}
+ const lo=Math.min(...walk,...t),hi=Math.max(...walk,...t),X=i=>8+i/(walk.length-1)*(W-16),Yp=y=>H-10-(y-lo)/(hi-lo)*(H-20);
+ const pl=a=>a.map((y,i)=>`${X(i).toFixed(1)},${Yp(y).toFixed(1)}`).join(' ');
+ svg.innerHTML=`<line x1="8" x2="${W-8}" y1="${H-2}" y2="${H-2}" stroke="var(--sub)" stroke-width="1"/><text x="${W-8}" y="${H-8}" text-anchor="end" font-size="13" fill="var(--sub)">training steps →</text><polyline points="${pl(walk)}" fill="none" stroke="var(--gray)" stroke-width="2"/><polyline points="${pl(t)}" fill="none" stroke="var(--blue)" stroke-width="3"/>`;
+ document.getElementById('omom').textContent=m.toFixed(3).replace(/0+$/,'').replace(/\.$/,'');
+ document.getElementById('emaRead').innerHTML=m<.8?'<b>Too fast.</b> The teacher copies the student’s every jump, so the targets move as fast as the learner and training can chase its own tail or collapse.':m<.99?'<b>Balanced.</b> The teacher follows the student’s overall progress but smooths out the noise of individual batches. 360°-JEPA uses m = 0.996.':'<b>Very slow.</b> The targets are very stable but take a long time to improve. Real systems often use 0.99–0.999.'};
+mom.addEventListener('input',()=>{drawEMA();done('jepa')});
+document.querySelectorAll('[data-m]').forEach(b=>{if(b.closest('#sslb'))return;b.addEventListener('click',()=>{mom.value=b.dataset.m;drawEMA();done('jepa')})});
+const emaRO=new ResizeObserver(drawEMA);emaRO.observe(svg);
+
+/* 6 flavours */
+const vec=[.7,-.4,.9,.2,-.6,.5,-.2,.8,-.5,.3,.6,-.3,.4,-.7,.1,.5];
+document.getElementById('vc').innerHTML=vec.map(v=>`<i style="height:${Math.abs(v)*100}%;opacity:${v<0?.45:1}"></i>`).join('');
+const dist=[2,3,2,4,6,9,14,30,96,34,12,7,4,3,2,2];
+document.getElementById('vp').innerHTML=dist.map(v=>`<i style="height:${v}%"></i>`).join('');
+new IntersectionObserver((en,ob)=>{if(en[0].isIntersecting){done('flavours');ob.disconnect()}},{threshold:.5}).observe(document.getElementById('flavours'));
+
+/* 7 quiz */
+const Q=[
+ ['In an equirectangular image, how much is a row at latitude 60° stretched?',['Not at all','2× (1 / cos 60°)','60×'],1,'Every row has the same width, but the circle at 60° is only half the length of the equator, so it’s stretched 1 / cos 60° = 2×. This is also why 360°-JEPA weights polar patches by cos(latitude).'],
+ ['Why predict features rather than pixels for a hidden patch?',['Features are smaller, so training is faster','Pixels contain details nobody could predict; features keep the meaning','Pixels can’t be compared'],1,'A pixel target forces the model to average unpredictable details into a blur. A feature target lets it focus on what the patch is.'],
+ ['What does the EMA teacher’s momentum control?',['How fast the teacher’s targets follow the student','The learning rate of the student','How many patches are masked'],0,'teacher ← m·teacher + (1−m)·student. A high m gives slow, stable targets, which helps prevent collapse.'],
+ ['Why can a rotation produce perfect training pairs without labels or depth?',['Rotation about a fixed point maps every viewing ray to exactly one other ray','The teacher guesses the pairs','Rotation removes the distortion'],0,'Nothing is hidden or revealed, so u_T = R_T⁻¹R_S u gives every pixel’s exact partner.'],
+ ['Showing a model rotated images (augmentation) versus pairing rotated patches with upright targets (correspondence). Which taught tilt robustness?',['Augmentation','Correspondence','Both equally'],1,'Augmentation got 33.04 rotated mIoU against 46.69 for correspondence. The model needs to be told which warped patch equals which upright one.'],
+ ['You want the features to be good for measuring depth. Which target suits that better?',['Regression on exact feature vectors','A distribution over learned clusters'],0,'Regression keeps smooth, metric information (+10.94 δ₁ in the paper). Clusters are better for meaning, such as segmentation.'],
+ ['Where else would the “exact correspondence = free supervision” idea work well?',['A fisheye camera with known lens calibration','Two photos of different rooms','Video of people moving around'],0,'Known calibration gives an exact pixel mapping. Different scenes have no correspondence, and moving people make it unknown.']];
+const qs=document.getElementById('qs');
+qs.innerHTML=Q.map((q,i)=>`<div class="q"><h3>${i+1}. ${q[0]}</h3><div class="opts" data-q="${i}">${q[1].map((o,j)=>`<button data-j="${j}">${o}</button>`).join('')}</div><p class="fb" id="fb${i}" hidden></p></div>`).join('');
+const showQ=i=>{const a=st.quiz[i];if(a==null)return;const box=qs.querySelector(`[data-q="${i}"]`);
+ box.querySelectorAll('button').forEach(b=>{const j=+b.dataset.j;b.classList.toggle('right',j===Q[i][2]);b.classList.toggle('wrong',j===a&&a!==Q[i][2]);b.disabled=true});
+ const f=document.getElementById('fb'+i);f.hidden=false;f.textContent=(a===Q[i][2]?'Correct. ':'Not quite. ')+Q[i][3]};
+const scoreQ=()=>{const n=Q.filter((q,i)=>st.quiz[i]===q[2]).length,a=Object.keys(st.quiz).length;document.getElementById('score').textContent=`${n}/${Q.length}`;st.score=n;st.total=Q.length;st.answered=a;save();if(a===Q.length)done('quiz')};
+qs.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const i=+b.parentElement.dataset.q;if(st.quiz[i]!=null)return;st.quiz[i]=+b.dataset.j;save();showQ(i);scoreQ()});
+document.getElementById('qreset').addEventListener('click',()=>{st.quiz={};delete st.done.quiz;save();markNav();qs.querySelectorAll('button').forEach(b=>{b.disabled=false;b.classList.remove('right','wrong')});qs.querySelectorAll('.fb').forEach(f=>f.hidden=true);scoreQ()});
+Q.forEach((q,i)=>showQ(i));scoreQ();
+
+/* 8 flashcards */
+const FC=[['Equirectangular (ERP)','The world-map way of unrolling a 360° sphere into a 2:1 rectangle. A row at latitude φ is stretched 1 / cos φ times.'],['Self-supervised learning','Learning from a task whose answers are already in the data, so no human labels are needed.'],['Pretext task','The invented training task, such as “predict the hidden patch”. It’s a means to learn good features, not the goal.'],['Features','The network’s internal summary of a patch: a vector of numbers that encodes what it is, not its exact pixels.'],['JEPA','Joint-Embedding Predictive Architecture: a student predicts a teacher’s features of the full view from a partial view.'],['EMA teacher','A copy of the student whose weights are a slow moving average of the student’s: teacher ← m·teacher + (1−m)·student.'],['Stop-gradient','The loss doesn’t update the teacher. Its outputs are treated as fixed targets.'],['Collapse','The failure where a network outputs the same thing for every input, which trivially satisfies the loss.'],['Correspondence','Knowing which pixel in one view equals which pixel in another. Exact for camera rotation.'],['Equivariance','When the input transforms, the features transform the same way, so the meaning stays attached to the same real-world point.']];
+const fl=document.getElementById('flash');
+fl.innerHTML=FC.map(([t,d],i)=>`<button class="fc" data-i="${i}" aria-expanded="false"><b>${t}</b><span>Tap to reveal</span></button>`).join('');
+fl.addEventListener('click',e=>{const b=e.target.closest('.fc');if(!b)return;const i=+b.dataset.i,o=b.classList.toggle('open');b.setAttribute('aria-expanded',o);b.querySelector('span').textContent=o?FC[i][1]:'Tap to reveal';
+ if(fl.querySelectorAll('.open').length===FC.length)done('cards')});
+}
+</script>
+</body>
+</html>

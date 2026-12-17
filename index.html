@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paper lessons</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+<style>
+.today{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:24px;align-items:end;border:2px solid var(--line);border-radius:12px;padding:clamp(18px,3vw,32px);text-decoration:none;background:var(--y);color:#141414}
+.today:hover{outline:3px solid var(--line)}
+.today h2{font-size:clamp(28px,4vw,44px)}
+.today .meta{color:#3a3a35;margin:0}
+@media(max-width:760px){.today{grid-template-columns:minmax(0,1fr)}}
+.stats{display:flex;gap:28px;flex-wrap:wrap}
+.stats b{display:block;font-size:44px;line-height:1;font-weight:600;font-variant-numeric:tabular-nums}
+.list{display:grid;gap:0;margin-top:16px;border-top:2px solid var(--line)}
+.row{display:grid;grid-template-columns:110px minmax(0,1fr) auto;gap:16px;padding:16px 4px;border-bottom:2px solid var(--con);text-decoration:none;align-items:start}
+.row:hover{background:var(--con2)}
+.row .d{color:var(--sub);font-size:15px;font-variant-numeric:tabular-nums;padding-top:3px}
+.row b{display:block;font-size:19px;line-height:1.25;margin-bottom:2px}
+.row .pp{color:var(--sub);font-size:15px;display:block;margin-bottom:6px}
+.row .sc{font-size:15px;font-weight:600;white-space:nowrap;padding-top:3px}
+@media(max-width:600px){.row{grid-template-columns:minmax(0,1fr)}.row .sc{padding:0}}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.chips button{min-height:36px;padding:4px 12px;font-size:14px}
+</style>
+</head>
+<body>
+<nav class="top"><div class="scroll"><a href="./">Lessons</a><a href="glossary.html">Glossary</a></div></nav>
+<header class="band">
+<div class="in">
+<h1>Paper lessons</h1>
+<p class="meta" id="field">A daily, hands-on lesson on the ideas behind a trending research paper.</p>
+<a class="today" id="today" href="#" hidden></a>
+<div class="stats" id="stats" style="margin-top:28px"></div>
+</div>
+</header>
+<section class="band alt">
+<div class="in">
+<h2>All lessons</h2>
+<label for="q" class="meta" style="display:block;margin-bottom:6px">Search by concept, paper or term</label>
+<input type="search" id="q" placeholder="e.g. teacher, distortion, diffusion">
+<div class="chips" id="chips" role="group" aria-label="Filter by topic"></div>
+<div class="list" id="list"></div>
+<p id="empty" class="meta" hidden style="margin-top:16px">No lessons match that search.</p>
+</div>
+</section>
+<footer class="band"><div class="in">Lessons are written automatically from each paper’s full text and can contain mistakes. Your quiz progress is saved only in this browser.</div></footer>
+<script>
+{
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const prog=e=>{try{const s=JSON.parse(localStorage.getItem('lesson:'+e.slug)||'null');return s&&s.total?s:null}catch(x){return null}};
+const fmt=d=>new Date(d+'T12:00:00').toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});
+let all=[],tag=null;
+const draw=()=>{const q=document.getElementById('q').value.trim().toLowerCase();
+ const hit=all.filter(e=>(!tag||(e.tags||[]).includes(tag))&&(!q||[e.title,e.subtitle,e.paper_title,...(e.tags||[]),...(e.glossary||[]).map(g=>g.term)].join(' ').toLowerCase().includes(q)));
+ document.getElementById('list').innerHTML=hit.map(e=>{const p=prog(e);return `<a class="row" href="${esc(e.path)}"><span class="d">${esc(fmt(e.date))}</span><span><b>${esc(e.title)}</b><span class="pp">${esc(e.paper_title)}</span><span class="btns" style="gap:6px">${(e.tags||[]).map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</span></span><span class="sc">${p?`Quiz ${p.score}/${p.total}`:'Not started'}</span></a>`}).join('');
+ document.getElementById('empty').hidden=hit.length>0;
+ document.querySelectorAll('#chips button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===(tag||'')))};
+fetch('lessons/index.json',{cache:'no-store'}).then(r=>r.json()).then(list=>{
+ all=list.sort((a,b)=>b.date.localeCompare(a.date));if(!all.length)return;
+ const t=all[0],p=prog(t),el=document.getElementById('today');el.hidden=false;el.href=t.path;
+ el.innerHTML=`<div><p class="meta">Latest lesson · ${esc(fmt(t.date))}</p><h2>${esc(t.title)}</h2><p style="margin:0">${esc(t.subtitle||'')}</p></div><div><p class="meta">From the paper</p><p style="margin:0 0 10px;font-weight:600">${esc(t.paper_title)}</p><p class="meta">${t.minutes?`About ${esc(t.minutes)} minutes · `:''}${p?`Quiz ${p.score}/${p.total}`:'Not started'} →</p></div>`;
+ const done=all.filter(prog).length,terms=new Set(all.flatMap(e=>(e.glossary||[]).map(g=>g.term.toLowerCase()))).size;
+ document.getElementById('stats').innerHTML=`<div><b>${all.length}</b><span class="meta">lessons</span></div><div><b>${done}</b><span class="meta">quizzes taken</span></div><div><b>${terms}</b><span class="meta">terms in your <a href="glossary.html">glossary</a></span></div>`;
+ const tags=[...new Set(all.flatMap(e=>e.tags||[]))].sort();
+ document.getElementById('chips').innerHTML=`<button data-t="">All</button>`+tags.map(t=>`<button data-t="${esc(t)}">${esc(t)}</button>`).join('');
+ draw()}).catch(()=>{document.getElementById('list').innerHTML='<p class="meta" style="padding-top:12px">Couldn’t load the lesson list.</p>'});
+document.getElementById('q').addEventListener('input',draw);
+document.getElementById('chips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;tag=b.dataset.t||null;draw()});
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,26 @@
+[
+  {
+    "slug": "2026-12-16-360-jepa",
+    "date": "2026-12-16",
+    "path": "lessons/2026-12-16-360-jepa/",
+    "title": "Concepts behind 360°-JEPA",
+    "subtitle": "How 360° images are stored, learning without labels, teacher–student training, and free labels from geometry.",
+    "paper_title": "360°-JEPA: Latent Prediction Is All You Need",
+    "arxiv_id": "2612.22573",
+    "minutes": 25,
+    "tags": ["self-supervised learning", "panoramas", "jepa", "geometry"],
+    "model": "Claude (hand-made)",
+    "glossary": [
+      {"term": "Equirectangular (ERP)", "meaning": "The world-map way of unrolling a 360° sphere into a 2:1 rectangle. A row at latitude φ is stretched 1 / cos φ times."},
+      {"term": "Self-supervised learning", "meaning": "Learning from a task whose answers are already in the data, so no human labels are needed."},
+      {"term": "Pretext task", "meaning": "The invented training task, such as predicting a hidden patch. It's a means to learn good features, not the goal."},
+      {"term": "Features", "meaning": "The network's internal summary of a patch: a vector of numbers that encodes what it is, not its exact pixels."},
+      {"term": "JEPA", "meaning": "Joint-Embedding Predictive Architecture: a student predicts a teacher's features of the full view from a partial view."},
+      {"term": "EMA teacher", "meaning": "A copy of the student whose weights are a slow moving average of the student's: teacher ← m·teacher + (1−m)·student."},
+      {"term": "Stop-gradient", "meaning": "The loss doesn't update the teacher. Its outputs are treated as fixed targets."},
+      {"term": "Collapse", "meaning": "The failure where a network outputs the same thing for every input, which trivially satisfies the loss."},
+      {"term": "Correspondence", "meaning": "Knowing which pixel in one view equals which pixel in another. Exact for camera rotation."},
+      {"term": "Equivariance", "meaning": "When the input transforms, the features transform the same way, so the meaning stays attached to the same real-world point."}
+    ]
+  }
+]

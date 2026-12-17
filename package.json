@@ -1,0 +1,8 @@
+{
+  "name": "paper-lessons",
+  "private": true,
+  "description": "Browser checks for generated lessons",
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}
