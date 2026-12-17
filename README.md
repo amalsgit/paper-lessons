@@ -26,8 +26,9 @@ Costs nothing within Gemini's free tier and GitHub's free plan for public reposi
 4. **Run it once by hand:** Actions tab → *Daily lesson* → *Run workflow*. After a few minutes your
    site is at `https://<your-username>.github.io/paper-lessons/`.
 
-After that it runs every day at 01:17 UTC. If a day's run fails, GitHub emails you and nothing
-is published that day.
+After that it runs every day at 01:17 UTC. If Gemini is overloaded, it tries again at 04:17 and
+07:17 UTC (those runs do nothing once the day's lesson exists). A failed run publishes nothing,
+and GitHub emails you about it.
 
 ## Changing things
 
