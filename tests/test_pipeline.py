@@ -35,16 +35,44 @@ def main():
               "notes": {"removed_numbers": removed}, "demo": {"idea": 0, "file": "demo.html", "caption": "Drag the slider."}})
     out = pathlib.Path(tempfile.mkdtemp()) / "lessons" / L["slug"]
     g.render(L, out)
-    (out / "demo.html").write_text(DEMO)
+    (out / "demo.html").write_text(g.add_height_reporter(DEMO.replace("<body ", '<body><div style="height:900px">tall demo</div><span ', 1)))
+    tiny = '<!DOCTYPE html><body><input type=range><svg width=300 height=100 viewBox="0 0 2000 600">' + \
+        "".join(f'<text x="{i*150}" y="300" font-size="40">label{i}</text>' for i in range(12)) + "</svg></body>"
+    (out / "tiny.html").write_text(tiny)
     (out.parent.parent / "assets").mkdir()
     (out.parent.parent / "assets" / "site.css").write_text((ROOT / "assets" / "site.css").read_text())
     (out / "broken.html").write_text("<!DOCTYPE html><body><script>nope(</script><p>x</p></body>")
 
     res = g.browser_check([out / "index.html"], "lesson")
     assert res[str(out / "index.html")] == [], res
-    res = g.browser_check([out / "demo.html", out / "broken.html"], "demo")
+    res = g.browser_check([out / "demo.html", out / "broken.html", out / "tiny.html"], "demo")
     assert res[str(out / "demo.html")] == [], res
     assert res[str(out / "broken.html")], "broken demo should fail"
+    assert any("smaller than 11px" in x for x in res[str(out / "tiny.html")]), res
+
+    # the lesson page grows the demo frame to fit the demo
+    import subprocess
+    js = f"""const {{chromium}}=require('playwright');(async()=>{{const b=await chromium.launch();const p=await b.newPage();
+      await p.goto('file://{out}/index.html');await p.locator('iframe.demo').scrollIntoViewIfNeeded();await p.waitForTimeout(1500);
+      console.log(await p.locator('iframe.demo').evaluate(f=>f.getBoundingClientRect().height));await b.close()}})();"""
+    h = float(subprocess.run(["node", "-e", js], capture_output=True, text=True, cwd=ROOT).stdout.strip() or 0)
+    assert h > 900, f"demo frame did not grow to fit (height {h})"
+
+    # a busy model falls back to the next one
+    import os
+    os.environ.setdefault("GEMINI_API_KEY", "test")
+    calls, real_post, real_sleep = [], g.requests.post, g.time.sleep
+    class R:
+        def __init__(s, code, body): s.status_code, s._b, s.text = code, body, json.dumps(body)
+        def json(s): return s._b
+    def post(url, **k):
+        m = url.split("/models/")[1].split(":")[0]; calls.append(m)
+        return R(503, {}) if m == "main" else R(200, {"candidates": [{"content": {"parts": [{"text": '{"ok": 1}'}]}}]})
+    g.requests.post, g.time.sleep = post, (lambda s: None)
+    try:
+        assert g.gemini({"gemini_models": ["main", "backup"]}, "hi") == {"ok": 1} and calls[-1] == "backup", calls
+    finally:
+        g.requests.post, g.time.sleep = real_post, real_sleep
     print("All pipeline checks passed:", out / "index.html")
 
 

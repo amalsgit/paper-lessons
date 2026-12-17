@@ -24,9 +24,12 @@ selection: educational
 candidates: 6        # how many top papers the AI chooses from
 min_upvotes: 2       # ignore papers with fewer Hugging Face upvotes
 
-# Gemini model. "gemini-flash-latest" always points at Google's current Flash model.
+# Gemini models, tried in order. If one is overloaded, the next is used.
+# "-latest" names always point at Google's current versions.
 # Check https://ai.google.dev/gemini-api/docs/models for names and free-tier limits.
-gemini_model: gemini-flash-latest
+gemini_models:
+  - gemini-flash-latest
+  - gemini-flash-lite-latest
 
 # Ask the AI for one small custom interactive demo per lesson.
 # It is tested in a real browser; if it fails, the lesson is published without it.

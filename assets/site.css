@@ -73,5 +73,5 @@ ul{margin:0;padding-left:20px}li{margin-bottom:8px;max-width:68ch}
 .fc b{display:block;font-size:18px;margin-bottom:4px}
 .fc span{font-size:15px;color:var(--sub)}
 .fc.open{background:var(--ink);color:var(--bg)}.fc.open span{color:var(--bg)}
-.demo{width:100%;height:560px;border:2px solid var(--line);border-radius:10px;background:#fff;display:block}
+.demo{width:100%;height:640px;border:2px solid var(--line);border-radius:10px;background:#fff;display:block}
 footer{font-size:14px;color:var(--sub)}

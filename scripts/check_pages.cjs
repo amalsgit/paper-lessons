@@ -25,6 +25,16 @@ const path = require('path');
           overflow: document.documentElement.scrollWidth - window.innerWidth,
           drawings: document.querySelectorAll('canvas,svg').length,
           controls: document.querySelectorAll('input,button,select').length,
+          tiny: (() => { // visible text drawn smaller than 11px (SVG text included), e.g. a shrunken diagram
+            const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n = 0, node;
+            while ((node = w.nextNode())) {
+              if (!node.textContent.trim()) continue;
+              const r = document.createRange(); r.selectNodeContents(node);
+              const b = r.getBoundingClientRect();
+              if (b.width && b.height && b.height < 11) n++;
+            }
+            return n;
+          })(),
           painted: [...document.querySelectorAll('canvas')].some(c => {
             try {
               const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
@@ -38,6 +48,7 @@ const path = require('path');
         if (kind === 'demo') {
           if (!r.drawings) problems.push('demo has no canvas or svg drawing');
           if (!r.controls) problems.push('demo has no controls');
+          if (width < 600 && r.tiny > 3) problems.push(`on a ${width}px phone, ${r.tiny} text labels are smaller than 11px: stack the layout vertically instead of shrinking the diagram`);
           if (r.drawings && !r.painted && (await page.$$('svg')).length === 0) problems.push('canvas stays blank');
           // Move every slider once, to catch errors in the update code.
           for (const s of await page.$$('input[type=range]')) {

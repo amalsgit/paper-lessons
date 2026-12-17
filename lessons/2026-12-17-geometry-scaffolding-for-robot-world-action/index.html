@@ -448,6 +448,9 @@ const fl=document.getElementById('flash');
 if(fl)fl.addEventListener('click',e=>{const b=e.target.closest('.fc');if(!b)return;const g=L.glossary[+b.dataset.i],o=b.classList.toggle('open');
  b.setAttribute('aria-expanded',o);b.querySelector('span').innerHTML=o?md(g.meaning):'Tap to reveal';if(fl.querySelectorAll('.open').length===L.glossary.length)done('cards')});
 ['results','limits'].forEach(id=>{const el=document.getElementById(id);if(el){const ob=new IntersectionObserver((en)=>{if(en[0].isIntersecting){done(id);ob.disconnect()}},{threshold:.4});ob.observe(el)}});
+/* demo frames report their height so nothing is cut off */
+addEventListener('message',e=>{const f=[...document.querySelectorAll('iframe.demo')].find(x=>x.contentWindow===e.source);
+ if(f&&e.data&&e.data.type==='demo-height'&&+e.data.h>0)f.style.height=Math.min(1600,Math.max(320,+e.data.h+4))+'px'});
 markNav();
 if(location.hash){const t=document.querySelector(location.hash);if(t)t.scrollIntoView()}
 }

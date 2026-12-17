@@ -35,7 +35,7 @@ is published that day.
 |---|---|
 | Field, level, what you already know | `config.yml` |
 | How the paper is picked (`educational` or `top`) | `config.yml` → `selection` |
-| Gemini model | `config.yml` → `gemini_model` |
+| Gemini models (main and backup) | `config.yml` → `gemini_models` |
 | Turn the custom demo on or off | `config.yml` → `demo` |
 | Time of day | `.github/workflows/daily.yml` → `cron` |
 | How lessons teach | `scripts/prompts.py` |

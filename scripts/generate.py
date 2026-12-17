@@ -147,35 +147,64 @@ def full_text(paper, max_chars):
 
 # ---------------------------------------------------------------- Gemini
 
+USED_MODELS = []  # every model that actually answered, for the lesson footer
+
+
+def models(cfg):
+    m = cfg.get("gemini_models") or [cfg.get("gemini_model", "gemini-flash-latest")]
+    return [m] if isinstance(m, str) else list(m)
+
+
 def gemini(cfg, prompt, json_mode=True, temperature=0.4):
+    """Call Gemini. If a model is busy (429/5xx), retry briefly, then move on to the next model in
+    config.yml's gemini_models list. After a full round, wait longer and try the whole list again."""
     key = os.environ["GEMINI_API_KEY"]
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{cfg['gemini_model']}:generateContent"
     body = {"contents": [{"role": "user", "parts": [{"text": prompt}]}],
             "generationConfig": {"temperature": temperature}}
     if json_mode:
         body["generationConfig"]["responseMimeType"] = "application/json"
     last = None
-    for attempt in range(5):
-        r = requests.post(url, headers={"x-goog-api-key": key, "Content-Type": "application/json"},
-                          json=body, timeout=600)
-        if r.status_code in (429, 500, 502, 503, 504):
-            last = f"{r.status_code}: {r.text[:300]}"
-            wait = 30 * (attempt + 1)
-            log(f"Gemini busy ({r.status_code}); retrying in {wait}s")
-            time.sleep(wait)
-            continue
-        if r.status_code != 200:
-            raise RuntimeError(f"Gemini error {r.status_code}: {r.text[:500]}")
-        data = r.json()
-        try:
-            parts = data["candidates"][0]["content"]["parts"]
-        except (KeyError, IndexError):
-            raise RuntimeError(f"Gemini returned no text: {json.dumps(data)[:500]}")
-        text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
-        if not json_mode:
-            return text
-        text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
-        return json.loads(text)
+    for rnd in range(3):
+        for model in models(cfg):
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+            for attempt in range(2):
+                try:
+                    r = requests.post(url, headers={"x-goog-api-key": key, "Content-Type": "application/json"},
+                                      json=body, timeout=600)
+                except requests.RequestException as e:
+                    last = f"{model}: {e}"
+                    log(f"{model} connection problem; retrying")
+                    time.sleep(10)
+                    continue
+                if r.status_code in (429, 500, 502, 503, 504):
+                    last = f"{model} {r.status_code}: {r.text[:200]}"
+                    if attempt == 0:
+                        log(f"{model} busy ({r.status_code}); retrying in 15s")
+                        time.sleep(15)
+                    continue
+                if r.status_code != 200:
+                    raise RuntimeError(f"Gemini error from {model} {r.status_code}: {r.text[:500]}")
+                data = r.json()
+                try:
+                    parts = data["candidates"][0]["content"]["parts"]
+                except (KeyError, IndexError):
+                    last = f"{model} returned no text: {json.dumps(data)[:300]}"
+                    continue
+                text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
+                if model not in USED_MODELS:
+                    USED_MODELS.append(model)
+                if not json_mode:
+                    return text
+                text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
+                try:
+                    return json.loads(text)
+                except json.JSONDecodeError as e:
+                    last = f"{model} returned broken JSON: {e}"
+                    continue
+            log(f"{model} unavailable; trying the next model")
+        wait = 60 * (rnd + 1)
+        log(f"All models busy; waiting {wait}s before another round")
+        time.sleep(wait)
     raise RuntimeError(f"Gemini kept failing: {last}")
 
 
@@ -290,6 +319,16 @@ def manifest_entry(L):
 
 # ---------------------------------------------------------------- main
 
+HEIGHT_REPORTER = """<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script>"""
+
+
+def add_height_reporter(code):
+    """Let the lesson page size the demo frame to fit, so nothing is cut off."""
+    i = code.lower().rfind("</body>")
+    return code[:i] + HEIGHT_REPORTER + code[i:] if i >= 0 else code + HEIGHT_REPORTER
+
+
 def make_demo(cfg, L, out_dir):
     di = L.pop("demo_idea", None)
     if not cfg.get("demo") or not isinstance(di, dict):
@@ -310,7 +349,7 @@ def make_demo(cfg, L, out_dir):
         code = re.sub(r"^```(?:html)?\s*|\s*```$", "", code.strip())
         if not code.lstrip().lower().startswith("<!doctype html"):
             code = "<!DOCTYPE html>\n" + code
-        path.write_text(code)
+        path.write_text(add_height_reporter(code))
         problems = browser_check([path], "demo").get(str(path), ["no result"])
         if not problems:
             log("Demo passed the browser check.")
@@ -375,13 +414,23 @@ def main():
         if errors:
             raise SystemExit("Lesson still invalid: " + "; ".join(errors))
 
+    try:
+        reviewed = gemini(cfg, prompts.REVIEW.format(lesson=json.dumps(L, ensure_ascii=False)), temperature=0.2)
+        if not check_lesson(reviewed):
+            L = reviewed
+            log("Review pass done.")
+        else:
+            log("Review pass returned an invalid lesson; keeping the original.")
+    except Exception as e:
+        log("Review pass failed; keeping the original:", e)
+
     removed = ground_numbers(L, text)
     L["tags"] = sorted({str(t).strip().lower() for t in L.get("tags") or [] if str(t).strip()})[:5]
     authors = paper["authors"]
     L.update({
         "date": today,
         "slug": f"{today}-{slugify(L['title'])}",
-        "model": f"Gemini ({cfg['gemini_model']})",
+        "model": "Gemini (" + ", ".join(USED_MODELS or models(cfg)) + ")",
         "paper": {"title": paper["title"], "arxiv_id": paper["id"], "url": f"https://arxiv.org/abs/{paper['id']}",
                   "upvotes": paper["upvotes"], "authors": (authors[0] + " et al.") if len(authors) > 2 else " and ".join(authors)},
         "notes": {"removed_numbers": removed, "source": source, "why_this_paper": reason},
