@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Teaching Robots 3D Geometry Without Depth Sensors</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/site.css">
+</head>
+<body>
+<nav class="top" aria-label="Lesson sections"><div class="scroll" id="nav"></div></nav>
+<main id="main"><p class="band">Loading lesson…</p></main>
+<script id="data" type="application/json">{
+ "title": "Teaching Robots 3D Geometry Without Depth Sensors",
+ "subtitle": "How auxiliary point-map denoising and asymmetric attention give vision backbones 3D depth awareness without requiring depth cameras at runtime.",
+ "minutes": 20,
+ "intro": [
+  "Imagine trying to catch a ball with one eye closed while wearing flat sunglasses. You can see colors, shapes, and movement, but judging the exact distance to close your fingers becomes surprisingly difficult.",
+  "Modern robotic learning systems called **World Action Models (WAMs)**—neural networks that learn manipulation by predicting both future camera frames and robot arm movements—face this exact challenge. They excel at predicting 2D visual appearance, but matching visual colors does not guarantee that the robot understands exact 3D distances in physical space. A depth error of just a few centimeters can cause a gripper to close on thin air.",
+  "AuxGeoWAM introduces an elegant solution: train a temporary 3D geometry expert alongside the robot's visual backbone, let its geometric knowledge flow into the visual features, and then discard the expert entirely before the robot acts in the real world."
+ ],
+ "tags": [
+  "computer vision",
+  "diffusion models",
+  "representation learning",
+  "robotics"
+ ],
+ "ideas": [
+  {
+   "name": "The Metric Depth Gap in Appearance Models",
+   "headline": "Reconstructing pixel colors does not guarantee learning metric 3D space",
+   "body": [
+    "A **World Action Model (WAM)** is a neural network designed to control robots by predicting both what the environment will look like next and what actions the robot should execute. The robot receives visual images and outputs an **action chunk**, which is a sequence of consecutive motor commands predicted together.",
+    "When a model minimizes pixel reconstruction error (such as Mean Squared Error between predicted and actual RGB images), all pixels contribute broadly to the loss. A dark shadow under a mug might look identical whether the mug is 20 centimeters or 25 centimeters away from the robot base. The model can achieve a very low visual loss while still misunderstanding metric distance.",
+    "Robotic grasping depends entirely on relative 3D spatial vectors between the robot gripper, the object, and the target receptacle. If the visual representation lacks precise metric scale, the resulting action chunk misses the physical object.",
+    "The paper bridges this gap by directly supervising the model with metric 3D coordinates during training, forcing the underlying visual encoder to encode physical distances rather than just pixel hues."
+   ],
+   "analogy": "Painting a photorealistic mural of a doorway makes it look real from one angle, but trying to walk through it fails because paint lacks physical depth.",
+   "check": {
+    "question": "Why can an RGB video prediction model achieve near-perfect image reconstruction while still failing to grasp an object?",
+    "options": [
+     "RGB losses treat small spatial shifts as minor color variations rather than physical coordinate errors.",
+     "Video prediction models cannot output motor control commands.",
+     "RGB images contain zero information about object shapes."
+    ],
+    "answer": 0,
+    "why": "A slight shift in 3D position changes only a few pixel values slightly, incurring a tiny visual reconstruction loss despite causing a complete grasp miss in physical space."
+   }
+  },
+  {
+   "name": "3D Point Maps as Denoising Targets",
+   "headline": "Representing 3D geometry as image-like coordinate grids allows transformer denoising",
+   "body": [
+    "To teach 3D geometry to an image model, we need a data format that transformers can digest easily. A **point map** is a 2D grid formatted like an image, but instead of Red, Green, and Blue channels, each pixel entry stores the continuous 3D `(X, Y, Z)` coordinates of the visible surface point in camera space.",
+    "We obtain clean point maps during training by back-projecting depth measurements using camera intrinsics (focal length and optical center). The coordinates are centered by subtracting fixed centroids and normalized by a fixed scale factor.",
+    "Instead of predicting point maps deterministically, AuxGeoWAM trains a **Geometry DiT** (a diffusion transformer, which is a neural architecture that generates data by gradually removing random noise, dedicated to geometry) using a **flow matching loss**, which is a mathematical objective that teaches a network to smoothly slide points from noise to target shapes. This loss trains the network to convert random Gaussian noise into accurate 3D coordinates along straight, continuous trajectories.",
+    "By predicting point maps in coordinate space, the geometry branch learns spatial surfaces directly without requiring complex 3D meshes or voxel grids."
+   ],
+   "analogy": "Instead of coloring by numbers on a flat sheet, every square on the grid contains an exact physical GPS coordinate of the sculpted surface.",
+   "check": {
+    "question": "What is the primary structural advantage of a point map over an unstructured 3D point cloud for a vision transformer?",
+    "options": [
+     "Point maps contain significantly fewer total data points than point clouds.",
+     "Point maps maintain 2D grid topology, allowing standard patch-based transformer tokenization.",
+     "Point maps completely eliminate camera occlusion."
+    ],
+    "answer": 1,
+    "why": "Because point maps are organized as regular 2D grids of XYZ values, they can be sliced into rectangular patches and tokenized using standard vision transformer layers."
+   }
+  },
+  {
+   "name": "Asymmetric Attention Masking",
+   "headline": "Information flows one way so geometry supervises vision without making vision dependent on geometry",
+   "body": [
+    "In a transformer, attention determines which tokens can look at other tokens. In standard self-attention, every token looks at every other token. In **asymmetric attention**, the attention matrix is constrained so that information flows only in one direction.",
+    "AuxGeoWAM configures asymmetric cross-branch attention across its tokens. Geometry tokens act as queries that can read the keys and values from video feature tokens. However, video tokens and action tokens are strictly blocked from attending to geometry tokens.",
+    "During the backward pass of training, gradients from the geometry loss flow from the geometry queries back into the video feature keys and values. This forces the visual backbone to extract features rich in 3D spatial structure.",
+    "Crucially, because action tokens never read geometry tokens during the forward pass, the action prediction stream never develops an architectural dependency on the geometry branch."
+   ],
+   "analogy": "A private tutor reads an author's manuscript draft and leaves critiques that help the author write more clearly, but the tutor's notes are never printed in the published book.",
+   "check": {
+    "question": "What would happen at deployment if action tokens were allowed to attend to geometry tokens during training?",
+    "options": [
+     "The model would run twice as fast because geometry tokens compress action tokens.",
+     "Removing the geometry branch at deployment would leave missing inputs that break action generation.",
+     "The training loss would fail to compute because gradients cannot flow across bidirectional attention."
+    ],
+    "answer": 1,
+    "why": "If actions depended on geometry tokens during forward inference, discarding the geometry branch would remove necessary input information, causing action decoding to fail."
+   }
+  },
+  {
+   "name": "Auxiliary Branch Pruning",
+   "headline": "Training with sensors you cannot afford to carry at runtime",
+   "body": [
+    "In robotics, active depth sensors (such as structured-light or time-of-flight cameras) are noisy, struggle with reflective surfaces, consume power, and add computational latency to the control loop. Relying on depth input at runtime makes a robot fragile.",
+    "Auxiliary training supervision solves this dilemma. We record training demonstrations in controlled environments or simulations where ground-truth depth and camera calibration are readily available. We use these targets to supervise the auxiliary geometry branch.",
+    "At test time, the robot is deployed on a physical platform equipped with standard RGB cameras alone. Because the asymmetric attention mask ensured zero forward dependency on geometry tokens, the entire Geometry DiT branch is deleted.",
+    "The remaining visual backbone now extracts depth-aware representations purely from standard 2D RGB frames, gaining the benefits of 3D geometry without any extra runtime sensor burden."
+   ],
+   "analogy": "Practicing an instrument with a metronome until you internalize perfect rhythm, then performing on stage without the metronome ticking out loud.",
+   "check": {
+    "question": "Why discard the geometry branch at deployment instead of keeping it to predict depth alongside actions?",
+    "options": [
+     "Predicting geometry at runtime adds computational delay and requires depth verification the robot cannot provide.",
+     "Geometry diffusion models lose their weights once training completes.",
+     "Keeping the geometry branch causes the robot's physical motors to overheat."
+    ],
+    "answer": 0,
+    "why": "Removing the branch keeps the inference pipeline fast, lightweight, and completely free from requirements for depth sensors or iterative geometric denoising during real-time control."
+   }
+  }
+ ],
+ "together": {
+  "summary": [
+   "AuxGeoWAM unites these concepts within a unified training pipeline. The system constructs 3D point maps from recorded depth data and adds noise via flow matching. An auxiliary Geometry DiT processes these noisy coordinates alongside visual features from a World Action Model backbone.",
+   "Asymmetric cross-branch attention ensures that geometry gradients supervise the visual representations without action generation relying on geometry tokens. At deployment, the geometry branch is pruned, leaving a fast, pure-RGB manipulation policy with internalized 3D spatial awareness."
+  ],
+  "steps": [
+   {
+    "title": "Point-Map Construction",
+    "role": "data",
+    "short": "Back-project depth pixels into camera-space 3D XYZ coordinates",
+    "detail": "Valid depth pixels are back-projected into 3D camera coordinate frames using camera intrinsics. Coordinates are centered with camera-specific fixed centroids and scaled by fixed normalization factors."
+   },
+   {
+    "title": "Coordinate Perturbation",
+    "role": "data",
+    "short": "Inject flow matching noise into the normalized point maps",
+    "detail": "Gaussian noise is applied to the point maps using clean signal coefficient `tau = 1 - sigma`. A single noise level `sigma` is shared across all temporal blocks within the training sample."
+   },
+   {
+    "title": "Patch Tokenization",
+    "role": "model",
+    "short": "Project noisy 3D coordinate patches into geometry tokens",
+    "detail": "The noisy point map is partitioned into spatial patches and linearly projected into sequence tokens, mirroring the standard patch embedding in vision transformers."
+   },
+   {
+    "title": "Asymmetric Cross-Attention",
+    "role": "student",
+    "short": "Geometry tokens attend to video features via one-way masks",
+    "detail": "Geometry DiT processes the geometry tokens conditioned on task text, noise level, and visual features. Video and action tokens are masked so they cannot attend to geometry tokens."
+   },
+   {
+    "title": "Denoising Loss",
+    "role": "loss",
+    "short": "Compute geometry flow matching loss on valid coordinates",
+    "detail": "The transformer outputs an estimate of clean 3D coordinates. A flow matching loss compares predictions to ground truth only over valid scene surface coordinates."
+   },
+   {
+    "title": "Backbone Shaping",
+    "role": "loss",
+    "short": "Backpropagate geometric gradients into the shared visual backbone",
+    "detail": "The weighted geometry loss is added to the standard video-action loss, updating the visual backbone so its RGB feature maps encode metric 3D structure."
+   },
+   {
+    "title": "Deployment Pruning",
+    "role": "output",
+    "short": "Discard the geometry branch and run on RGB alone",
+    "detail": "Geometry DiT and all its projection layers are removed at test time. The policy executes action chunks at runtime using standard RGB inputs without measuring depth."
+   }
+  ]
+ },
+ "insight": {
+  "question": "How does shifting auxiliary geometric supervision from a single head-mounted camera to include multiple wrist cameras affect policy performance when using imperfect teacher predictions versus ground-truth data?",
+  "options": [
+   "Adding wrist-camera targets degrades performance under ground-truth XYZ, but improves performance when using a pretrained teacher model.",
+   "Adding wrist-camera targets improves performance with ground-truth XYZ, but degrades performance when using features from a pretrained teacher model.",
+   "Supervising wrist cameras has virtually zero effect regardless of whether ground truth or teacher features are used.",
+   "Supervising wrist views causes catastrophic forgetting across all tasks because wrist cameras move rapidly."
+  ],
+  "answer": 1,
+  "reveal": [
+   "One might assume that using feature predictions from an off-the-shelf pretrained geometric teacher (like VGGT-Omega) would provide a reliable training signal across all cameras. However, wrist cameras experience rapid motion, close-up occlusions, and severe perspective distortion. In clean settings, VGGT-Omega exhibited mean absolute depth errors of 5.08 cm in the head view, but 6.45 cm in the right wrist view (with 21.50% relative error).",
+   "Because of these estimation errors, adding wrist targets from the teacher corrupted the policy's visual representations, dropping success from 69.95% down to 67.90%. In contrast, providing simulator ground-truth XYZ targets on the exact same three views raised success from 70.25% to 73.20%. Flawed geometric supervision harms policy learning, whereas accurate geometric supervision unlocks strong multi-view gains."
+  ],
+  "takeaway": "Noisy geometric supervision from approximate teachers can actively degrade manipulation policies; metric ground-truth targets are essential to harness the true benefit of auxiliary geometry.",
+  "evidence": {
+   "caption": "Ten-task RoboTwin ablation success rate (%) across geometric supervision sources and camera views",
+   "unit": "%",
+   "bars": [
+    {
+     "label": "No geometry baseline",
+     "value": 64.75,
+     "highlight": false
+    },
+    {
+     "label": "Teacher VGGT (Head only)",
+     "value": 69.95,
+     "highlight": false
+    },
+    {
+     "label": "Teacher VGGT (Three views)",
+     "value": 67.9,
+     "highlight": false
+    },
+    {
+     "label": "Ground-truth XYZ (Head only)",
+     "value": 70.25,
+     "highlight": false
+    },
+    {
+     "label": "Ground-truth XYZ (Three views)",
+     "value": 73.2,
+     "highlight": true
+    }
+   ]
+  }
+ },
+ "results": {
+  "title": "AuxGeoWAM achieves strong manipulation success across diverse simulation and real-world benchmarks",
+  "caption": "Success rate (%) across simulation benchmarks and real-world physical robot deployments",
+  "unit": "%",
+  "bars": [
+   {
+    "label": "LIBERO benchmark",
+    "value": 99.25,
+    "highlight": true
+   },
+   {
+    "label": "RoboTwin 2.0 benchmark",
+    "value": 93.17,
+    "highlight": false
+   },
+   {
+    "label": "Real-world clean pick-and-place",
+    "value": 75.0,
+    "highlight": true
+   },
+   {
+    "label": "Real-world lowered table (6 cm)",
+    "value": 67.5,
+    "highlight": false
+   },
+   {
+    "label": "Real-world texture change",
+    "value": 68.75,
+    "highlight": false
+   }
+  ]
+ },
+ "limits": [
+  {
+   "title": "Training-Time Depth Requirement",
+   "text": "AuxGeoWAM requires high-quality ground-truth depth data during training to build clean XYZ point maps, precluding training on raw RGB-only web videos without depth."
+  },
+  {
+   "title": "Sensitivity to Camera Calibration",
+   "text": "Constructing point maps relies on back-projecting depth via camera intrinsic parameters; calibration errors directly introduce geometric distortion into the training targets."
+  },
+  {
+   "title": "Single-View Physical Robot Supervision",
+   "text": "In physical hardware experiments, auxiliary geometric supervision was applied only using the head camera rather than full multi-view depth setups."
+  }
+ ],
+ "quiz": [
+  {
+   "question": "Why does training a policy to denoise 3D XYZ point maps improve its ability to manipulate objects from RGB images?",
+   "options": [
+    "The model memorizes exact 3D coordinates and replays them at deployment.",
+    "Backpropagating the coordinate denoising loss forces the RGB backbone to construct representations encoding metric distance.",
+    "Point-map denoising automatically increases the resolution of RGB camera sensors."
+   ],
+   "answer": 1,
+   "why": "Because geometry queries attend to visual tokens, the flow matching loss pushes gradients into the visual encoder, instilling 3D spatial awareness into RGB feature representations."
+  },
+  {
+   "question": "What is the defining characteristic of the asymmetric attention mask in AuxGeoWAM?",
+   "options": [
+    "Action tokens can attend to geometry tokens, but video tokens cannot.",
+    "Geometry tokens can attend to visual tokens, but video and action tokens cannot attend to geometry tokens.",
+    "Tokens can only attend to tokens located within the same camera view."
+   ],
+   "answer": 1,
+   "why": "Asymmetric attention allows geometry to read visual representations (for gradient flow) while preventing action and visual tokens from depending on geometry during forward passes."
+  },
+  {
+   "question": "What would occur during real-world deployment if the auxiliary geometry branch were not removed?",
+   "options": [
+    "The robot would require real-time depth inputs or iterative denoising passes, introducing latency and sensor failure risks.",
+    "The policy would produce actions in millimeters instead of meters.",
+    "The robot arm would become mechanically locked."
+   ],
+   "answer": 0,
+   "why": "Keeping the geometry branch active at runtime would require real-time geometric observations or costly denoising iterations, defeating the goal of fast, pure-RGB deployment."
+  },
+  {
+   "question": "How are 3D point maps formatted before being processed by the Geometry DiT transformer?",
+   "options": [
+    "As unordered lists of (X, Y, Z) point tuples with k-nearest-neighbor graphs.",
+    "As 3D voxel density grids processed with 3D convolutions.",
+    "As 2D image-like arrays of XYZ coordinates sliced into regular spatial patches."
+   ],
+   "answer": 2,
+   "why": "Point maps preserve the 2D spatial grid corresponding to camera pixels, allowing them to be chunked into standard spatial patches and linearly projected into sequence tokens."
+  },
+  {
+   "question": "Why can imperfect auxiliary geometric supervision from external models degrade manipulation performance?",
+   "options": [
+    "Wrist cameras move too slowly to generate meaningful motion cues.",
+    "Significant depth estimation errors in auxiliary targets inject noisy gradients that corrupt visual feature representations.",
+    "World Action Models can only support a single camera viewpoint."
+   ],
+   "answer": 1,
+   "why": "Inaccurate depth estimation errors in auxiliary targets inject noise that degrades policy performance."
+  },
+  {
+   "question": "What functional role does the clean-signal coefficient tau serve when mixing noise into point maps during training?",
+   "options": [
+    "It balances the linear interpolation between the clean point map and standard Gaussian noise.",
+    "It sets the learning rate decay schedule across training epochs.",
+    "It determines how many camera views are visible to the robot."
+   ],
+   "answer": 0,
+   "why": "In flow matching formulations, `tau` scales the clean coordinate signal while `1 - tau` (or `sigma`) scales the added Gaussian noise."
+  },
+  {
+   "question": "If a robot policy trained with AuxGeoWAM is evaluated on a table whose surface texture is completely changed, why does it remain robust?",
+   "options": [
+    "Because the model ignores visual inputs and acts purely based on joint encoders.",
+    "Because the visual backbone learned geometric spatial structure that is invariant to superficial color and texture patterns.",
+    "Because texture changes automatically reset the diffusion noise level to zero."
+   ],
+   "answer": 1,
+   "why": "Geometric supervision trains the visual encoder to prioritize spatial boundaries and physical coordinates over superficial appearance details like surface color or grain."
+  }
+ ],
+ "glossary": [
+  {
+   "term": "World Action Model (WAM)",
+   "meaning": "A robot learning model that predicts both future visual observations and control action sequences."
+  },
+  {
+   "term": "Geometry DiT",
+   "meaning": "A diffusion transformer branch dedicated to denoising 3D spatial coordinate maps during training."
+  },
+  {
+   "term": "Point Map",
+   "meaning": "A 2D array formatted like an image where each pixel entry stores the 3D (X, Y, Z) coordinates of a visible scene surface."
+  },
+  {
+   "term": "Asymmetric Attention",
+   "meaning": "An attention masking configuration allowing information to flow in one direction between token sets while strictly blocking the reverse direction."
+  },
+  {
+   "term": "Flow Matching Loss",
+   "meaning": "A training loss for continuous generative models that regresses vector fields to transform noise into target distributions."
+  },
+  {
+   "term": "Action Chunk",
+   "meaning": "A fixed sequence of multiple consecutive robot control commands predicted all at once at a single time step."
+  },
+  {
+   "term": "Mixture-of-Transformers (MoT)",
+   "meaning": "A modular architecture combining separate transformer streams for different modalities with selective cross-stream attention."
+  },
+  {
+   "term": "Causal Teacher Forcing",
+   "meaning": "A conditioning setup where prediction tokens can only attend to conditioning context tokens from the current or earlier time steps."
+  }
+ ],
+ "date": "2026-12-17",
+ "slug": "2026-12-17-teaching-robots-3d-geometry-without-depth",
+ "model": "Gemini (gemini-flash-latest, gemini-flash-lite-latest)",
+ "paper": {
+  "title": "AuxGeoWAM: Auxiliary Geometry Denoising for World Action Models",
+  "arxiv_id": "2612.21728",
+  "url": "https://arxiv.org/abs/2612.21728",
+  "upvotes": 0,
+  "authors": "ZhiYuan Feng et al."
+ },
+ "notes": {
+  "removed_numbers": 0,
+  "source": "full text",
+  "why_this_paper": "chosen by hand"
+ },
+ "demo": null
+}</script>
+<script>
+{
+const L=JSON.parse(document.getElementById('data').textContent);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const md=s=>esc(s).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/(^|[^*])\*([^*\s][^*]*)\*/g,'$1<i>$2</i>');
+const paras=a=>(Array.isArray(a)?a:[a]).filter(Boolean).map(p=>`<p>${md(p)}</p>`).join('');
+const KEY='lesson:'+L.slug;
+let st={};try{st=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
+st.quiz=st.quiz||{};st.checks=st.checks||{};st.done=st.done||{};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+
+const secs=[];
+const sec=(id,label,html,alt)=>{secs.push([id,label]);return `<section class="band${alt?' alt':''}" id="${id}"><div class="in">${html}</div></section>`};
+const opts=(name,o)=>`<div class="opts" data-g="${name}">${o.map((t,j)=>`<button data-j="${j}">${md(t)}</button>`).join('')}</div><p class="fb" hidden></p>`;
+const bars=(b,unit)=>{const m=Math.max(...b.bars.map(x=>Math.abs(+x.value)||0))*1.1||1;
+ return `<div class="bars">${b.bars.map(x=>`<div class="bar"><div class="nm">${md(x.label)}</div><div class="r ${x.highlight?'a':''}" title="${esc(x.label)}: ${esc(x.value)}${esc(unit||'')}"><i style="width:${Math.abs(+x.value)/m*100}%"></i>${esc(x.value)}${esc(unit||'')}</div></div>`).join('')}</div>`};
+
+let h='';
+const p=L.paper||{};
+h+=`<section class="band" id="top"><div class="in">
+<h1>${md(L.title)}</h1>
+<div class="meta">${esc(L.date)} · from <a href="${esc(p.url)}">${md(p.title)}</a>${p.upvotes?` · ${esc(p.upvotes)} upvotes on Hugging Face`:''}${L.minutes?` · about ${esc(L.minutes)} minutes`:''}</div>
+<p class="big">${md(L.subtitle)}</p>
+<div style="margin-top:16px">${paras(L.intro)}</div>
+${(L.tags||[]).length?`<div class="btns" style="gap:6px">${L.tags.map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div>`:''}
+</div></section>`;
+
+(L.ideas||[]).forEach((d,i)=>{
+ const demo=L.demo&&L.demo.idea===i?`<figure style="margin:18px 0 0"><iframe class="demo" src="${esc(L.demo.file||'demo.html')}" title="Interactive demo: ${esc(d.name)}" sandbox="allow-scripts" loading="lazy"></iframe><figcaption class="meta" style="margin:6px 0 0">${md(L.demo.caption||'Try it: an interactive demo written for this lesson.')}</figcaption></figure>`:'';
+ h+=sec('idea'+(i+1),`${i+1} · ${d.name}`,`
+<h2>Idea ${i+1} · ${md(d.name)}${d.headline?`: ${md(d.headline)}`:''}</h2>
+${paras(d.body)}
+${d.analogy?`<div class="read" style="max-width:760px"><b>Analogy.</b> ${md(d.analogy)}</div>`:''}
+${demo}
+${d.check?`<div style="margin-top:22px"><h3>Quick check: ${md(d.check.question)}</h3>${opts('c'+i,d.check.options)}</div>`:''}`,i%2===0);
+});
+
+const T=L.together;
+if(T&&T.steps&&T.steps.length){
+ h+=sec('together','Putting it together',`
+<h2>Putting it together: how the paper uses these ideas</h2>
+${paras(T.summary)}
+<div class="pipe" id="pipe">${T.steps.map((s,i)=>`<button class="node" data-i="${i}"><small>Step ${i+1}${s.role?` · ${esc(s.role)}`:''}</small><b>${md(s.title)}</b>${md(s.short||'')}</button>`).join('')}</div>
+<div class="stepbox"><div class="n" id="sn">1</div><div><h3 id="stt"></h3><p id="stx" style="margin:0"></p></div>
+<div class="btns"><button id="sp">← Back</button><button id="sf">Next →</button></div></div>`,(L.ideas||[]).length%2===0);
+}
+
+const I=L.insight;
+if(I){
+ h+=sec('insight','Key insight',`
+<h2>The key insight: make a prediction first</h2>
+<p><b>${md(I.question)}</b></p>
+${opts('ins',I.options)}
+<div id="insR" hidden style="margin-top:14px">
+${paras(I.reveal)}
+${I.evidence&&I.evidence.bars&&I.evidence.bars.length?`<div class="card" style="max-width:820px"><h3>${md(I.evidence.caption)}</h3>${bars(I.evidence,I.evidence.unit)}</div>`:''}
+${I.takeaway?`<p style="margin-top:14px"><b>Takeaway:</b> ${md(I.takeaway)}</p>`:''}
+</div>`,true);
+}
+
+const R=L.results;
+if(R&&R.bars&&R.bars.length>1){
+ h+=sec('results','Evidence',`<h2>${md(R.title)}</h2><p style="color:var(--sub);font-size:15px">${md(R.caption)}</p>${bars(R,R.unit)}`);
+}
+
+if((L.limits||[]).length){
+ h+=sec('limits','Limits',`<h2>Where the idea stops working</h2><ul>${L.limits.map(x=>`<li><b>${md(x.title)}.</b> ${md(x.text)}</li>`).join('')}</ul>`,true);
+}
+
+if((L.quiz||[]).length){
+ h+=sec('quiz','Quiz',`<div style="display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap"><h2 style="margin:0">Check yourself</h2><span class="score" id="score">0/${L.quiz.length}</span></div>
+${L.quiz.map((q,i)=>`<div class="q"><h3>${i+1}. ${md(q.question)}</h3>${opts('q'+i,q.options)}</div>`).join('')}
+<button id="qreset">Reset quiz</button>`);
+}
+
+if((L.glossary||[]).length){
+ h+=sec('cards','Flashcards',`<h2>Flashcards for today’s terms</h2><p>Say the meaning out loud, then tap to check.</p>
+<div class="flash" id="flash">${L.glossary.map((g,i)=>`<button class="fc" data-i="${i}" aria-expanded="false"><b>${md(g.term)}</b><span>Tap to reveal</span></button>`).join('')}</div>`,true);
+}
+
+h+=`<footer class="band"><div class="in"><p>Concepts taught from the full text of <a href="${esc(p.url)}">${md(p.title)}</a>${p.authors?` (${esc(p.authors)})`:''}. Written automatically by ${esc(L.model||'an AI model')}, so it can contain mistakes: check anything important against the paper. ${L.notes&&L.notes.removed_numbers?`${esc(L.notes.removed_numbers)} number(s) that couldn’t be found in the paper were removed.`:'Every chart number was found in the paper text.'}</p><p><a href="../../">← All lessons</a> · <a href="../../glossary.html">Glossary</a></p></div></footer>`;
+
+document.getElementById('main').innerHTML=h;
+document.getElementById('nav').innerHTML=`<a href="../../">← All lessons</a>`+secs.map(([id,l])=>`<a href="#${id}" data-s="${id}">${esc(l)}</a>`).join('');
+const markNav=()=>document.querySelectorAll('#nav a[data-s]').forEach(a=>a.classList.toggle('done',!!st.done[a.dataset.s]));
+const done=s=>{st.done[s]=1;save();markNav()};
+
+/* answer groups: ideas' checks, insight, quiz */
+const groups={};
+(L.ideas||[]).forEach((d,i)=>{if(d.check)groups['c'+i]={q:d.check,sec:'idea'+(i+1),store:'checks'}});
+if(I)groups.ins={q:{answer:I.answer,why:''},sec:'insight',store:'insight'};
+(L.quiz||[]).forEach((q,i)=>groups['q'+i]={q,sec:null,store:'quiz',i});
+const getA=(g,k)=>g.store==='quiz'?st.quiz[g.i]:g.store==='checks'?st.checks[k]:st.insight;
+const setA=(g,k,v)=>{if(g.store==='quiz')st.quiz[g.i]=v;else if(g.store==='checks')st.checks[k]=v;else st.insight=v};
+const show=k=>{const g=groups[k],a=getA(g,k);if(a==null)return;const box=document.querySelector(`[data-g="${k}"]`);if(!box)return;
+ box.querySelectorAll('button').forEach(b=>{const j=+b.dataset.j;b.classList.toggle('right',j===g.q.answer);b.classList.toggle('wrong',j===a&&a!==g.q.answer);b.disabled=true});
+ if(k==='ins'){document.getElementById('insR').hidden=false;return}
+ const f=box.nextElementSibling;f.hidden=false;f.innerHTML=(a===g.q.answer?'<b>Correct.</b> ':'<b>Not quite.</b> ')+md(g.q.why||'')};
+const score=()=>{if(!(L.quiz||[]).length)return;const n=L.quiz.filter((q,i)=>st.quiz[i]===q.answer).length,a=Object.keys(st.quiz).length;
+ document.getElementById('score').textContent=`${n}/${L.quiz.length}`;st.score=n;st.total=L.quiz.length;st.answered=a;save();if(a===L.quiz.length)done('quiz')};
+document.getElementById('main').addEventListener('click',e=>{const b=e.target.closest('.opts button');if(!b)return;const k=b.parentElement.dataset.g,g=groups[k];if(!g||getA(g,k)!=null)return;
+ setA(g,k,+b.dataset.j);save();show(k);if(g.sec)done(g.sec);score()});
+Object.keys(groups).forEach(show);score();
+const qr=document.getElementById('qreset');
+if(qr)qr.addEventListener('click',()=>{st.quiz={};delete st.done.quiz;save();markNav();document.querySelectorAll('[data-g^="q"]').forEach(box=>{box.querySelectorAll('button').forEach(b=>{b.disabled=false;b.classList.remove('right','wrong')});box.nextElementSibling.hidden=true});score()});
+
+/* step-through */
+if(T&&T.steps&&T.steps.length){let si=0;const nodes=[...document.querySelectorAll('#pipe .node')];
+ const sh=()=>{nodes.forEach((n,i)=>n.classList.toggle('on',i===si));const s=T.steps[si];
+  document.getElementById('sn').textContent=si+1;document.getElementById('stt').innerHTML=md(s.title);document.getElementById('stx').innerHTML=md(s.detail||s.short||'');
+  document.getElementById('sp').disabled=si===0;document.getElementById('sf').textContent=si===T.steps.length-1?'Start again ↺':'Next →';if(si===T.steps.length-1)done('together')};
+ nodes.forEach((n,i)=>n.addEventListener('click',()=>{si=i;sh()}));
+ document.getElementById('sp').addEventListener('click',()=>{if(si>0){si--;sh()}});
+ document.getElementById('sf').addEventListener('click',()=>{si=si===T.steps.length-1?0:si+1;sh()});sh()}
+
+/* flashcards */
+const fl=document.getElementById('flash');
+if(fl)fl.addEventListener('click',e=>{const b=e.target.closest('.fc');if(!b)return;const g=L.glossary[+b.dataset.i],o=b.classList.toggle('open');
+ b.setAttribute('aria-expanded',o);b.querySelector('span').innerHTML=o?md(g.meaning):'Tap to reveal';if(fl.querySelectorAll('.open').length===L.glossary.length)done('cards')});
+['results','limits'].forEach(id=>{const el=document.getElementById(id);if(el){const ob=new IntersectionObserver((en)=>{if(en[0].isIntersecting){done(id);ob.disconnect()}},{threshold:.4});ob.observe(el)}});
+/* demo frames report their height so nothing is cut off */
+addEventListener('message',e=>{const f=[...document.querySelectorAll('iframe.demo')].find(x=>x.contentWindow===e.source);
+ if(f&&e.data&&e.data.type==='demo-height'&&+e.data.h>0)f.style.height=Math.min(1600,Math.max(320,+e.data.h+4))+'px'});
+markNav();
+if(location.hash){const t=document.querySelector(location.hash);if(t)t.scrollIntoView()}
+}
+</script>
+</body>
+</html>

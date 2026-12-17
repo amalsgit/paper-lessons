@@ -59,53 +59,53 @@
     ]
   },
   {
-    "slug": "2026-12-17-geometry-scaffolding-for-robot-world-action",
+    "slug": "2026-12-17-teaching-robots-3d-geometry-without-depth",
     "date": "2026-12-17",
-    "path": "lessons/2026-12-17-geometry-scaffolding-for-robot-world-action/",
-    "title": "Geometry Scaffolding for Robot World Action Models",
-    "subtitle": "How auxiliary 3D denoising shapes RGB policies without requiring depth sensors at test time",
+    "path": "lessons/2026-12-17-teaching-robots-3d-geometry-without-depth/",
+    "title": "Teaching Robots 3D Geometry Without Depth Sensors",
+    "subtitle": "How auxiliary point-map denoising and asymmetric attention give vision backbones 3D depth awareness without requiring depth cameras at runtime.",
     "paper_title": "AuxGeoWAM: Auxiliary Geometry Denoising for World Action Models",
     "arxiv_id": "2612.21728",
     "minutes": 20,
     "tags": [
-      "3d computer vision",
-      "diffusion transformers",
-      "robotics",
-      "world models"
+      "computer vision",
+      "diffusion models",
+      "representation learning",
+      "robotics"
     ],
-    "model": "Gemini (gemini-flash-latest)",
+    "model": "Gemini (gemini-flash-latest, gemini-flash-lite-latest)",
     "glossary": [
       {
         "term": "World Action Model (WAM)",
-        "meaning": "A robot learning model that jointly predicts future sensory observations (such as video frames) and robot actions from historical observations."
+        "meaning": "A robot learning model that predicts both future visual observations and control action sequences."
       },
       {
-        "term": "XYZ Point Map",
-        "meaning": "A 2D image array where each pixel stores the continuous 3D metric coordinates (X, Y, Z) of the surface visible at that pixel in camera space."
+        "term": "Geometry DiT",
+        "meaning": "A diffusion transformer branch dedicated to denoising 3D spatial coordinate maps during training."
       },
       {
-        "term": "Geometry Diffusion Transformer (Geometry DiT)",
-        "meaning": "A dedicated transformer module used only during training to denoise corrupted 3D point maps conditioned on visual features."
+        "term": "Point Map",
+        "meaning": "A 2D array formatted like an image where each pixel entry stores the 3D (X, Y, Z) coordinates of a visible scene surface."
       },
       {
         "term": "Asymmetric Attention",
-        "meaning": "An attention design where tokens in one branch can read representations from another branch, but reverse connections are strictly masked out."
+        "meaning": "An attention masking configuration allowing information to flow in one direction between token sets while strictly blocking the reverse direction."
       },
       {
-        "term": "Flow Matching",
-        "meaning": "A generative training framework that trains neural vector fields to map random noise distributions to clean target data along straight probability paths."
+        "term": "Flow Matching Loss",
+        "meaning": "A training loss for continuous generative models that regresses vector fields to transform noise into target distributions."
       },
       {
         "term": "Action Chunk",
-        "meaning": "A sequence of multiple consecutive robot motor commands predicted simultaneously at a single control timestep to ensure smooth motion."
+        "meaning": "A fixed sequence of multiple consecutive robot control commands predicted all at once at a single time step."
       },
       {
         "term": "Mixture-of-Transformers (MoT)",
-        "meaning": "A modular architecture comprising distinct, specialized transformer models that process different modalities or streams in parallel."
+        "meaning": "A modular architecture combining separate transformer streams for different modalities with selective cross-stream attention."
       },
       {
         "term": "Causal Teacher Forcing",
-        "meaning": "A training protocol where future predictions are conditioned strictly on true historical context tokens up to the current timestep."
+        "meaning": "A conditioning setup where prediction tokens can only attend to conditioning context tokens from the current or earlier time steps."
       }
     ]
   }
