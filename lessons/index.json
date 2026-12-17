@@ -8,19 +8,105 @@
     "paper_title": "360°-JEPA: Latent Prediction Is All You Need",
     "arxiv_id": "2612.22573",
     "minutes": 25,
-    "tags": ["self-supervised learning", "panoramas", "jepa", "geometry"],
+    "tags": [
+      "self-supervised learning",
+      "panoramas",
+      "jepa",
+      "geometry"
+    ],
     "model": "Claude (hand-made)",
     "glossary": [
-      {"term": "Equirectangular (ERP)", "meaning": "The world-map way of unrolling a 360° sphere into a 2:1 rectangle. A row at latitude φ is stretched 1 / cos φ times."},
-      {"term": "Self-supervised learning", "meaning": "Learning from a task whose answers are already in the data, so no human labels are needed."},
-      {"term": "Pretext task", "meaning": "The invented training task, such as predicting a hidden patch. It's a means to learn good features, not the goal."},
-      {"term": "Features", "meaning": "The network's internal summary of a patch: a vector of numbers that encodes what it is, not its exact pixels."},
-      {"term": "JEPA", "meaning": "Joint-Embedding Predictive Architecture: a student predicts a teacher's features of the full view from a partial view."},
-      {"term": "EMA teacher", "meaning": "A copy of the student whose weights are a slow moving average of the student's: teacher ← m·teacher + (1−m)·student."},
-      {"term": "Stop-gradient", "meaning": "The loss doesn't update the teacher. Its outputs are treated as fixed targets."},
-      {"term": "Collapse", "meaning": "The failure where a network outputs the same thing for every input, which trivially satisfies the loss."},
-      {"term": "Correspondence", "meaning": "Knowing which pixel in one view equals which pixel in another. Exact for camera rotation."},
-      {"term": "Equivariance", "meaning": "When the input transforms, the features transform the same way, so the meaning stays attached to the same real-world point."}
+      {
+        "term": "Equirectangular (ERP)",
+        "meaning": "The world-map way of unrolling a 360° sphere into a 2:1 rectangle. A row at latitude φ is stretched 1 / cos φ times."
+      },
+      {
+        "term": "Self-supervised learning",
+        "meaning": "Learning from a task whose answers are already in the data, so no human labels are needed."
+      },
+      {
+        "term": "Pretext task",
+        "meaning": "The invented training task, such as predicting a hidden patch. It's a means to learn good features, not the goal."
+      },
+      {
+        "term": "Features",
+        "meaning": "The network's internal summary of a patch: a vector of numbers that encodes what it is, not its exact pixels."
+      },
+      {
+        "term": "JEPA",
+        "meaning": "Joint-Embedding Predictive Architecture: a student predicts a teacher's features of the full view from a partial view."
+      },
+      {
+        "term": "EMA teacher",
+        "meaning": "A copy of the student whose weights are a slow moving average of the student's: teacher ← m·teacher + (1−m)·student."
+      },
+      {
+        "term": "Stop-gradient",
+        "meaning": "The loss doesn't update the teacher. Its outputs are treated as fixed targets."
+      },
+      {
+        "term": "Collapse",
+        "meaning": "The failure where a network outputs the same thing for every input, which trivially satisfies the loss."
+      },
+      {
+        "term": "Correspondence",
+        "meaning": "Knowing which pixel in one view equals which pixel in another. Exact for camera rotation."
+      },
+      {
+        "term": "Equivariance",
+        "meaning": "When the input transforms, the features transform the same way, so the meaning stays attached to the same real-world point."
+      }
+    ]
+  },
+  {
+    "slug": "2026-12-17-geometry-scaffolding-for-robot-world-action",
+    "date": "2026-12-17",
+    "path": "lessons/2026-12-17-geometry-scaffolding-for-robot-world-action/",
+    "title": "Geometry Scaffolding for Robot World Action Models",
+    "subtitle": "How auxiliary 3D denoising shapes RGB policies without requiring depth sensors at test time",
+    "paper_title": "AuxGeoWAM: Auxiliary Geometry Denoising for World Action Models",
+    "arxiv_id": "2612.21728",
+    "minutes": 20,
+    "tags": [
+      "3d computer vision",
+      "diffusion transformers",
+      "robotics",
+      "world models"
+    ],
+    "model": "Gemini (gemini-flash-latest)",
+    "glossary": [
+      {
+        "term": "World Action Model (WAM)",
+        "meaning": "A robot learning model that jointly predicts future sensory observations (such as video frames) and robot actions from historical observations."
+      },
+      {
+        "term": "XYZ Point Map",
+        "meaning": "A 2D image array where each pixel stores the continuous 3D metric coordinates (X, Y, Z) of the surface visible at that pixel in camera space."
+      },
+      {
+        "term": "Geometry Diffusion Transformer (Geometry DiT)",
+        "meaning": "A dedicated transformer module used only during training to denoise corrupted 3D point maps conditioned on visual features."
+      },
+      {
+        "term": "Asymmetric Attention",
+        "meaning": "An attention design where tokens in one branch can read representations from another branch, but reverse connections are strictly masked out."
+      },
+      {
+        "term": "Flow Matching",
+        "meaning": "A generative training framework that trains neural vector fields to map random noise distributions to clean target data along straight probability paths."
+      },
+      {
+        "term": "Action Chunk",
+        "meaning": "A sequence of multiple consecutive robot motor commands predicted simultaneously at a single control timestep to ensure smooth motion."
+      },
+      {
+        "term": "Mixture-of-Transformers (MoT)",
+        "meaning": "A modular architecture comprising distinct, specialized transformer models that process different modalities or streams in parallel."
+      },
+      {
+        "term": "Causal Teacher Forcing",
+        "meaning": "A training protocol where future predictions are conditioned strictly on true historical context tokens up to the current timestep."
+      }
     ]
   }
 ]
