@@ -1,0 +1,319 @@
+{
+ "title": "Harmonizing Past and Present via Self-Distillation",
+ "subtitle": "Understand how separating historical text from recent video frames prevents attention distraction and improves streaming video reasoning.",
+ "minutes": 20,
+ "intro": [
+  "When watching a continuous video stream, a model must remember past events while instantly reacting to what is happening right now. Piling up every historical frame into memory quickly overwhelms the model, causing it to lose focus on the present.",
+  "This paper introduces StreamDuo, a technique that decouples streaming video into concise historical text captions and raw recent frames, then aligns a unified student model (a learner network) using dual teacher guidance (supervision from specialized expert models)."
+ ],
+ "tags": [
+  "attention mechanisms",
+  "multimodal models",
+  "self-distillation",
+  "streaming video understanding"
+ ],
+ "ideas": [
+  {
+   "name": "multimodal large language models",
+   "headline": "models that process both images and text together",
+   "body": [
+    "A multimodal large language model takes text and visual inputs, such as video frames, and processes them through a shared neural network to answer questions. It builds an internal representation where visual patches and words interact via attention mechanisms (mathematical operations that allow a network to focus on specific parts of an input).",
+    "However, as more visual frames are added, the number of tokens (the basic units of data, like words or image patches, that a model processes) grows rapidly, making memory and computation expensive.",
+    "The paper uses pretrained multimodal models like Qwen3-VL (a vision-language model) as its base architecture, serving as both the caption generator and the student-teacher networks."
+   ],
+   "analogy": "Like a person reading an illustrated book, constantly balancing text descriptions with pictures on every page.",
+   "check": {
+    "question": "Why does feeding an unlimited number of raw video frames into a model cause problems?",
+    "options": [
+     "It increases the token count and overwhelms the attention mechanism.",
+     "It causes the video file format to become corrupted during training.",
+     "It forces the model to ignore all text questions completely."
+    ],
+    "answer": 0,
+    "why": "Too many visual frames create massive memory stores and dilute attention away from important details."
+   }
+  },
+  {
+   "name": "attention dilution",
+   "headline": "spreading focus too thin across too many visual tokens",
+   "body": [
+    "Attention mechanisms allow a neural network to weight different parts of the input when generating an answer. When too many irrelevant visual frames are included in the context, the model's attention mass (the total amount of focus it can distribute) is spread across too many patches.",
+    "This dispersion degrades the model's ability to focus on immediate visual observations or find specific historical cues.",
+    "The paper finds that raw historical video frames dilute attention, whereas compact text captions preserve past semantics while keeping attention focused on current observations."
+   ],
+   "analogy": "Like trying to listen to a specific conversation at a loud, crowded party where everyone is shouting at once.",
+   "check": {
+    "question": "What happens to a model's focus when large amounts of unrelated visual history are appended to its input?",
+    "options": [
+     "Its attention becomes concentrated exclusively on the very first frame.",
+     "Its attention is diluted, making it harder to perceive immediate details.",
+     "Its processing speed increases because fewer calculations are needed."
+    ],
+    "answer": 1,
+    "why": "Extensive visual history clutters the context window (the model's working memory limit) and scatters the model's attention across too many tokens."
+   }
+  },
+  {
+   "name": "on-policy distillation",
+   "headline": "transferring specialized knowledge from expert teachers to a student",
+   "body": [
+    "Distillation involves training a student model to mimic the outputs of a more knowledgeable teacher model. On-policy distillation specifically evaluates the student on its own generated trajectories (the sequence of outputs it produces) or current inputs while minimizing the divergence (the mathematical difference) between the student's predictive distribution and the teacher's target distribution.",
+    "By supervising the student with specialized teachers that have access to clean, decoupled views, the student learns to handle noisy full-stream inputs without getting distracted.",
+    "The paper applies complementary on-policy self-distillation (using versions of the same model architecture to supervise the student) to transfer specialized guidance from History teachers (which only read captions) and Realtime teachers (which only see recent frames) into a unified student model."
+   ],
+   "analogy": "Like a music student practicing a difficult piece while an expert tutor corrects their technique in real time.",
+   "check": {
+    "question": "Why do we use separate teacher contexts during distillation instead of feeding all information together?",
+    "options": [
+     "To provide clean, specialized guidance without cross-source interference.",
+     "To ensure the student model runs entirely without any neural weights.",
+     "To guarantee that the training dataset size remains permanently fixed at zero."
+    ],
+    "answer": 0,
+    "why": "Separating history and recent frames into dedicated teachers gives the student unambiguous, focused supervision targets."
+   }
+  }
+ ],
+ "together": {
+  "summary": [
+   "StreamDuo solves the conflict between historical memory and real-time perception by decoupling video inputs into text captions and recent frames, then training a unified student via on-policy self-distillation."
+  ],
+  "steps": [
+   {
+    "title": "Decouple stream",
+    "role": "data",
+    "short": "Split video into recent frames and historical frames.",
+    "detail": "The observed video prefix is separated into recent frames and disjoint uniformly sampled historical frames."
+   },
+   {
+    "title": "Write captions",
+    "role": "model",
+    "short": "Summarize historical clips into compact text captions.",
+    "detail": "Historical frames are partitioned into short chronological clips and independently captioned using a frozen pretrained multimodal model."
+   },
+   {
+    "title": "Build teachers",
+    "role": "teacher",
+    "short": "Construct specialized History and Realtime teacher contexts.",
+    "detail": "The Realtime teacher sees only recent frames for focused perception, while the History teacher sees only captions for explicit past recall."
+   },
+   {
+    "title": "Route evidence",
+    "role": "loss",
+    "short": "Assign teacher views based on offline verification correctness.",
+    "detail": "An offline verifier checks answer correctness under captions, recent frames, and their combination to assign appropriate supervision views."
+   },
+   {
+    "title": "Feed student",
+    "role": "student",
+    "short": "Provide the student with unseparated visual context.",
+    "detail": "A unified student model receives both raw historical and recent frames, bridging the gap between noisy inputs and clean teacher views."
+   },
+   {
+    "title": "Distill model",
+    "role": "loss",
+    "short": "Minimize reverse KL divergence to align predictive distributions.",
+    "detail": "The student is optimized to match the decisive answer modes of the routed frozen teachers across the training dataset by minimizing reverse KL divergence (Kullback-Leibler divergence, a measure of how one probability distribution differs from a reference distribution)."
+   },
+   {
+    "title": "Deploy inference",
+    "role": "output",
+    "short": "Combine precomputed captions and recent frames at test time.",
+    "detail": "The distilled model predicts answers efficiently by utilizing precomputed historical captions alongside raw recent frames."
+   }
+  ]
+ },
+ "insight": {
+  "question": "What happens to current visual perception when a model is given raw historical video frames alongside recent frames?",
+  "options": [
+   "Perception improves because the model has more context.",
+   "Perception degrades due to attention dilution across visual tokens.",
+   "Perception remains completely unaffected by historical frames."
+  ],
+  "answer": 1,
+  "reveal": [
+   "Although raw visual history contains useful cues, appending it directly clutters the context window and scatters attention away from immediate observations.",
+   "Converting historical frames into concise text captions avoids this visual clutter while retaining the necessary semantic facts."
+  ],
+  "takeaway": "Replacing raw historical video with compact text captions preserves past semantics without interfering with real-time visual perception.",
+  "evidence": {
+   "caption": "Logit margins (confidence gaps in predictions) and attention metrics on OVO-Bench (an online video benchmark) with Qwen3-VL-8B",
+   "unit": "points",
+   "bars": [
+    {
+     "label": "Visual history attention entropy (scattering of focus)",
+     "value": 16.0,
+     "highlight": false
+    },
+    {
+     "label": "Caption memory attention mass",
+     "value": 36.0,
+     "highlight": true
+    }
+   ]
+  }
+ },
+ "results": {
+  "title": "StreamDuo achieves state-of-the-art accuracy on video streaming benchmarks",
+  "caption": "OVO-Bench average accuracy percentage, higher is better",
+  "unit": "%",
+  "bars": [
+   {
+    "label": "Qwen3-VL-4B SimpleStream",
+    "value": 67.22,
+    "highlight": false
+   },
+   {
+    "label": "StreamDuo-4B",
+    "value": 72.65,
+    "highlight": true
+   },
+   {
+    "label": "Qwen3-VL-8B SimpleStream",
+    "value": 67.53,
+    "highlight": false
+   },
+   {
+    "label": "StreamDuo-8B",
+    "value": 74.51,
+    "highlight": true
+   }
+  ]
+ },
+ "limits": [
+  {
+   "title": "Caption omission risk",
+   "text": "If a text caption omits an object that later leaves the recent window, the model cannot recover that missing detail from the text alone."
+  },
+  {
+   "title": "Pre-recording bottleneck",
+   "text": "The captioner must decide what information to record before knowing which specific questions future queries will ask."
+  }
+ ],
+ "quiz": [
+  {
+   "kind": "concept",
+   "question": "Why does converting historical video frames into text captions help prevent attention dilution?",
+   "options": [
+    "Text summaries replace massive grids of visual tokens with concise words, freeing up attention capacity for immediate observations.",
+    "Text captions completely delete all temporal information from the video stream.",
+    "Text captions force the neural network to disable all attention heads."
+   ],
+   "answer": 0,
+   "why": "Text summaries replace massive grids of visual tokens with concise words, freeing up attention capacity for immediate observations."
+  },
+  {
+   "kind": "apply",
+   "question": "If you were building a real-time assistant for long-term drone surveillance, how would you apply the idea of decoupled memory?",
+   "options": [
+    "Store continuous high-resolution video streams in memory forever without compression.",
+    "Turn off all visual sensors and rely entirely on pre-programmed flight paths.",
+    "Summarize past flight segments into compact text logs while streaming live camera frames for navigation."
+   ],
+   "answer": 2,
+   "why": "Decoupling historical summaries from live visual input maintains quick real-time reflexes while preserving access to past events."
+  },
+  {
+   "kind": "concept",
+   "question": "What is the primary advantage of training separate History and Realtime teachers rather than a single joint teacher?",
+   "options": [
+    "Separate teachers require twice as many graphics cards to execute during test time.",
+    "Separate teachers provide clean, isolated guidance without cross-source distraction or attention dilution.",
+    "Separate teachers eliminate the need for any student model training."
+   ],
+   "answer": 1,
+   "why": "Dedicated teachers provide unambiguous supervision targets tailored specifically to either past recall or present perception."
+  },
+  {
+   "kind": "concept",
+   "question": "Why does independent per-clip captioning outperform sequential chain-style memory summarization?",
+   "options": [
+    "It guarantees that every single pixel in the video is preserved losslessly.",
+    "It prevents early captioning mistakes from propagating and compounding into later summaries.",
+    "It requires the model to process all video frames simultaneously in a single massive step."
+   ],
+   "answer": 1,
+   "why": "Isolating each clip stops hallucinations in early text from corrupting descriptions of later events."
+  },
+  {
+   "kind": "result",
+   "question": "How does StreamDuo's decoupled distillation compare to standard streaming models that process raw historical frames alongside recent frames?",
+   "options": [
+    "It achieves higher accuracy across streaming benchmarks by eliminating attention dilution while retaining past context.",
+    "It achieves identical accuracy because text summaries cannot retain visual context.",
+    "It performs worse because text captions take up significantly more memory than raw video."
+   ],
+   "answer": 0,
+   "why": "StreamDuo outperforms standard unified inputs by isolating clean teacher targets and reducing attention dilution across visual tokens."
+  },
+  {
+   "kind": "apply",
+   "question": "When designing an AI assistant for monitoring a factory floor over an eight-hour shift, what is the main drawback of relying solely on generated text summaries for historical events?",
+   "options": [
+    "Text summaries cause the factory's visual sensors to run out of electrical power.",
+    "The language model permanently unlearns how to parse live video frames.",
+    "Specific visual details omitted during initial captioning cannot be retrieved later once raw frames are discarded."
+   ],
+   "answer": 2,
+   "why": "If a subtle detail was not captured in the summary text and its original video frames were discarded, that information is permanently lost."
+  }
+ ],
+ "glossary": [
+  {
+   "term": "Multimodal Large Language Models",
+   "meaning": "models that process interleaved visual and textual inputs for video understanding tasks"
+  },
+  {
+   "term": "Attention Dilution",
+   "meaning": "the phenomenon where appending extensive visual history causes the model to disperse its attention and degrade current perception"
+  },
+  {
+   "term": "Reverse KL Divergence",
+   "meaning": "a mathematical measure of the difference between two probability distributions that penalizes a student model for placing probability mass where the teacher has none"
+  },
+  {
+   "term": "History Teacher",
+   "meaning": "a specialized teacher context conditioned on compact semantic captions for explicit past recall without visual clutter"
+  },
+  {
+   "term": "Realtime Teacher",
+   "meaning": "a specialized teacher context conditioned only on recent frames for focused present perception without historical distraction"
+  },
+  {
+   "term": "Duo Supervision",
+   "meaning": "a supervision mechanism that constructs specialized History and Realtime teacher views and distills their guidance into a unified student"
+  },
+  {
+   "term": "On-Policy Self-Distillation",
+   "meaning": "a training paradigm that minimizes divergence from a student model to a frozen teacher model to align predictive distributions on the student's own inputs"
+  },
+  {
+   "term": "Evidence-Based Routing",
+   "meaning": "an offline verification process that checks which evidence sources support the correct answer to assign appropriate teacher views"
+  },
+  {
+   "term": "StreamDuo 56K",
+   "meaning": "a curated training dataset comprising 56,081 verified examples produced by applying the offline routing pipeline to public video QA datasets"
+  }
+ ],
+ "date": "2026-12-18",
+ "slug": "2026-12-18-harmonizing-past-and-present-via-self",
+ "model": "Gemini (gemini-flash-latest, gemini-flash-lite-latest)",
+ "paper": {
+  "title": "Harmonizing Past and Present: Streaming Video Understanding via Complementary On-Policy Self-Distillation",
+  "arxiv_id": "2612.26075",
+  "url": "https://arxiv.org/abs/2612.26075",
+  "upvotes": 42,
+  "authors": "Junwei Chen et al."
+ },
+ "notes": {
+  "removed_numbers": 0,
+  "source": "full text",
+  "why_this_paper": "It addresses a fundamental challenge in video understanding—balancing semantic long-term memory with fine-grained real-time perception—using an intuitive and highly transferable dual-teacher self-distillation mechanism."
+ },
+ "demo": {
+  "idea": 1,
+  "file": "demo.html",
+  "caption": "A live slider that adds historical video frames to an active query, letting you watch the attention heatmap on recent frames spread out and blur."
+ }
+}

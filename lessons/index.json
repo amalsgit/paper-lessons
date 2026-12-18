@@ -108,5 +108,60 @@
         "meaning": "A conditioning setup where prediction tokens can only attend to conditioning context tokens from the current or earlier time steps."
       }
     ]
+  },
+  {
+    "slug": "2026-12-18-harmonizing-past-and-present-via-self",
+    "date": "2026-12-18",
+    "path": "lessons/2026-12-18-harmonizing-past-and-present-via-self/",
+    "title": "Harmonizing Past and Present via Self-Distillation",
+    "subtitle": "Understand how separating historical text from recent video frames prevents attention distraction and improves streaming video reasoning.",
+    "paper_title": "Harmonizing Past and Present: Streaming Video Understanding via Complementary On-Policy Self-Distillation",
+    "arxiv_id": "2612.26075",
+    "minutes": 20,
+    "tags": [
+      "attention mechanisms",
+      "multimodal models",
+      "self-distillation",
+      "streaming video understanding"
+    ],
+    "model": "Gemini (gemini-flash-latest, gemini-flash-lite-latest)",
+    "glossary": [
+      {
+        "term": "Multimodal Large Language Models",
+        "meaning": "models that process interleaved visual and textual inputs for video understanding tasks"
+      },
+      {
+        "term": "Attention Dilution",
+        "meaning": "the phenomenon where appending extensive visual history causes the model to disperse its attention and degrade current perception"
+      },
+      {
+        "term": "Reverse KL Divergence",
+        "meaning": "a mathematical measure of the difference between two probability distributions that penalizes a student model for placing probability mass where the teacher has none"
+      },
+      {
+        "term": "History Teacher",
+        "meaning": "a specialized teacher context conditioned on compact semantic captions for explicit past recall without visual clutter"
+      },
+      {
+        "term": "Realtime Teacher",
+        "meaning": "a specialized teacher context conditioned only on recent frames for focused present perception without historical distraction"
+      },
+      {
+        "term": "Duo Supervision",
+        "meaning": "a supervision mechanism that constructs specialized History and Realtime teacher views and distills their guidance into a unified student"
+      },
+      {
+        "term": "On-Policy Self-Distillation",
+        "meaning": "a training paradigm that minimizes divergence from a student model to a frozen teacher model to align predictive distributions on the student's own inputs"
+      },
+      {
+        "term": "Evidence-Based Routing",
+        "meaning": "an offline verification process that checks which evidence sources support the correct answer to assign appropriate teacher views"
+      },
+      {
+        "term": "StreamDuo 56K",
+        "meaning": "a curated training dataset comprising 56,081 verified examples produced by applying the offline routing pipeline to public video QA datasets"
+      }
+    ]
   }
 ]
