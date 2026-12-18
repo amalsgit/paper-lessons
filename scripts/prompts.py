@@ -68,8 +68,14 @@ The paper's building blocks (from notes on the full paper):
 Concepts the learner has ALREADY studied in earlier lessons (id: name):
 {known}
 
-Choose 3-6 foundations: the building blocks someone needs to follow the paper, ordered so that every
-foundation only depends on earlier ones (most basic first). Include the general machine-learning
+Paper title: {title}
+
+Choose 3-7 foundations: the building blocks someone needs to follow the paper, ordered so that every
+foundation only depends on earlier ones (most basic first). Every technique NAMED in the title or the
+core idea must get its own foundation in its general form, after its prerequisites: for example a
+title with "on-policy self-distillation" needs "knowledge distillation" (teacher-student training),
+then "self-distillation" (teacher and student are the same model, given different inputs or
+settings), then "on-policy training" (learning from the model's own outputs rather than fixed examples). Include the general machine-learning
 ideas underneath the paper's own vocabulary: for example, a paper about "on-policy self-distillation"
 needs "teacher-student training" and "knowledge distillation" first, and a paper on a vision-language
 model needs "attention" and "transformers". Prefer general, reusable concepts over paper-specific ones.

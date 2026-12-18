@@ -259,7 +259,7 @@ def check_lesson(L):
 
 def check_foundations(F):
     if not isinstance(F, list) or not 2 <= len(F) <= 7 or not all(isinstance(f, dict) for f in F):
-        return ["need 3-6 foundations"]
+        return ["need 3-7 foundations"]
     return [e for e in check_lesson({"foundations": F}) if e.startswith("foundations")]
 
 
@@ -544,7 +544,7 @@ def main():
     log("Notes ready.")
 
     blocks = {k: notes.get(k) for k in ("core_idea", "underlying_concepts", "building_blocks", "models_used", "training")}
-    found_prompt = prompts.FOUNDATIONS.format(profile=cfg["learner_profile"], field=cfg["field_name"],
+    found_prompt = prompts.FOUNDATIONS.format(profile=cfg["learner_profile"], field=cfg["field_name"], title=paper["title"],
                                               blocks=json.dumps(blocks, ensure_ascii=False, indent=1),
                                               known=known_concepts_text(lib))
     F = link_known(gemini(cfg, found_prompt, temperature=0.4).get("foundations"), lib)
