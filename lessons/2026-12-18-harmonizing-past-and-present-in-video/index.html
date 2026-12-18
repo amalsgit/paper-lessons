@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harmonizing Past and Present in Video Understanding</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/site.css">
+</head>
+<body>
+<nav class="top" aria-label="Lesson sections"><div class="scroll" id="nav"></div></nav>
+<main id="main"><p class="band">Loading lesson…</p></main>
+<script id="data" type="application/json">{
+ "title": "Harmonizing Past and Present in Video Understanding",
+ "subtitle": "Learn how decoupling visual history into text summaries and distilling specialized views resolves attention conflicts in video streams.",
+ "minutes": 25,
+ "intro": [
+  "When we watch a live broadcast or assist someone in real time, we need to balance two competing mental tasks: remembering what happened minutes ago and closely tracking what is happening right this second. **Streaming video understanding**, the task where a computer answers questions about an ongoing, live video stream without knowing the future, faces this exact dilemma.",
+  "You might assume that feeding more past video frames directly into a multimodal network (a neural network that processes multiple types of data, such as images and text) would always help it remember better. Surprisingly, dumping raw past images into the input often ruins the model's ability to see what is happening right now, while slowing everything down.",
+  "This lesson explores why past and present clash inside attention-based networks (models that calculate how much focus to assign across different input tokens), and reveals how the paper StreamDuo resolves this tension by splitting the past into compact text notes and teaching itself with specialized, privileged teacher views (auxiliary expert models provided with cleaner or isolated data)."
+ ],
+ "tags": [
+  "computer vision",
+  "knowledge distillation",
+  "multimodal learning",
+  "video understanding"
+ ],
+ "ideas": [
+  {
+   "name": "Attention Dilution across Video History",
+   "headline": "Feeding too many past frames scatters the model's focus away from the present",
+   "body": [
+    "In an **attention mechanism**, every input token (a discrete chunk of text or visual patch data) computes a similarity score against every other token. These scores are converted into probabilities that sum to 1. When an **MLLM** processes an ongoing video, each visual frame adds hundreds of image tokens into memory. As the video grows, the number of historical tokens quickly dwarfs the handful of tokens representing the current moment.",
+    "Because the attention weights must sum to 1 across all tokens, adding thousands of past image tokens inevitably spreads the model's attention budget thinner. This spread is called **attention dilution**. When attention is diluted, the probability mass assigned to recent visual patches drops, causing the network to miss crucial, fine-grained details in the immediate present.",
+    "The paper measures this directly and discovers that replacing raw historical frames with compact textual descriptions prevents attention dilution. Text summaries capture the high-level semantic meaning of past events using only a fraction of the tokens, leaving the model's attention free to focus sharply on recent video frames."
+   ],
+   "analogy": "Imagine taking an exam while twenty people whisper every detail of what you ate for breakfast last week; their loud whispering drowns out the teacher currently explaining the question in front of you.",
+   "check": {
+    "question": "If an MLLM receives 1,000 historical image tokens alongside 50 current frame tokens, what is the primary risk to its perception of the current frame?",
+    "options": [
+     "The current tokens will overwrite the model's fixed parameter weights during inference.",
+     "The attention mechanism will disperse its probability budget across the past tokens, weakening focus on the current tokens.",
+     "The vocabulary size of the language model will shrink as context length increases."
+    ],
+    "answer": 1,
+    "why": "Because attention weights sum to 1, having an overwhelming majority of past tokens spreads the attention distribution thin, reducing the attention mass allocated to the current frame."
+   }
+  },
+  {
+   "name": "Specialized Privileged Views",
+   "headline": "Isolating past memory from present sight creates cleaner, expert signals",
+   "body": [
+    "When a single model is forced to inspect both messy visual history and rapid current frames at once, it struggles to process either well. However, we can create specialized viewpoints by deliberately withholding certain inputs. In machine learning, providing an auxiliary model with cleaner or isolated data that is unavailable to the main model is known as providing **privileged information**.",
+    "Instead of training one generalist, we can configure two specialized views from the same frozen backbone (a pretrained base model whose weights are locked and not modified during training). The first is a History teacher, which is shown only the user's question and short text captions of past events. Free from distracting current visual clutter, it excels at retrieving what happened earlier in the video. This is called **backward tracing**, which refers to reasoning about events that occurred in earlier video segments.",
+    "The second view is a Realtime teacher, which is shown only the user's question and the most recent video frames. Free from the burden of past history, its attention focuses entirely on immediate perceptual details. The paper shows that these two clean, decoupled views produce far sharper probability predictions than a single model trying to look at both inputs at the same time."
+   ],
+   "analogy": "Think of solving a mystery with two specialists: an archivist who only reads past case files without looking out the window, and a lookout who only watches the front door without reading the archive.",
+   "check": {
+    "question": "Why is the Realtime teacher given only recent frames rather than both historical text and recent frames?",
+    "options": [
+     "To give it a privileged temporal focus unburdened by any competing historical tokens.",
+     "Because text captions cannot be processed by an MLLM backbone.",
+     "To prevent the teacher from needing to compute attention weights."
+    ],
+    "answer": 0,
+    "why": "Excluding historical tokens removes competition for attention, allowing the Realtime teacher to dedicate its full attention mass to immediate visual details."
+   }
+  },
+  {
+   "name": "Evidence-Based Routing and On-Policy Self-Distillation",
+   "headline": "Route queries to the teacher that actually knows the answer, then align distributions",
+   "body": [
+    "Not every question in a video stream requires both past and present information. Some queries ask about an event that occurred five minutes ago, while others ask what the person on screen is holding right now. If you supervise a student with a teacher that lacks the information needed to answer the question, the teacher will produce wrong predictions and confuse the student.",
+    "To solve this, **evidence-based routing** tests each question beforehand. It checks whether the History view alone gets the question right, whether the Realtime view alone gets it right, or if both succeed. It then routes supervision only from the teacher (or teachers) proven to hold the correct evidence. Questions that neither can answer reliably are discarded.",
+    "Finally, the student model—which receives the unseparated raw frames—is trained via **on-policy self-distillation (OPSD)**. In OPSD, the student generates predictions along its own trajectory, and a loss penalizes discrepancies between the student's output distribution and the frozen teacher's output distribution. Using **reverse KL divergence**, which is a mode-seeking divergence measure, forces the student's predictions to match the sharp, decisive choices of the specialized teachers."
+   ],
+   "analogy": "When training an apprentice detective, you only have the archivist mentor them on cold cases, and only have the lookout mentor them on fleeing suspects, never pairing the apprentice with a mentor who does not know the facts of that case.",
+   "check": {
+    "question": "What would happen during training if evidence-based routing were removed and all questions were supervised by the History teacher alone?",
+    "options": [
+     "The student would learn faster because it only receives gradients from one loss function.",
+     "Questions requiring real-time visual details would receive incorrect or uninformed teacher distributions, corrupting student learning.",
+     "The reverse KL divergence would automatically become zero for all output tokens."
+    ],
+    "answer": 1,
+    "why": "A History teacher only receives past captions; if a question depends on an ongoing real-time action, its predictions will be uninformed, misleading the student."
+   }
+  }
+ ],
+ "together": {
+  "summary": [
+   "StreamDuo resolves the tension between past and present by splitting visual history into independent clip captions and retaining only raw frames for the recent window. It then uses evidence-based routing to supervise a unified student on raw video inputs using two specialized, frozen teacher views.",
+   "During training, the student is taught via on-policy self-distillation to match the decisive predictions of the History teacher on past events and the Realtime teacher on present events. At test time, the distilled model operates with low latency by taking precomputed captions and recent frames directly."
+  ],
+  "steps": [
+   {
+    "title": "Clip Captioning",
+    "role": "data",
+    "short": "Partition history into clips and generate independent text captions",
+    "detail": "Historical frames are partitioned into short chronological clips. A frozen MLLM captions each clip independently, avoiding compounding errors and allowing captions to be cached."
+   },
+   {
+    "title": "Construct Privileged Views",
+    "role": "teacher",
+    "short": "Create History and Realtime teacher contexts from frozen model",
+    "detail": "A History teacher is built receiving only the query and past captions. A Realtime teacher is built receiving only the query and recent video frames."
+   },
+   {
+    "title": "Evidence-Based Routing",
+    "role": "data",
+    "short": "Test query solvability offline to select appropriate teacher supervision",
+    "detail": "Each training query is evaluated under captions alone, recent frames alone, and combined inputs. Queries are matched to History supervision, Realtime supervision, or both."
+   },
+   {
+    "title": "Student Rollout",
+    "role": "student",
+    "short": "Feed full entangled video frames to the student model",
+    "detail": "The student model receives the query alongside unseparated raw historical and recent frames, generating its own response sequence (a student rollout) to handle full visual complexity."
+   },
+   {
+    "title": "Self-Distillation Loss",
+    "role": "loss",
+    "short": "Compute reverse KL divergence against routed teacher distributions",
+    "detail": "The student's token distribution at the first answer token is compared to the routed frozen teacher targets using reverse KL divergence to train student LoRA parameters."
+   },
+   {
+    "title": "Online Inference",
+    "role": "output",
+    "short": "Answer incoming streaming queries using captions and recent frames",
+    "detail": "At deployment, the student answers queries using cached historical captions and four recent frames without needing any teacher."
+   }
+  ]
+ },
+ "built_from": {
+  "summary": "StreamDuo is built upon the Qwen3-VL instruction-tuned backbone family, keeping the visual encoder and teacher copies frozen while adapting the student language model via LoRA.",
+  "parts": [
+   {
+    "name": "Qwen3-VL (4B, 8B)",
+    "what_it_is": "A pretrained multimodal large language model capable of processing interleaved vision and text.",
+    "role": "Serves as the base backbone for captioning, the frozen teacher views, and the student model.",
+    "status": "fine-tuned"
+   },
+   {
+    "name": "Visual Encoder",
+    "what_it_is": "The vision transformer component inside Qwen3-VL that converts image pixels into visual patch tokens.",
+    "role": "Encodes incoming video frames for captioning, teachers, and student.",
+    "status": "frozen"
+   },
+   {
+    "name": "Captioning Interface",
+    "what_it_is": "A frozen copy of the pretrained MLLM prompted to summarize short video clips into sentences.",
+    "role": "Converts historical frame segments into compact semantic text strings.",
+    "status": "frozen"
+   },
+   {
+    "name": "LoRA Adapters",
+    "what_it_is": "Small pairs of low-rank matrices injected into the attention layers of the language model.",
+    "role": "Trained parameters that adapt the student to resist distraction and resolve past queries.",
+    "status": "fine-tuned"
+   }
+  ],
+  "training": [
+   {
+    "title": "Offline Data Curation",
+    "detail": "Public video QA datasets are filtered via evidence-based routing, generating the 56,081 verified examples comprising StreamDuo 56K."
+   },
+   {
+    "title": "On-Policy Distillation",
+    "detail": "The student processes full visual frames while LoRA weights on its language model are updated to minimize reverse KL divergence against routed frozen teacher outputs."
+   }
+  ]
+ },
+ "insight": {
+  "question": "What happens if, instead of using two separate specialized teachers (History and Realtime), you train a single 'Joint' teacher that receives both historical captions and recent frames together?",
+  "options": [
+   "The Joint teacher outperforms specialized teachers because seeing all data simultaneously provides superior context.",
+   "The Joint teacher achieves identical performance because the total information provided is the same.",
+   "The Joint teacher underperforms the decoupled specialized teachers because it suffers from attention dilution across sources."
+  ],
+  "answer": 2,
+  "reveal": [
+   "You might intuitively assume that giving a teacher all available evidence—both past captions and current frames—would produce the strongest possible supervisory signal. But the experiment reveals the opposite: conditioning a single joint teacher on both inputs underperforms decoupled Duo Supervision by 1.28 points on 4B and 2.25 points on 8B on OVO-Bench, and by 0.72 and 1.60 points on StreamingBench.",
+   "When both inputs are combined in a single teacher, the model suffers from the very problem we set out to cure: cross-source distraction and diluted attention. Decoupling the teachers into specialized experts provides razor-sharp, decisive supervisory distributions that a joint teacher cannot match."
+  ],
+  "takeaway": "Providing a single model with all information at once can dilute its attention; specialized teachers with decoupled views provide sharper supervision than a unified teacher.",
+  "evidence": {
+   "caption": "Accuracy on OVO-Bench for Qwen3-VL-8B comparing single-source teachers, joint teacher, and decoupled Duo Supervision (Table 5)",
+   "unit": "%",
+   "bars": [
+    {
+     "label": "History Only (H)",
+     "value": 72.82,
+     "highlight": false
+    },
+    {
+     "label": "Realtime Only (R)",
+     "value": 71.6,
+     "highlight": false
+    },
+    {
+     "label": "Joint Teacher (H + R)",
+     "value": 72.26,
+     "highlight": false
+    },
+    {
+     "label": "Duo Supervision (Ours)",
+     "value": 74.51,
+     "highlight": true
+    }
+   ]
+  }
+ },
+ "results": {
+  "title": "Appending raw visual history degrades accuracy, while caption memory improves it",
+  "caption": "OVO-Bench training-free accuracy on Qwen3-VL-8B across different historical memory representations (Table 3)",
+  "unit": "%",
+  "bars": [
+   {
+    "label": "Recent frames only",
+    "value": 67.12,
+    "highlight": false
+   },
+   {
+    "label": "+ Raw Visual Memory",
+    "value": 64.49,
+    "highlight": false
+   },
+   {
+    "label": "+ Caption Memory",
+    "value": 71.77,
+    "highlight": true
+   }
+  ]
+ },
+ "limits": [
+  {
+   "title": "Irreversible Caption Omission",
+   "text": "The captioner must decide what to summarize before knowing future queries; if it omits a detail that leaves the recent frame window, the model cannot recover it from raw pixels."
+  },
+  {
+   "title": "Counterfactual Vulnerability",
+   "text": "Because the model relies heavily on text summaries, swapping an entity name in the captions (such as changing 'closet' to 'dresser') flips the prediction even when visual frames are unchanged."
+  }
+ ],
+ "quiz": [
+  {
+   "kind": "concept",
+   "question": "Why does the attention mechanism in an MLLM become less sensitive to current frames when many historical video frames are included in the prompt?",
+   "options": [
+    "Because the softmax operation normalizes attention weights to sum to 1, spreading attention mass over all tokens.",
+    "Because KV caching deletes current tokens whenever past tokens exceed a hardcoded length threshold.",
+    "Because LoRA adapter weights permanently decrease whenever long sequences are evaluated."
+   ],
+   "answer": 0,
+   "why": "Softmax requires all attention weights to sum to 1. As the denominator grows with hundreds or thousands of past image tokens, each token—including recent ones—receives less attention mass."
+  },
+  {
+   "kind": "concept",
+   "question": "What role does reverse KL divergence play during on-policy self-distillation in StreamDuo?",
+   "options": [
+    "It acts as a classification accuracy metric to discard low-scoring validation videos.",
+    "It directly updates the parameters of the frozen video captioner.",
+    "It acts as a mode-seeking loss function that aligns the student's output distribution with the sharp modes of the teacher."
+   ],
+   "answer": 2,
+   "why": "Reverse KL divergence is mode-seeking, driving the student's predictive distribution to match the primary high-confidence modes produced by the privileged teacher."
+  },
+  {
+   "kind": "apply",
+   "question": "Suppose you are designing an interactive visual assistant for a live cooking show. How would you apply the concept of decoupled privileged views?",
+   "options": [
+    "Retain every past camera frame in the active KV cache to ensure no ingredients are forgotten.",
+    "Create one teacher conditioned on concise written step summaries (for recipe history) and another conditioned on the live camera view (for current stove status).",
+    "Fine-tune the entire vision encoder using cross-entropy loss against recipe book text only."
+   ],
+   "answer": 1,
+   "why": "Decoupling provides clean historical semantic retrieval (what ingredients were added earlier) without diluting the visual attention needed to see what is cooking right now."
+  },
+  {
+   "kind": "concept",
+   "question": "Why are historical video clips captioned independently rather than autoregressively conditioned on past captions?",
+   "options": [
+    "Independent captioning prevents early hallucinations from cascading into later summaries and allows precomputed caching.",
+    "Autoregressive generation requires reverse KL divergence, which cannot be computed on text.",
+    "Independent captioning doubles the number of tokens required to describe each clip."
+   ],
+   "answer": 0,
+   "why": "Generating descriptions independently isolates each clip, preventing errors from accumulating and enabling captions to be computed and cached incrementally."
+  },
+  {
+   "kind": "result",
+   "question": "When evaluating streaming video models, what was the observed effect of appending raw historical video frames directly to the prompt compared to keeping only recent frames?",
+   "options": [
+    "Performance improved significantly because the model gained uninterrupted visual temporal continuity.",
+    "Performance remained identical because frozen language model attention heads ignore tokens beyond the recent window.",
+    "Accuracy degraded because historical visual tokens caused attention dilution and cross-temporal interference."
+   ],
+   "answer": 2,
+   "why": "The paper showed that appending raw visual history actually degraded accuracy compared to looking at recent frames alone, because thousands of past visual tokens dilute attention away from the present."
+  },
+  {
+   "kind": "concept",
+   "question": "Why does knowledge distillation using privileged information work well even when the teacher and student share the exact same underlying neural network weights?",
+   "options": [
+    "Because the teacher's weights are multiplied by a constant scalar factor during every forward pass.",
+    "Because the teacher receives a decoupled, cleaner input context that allows it to generate a higher-quality output distribution.",
+    "Because the student uses half-precision floating-point numbers while the teacher uses 64-bit precision."
+   ],
+   "answer": 1,
+   "why": "Privileged information lies in the input context: giving a frozen model clean, focused inputs enables it to output high-quality target distributions that teach the student."
+  },
+  {
+   "kind": "apply",
+   "question": "In a security monitoring stream, an alert question asks: 'Did the red car leave before the blue van arrived 10 minutes ago?' Which teacher view should evidence-based routing select?",
+   "options": [
+    "The History teacher view, because the event occurred in the distant past and is documented in chronological summaries.",
+    "The Realtime teacher view, because it monitors immediate movement at the gates.",
+    "Neither, because streaming models cannot answer comparative timing questions."
+   ],
+   "answer": 0,
+   "why": "The query requires backward tracing over events that occurred 10 minutes ago and have left the recent window, making the History teacher view the proper source of evidence."
+  }
+ ],
+ "glossary": [
+  {
+   "term": "Streaming Video Understanding (SVU)",
+   "meaning": "The process of an AI answering questions over an ongoing, unbounded video stream in real time under constrained memory."
+  },
+  {
+   "term": "Multimodal Large Language Model (MLLM)",
+   "meaning": "A model combining a vision encoder and a large language model to reason across visual frames and text inputs in a shared sequence."
+  },
+  {
+   "term": "Attention Dilution",
+   "meaning": "The dispersion of attention weights across an overwhelming number of tokens, reducing focus on critical current inputs."
+  },
+  {
+   "term": "Key-Value (KV) Caching",
+   "meaning": "A memory optimization technique that stores computed key and value states of past tokens to prevent redundant calculations during generation."
+  },
+  {
+   "term": "Backward Tracing",
+   "meaning": "A category of benchmark tasks testing a model's ability to retrieve and reason about events that happened in past segments of a video."
+  },
+  {
+   "term": "Privileged Information",
+   "meaning": "Extra, cleaner, or decoupled data made accessible to a teacher during training that is not formatted the same way for the student."
+  },
+  {
+   "term": "On-Policy Self-Distillation (OPSD)",
+   "meaning": "A training process where a model is optimized on its own predicted rollouts using supervisory targets from a privileged version of itself."
+  },
+  {
+   "term": "Reverse KL Divergence",
+   "meaning": "An asymmetric statistical divergence measure that penalizes the student for placing probability mass where the teacher has none, encouraging decisive predictions."
+  },
+  {
+   "term": "Low-Rank Adaptation (LoRA)",
+   "meaning": "A parameter-efficient fine-tuning method that freezes base model weights and trains small pairs of low-rank adapter matrices."
+  },
+  {
+   "term": "Evidence-Based Routing",
+   "meaning": "An offline filtering mechanism that evaluates which input sources (history, realtime, or both) correctly answer a question to assign appropriate teacher supervision."
+  },
+  {
+   "term": "Time-to-First-Token (TTFT)",
+   "meaning": "The latency between presenting an input to a language model and generating its very first output token."
+  },
+  {
+   "term": "Historical Hallucination Detection (HLD)",
+   "meaning": "An evaluation task testing whether a model correctly rejects claims about objects or events that never actually happened in past video segments."
+  }
+ ],
+ "foundations": [
+  {
+   "id": "attention-mechanism",
+   "name": "Attention Mechanism",
+   "level": "basic",
+   "one_liner": "A method that lets a model dynamically focus on the most relevant parts of an input sequence when processing each element.",
+   "prereqs": [],
+   "explain": [
+    "When reading a long sentence or watching a video, not every word or frame matters equally at every moment. Traditional neural networks processed inputs sequentially or compressed everything into a single fixed-size vector, which caused early details to fade away.",
+    "The **attention mechanism** solves this by letting each element look across all other elements and assign them importance weights. A word or video frame pulls information specifically from the parts that explain it best, rather than treating all inputs identically.",
+    "It works using three roles: a **Query** (what am I looking for?), a **Key** (what content do I have to offer?), and a **Value** (what information do I actually convey?). Comparing the Query against all Keys produces an attention score, which dictates how much of each Value to aggregate."
+   ],
+   "how_it_works": [
+    {
+     "step": "Compute dot products",
+     "detail": "Multiply the Query vector of the current item with the Key vectors of all candidate items to measure compatibility."
+    },
+    {
+     "step": "Scale and normalize",
+     "detail": "Divide scores by the square root of the key dimension to prevent extreme values, then apply the softmax function (a mathematical formula that converts arbitrary numbers into positive probabilities that sum to 1) so the weights sum to 1."
+    },
+    {
+     "step": "Weighted sum",
+     "detail": "Multiply each normalized attention weight by its corresponding Value vector and sum them up to produce the final output representation."
+    }
+   ],
+   "how_trained": [
+    "The linear projection matrices that transform raw inputs into Queries, Keys, and Values are initialized randomly and trained end-to-end via gradient descent.",
+    "During training, the model receives an input sequence and produces an output (such as predicting the next word). The loss penalizes wrong predictions, and backpropagation adjusts the Query, Key, and Value matrices so attention focuses on truly helpful tokens."
+   ],
+   "example": {
+    "setup": "Suppose a Query vector is q = [1, 0], and we have two tokens with Keys k1 = [1, 0], k2 = [0, 1], and Values v1 = [2, 4], v2 = [0, 8]. Scaling is omitted for simplicity.",
+    "steps": [
+     "Score token 1: q . k1 = (1 * 1) + (0 * 0) = 1",
+     "Score token 2: q . k2 = (1 * 0) + (0 * 1) = 0",
+     "Apply softmax: e^1 = 2.72, e^0 = 1.00; total = 3.72",
+     "Weight 1 = 2.72 / 3.72 = 0.73; Weight 2 = 1.00 / 3.72 = 0.27",
+     "Weighted sum: 0.73 * [2, 4] + 0.27 * [0, 8] = [1.46, 2.92] + [0, 2.16] = [1.46, 5.08]"
+    ],
+    "result": "The output [1.46, 5.08] leans heavily toward Token 1 because its Key matched the Query closely."
+   },
+   "analogy": "Imagine searching a library: your search term is the Query, the subject label on each book spine is the Key, and the actual text inside the book is the Value.",
+   "in_this_paper": "The paper inspects how attention weights spread over time, discovering that hundreds of historical video frames dilute attention away from the critical current frames.",
+   "check": {
+    "question": "If a Query matches Key A with a dot product of 5 and Key B with a dot product of 1, what happens to their attention weights?",
+    "options": [
+     "Key B receives more attention weight because lower scores are preferred.",
+     "Key A receives significantly higher attention weight after applying softmax.",
+     "Both keys receive equal weight because softmax normalizes everything to 0.5."
+    ],
+    "answer": 1,
+    "why": "Softmax monotonically turns higher compatibility scores into larger probability weights that sum to 1."
+   }
+  },
+  {
+   "id": "multimodal-llm",
+   "name": "Multimodal Large Language Models (MLLMs) and KV Caching",
+   "level": "core",
+   "one_liner": "A model that translates images or video frames into tokens so a language model can process them, using a cache to avoid recomputing past tokens.",
+   "prereqs": [
+    "attention-mechanism"
+   ],
+   "explain": [
+    "Large Language Models (LLMs)—deep learning systems trained to understand and generate text—excel at reasoning over text tokens. A **Multimodal Large Language Model (MLLM)** connects a vision encoder (a neural network, such as a vision transformer that processes image patches like text tokens) to an LLM so the model can read both words and visual inputs in a shared sequence.",
+    "A visual encoder cuts an image or video frame into a grid of small patches, projects each patch into a vector, and passes these visual vectors directly into the language model alongside text tokens.",
+    "When generating text autoregressively (one word or token after another), the model needs to attend to all preceding tokens. Instead of recomputing Keys and Values for every past frame and word at every step, **Key-Value (KV) Caching** stores these computed vectors in memory and only computes the new token."
+   ],
+   "how_it_works": [
+    {
+     "step": "Encode visual inputs",
+     "detail": "Pass video frames through a visual encoder to turn pixel patches into sequences of visual token embeddings."
+    },
+    {
+     "step": "Concatenate with text",
+     "detail": "Arrange the visual tokens and user prompt tokens in chronological order as a single sequence of vectors."
+    },
+    {
+     "step": "Store Key-Value states in cache",
+     "detail": "During the attention forward pass, save each token's Key and Value vectors into the KV cache in GPU memory."
+    },
+    {
+     "step": "Generate tokens step by step",
+     "detail": "For each new output token, compute its Query and attend over all past tokens retrieved directly from the KV cache."
+    }
+   ],
+   "how_trained": [
+    "MLLMs are pretrained on massive datasets of image-text pairs to align visual embeddings with word meanings.",
+    "They are then instruction-tuned (adapted using pairs of explicit user instructions and desired responses) on conversational and visual question-answering data using cross-entropy loss (a standard metric that measures the difference between predicted probabilities and target labels), teaching the model to output accurate text descriptions or answers based on the visual tokens provided."
+   ],
+   "example": {
+    "setup": "Consider a video stream processed frame by frame. Each frame produces 100 visual tokens. Each token stores a Key and Value vector of 10 numbers total.",
+    "steps": [
+     "Process Frame 1: Generate 100 tokens, storing 100 * 10 = 1,000 numbers in the KV cache.",
+     "Process Frame 2: Add 100 new tokens, increasing the cache to 2,000 numbers.",
+     "Process Frame 60: The cache now holds 60 * 1,000 = 60,000 numbers.",
+     "Query the model: Answering a question requires attending across all 6,000 cached tokens."
+    ],
+    "result": "As video length grows, the KV cache and attention computation grow linearly, quickly exhausting GPU memory during streaming."
+   },
+   "analogy": "Imagine transcribing a live courtroom: the visual encoder is a courtroom sketch artist translating scenes into flashcards, while the KV cache is the growing binder where you keep every previous card so you don't have to redraw past hours.",
+   "in_this_paper": "The paper uses MLLM backbones (like Qwen-VL) to understand video streams, tackling the issue that maintaining raw visual tokens in the KV cache over long video streams causes severe memory bloat.",
+   "check": {
+    "question": "Why does standard KV caching become problematic when processing long, continuous video streams?",
+    "options": [
+     "Visual tokens never generate Keys or Values, causing arithmetic underflow.",
+     "The cache accumulates tokens from every processed frame, causing memory usage and attention costs to explode.",
+     "The KV cache deletes the model's learned weights whenever a new frame arrives."
+    ],
+    "answer": 1,
+    "why": "Continuous video adds hundreds of visual tokens per second, making the KV cache grow linearly until GPU memory runs out."
+   }
+  },
+  {
+   "id": "kl-divergence",
+   "name": "Kullback-Leibler (KL) Divergence",
+   "level": "core",
+   "one_liner": "A statistical measure of how much one probability distribution differs from a reference probability distribution.",
+   "prereqs": [],
+   "explain": [
+    "When a neural network predicts a word or class, it outputs a probability distribution: a list of probabilities across all possible options that sum to 1. **Kullback-Leibler (KL) Divergence** measures the informational 'distance' or surprise encountered when using distribution Q to approximate distribution P.",
+    "KL divergence is asymmetric: `KL(P || Q)` (forward KL) is not equal to `KL(Q || P)` (reverse KL).",
+    "In **forward KL** `KL(P || Q)`, Q is penalized heavily if P places probability mass where Q places near zero. In **reverse KL** `KL(Q || P)`, Q is penalized if Q places probability mass where P places near zero, encouraging Q to be cautious and focus tightly on the most confident mode of P (mode-seeking behavior)."
+   ],
+   "how_it_works": [
+    {
+     "step": "Obtain two probability distributions",
+     "detail": "Let P and Q be probability distributions over the same set of discrete outcomes."
+    },
+    {
+     "step": "Compute log ratios",
+     "detail": "For each outcome i, compute the difference in log probabilities: `log(P(i)) - log(Q(i))`."
+    },
+    {
+     "step": "Weight by the base distribution",
+     "detail": "For reverse KL `KL(Q || P)`, multiply each log ratio `log(Q(i) / P(i))` by `Q(i)` and sum across all outcomes."
+    }
+   ],
+   "how_trained": [
+    "KL divergence is used directly as a training loss function. When training a student model Q to mimic a target model P, the model outputs logits (raw, unnormalized prediction scores) that are turned into probabilities via softmax.",
+    "The optimizer computes the gradients of the KL divergence with respect to the student's parameters, updating them to bring the student's predicted probability distribution closer to the target distribution."
+   ],
+   "example": {
+    "setup": "Suppose a model can output two tokens, A and B. Target distribution P = [0.9, 0.1] and student distribution Q = [0.6, 0.4]. Use natural log ln.",
+    "steps": [
+     "Log ratios for reverse KL: ln(Q(A)/P(A)) = ln(0.6 / 0.9) = ln(0.667) = -0.405",
+     "ln(Q(B)/P(B)) = ln(0.4 / 0.1) = ln(4.0) = +1.386",
+     "Weight by Q: Q(A) * (-0.405) = 0.6 * (-0.405) = -0.243",
+     "Weight by Q: Q(B) * (1.386) = 0.4 * 1.386 = +0.554",
+     "Sum: Reverse KL(Q || P) = -0.243 + 0.554 = 0.311"
+    ],
+    "result": "The divergence is 0.311. The penalty is dominated by token B, where the student placed 40% probability despite the target only having 10%."
+   },
+   "analogy": "Forward KL is like packing for every possible weather condition so you never get caught unprepared (mean-covering). Reverse KL is like dressing strictly for the single most likely forecast so you are definitely comfortable when it occurs (mode-seeking).",
+   "in_this_paper": "The student model is trained using reverse KL divergence to align its token probability predictions with those of the specialized frozen teacher models.",
+   "check": {
+    "question": "What happens in reverse KL divergence `KL(Q || P)` if the student Q assigns high probability to an answer where teacher P assigns near zero probability?",
+    "options": [
+     "The loss remains zero because teacher P is ignored.",
+     "The loss produces a very large penalty because `log(Q / P)` blows up when P is near zero.",
+     "The loss turns negative and speeds up training automatically."
+    ],
+    "answer": 1,
+    "why": "In reverse KL, if Q is non-zero where P is near zero, the ratio Q(x)/P(x) becomes huge, producing an enormous loss penalty that forces Q to drop that mode."
+   }
+  },
+  {
+   "id": "knowledge-distillation",
+   "name": "Knowledge Distillation and Privileged Information",
+   "level": "core",
+   "one_liner": "Training a model by having it match the probability predictions of a teacher model that has access to better or cleaner data.",
+   "prereqs": [
+    "multimodal-llm",
+    "kl-divergence"
+   ],
+   "explain": [
+    "Standard supervised learning trains a model using hard labels (e.g., 'dog' is 100%, 'cat' is 0%). However, hard labels hide rich relationships, such as the fact that a particular dog looks a little bit like a cat.",
+    "**Knowledge Distillation** trains a 'student' model to match the soft probability distribution generated by a 'teacher' model. These soft probabilities contain 'dark knowledge'—nuanced confidence rankings over wrong answers that teach the student why certain alternatives are plausible.",
+    "In **Privileged Information Distillation**, the teacher is given cleaner, richer, or pre-digested inputs (privileged views) that the student cannot access at test time. The student is fed raw, messy inputs but learns to produce the same high-quality predictions as the teacher."
+   ],
+   "how_it_works": [
+    {
+     "step": "Provide privileged input to teacher",
+     "detail": "Feed the teacher clean, summarized, or specialized information to generate its target probability distribution over output tokens."
+    },
+    {
+     "step": "Provide standard input to student",
+     "detail": "Feed the student the raw or unseparated inputs it will encounter in real-world deployment."
+    },
+    {
+     "step": "Compute distillation loss",
+     "detail": "Compare the student's output probability distribution with the teacher's distribution using KL divergence."
+    },
+    {
+     "step": "Update student only",
+     "detail": "Freeze the teacher and backpropagate the gradients only into the student network's weights."
+    }
+   ],
+   "how_trained": [
+    "The teacher model is usually a high-capacity model, or an existing model running on clean views, and its weights are kept completely frozen.",
+    "Only the student's parameters are updated during training. The loss function compares the student's predicted logits against the teacher's soft targets using KL divergence or cross-entropy."
+   ],
+   "example": {
+    "setup": "A student receives raw video. A teacher receives a privileged text summary. Vocabulary has 3 words: ['walked', 'ran', 'drove'].",
+    "steps": [
+     "Teacher outputs probabilities: P_teacher = [0.70, 0.28, 0.02]",
+     "Student currently outputs: P_student = [0.40, 0.40, 0.20]",
+     "Hard ground truth only says 'walked' (1.0, 0, 0), ignoring that 'ran' is much closer than 'drove'.",
+     "Distillation loss computes KL(P_student || P_teacher), penalizing the student for overestimating 'drove' (0.20 vs 0.02).",
+     "Gradients push the student distribution toward [0.70, 0.28, 0.02]."
+    ],
+    "result": "The student learns not just the correct answer, but the nuanced ranking of plausible alternatives."
+   },
+   "analogy": "A driving student practices on a rainy road with blind spots, while the instructor watches an overhead drone feed with clear view and coaches the student where to steer.",
+   "in_this_paper": "StreamDuo creates two specialized frozen teacher views—a History teacher given clean captions and a Realtime teacher given only recent frames—to supervise a single student model handling all raw frames.",
+   "check": {
+    "question": "What is the primary benefit of privileged information distillation?",
+    "options": [
+     "The student learns to make high-quality predictions from raw inputs by learning from a teacher that had access to cleaner, specialized views.",
+     "The teacher model automatically reduces its own parameter count to match the student.",
+     "The student is forced to output only 1.0 or 0.0 hard labels for every class."
+    ],
+    "answer": 0,
+    "why": "Privileged information allows the teacher to provide high-quality supervision from clean or summarized inputs, training the student to succeed even without those privileged inputs at test time."
+   }
+  },
+  {
+   "id": "lora",
+   "name": "Low-Rank Adaptation (LoRA)",
+   "level": "core",
+   "one_liner": "A parameter-efficient fine-tuning technique that adapts large neural networks by learning tiny low-rank update matrices instead of updating all weights.",
+   "prereqs": [],
+   "explain": [
+    "Fine-tuning a modern vision-language model with billions of parameters requires immense GPU memory because standard training tracks gradients and optimizer states for every single weight.",
+    "**Low-Rank Adaptation (LoRA)** is based on the insight that the change in weight matrices during task-specific adaptation has a very low 'intrinsic rank'—meaning the essential updates can be expressed using far fewer dimensions.",
+    "Instead of updating a huge weight matrix `W` directly, LoRA freezes `W` and adds a bypass made of two tiny matrices `A` and `B` multiplied together (`W_new = W + B * A`). During training, only `A` and `B` are updated, reducing trainable parameters by over 99%."
+   ],
+   "how_it_works": [
+    {
+     "step": "Freeze original weights",
+     "detail": "Keep the pretrained weight matrix `W` (size d x k) completely frozen so it requires no gradient calculations."
+    },
+    {
+     "step": "Introduce low-rank factor matrices",
+     "detail": "Create matrix `A` (size r x k) and matrix `B` (size d x r), where the rank `r` is a tiny integer like 8 or 16 (much smaller than d or k)."
+    },
+    {
+     "step": "Compute combined forward pass",
+     "detail": "For an input vector x, compute the output as `h = W * x + (B * A) * x * (alpha / r)`, where alpha is a constant scaling factor."
+    },
+    {
+     "step": "Optimize only adapters",
+     "detail": "Compute loss gradients exclusively with respect to `A` and `B`, leaving the base model untouched."
+    }
+   ],
+   "how_trained": [
+    "During training, inputs pass through both the frozen base layers and the LoRA adapter branches.",
+    "The loss (such as reverse KL divergence or cross-entropy) is computed at the output, and backpropagation calculates gradients only for matrices A and B.",
+    "After training, `B * A` can be permanently added back into `W`, resulting in zero extra inference latency."
+   ],
+   "example": {
+    "setup": "Suppose a model layer has dimension d = 4,096 and k = 4,096. We choose rank r = 4.",
+    "steps": [
+     "Original matrix W has 4,096 * 4,096 = 16,777,216 parameters.",
+     "Matrix A has 4 * 4,096 = 16,384 parameters.",
+     "Matrix B has 4,096 * 4 = 16,384 parameters.",
+     "Total trainable parameters with LoRA: 16,384 + 16,384 = 32,768 parameters.",
+     "Parameter reduction ratio: 32,768 / 16,777,216 = 0.00195 (over 99.8% reduction)."
+    ],
+    "result": "The model adapts effectively while tracking gradients for only 0.2% of the original parameter count."
+   },
+   "analogy": "Instead of reprinting an entire 1,000-page textbook to make minor updates, you attach a small transparent sticky note to each page with just the corrections written on it.",
+   "in_this_paper": "StreamDuo keeps the vision encoder and base LLM frozen, training only LoRA adapter parameters on the student's language model during self-distillation.",
+   "check": {
+    "question": "Why does LoRA save substantial GPU memory during training?",
+    "options": [
+     "It replaces all floating-point numbers with integers.",
+     "It skips the forward pass entirely for visual tokens.",
+     "It freezes the massive base weight matrices and computes gradients and optimizer states only for tiny low-rank adapter matrices."
+    ],
+    "answer": 2,
+    "why": "By freezing the main weights and training only the low-rank matrices A and B, LoRA eliminates the need to store massive optimizer states and gradients for the full base model."
+   }
+  }
+ ],
+ "date": "2026-12-18",
+ "slug": "2026-12-18-harmonizing-past-and-present-in-video",
+ "model": "Gemini (gemini-flash-latest)",
+ "paper": {
+  "title": "Harmonizing Past and Present: Streaming Video Understanding via Complementary On-Policy Self-Distillation",
+  "arxiv_id": "2612.26075",
+  "url": "https://arxiv.org/abs/2612.26075",
+  "upvotes": 42,
+  "authors": "Junwei Chen et al."
+ },
+ "notes": {
+  "removed_numbers": 0,
+  "source": "full text",
+  "why_this_paper": "chosen by hand"
+ },
+ "demo": {
+  "where": "idea",
+  "index": 0,
+  "file": "demo.html",
+  "caption": "A live interactive slider controlling the number of historical visual tokens versus current tokens, displaying a visual pie chart of attention mass and an image patch showing blurriness on the current frame as attention dilutes."
+ }
+}</script>
+<script src="../../assets/concept.js"></script>
+<script>
+{
+const L=JSON.parse(document.getElementById('data').textContent);
+const {esc,md,paras}=PL;
+const KEY='lesson:'+L.slug;
+let st={};try{st=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
+st.quiz=st.quiz||{};st.checks=st.checks||{};st.done=st.done||{};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+
+const secs=[];
+let nsec=0;
+const sec=(id,label,html)=>{secs.push([id,label]);return `<section class="band${++nsec%2?' alt':''}" id="${id}"><div class="in">${html}</div></section>`};
+const demoFor=(where,i,name)=>{const D=L.demo;if(!D||(D.where||'idea')!==where||(D.index??D.idea)!==i)return '';
+ return `<figure style="margin:18px 0 0"><iframe class="demo" src="${esc(D.file||'demo.html')}" title="Interactive demo: ${esc(name)}" sandbox="allow-scripts" loading="lazy"></iframe><figcaption class="meta" style="margin:6px 0 0">${md(D.caption||'Try it: an interactive demo written for this lesson.')}</figcaption></figure>`};
+const check=(k,c)=>c?`<div style="margin-top:22px"><h3>Quick check: ${md(c.question)}</h3>${opts(k,c.options)}</div>`:'';
+const opts=(name,o)=>`<div class="opts" data-g="${name}">${o.map((t,j)=>`<button data-j="${j}">${md(t)}</button>`).join('')}</div><p class="fb" hidden></p>`;
+const bars=(b,unit)=>{const m=Math.max(...b.bars.map(x=>Math.abs(+x.value)||0))*1.1||1;
+ return `<div class="bars">${b.bars.map(x=>`<div class="bar"><div class="nm">${md(x.label)}</div><div class="r ${x.highlight?'a':''}" title="${esc(x.label)}: ${esc(x.value)}${esc(unit||'')}"><i style="width:${Math.abs(+x.value)/m*100}%"></i>${esc(x.value)}${esc(unit||'')}</div></div>`).join('')}</div>`};
+
+let h='';
+const p=L.paper||{};
+h+=`<section class="band" id="top"><div class="in">
+<h1>${md(L.title)}</h1>
+<div class="meta">${esc(L.date)} · from <a href="${esc(p.url)}">${md(p.title)}</a>${p.upvotes?` · ${esc(p.upvotes)} upvotes on Hugging Face`:''}${L.minutes?` · about ${esc(L.minutes)} minutes`:''}</div>
+<p class="big">${md(L.subtitle)}</p>
+<div style="margin-top:16px">${paras(L.intro)}</div>
+${(L.tags||[]).length?`<div class="btns" style="gap:6px">${L.tags.map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div>`:''}
+</div></section>`;
+
+/* foundations: the textbook concepts under the paper, taught from the basics */
+const Fd=L.foundations||[];
+const fname=id=>{const f=Fd.find(x=>x.id===id);return f?`<a href="#f-${esc(id)}">${esc(f.name)}</a>`:`<a href="../../concepts.html#${esc(id)}">${esc(id.replace(/-/g,' '))}</a>`};
+if(Fd.length){
+ h+=sec('basics','Start here',`
+<h2>Start here: the basics behind this paper</h2>
+<p>The paper takes these ideas for granted. Each one is taught from scratch, in order, so every step only uses what came before.${Fd.some(f=>f.known)?' Dashed ones you studied in an earlier lesson: they get a quick refresher.':''}</p>
+<ol class="path">${Fd.map((f,i)=>`${i?'<li class="arr" aria-hidden="true">→</li>':''}<li><a href="#f-${esc(f.id)}" class="${f.known?'known':''}">${i+1}. ${esc(f.name)}</a></li>`).join('')}</ol>
+<p class="meta" style="margin-top:14px">Every concept is also saved in your <a href="../../concepts.html">concept library</a>.</p>`);
+ Fd.forEach((f,i)=>{
+  const head=`<p class="kicker">Basics ${i+1} of ${Fd.length}${f.known?'<span class="tag">already studied</span>':f.level?`<span class="tag">${esc(f.level)}</span>`:''}</p>`;
+  const paper=f.in_this_paper?`<div class="inpaper"><b>In this paper.</b> ${md(f.in_this_paper)}</div>`:'';
+  const pre=(f.prereqs||[]).length?`<p class="prereq">Builds on: ${f.prereqs.map(fname).join(', ')}</p>`:'';
+  h+=sec('f-'+f.id,`Basics · ${f.name}`,f.known?`${head}<h2>${md(f.name)}</h2>
+<p class="big">${md(f.recap)}</p>${paper}
+${f.full?`<details class="again"><summary>Show the full explanation again</summary>${PL.body(f.full)}</details>`:''}
+<p style="margin-top:12px"><a href="../../concepts.html#${esc(f.id)}">Open in your concept library →</a></p>`
+  :`${head}<h2>${md(f.name)}</h2>${f.one_liner?`<p class="big" style="margin-bottom:16px">${md(f.one_liner)}</p>`:''}${pre}
+${PL.body(f,demoFor('foundation',i,f.name))}${paper}${check('f'+i,f.check)}`);
+ });
+}
+
+(L.ideas||[]).forEach((d,i)=>{
+ h+=sec('idea'+(i+1),`${i+1} · ${d.name}`,`
+${Fd.length?'<p class="kicker">The paper’s idea</p>':''}<h2>Idea ${i+1} · ${md(d.name)}${d.headline?`: ${md(d.headline)}`:''}</h2>
+${paras(d.body)}
+${d.analogy?`<div class="read" style="max-width:760px"><b>Analogy.</b> ${md(d.analogy)}</div>`:''}
+${demoFor('idea',i,d.name)}
+${check('c'+i,d.check)}`);
+});
+
+const T=L.together;
+if(T&&T.steps&&T.steps.length){
+ h+=sec('together','Putting it together',`
+<h2>Putting it together: how the paper uses these ideas</h2>
+${paras(T.summary)}
+<div class="pipe" id="pipe">${T.steps.map((s,i)=>`<button class="node" data-i="${i}"><small>Step ${i+1}${s.role?` · ${esc(s.role)}`:''}</small><b>${md(s.title)}</b>${md(s.short||'')}</button>`).join('')}</div>
+<div class="stepbox"><div class="n" id="sn">1</div><div><h3 id="stt"></h3><p id="stx" style="margin:0"></p></div>
+<div class="btns"><button id="sp">← Back</button><button id="sf">Next →</button></div></div>`);
+}
+
+const B=L.built_from;
+if(B&&((B.parts||[]).length||(B.training||[]).length)){
+ h+=sec('built','Built from',`
+<h2>What it’s built from, and how it’s trained</h2>
+${paras(B.summary)}
+${(B.parts||[]).length?`<div class="parts">${B.parts.map(x=>`<div class="card"><h3>${md(x.name)}${PL.status(x.status)}</h3><p>${md(x.what_it_is)}</p>${x.role?`<p><b>Job here:</b> ${md(x.role)}</p>`:''}</div>`).join('')}</div>`:''}
+${(B.training||[]).length?`<h3>Training, step by step</h3><ol class="steps">${B.training.map(s=>`<li><b>${md(s.title)}.</b> ${md(s.detail)}</li>`).join('')}</ol>`:''}`);
+}
+
+const I=L.insight;
+if(I){
+ h+=sec('insight','Key insight',`
+<h2>The key insight: make a prediction first</h2>
+<p><b>${md(I.question)}</b></p>
+${opts('ins',I.options)}
+<div id="insR" hidden style="margin-top:14px">
+${paras(I.reveal)}
+${I.evidence&&I.evidence.bars&&I.evidence.bars.length?`<div class="card" style="max-width:820px"><h3>${md(I.evidence.caption)}</h3>${bars(I.evidence,I.evidence.unit)}</div>`:''}
+${I.takeaway?`<p style="margin-top:14px"><b>Takeaway:</b> ${md(I.takeaway)}</p>`:''}
+</div>`);
+}
+
+const R=L.results;
+if(R&&R.bars&&R.bars.length>1){
+ h+=sec('results','Evidence',`<h2>${md(R.title)}</h2><p style="color:var(--sub);font-size:15px">${md(R.caption)}</p>${bars(R,R.unit)}`);
+}
+
+if((L.limits||[]).length){
+ h+=sec('limits','Limits',`<h2>Where the idea stops working</h2><ul>${L.limits.map(x=>`<li><b>${md(x.title)}.</b> ${md(x.text)}</li>`).join('')}</ul>`);
+}
+
+if((L.quiz||[]).length){
+ h+=sec('quiz','Quiz',`<div style="display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap"><h2 style="margin:0">Check yourself</h2><span class="score" id="score">0/${L.quiz.length}</span></div>
+${L.quiz.map((q,i)=>`<div class="q"><h3>${i+1}. ${md(q.question)}</h3>${opts('q'+i,q.options)}</div>`).join('')}
+<button id="qreset">Reset quiz</button>`);
+}
+
+if((L.glossary||[]).length){
+ h+=sec('cards','Flashcards',`<h2>Flashcards for today’s terms</h2><p>Say the meaning out loud, then tap to check.</p>
+<div class="flash" id="flash">${L.glossary.map((g,i)=>`<button class="fc" data-i="${i}" aria-expanded="false"><b>${md(g.term)}</b><span>Tap to reveal</span></button>`).join('')}</div>`);
+}
+
+h+=`<footer class="band"><div class="in"><p>Concepts taught from the full text of <a href="${esc(p.url)}">${md(p.title)}</a>${p.authors?` (${esc(p.authors)})`:''}. Written automatically by ${esc(L.model||'an AI model')}, so it can contain mistakes: check anything important against the paper. ${L.notes&&L.notes.removed_numbers?`${esc(L.notes.removed_numbers)} number(s) that couldn’t be found in the paper were removed.`:'Every chart number was found in the paper text.'}</p><p><a href="../../">← All lessons</a> · <a href="../../concepts.html">Concept library</a> · <a href="../../glossary.html">Glossary</a></p></div></footer>`;
+
+document.getElementById('main').innerHTML=h;
+document.getElementById('nav').innerHTML=`<a href="../../">← All lessons</a>`+secs.map(([id,l])=>`<a href="#${id}" data-s="${id}">${esc(l)}</a>`).join('');
+const markNav=()=>document.querySelectorAll('#nav a[data-s]').forEach(a=>a.classList.toggle('done',!!st.done[a.dataset.s]));
+const done=s=>{st.done[s]=1;save();markNav()};
+
+/* answer groups: ideas' checks, insight, quiz */
+const groups={};
+Fd.forEach((f,i)=>{if(f.check&&!f.known)groups['f'+i]={q:f.check,sec:'f-'+f.id,store:'checks'}});
+(L.ideas||[]).forEach((d,i)=>{if(d.check)groups['c'+i]={q:d.check,sec:'idea'+(i+1),store:'checks'}});
+if(I)groups.ins={q:{answer:I.answer,why:''},sec:'insight',store:'insight'};
+(L.quiz||[]).forEach((q,i)=>groups['q'+i]={q,sec:null,store:'quiz',i});
+const getA=(g,k)=>g.store==='quiz'?st.quiz[g.i]:g.store==='checks'?st.checks[k]:st.insight;
+const setA=(g,k,v)=>{if(g.store==='quiz')st.quiz[g.i]=v;else if(g.store==='checks')st.checks[k]=v;else st.insight=v};
+const show=k=>{const g=groups[k],a=getA(g,k);if(a==null)return;const box=document.querySelector(`[data-g="${k}"]`);if(!box)return;
+ box.querySelectorAll('button').forEach(b=>{const j=+b.dataset.j;b.classList.toggle('right',j===g.q.answer);b.classList.toggle('wrong',j===a&&a!==g.q.answer);b.disabled=true});
+ if(k==='ins'){document.getElementById('insR').hidden=false;return}
+ const f=box.nextElementSibling;f.hidden=false;f.innerHTML=(a===g.q.answer?'<b>Correct.</b> ':'<b>Not quite.</b> ')+md(g.q.why||'')};
+const score=()=>{if(!(L.quiz||[]).length)return;const n=L.quiz.filter((q,i)=>st.quiz[i]===q.answer).length,a=Object.keys(st.quiz).length;
+ document.getElementById('score').textContent=`${n}/${L.quiz.length}`;st.score=n;st.total=L.quiz.length;st.answered=a;save();if(a===L.quiz.length)done('quiz')};
+document.getElementById('main').addEventListener('click',e=>{const b=e.target.closest('.opts button');if(!b)return;const k=b.parentElement.dataset.g,g=groups[k];if(!g||getA(g,k)!=null)return;
+ setA(g,k,+b.dataset.j);save();show(k);if(g.sec)done(g.sec);score()});
+Object.keys(groups).forEach(show);score();
+const qr=document.getElementById('qreset');
+if(qr)qr.addEventListener('click',()=>{st.quiz={};delete st.done.quiz;save();markNav();document.querySelectorAll('[data-g^="q"]').forEach(box=>{box.querySelectorAll('button').forEach(b=>{b.disabled=false;b.classList.remove('right','wrong')});box.nextElementSibling.hidden=true});score()});
+
+/* step-through */
+if(T&&T.steps&&T.steps.length){let si=0;const nodes=[...document.querySelectorAll('#pipe .node')];
+ const sh=()=>{nodes.forEach((n,i)=>n.classList.toggle('on',i===si));const s=T.steps[si];
+  document.getElementById('sn').textContent=si+1;document.getElementById('stt').innerHTML=md(s.title);document.getElementById('stx').innerHTML=md(s.detail||s.short||'');
+  document.getElementById('sp').disabled=si===0;document.getElementById('sf').textContent=si===T.steps.length-1?'Start again ↺':'Next →';if(si===T.steps.length-1)done('together')};
+ nodes.forEach((n,i)=>n.addEventListener('click',()=>{si=i;sh()}));
+ document.getElementById('sp').addEventListener('click',()=>{if(si>0){si--;sh()}});
+ document.getElementById('sf').addEventListener('click',()=>{si=si===T.steps.length-1?0:si+1;sh()});sh()}
+
+/* flashcards */
+const fl=document.getElementById('flash');
+if(fl)fl.addEventListener('click',e=>{const b=e.target.closest('.fc');if(!b)return;const g=L.glossary[+b.dataset.i],o=b.classList.toggle('open');
+ b.setAttribute('aria-expanded',o);b.querySelector('span').innerHTML=o?md(g.meaning):'Tap to reveal';if(fl.querySelectorAll('.open').length===L.glossary.length)done('cards')});
+['results','limits','basics','built',...Fd.filter(f=>f.known).map(f=>'f-'+f.id)].forEach(id=>{const el=document.getElementById(id);if(el){const ob=new IntersectionObserver((en)=>{if(en[0].isIntersecting){done(id);ob.disconnect()}},{threshold:.4});ob.observe(el)}});
+/* demo frames report their height so nothing is cut off */
+addEventListener('message',e=>{const f=[...document.querySelectorAll('iframe.demo')].find(x=>x.contentWindow===e.source);
+ if(f&&e.data&&e.data.type==='demo-height'&&+e.data.h>0)f.style.height=Math.min(1600,Math.max(320,+e.data.h+4))+'px'});
+markNav();
+if(location.hash){const t=document.querySelector(location.hash);if(t)t.scrollIntoView()}
+}
+</script>
+</body>
+</html>
