@@ -30,6 +30,24 @@ def main():
                   dict(q, kind="detail"), dict(q, kind="apply")]}
     assert g.tidy_quiz(T) == 2 and [x["kind"] for x in T["quiz"]] == ["concept", "apply", "result", "apply"], T
 
+    # foundations: validated, linked to the concept library, logged, and unlogged on replace
+    assert g.check_foundations(L["foundations"]) == []
+    broken = [dict(L["foundations"][0], how_trained=[])]
+    assert g.check_foundations(broken * 3) and g.check_foundations("nope")
+    lib = [{"id": "attention", "name": "Attention", "one_liner": "weighted averaging", "explain": ["full text"],
+            "lessons": [{"slug": "old", "date": "2026-12-01", "title": "Old", "in_this_paper": ""}]}]
+    F = g.link_known(json.loads(json.dumps(L["foundations"])), lib)
+    assert F[1]["full"]["explain"] == ["full text"] and "lessons" not in F[1]["full"], F[1]
+    ghost = g.link_known([{"id": "x", "name": "Not in library", "known": True, "recap": "r"}], lib)
+    assert ghost[0]["known"] is False and g.check_foundations(ghost * 3), "a fake 'known' concept must need a full entry"
+    T = {"slug": "new", "date": "2026-12-18", "title": "New", "foundations": F}
+    assert g.log_concepts(T, lib) == 1 and len(lib) == 2
+    assert [u["slug"] for u in g.find_concept(lib, {"id": "attention"})["lessons"]] == ["old", "new"]
+    assert g.find_concept(lib, {"name": "Teacher-student training"})["first_seen"] == "new"
+    lib = g.unlog_lesson("new", lib)
+    assert [c["id"] for c in lib] == ["attention"], lib
+    L["foundations"] = F
+
     removed = g.ground_numbers(L, PAPER_TEXT)
     assert removed == 1, removed
     assert [b["value"] for b in L["results"]["bars"]] == [28.88, 33.04, 46.69]
@@ -37,7 +55,7 @@ def main():
     L.pop("demo_idea")
     L.update({"date": "2026-12-17", "slug": "2026-12-17-test", "model": "test",
               "paper": {"title": "360°-JEPA", "arxiv_id": "2612.22573", "url": "https://arxiv.org/abs/2612.22573", "upvotes": 159, "authors": "Zhang et al."},
-              "notes": {"removed_numbers": removed}, "demo": {"idea": 0, "file": "demo.html", "caption": "Drag the slider."}})
+              "notes": {"removed_numbers": removed}, "demo": {"where": "foundation", "index": 0, "file": "demo.html", "caption": "Drag the slider."}})
     out = pathlib.Path(tempfile.mkdtemp()) / "lessons" / L["slug"]
     g.render(L, out)
     (out / "demo.html").write_text(g.add_height_reporter(DEMO.replace("<body ", '<body><div style="height:900px">tall demo</div><span ', 1)))
@@ -45,7 +63,8 @@ def main():
         "".join(f'<text x="{i*150}" y="300" font-size="40">label{i}</text>' for i in range(12)) + "</svg></body>"
     (out / "tiny.html").write_text(tiny)
     (out.parent.parent / "assets").mkdir()
-    (out.parent.parent / "assets" / "site.css").write_text((ROOT / "assets" / "site.css").read_text())
+    for f in ("site.css", "concept.js"):
+        (out.parent.parent / "assets" / f).write_text((ROOT / "assets" / f).read_text())
     (out / "broken.html").write_text("<!DOCTYPE html><body><script>nope(</script><p>x</p></body>")
 
     res = g.browser_check([out / "index.html"], "lesson")

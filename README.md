@@ -1,19 +1,26 @@
 # Paper lessons
 
 A daily, hands-on lesson on the **concepts** behind a trending research paper in your field.
-Every lesson is saved on a website you own, with a searchable archive and a growing glossary.
+Every lesson is saved on a website you own, with a searchable archive, a concept library of
+everything you've learned from the basics up, and a growing glossary.
 
 **How it works, every morning:**
 
 1. GitHub Actions finds the top trending papers in your field on Hugging Face Papers and arXiv.
 2. Gemini picks the one that teaches the most useful concept, and reads its **full text**.
-3. Gemini writes study notes (with exact numbers and quotes), then a concept-first lesson: ideas
-   with analogies and quick checks, a step-through of how the paper uses them, a guess-the-finding
-   question, a quiz and flashcards.
+3. Gemini writes study notes (with exact numbers and quotes, the models the paper builds on and
+   how it is trained). Then it teaches the **basics** the paper takes for granted (for example
+   attention, teacher-student training, distillation), from scratch and in order: how each works
+   step by step, how it's trained, and a small worked example with numbers. A basic you met in an
+   earlier lesson gets a short refresher and a link instead of a repeat.
+   Then comes a concept-first lesson on the paper's own ideas: analogies and quick checks, a step-through of how the paper uses them, a guess-the-finding
+   question, what the system is built from (which parts are frozen, fine-tuned or trained from
+   scratch) and how it's trained, a quiz and flashcards.
 4. Any chart number that can't be found in the paper is removed.
 5. Gemini also writes one small interactive demo. It's tested in a real browser; if it breaks,
    the lesson is published without it.
-6. The lesson is added to the site, which GitHub Pages publishes.
+6. The lesson is added to the site, and every new basic is logged in the concept library
+   (`concepts/index.json`, shown on `concepts.html`). GitHub Pages publishes the site.
 
 Costs nothing within Gemini's free tier and GitHub's free plan for public repositories.
 
@@ -46,10 +53,13 @@ and GitHub emails you about it.
 
 ```
 index.html               the archive home page
+concepts.html            the concept library: every basic taught, in full, with where you met it
+concepts/index.json      the concept library's data (added to by each lesson)
 glossary.html            every term from every lesson
 lessons/index.json       list of lessons (the home page and glossary read this)
 lessons/<date>-<name>/   one lesson: index.html, lesson.json, optional demo.html
 template/lesson.html     the page every generated lesson uses
+assets/concept.js        how a concept is drawn (shared by lessons and the library)
 scripts/generate.py      the daily pipeline
 scripts/prompts.py       the instructions given to Gemini
 scripts/check_pages.cjs  opens pages in a headless browser and reports errors

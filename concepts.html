@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Concept library · Paper lessons</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<nav class="top"><div class="scroll"><a href="./">Lessons</a><a href="concepts.html">Concepts</a><a href="glossary.html">Glossary</a></div></nav>
+<header class="band">
+<div class="in">
+<h1>Concept library</h1>
+<p class="big">Every basic concept your lessons have taught, explained from scratch, with the papers where you met it.</p>
+<p class="meta" id="count"></p>
+<label for="q" class="meta" style="display:block;margin-bottom:6px">Search concepts</label>
+<input type="search" id="q" placeholder="e.g. attention, distillation">
+<div class="btns" id="lv" style="gap:6px;margin-top:12px"></div>
+</div>
+</header>
+<main class="band alt"><div class="in" id="list"><p>Loading…</p></div></main>
+<script src="assets/concept.js"></script>
+<script>
+{
+const {esc,md}=PL;
+const LEVELS=['basic','core','advanced'];
+let all=[],level='';
+const byId=id=>all.find(c=>c.id===id);
+const card=c=>{const k=c.check;
+ return `<details class="concept" id="${esc(c.id)}">
+<summary><h2>${md(c.name)}</h2> ${c.level?`<span class="tag">${esc(c.level)}</span>`:''}<p style="margin:6px 0 0">${md(c.one_liner)}</p>
+<p class="meta" style="margin:4px 0 0">Met in ${c.lessons.length} lesson${c.lessons.length===1?'':'s'}</p></summary>
+<div style="margin-top:16px">
+${(c.prereqs||[]).length?`<p class="prereq">Builds on: ${c.prereqs.map(p=>{const x=byId(p);return x?`<a href="#${esc(p)}">${esc(x.name)}</a>`:esc(p.replace(/-/g,' '))}).join(', ')}</p>`:''}
+${PL.body(c)}
+${k&&k.options?`<div style="margin-top:20px"><h3>Quick check: ${md(k.question)}</h3><div class="opts" data-a="${+k.answer}">${k.options.map((o,j)=>`<button data-j="${j}">${md(o)}</button>`).join('')}</div><p class="fb" hidden>${md(k.why)}</p></div>`:''}
+<h3 style="margin-top:20px">Where you met it</h3>
+<ul>${c.lessons.map(u=>`<li><a href="lessons/${esc(u.slug)}/">${esc(u.title)}</a> <span class="meta">(${esc(u.date)})</span>${u.in_this_paper?`: ${md(u.in_this_paper)}`:''}</li>`).join('')}</ul>
+</div></details>`};
+const draw=()=>{const q=document.getElementById('q').value.trim().toLowerCase();
+ const hit=all.filter(c=>(!level||c.level===level)&&(!q||[c.name,c.one_liner,...(c.explain||[])].join(' ').toLowerCase().includes(q)));
+ const rank=c=>{const i=LEVELS.indexOf(c.level);return i<0?1:i};
+ hit.sort((a,b)=>rank(a)-rank(b)||a.name.localeCompare(b.name));
+ document.getElementById('list').innerHTML=hit.length?hit.map(card).join(''):'<p>No concepts match.</p>';
+ if(location.hash){const t=document.getElementById(decodeURIComponent(location.hash.slice(1)));if(t&&t.tagName==='DETAILS'){t.open=true;t.scrollIntoView()}}};
+document.getElementById('list').addEventListener('click',e=>{const b=e.target.closest('.opts button');if(!b)return;const box=b.parentElement,a=+box.dataset.a,j=+b.dataset.j;
+ box.querySelectorAll('button').forEach(x=>{x.disabled=true;x.classList.toggle('right',+x.dataset.j===a);x.classList.toggle('wrong',x===b&&j!==a)});
+ const f=box.nextElementSibling;f.hidden=false;f.innerHTML=(j===a?'<b>Correct.</b> ':'<b>Not quite.</b> ')+f.innerHTML});
+const lv=document.getElementById('lv');
+lv.innerHTML=['','basic','core','advanced'].map(l=>`<button data-l="${l}" aria-pressed="${l===''}">${l||'All'}</button>`).join('');
+lv.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;level=b.dataset.l;lv.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));draw()});
+document.getElementById('q').addEventListener('input',draw);
+addEventListener('hashchange',draw);
+fetch('concepts/index.json',{cache:'no-store'}).then(r=>r.ok?r.json():[]).catch(()=>[]).then(list=>{all=list;
+ document.getElementById('count').textContent=all.length?`${all.length} concept${all.length===1?'':'s'} so far. Basic ones first.`:'No concepts yet: they are added with each new lesson.';draw()});
+}
+</script>
+</body>
+</html>

@@ -45,7 +45,8 @@ jobs:
       - name: Collect the website files
         run: |
           mkdir _site
-          cp -r index.html glossary.html assets lessons .nojekyll _site/
+          mkdir -p concepts
+          cp -r index.html glossary.html concepts.html concepts assets lessons .nojekyll _site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

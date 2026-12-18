@@ -4,11 +4,14 @@
 1. Find today's trending papers in your field (Hugging Face daily papers + arXiv categories).
 2. Pick one (most upvoted, or the most educational one chosen by Gemini).
 3. Download its full text from arXiv.
-4. Gemini pass 1: study notes with exact numbers and quotes.
-5. Gemini pass 2: a concept-first lesson as JSON, checked and repaired once if needed.
-6. Remove any chart number that can't be found in the paper text.
-7. Optionally, Gemini writes a small interactive demo, tested in a real browser.
-8. Render lessons/<date>-<slug>/index.html and add it to lessons/index.json.
+4. Gemini pass 1: study notes with exact numbers and quotes, building blocks, models used.
+5. Gemini pass 2: foundations, the textbook concepts underneath the paper, taught from the basics.
+   Concepts already in the concept library (concepts/index.json) get a short recap instead.
+6. Gemini pass 3: a concept-first lesson as JSON, checked and repaired once if needed, then reviewed.
+7. Remove any chart number that can't be found in the paper text.
+8. Optionally, Gemini writes a small interactive demo, tested in a real browser.
+9. Render lessons/<date>-<slug>/index.html, add it to lessons/index.json, and log every new
+   foundation in the concept library.
 
 Usage:
   python scripts/generate.py                 # the daily run (needs GEMINI_API_KEY)
@@ -27,6 +30,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 LESSONS = ROOT / "lessons"
 MANIFEST = LESSONS / "index.json"
 TEMPLATE = ROOT / "template" / "lesson.html"
+LIBRARY = ROOT / "concepts" / "index.json"
 UA = {"User-Agent": "paper-lessons/1.0 (personal study site)"}
 NS = {"a": "http://www.w3.org/2005/Atom", "x": "http://arxiv.org/schemas/atom"}
 
@@ -234,12 +238,29 @@ def check_lesson(L):
         if not q.get("question"):
             err.append(f"quiz[{i}].question missing")
         opts_ok(q, f"quiz[{i}]")
+    for i, f in enumerate(L.get("foundations") or []):
+        if not f.get("id") or not f.get("name"):
+            err.append(f"foundations[{i}] needs id and name")
+        elif f.get("known"):
+            if not f.get("recap"):
+                err.append(f"foundations[{i}] (known) needs a recap")
+        else:
+            for k in ("explain", "how_it_works", "how_trained", "example"):
+                if not f.get(k):
+                    err.append(f"foundations[{i}].{k} is missing")
+            opts_ok(f.get("check"), f"foundations[{i}].check")
     if L.get("insight"):
         opts_ok(L["insight"], "insight")
     for i, g in enumerate(L.get("glossary") or []):
         if not g.get("term") or not g.get("meaning"):
             err.append(f"glossary[{i}] needs term and meaning")
     return err
+
+
+def check_foundations(F):
+    if not isinstance(F, list) or not 2 <= len(F) <= 7 or not all(isinstance(f, dict) for f in F):
+        return ["need 3-6 foundations"]
+    return [e for e in check_lesson({"foundations": F}) if e.startswith("foundations")]
 
 
 def tidy_quiz(L):
@@ -327,11 +348,82 @@ def render(L, out_dir):
     (out_dir / "lesson.json").write_text(json.dumps(L, ensure_ascii=False, indent=1))
 
 
+# ---------------------------------------------------------------- concept library
+# concepts/index.json logs every foundation ever taught, in full, with the lessons that used it.
+# Later lessons recap a known concept and link to it instead of teaching it again.
+
+CONCEPT_FIELDS = ("id", "name", "level", "one_liner", "prereqs", "explain", "how_it_works", "how_trained",
+                  "example", "analogy", "check")
+
+
+def load_library():
+    return json.loads(LIBRARY.read_text()) if LIBRARY.exists() else []
+
+
+def save_library(lib):
+    LIBRARY.parent.mkdir(parents=True, exist_ok=True)
+    lib.sort(key=lambda c: c["name"].lower())
+    LIBRARY.write_text(json.dumps(lib, ensure_ascii=False, indent=1) + "\n")
+
+
+def concept_key(s):
+    return re.sub(r"[^a-z0-9]+", "-", str(s).lower()).strip("-")
+
+
+def find_concept(lib, f):
+    keys = {concept_key(f.get("id", "")), concept_key(f.get("name", ""))} - {""}
+    return next((c for c in lib if {concept_key(c["id"]), concept_key(c["name"])} & keys), None)
+
+
+def known_concepts_text(lib):
+    return "\n".join(f"{c['id']}: {c['name']} — {c.get('one_liner', '')}" for c in lib) or "(none yet)"
+
+
+def link_known(F, lib):
+    """Give each 'known' foundation the library's id and full entry, so the lesson can show it."""
+    if not isinstance(F, list) or not all(isinstance(f, dict) for f in F):
+        return F
+    for f in F:
+        f["id"] = concept_key(f.get("id") or f.get("name"))
+        c = find_concept(lib, f)
+        if f.get("known") and c:
+            f["id"], f["name"] = c["id"], c["name"]
+            f["full"] = {k: c[k] for k in CONCEPT_FIELDS if k in c}
+        elif f.get("known"):
+            f["known"] = False   # not really in the library: check_lesson will ask for the full entry
+        elif c:
+            f["id"] = c["id"]
+    return F
+
+
+def log_concepts(L, lib):
+    """Add this lesson's foundations to the library, or note that this lesson used them again."""
+    new = 0
+    for f in L.get("foundations") or []:
+        c = find_concept(lib, f)
+        if not c:
+            if f.get("known"):
+                continue
+            c = {k: f[k] for k in CONCEPT_FIELDS if k in f}
+            c.update(first_seen=L["slug"], lessons=[])
+            lib.append(c)
+            new += 1
+        c["lessons"] = [u for u in c.get("lessons", []) if u["slug"] != L["slug"]] + [
+            {"slug": L["slug"], "date": L["date"], "title": L["title"], "in_this_paper": f.get("in_this_paper", "")}]
+    return new
+
+
+def unlog_lesson(slug, lib):
+    for c in lib:
+        c["lessons"] = [u for u in c.get("lessons", []) if u["slug"] != slug]
+    return [c for c in lib if c["lessons"]]
+
+
 def manifest_entry(L):
     return {"slug": L["slug"], "date": L["date"], "path": f"lessons/{L['slug']}/", "title": L["title"],
             "subtitle": L.get("subtitle", ""), "paper_title": L["paper"]["title"], "arxiv_id": L["paper"]["arxiv_id"],
             "minutes": L.get("minutes"), "tags": L.get("tags", []), "model": L.get("model"),
-            "glossary": L.get("glossary", [])}
+            "glossary": L.get("glossary", []), "concepts": [f["id"] for f in L.get("foundations") or []]}
 
 
 # ---------------------------------------------------------------- main
@@ -350,12 +442,16 @@ def make_demo(cfg, L, out_dir):
     di = L.pop("demo_idea", None)
     if not cfg.get("demo") or not isinstance(di, dict):
         return None
-    i = di.get("idea", 0)
-    if not isinstance(i, int) or not 0 <= i < len(L["ideas"]):
-        i = 0
-    idea = L["ideas"][i]
-    prompt = prompts.DEMO.format(name=idea["name"], headline=idea.get("headline", ""),
-                                 body=" ".join(idea.get("body", [])), pitch=di.get("pitch", ""), level=cfg["level"])
+    full = [f for f in L.get("foundations") or [] if not f.get("known")]
+    where = "foundation" if di.get("where") == "foundation" and full else "idea"
+    i = di.get("index", di.get("idea", 0))
+    items = L["foundations"] if where == "foundation" else L["ideas"]
+    if not isinstance(i, int) or not 0 <= i < len(items) or items[i].get("known"):
+        i = L["foundations"].index(full[0]) if where == "foundation" else 0
+    item = items[i]
+    body = item.get("body") or (item.get("explain", []) + [s.get("step", "") + ": " + s.get("detail", "") for s in item.get("how_it_works", [])])
+    prompt = prompts.DEMO.format(name=item["name"], headline=item.get("headline") or item.get("one_liner", ""),
+                                 body=" ".join(body), pitch=di.get("pitch", ""), level=cfg["level"])
     path = out_dir / "demo.html"
     small_text_only = lambda ps: ps and all("smaller than 11px" in x for x in ps)
     for attempt in range(3):
@@ -371,11 +467,11 @@ def make_demo(cfg, L, out_dir):
         problems = browser_check([path], "demo").get(str(path), ["no result"])
         if not problems:
             log("Demo passed the browser check.")
-            return {"idea": i, "file": "demo.html", "caption": di.get("pitch") or "Try it."}
+            return {"where": where, "index": i, "file": "demo.html", "caption": di.get("pitch") or "Try it."}
         log("Demo problems:", problems)
         if attempt == 2 and small_text_only(problems):
             log("Keeping the demo: it works, only some labels are small on phones.")
-            return {"idea": i, "file": "demo.html", "caption": di.get("pitch") or "Try it."}
+            return {"where": where, "index": i, "file": "demo.html", "caption": di.get("pitch") or "Try it."}
         prompt += "\n\nYour previous version had these problems; fix them:\n- " + "\n- ".join(problems) + \
                   "\n\nPrevious version:\n" + code[:20000]
     path.unlink(missing_ok=True)
@@ -403,10 +499,13 @@ def main():
 
     manifest = json.loads(MANIFEST.read_text()) if MANIFEST.exists() else []
     today = a.date or dt.datetime.now(dt.timezone.utc).date().isoformat()
+    lib = load_library()
     if a.replace and not a.dry_run:
         for e in [e for e in manifest if e["date"] == today]:
             log(f"Replacing {e['slug']}")
             shutil.rmtree(LESSONS / e["slug"], ignore_errors=True)
+            lib = unlog_lesson(e["slug"], lib)
+        save_library(lib)
         manifest = [e for e in manifest if e["date"] != today]
         MANIFEST.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
     done_ids = {e.get("arxiv_id") for e in manifest}
@@ -443,21 +542,42 @@ def main():
 
     notes = gemini(cfg, prompts.EXTRACT.format(text=text, **common), temperature=0.2)
     log("Notes ready.")
-    teach = prompts.TEACH.format(profile=cfg["learner_profile"], level=cfg["level"], field=cfg["field_name"],
+
+    blocks = {k: notes.get(k) for k in ("core_idea", "underlying_concepts", "building_blocks", "models_used", "training")}
+    found_prompt = prompts.FOUNDATIONS.format(profile=cfg["learner_profile"], field=cfg["field_name"],
+                                              blocks=json.dumps(blocks, ensure_ascii=False, indent=1),
+                                              known=known_concepts_text(lib))
+    F = link_known(gemini(cfg, found_prompt, temperature=0.4).get("foundations"), lib)
+    errors = check_foundations(F)
+    if errors:
+        log("Fixing foundations:", errors)
+        F = link_known(gemini(cfg, prompts.FIX.format(errors="\n".join(errors), previous=json.dumps({"foundations": F}, ensure_ascii=False)),
+                              temperature=0.2).get("foundations"), lib)
+        errors = check_foundations(F)
+        if errors:
+            raise SystemExit("Foundations still invalid: " + "; ".join(errors))
+    log("Foundations: " + ", ".join(f["name"] + (" (recap)" if f.get("known") else "") for f in F))
+
+    summary = "\n".join(f"- {f['name']}: {f.get('one_liner') or f.get('recap', '')}" for f in F)
+    teach = prompts.TEACH.format(profile=cfg["learner_profile"], level=cfg["level"], field=cfg["field_name"], foundations=summary,
                                  notes=json.dumps(notes, ensure_ascii=False, indent=1), text=text[:60000], **common)
     L = gemini(cfg, teach, temperature=0.5)
+    L["foundations"] = F
     errors = check_lesson(L)
     if errors:
         log("Fixing lesson:", errors)
         L = gemini(cfg, prompts.FIX.format(errors="\n".join(errors), previous=json.dumps(L, ensure_ascii=False)),
                    temperature=0.2)
+        if [f.get("id") for f in L.get("foundations") or []] != [f["id"] for f in F]:
+            L["foundations"] = F
         errors = check_lesson(L)
         if errors:
             raise SystemExit("Lesson still invalid: " + "; ".join(errors))
 
     try:
         reviewed = gemini(cfg, prompts.REVIEW.format(lesson=json.dumps(L, ensure_ascii=False)), temperature=0.2)
-        if not check_lesson(reviewed):
+        reviewed["foundations"] = link_known(reviewed.get("foundations") or F, lib)
+        if not check_lesson(reviewed) and [f["id"] for f in reviewed["foundations"]] == [f["id"] for f in F]:
             L = reviewed
             log("Review pass done.")
         else:
@@ -490,6 +610,9 @@ def main():
 
     manifest = [e for e in manifest if e["slug"] != L["slug"]] + [manifest_entry(L)]
     MANIFEST.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
+    new = log_concepts(L, lib)
+    save_library(lib)
+    log(f"Concept library: {new} new concept(s), {len(lib)} in total.")
     log(f"Published {out.relative_to(ROOT)} ({removed} unverified numbers removed, demo: {'yes' if L['demo'] else 'no'})")
 
 

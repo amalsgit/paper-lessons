@@ -28,7 +28,7 @@
 </style>
 </head>
 <body>
-<nav class="top"><div class="scroll"><a href="./">Lessons</a><a href="glossary.html">Glossary</a></div></nav>
+<nav class="top"><div class="scroll"><a href="./">Lessons</a><a href="concepts.html">Concepts</a><a href="glossary.html">Glossary</a></div></nav>
 <header class="band">
 <div class="in">
 <h1>Paper lessons</h1>
@@ -63,8 +63,8 @@ fetch('lessons/index.json',{cache:'no-store'}).then(r=>r.json()).then(list=>{
  all=list.sort((a,b)=>b.date.localeCompare(a.date));if(!all.length)return;
  const t=all[0],p=prog(t),el=document.getElementById('today');el.hidden=false;el.href=t.path;
  el.innerHTML=`<div><p class="meta">Latest lesson · ${esc(fmt(t.date))}</p><h2>${esc(t.title)}</h2><p style="margin:0">${esc(t.subtitle||'')}</p></div><div><p class="meta">From the paper</p><p style="margin:0 0 10px;font-weight:600">${esc(t.paper_title)}</p><p class="meta">${t.minutes?`About ${esc(t.minutes)} minutes · `:''}${p?`Quiz ${p.score}/${p.total}`:'Not started'} →</p></div>`;
- const done=all.filter(prog).length,terms=new Set(all.flatMap(e=>(e.glossary||[]).map(g=>g.term.toLowerCase()))).size;
- document.getElementById('stats').innerHTML=`<div><b>${all.length}</b><span class="meta">lessons</span></div><div><b>${done}</b><span class="meta">quizzes taken</span></div><div><b>${terms}</b><span class="meta">terms in your <a href="glossary.html">glossary</a></span></div>`;
+ const done=all.filter(prog).length,concepts=new Set(all.flatMap(e=>e.concepts||[])).size,terms=new Set(all.flatMap(e=>(e.glossary||[]).map(g=>g.term.toLowerCase()))).size;
+ document.getElementById('stats').innerHTML=`<div><b>${all.length}</b><span class="meta">lessons</span></div><div><b>${done}</b><span class="meta">quizzes taken</span></div><div><b>${concepts}</b><span class="meta">basics in your <a href="concepts.html">concept library</a></span></div><div><b>${terms}</b><span class="meta">terms in your <a href="glossary.html">glossary</a></span></div>`;
  const tags=[...new Set(all.flatMap(e=>e.tags||[]))].sort();
  document.getElementById('chips').innerHTML=`<button data-t="">All</button>`+tags.map(t=>`<button data-t="${esc(t)}">${esc(t)}</button>`).join('');
  draw()}).catch(()=>{document.getElementById('list').innerHTML='<p class="meta" style="padding-top:12px">Couldn’t load the lesson list.</p>'});

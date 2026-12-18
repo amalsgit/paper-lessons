@@ -28,14 +28,87 @@ Return JSON with exactly these keys:
  "surprising_finding": {{"claim": "the least obvious result", "evidence": "what supports it, with numbers"}},
  "numbers": [{{"label": "what is measured", "value": "number exactly as written in the paper", "unit": "", "context": "model / setting", "quote": "short exact quote containing the number"}}],
  "limitations": ["..."],
- "terms": [{{"term": "...", "meaning": "plain-words definition"}}]
+ "terms": [{{"term": "...", "meaning": "plain-words definition"}}],
+ "building_blocks": [
+   {{"name": "a standard technique or idea the paper takes for granted (e.g. attention, transformer,
+              teacher-student training, knowledge distillation, KL divergence, contrastive learning, diffusion)",
+     "how_paper_uses_it": "one sentence"}}
+ ],
+ "models_used": [
+   {{"name": "an existing model, network or component the paper builds on or uses (e.g. a pretrained backbone, encoder, LLM)",
+     "role": "what it does in the system",
+     "status": "frozen | fine-tuned | trained from scratch | used as a tool | not stated",
+     "quote": "short exact quote that supports this"}}
+ ],
+ "training": {{
+   "data": "what data the system is trained on",
+   "what_is_trained": "which parts get updated and which stay fixed",
+   "losses": "what the training objective(s) measure, in plain words",
+   "procedure": ["the training procedure in order, one short step each"]
+ }}
 }}
 Give 3-5 underlying_concepts (ordered from most basic to most specific), 4-8 method_steps,
-10-25 numbers (only numbers that appear verbatim in the text), 6-12 terms.
+10-25 numbers (only numbers that appear verbatim in the text), 6-12 terms,
+4-8 building_blocks (every textbook technique a newcomer would need, most basic first, including ones
+the paper never explains because it assumes the reader knows them), all models_used the paper names.
 
 PAPER: {title} (arXiv {arxiv_id})
 FULL TEXT:
 {text}"""
+
+FOUNDATIONS = """You are an outstanding teacher. Before today's lesson on a research paper, the learner
+must understand the textbook building blocks the paper relies on. Teach them FROM THE VERY BASICS.
+
+Learner: {profile}
+Field: {field}
+
+The paper's building blocks (from notes on the full paper):
+{blocks}
+
+Concepts the learner has ALREADY studied in earlier lessons (id: name):
+{known}
+
+Choose 3-6 foundations: the building blocks someone needs to follow the paper, ordered so that every
+foundation only depends on earlier ones (most basic first). Include the general machine-learning
+ideas underneath the paper's own vocabulary: for example, a paper about "on-policy self-distillation"
+needs "teacher-student training" and "knowledge distillation" first, and a paper on a vision-language
+model needs "attention" and "transformers". Prefer general, reusable concepts over paper-specific ones.
+
+For a foundation that is in the ALREADY-studied list, reuse its exact id, set "known": true and give
+only id, name, known, recap and in_this_paper. For every other foundation give the full entry.
+
+Teaching rules for a full entry:
+- Assume nothing beyond the learner profile. Explain the concept in general terms, independent of
+  this paper: what problem it solves, the core mechanism, and why it works.
+- "how_it_works": the mechanism as numbered steps, concrete enough to compute by hand.
+- "how_trained": how a model that uses this concept is trained: what goes in, what comes out, what
+  the loss compares, what gets updated and what stays fixed. If the concept is not trained itself
+  (e.g. a distance measure), say where it sits in training.
+- "example": a tiny worked example with small made-up numbers (say they are made up), computed step
+  by step, so the learner can follow the arithmetic. Keep numbers simple.
+- DEFINE BEFORE USE: explain every technical term the first time it appears. A foundation may
+  use terms from earlier foundations (list them in "prereqs").
+- Plain words, short paragraphs (2-4 sentences). **bold** for key terms, `code` for formulas. No HTML.
+- "in_this_paper": one or two sentences on where the paper uses it. Don't use paper numbers.
+
+Return JSON:
+{{"foundations": [
+  {{"id": "short-lowercase-hyphen-id, e.g. 'attention' or 'knowledge-distillation'",
+    "name": "Concept name",
+    "level": "basic | core | advanced",
+    "one_liner": "one sentence: what it is",
+    "prereqs": ["ids of earlier foundations or already-studied concepts it builds on"],
+    "explain": ["2-4 short paragraphs from the very basics"],
+    "how_it_works": [{{"step": "short", "detail": "1-2 sentences"}}],
+    "how_trained": ["1-3 short paragraphs"],
+    "example": {{"setup": "the toy situation", "steps": ["each line one calculation or move"], "result": "what it shows"}},
+    "analogy": "one vivid everyday analogy",
+    "in_this_paper": "...",
+    "check": {{"question": "...", "options": ["...", "...", "..."], "answer": 0, "why": "1-2 sentences"}}}}
+]}}
+Vary the position of the correct answer. 3-6 steps in how_it_works, 3-7 lines in example.steps.
+
+Known-concept entry shape: {{"id": "...", "name": "...", "known": true, "recap": "2-3 sentence refresher", "in_this_paper": "..."}}"""
 
 TEACH = """You are an outstanding teacher writing a hands-on, concept-first lesson for one learner.
 The learner wants to understand the CONCEPTS behind today's paper and how they work, then how the
@@ -44,6 +117,11 @@ paper uses them. The paper is the vehicle, not the subject.
 Learner: {profile}
 Level: {level}
 Field: {field}
+
+The lesson opens with these FOUNDATIONS, already written and taught in full before your ideas:
+{foundations}
+Do not re-explain them: build on them and refer to them by name. Your "ideas" are the paper's own
+concepts (how it combines or changes the foundations).
 
 Teaching rules:
 - Start from the most basic concept and build up. Explain each concept on its own, in general terms,
@@ -78,10 +156,16 @@ Return JSON with exactly this shape:
      "analogy": "one vivid everyday analogy",
      "check": {{"question": "...", "options": ["...", "...", "..."], "answer": 0, "why": "1-2 sentences"}}}}
  ],
- "demo_idea": {{"idea": 0, "pitch": "one sentence: a small interactive demo (sliders/buttons + a live drawing) that would make this idea click"}},
+ "demo_idea": {{"where": "foundation | idea", "index": 0, "pitch": "one sentence: a small interactive demo (sliders/buttons + a live drawing) that would make this idea click"}},
  "together": {{
    "summary": ["1-2 paragraphs: how the paper combines the ideas, naming them"],
    "steps": [{{"title": "short", "role": "data | student | teacher | model | loss | output", "short": "max 12 words", "detail": "2-3 sentences"}}]
+ }},
+ "built_from": {{
+   "summary": "1-2 sentences: which existing models the system is assembled from and what training changes",
+   "parts": [{{"name": "model or component", "what_it_is": "plain words, one sentence", "role": "its job here",
+              "status": "frozen | fine-tuned | trained from scratch | used as a tool | not stated"}}],
+   "training": [{{"title": "short", "detail": "1-2 sentences: one stage of how the system is trained"}}]
  }},
  "insight": {{
    "question": "...?", "options": ["...", "...", "..."], "answer": 1,
@@ -97,7 +181,11 @@ Return JSON with exactly this shape:
 Quiz "kind": "concept" = why an idea works; "apply" = use an idea in a new situation outside this paper;
 "result" = a finding of this paper (at most 1). Label honestly; questions about implementation details
 (settings, coefficients, formats, schedules, dataset names) are not allowed at all.
-Sizes: 3-4 ideas, 5-8 steps, 2-5 evidence bars, 3-7 result bars (same metric and setting only,
+"built_from" comes only from the notes (models_used, training): never guess a model's status.
+The demo may illustrate a foundation (e.g. attention weights, a teacher-student loop) or an idea:
+pick whichever is easiest to grasp by playing with it.
+At least 2 quiz questions must test the foundations.
+Sizes: 2-4 ideas, 5-8 steps, 2-5 evidence bars, 3-7 result bars (same metric and setting only,
 or set "results" to null), 2-4 limits, 6-8 quiz questions, 6-10 glossary terms.
 
 PAPER: {title} (arXiv {arxiv_id})
@@ -139,7 +227,7 @@ Return only the HTML file."""
 REVIEW = """You are a careful editor checking a lesson for a learner before it is published.
 Fix these problems in the lesson JSON below, changing as little else as possible:
 
-1. Define before use. Read the lesson in order: intro, each idea, together.summary and steps,
+1. Define before use. Read the lesson in order: intro, each foundation, each idea, together.summary and steps,
    insight, limits, quiz, glossary. For EVERY technical term or acronym, check it is explained in
    plain words the first time it appears. If it is used before it is explained, either add a short
    plain explanation at the first use, or replace it with plain words. Add it to the glossary if it
@@ -152,6 +240,7 @@ Fix these problems in the lesson JSON below, changing as little else as possible
    least 2 "apply" questions about situations outside this paper.
 3. Each "answer" index must point at the correct option, and correct answers should not all sit in
    the same position.
+Change the foundations only to fix define-before-use problems.
 Do not add numbers. Keep every key and the same JSON shape. Return the complete corrected JSON.
 
 LESSON:

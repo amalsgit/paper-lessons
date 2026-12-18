@@ -7,15 +7,17 @@ field_name: Image processing and computer vision
 arxiv_categories: [cs.CV, eess.IV]
 
 # beginner | intermediate | expert
-level: intermediate
+level: beginner
 
 # Tell the AI who you are, so it pitches the lesson right.
 learner_profile: >
-  Comfortable with Python and the basics of machine learning and neural networks
-  (training, loss functions, convolutions, transformers at a high level).
-  Wants to understand the underlying concepts and how they work, more than
-  the paper's benchmark numbers. Learns best from analogies, small worked
-  examples and things to try.
+  Comfortable with Python and has a rough idea of what a neural network is and
+  that it is trained by reducing a loss. Wants every building block a paper relies
+  on (for example attention, transformers, teacher-student training, distillation,
+  the pretrained models it starts from, and how each part is trained) taught from
+  the very basics before seeing how the paper uses it. Cares about understanding
+  the concepts and how they work more than the paper's benchmark numbers. Learns
+  best from analogies, small worked examples with numbers, and things to try.
 
 # How to pick the paper:
 #   educational = the AI picks, from the top trending papers in your field, the one that teaches the most transferable concept
