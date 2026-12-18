@@ -110,77 +110,78 @@
     ]
   },
   {
-    "slug": "2026-12-18-harmonizing-past-and-present-in-video",
+    "slug": "2026-12-18-harmonizing-past-and-present-in-streaming",
     "date": "2026-12-18",
-    "path": "lessons/2026-12-18-harmonizing-past-and-present-in-video/",
-    "title": "Harmonizing Past and Present in Video Understanding",
-    "subtitle": "Learn how decoupling visual history into text summaries and distilling specialized views resolves attention conflicts in video streams.",
+    "path": "lessons/2026-12-18-harmonizing-past-and-present-in-streaming/",
+    "title": "Harmonizing Past and Present in Streaming Video",
+    "subtitle": "Learn how decoupling past memory from present sight solves attention dilution in streaming video models.",
     "paper_title": "Harmonizing Past and Present: Streaming Video Understanding via Complementary On-Policy Self-Distillation",
     "arxiv_id": "2612.26075",
-    "minutes": 25,
+    "minutes": 20,
     "tags": [
+      "attention mechanisms",
       "computer vision",
-      "knowledge distillation",
-      "multimodal learning",
+      "self-distillation",
       "video understanding"
     ],
-    "model": "Gemini (gemini-flash-latest)",
+    "model": "Gemini (gemini-flash-latest, gemini-flash-lite-latest)",
     "glossary": [
       {
         "term": "Streaming Video Understanding (SVU)",
-        "meaning": "The process of an AI answering questions over an ongoing, unbounded video stream in real time under constrained memory."
-      },
-      {
-        "term": "Multimodal Large Language Model (MLLM)",
-        "meaning": "A model combining a vision encoder and a large language model to reason across visual frames and text inputs in a shared sequence."
+        "meaning": "Answering questions in real time over an ongoing video stream under strict memory and computation limits."
       },
       {
         "term": "Attention Dilution",
-        "meaning": "The dispersion of attention weights across an overwhelming number of tokens, reducing focus on critical current inputs."
-      },
-      {
-        "term": "Key-Value (KV) Caching",
-        "meaning": "A memory optimization technique that stores computed key and value states of past tokens to prevent redundant calculations during generation."
-      },
-      {
-        "term": "Backward Tracing",
-        "meaning": "A category of benchmark tasks testing a model's ability to retrieve and reason about events that happened in past segments of a video."
+        "meaning": "A phenomenon where a model's attention weights spread thinly over too many past tokens, weakening focus on recent observations."
       },
       {
         "term": "Privileged Information",
-        "meaning": "Extra, cleaner, or decoupled data made accessible to a teacher during training that is not formatted the same way for the student."
-      },
-      {
-        "term": "On-Policy Self-Distillation (OPSD)",
-        "meaning": "A training process where a model is optimized on its own predicted rollouts using supervisory targets from a privileged version of itself."
-      },
-      {
-        "term": "Reverse KL Divergence",
-        "meaning": "An asymmetric statistical divergence measure that penalizes the student for placing probability mass where the teacher has none, encouraging decisive predictions."
-      },
-      {
-        "term": "Low-Rank Adaptation (LoRA)",
-        "meaning": "A parameter-efficient fine-tuning method that freezes base model weights and trains small pairs of low-rank adapter matrices."
+        "meaning": "Cleaner or specialized data provided to a teacher model during training to help guide a student model."
       },
       {
         "term": "Evidence-Based Routing",
-        "meaning": "An offline filtering mechanism that evaluates which input sources (history, realtime, or both) correctly answer a question to assign appropriate teacher supervision."
+        "meaning": "A mechanism that checks which data view contains the answer to a question and directs training to the appropriate teacher."
       },
       {
-        "term": "Time-to-First-Token (TTFT)",
-        "meaning": "The latency between presenting an input to a language model and generating its very first output token."
+        "term": "Time to First Token (TTFT)",
+        "meaning": "The latency between receiving a question and generating the very first word or token of the response."
+      },
+      {
+        "term": "Low-Rank Adaptation (LoRA)",
+        "meaning": "A parameter-efficient fine-tuning technique that freezes original model weights and trains compact auxiliary matrices."
       },
       {
         "term": "Historical Hallucination Detection (HLD)",
-        "meaning": "An evaluation task testing whether a model correctly rejects claims about objects or events that never actually happened in past video segments."
+        "meaning": "A benchmark task that tests whether a vision model incorrectly claims that nonexistent past events occurred."
+      },
+      {
+        "term": "Transformer Attention",
+        "meaning": "A mechanism that lets a neural network dynamically calculate compatibility weights between input tokens to decide which parts of the context to focus on."
+      },
+      {
+        "term": "Kullback-Leibler (KL) Divergence",
+        "meaning": "A mathematical measurement of how much one probability distribution diverges from a reference probability distribution."
+      },
+      {
+        "term": "Knowledge Distillation",
+        "meaning": "A training framework where a student model learns to mimic the detailed output probability distributions of a teacher model."
+      },
+      {
+        "term": "Self-Distillation",
+        "meaning": "A form of knowledge distillation where the teacher and student share the same underlying architecture or model family."
+      },
+      {
+        "term": "On-Policy Training",
+        "meaning": "A training setup where a model learns from actions and outputs dynamically generated by its own current policy rather than static pre-recorded data."
       }
     ],
     "concepts": [
-      "attention-mechanism",
-      "multimodal-llm",
+      "transformer-attention",
       "kl-divergence",
+      "lora",
       "knowledge-distillation",
-      "lora"
+      "self-distillation",
+      "on-policy-training"
     ]
   }
 ]

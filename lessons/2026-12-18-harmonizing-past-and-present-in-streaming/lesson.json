@@ -1,0 +1,674 @@
+{
+ "title": "Harmonizing Past and Present in Streaming Video",
+ "subtitle": "Learn how decoupling past memory from present sight solves attention dilution in streaming video models.",
+ "minutes": 20,
+ "intro": [
+  "Imagine watching a movie while someone continuously asks you questions about what just happened on screen and what happened ten minutes ago. If you try to hold every single visual frame in your immediate thoughts, your mind quickly becomes overwhelmed, causing you to miss subtle details happening right now.",
+  "This dilemma is the core challenge of **Streaming Video Understanding (SVU)**: answering questions in real time over an ongoing video stream under strict memory and compute limits. When models keep every past image frame in memory, their focus scatters and their reaction slows down.",
+  "StreamDuo resolves this conflict by turning past video clips into compact text summaries while keeping only recent frames as raw images, then using two specialized teachers to guide a single model."
+ ],
+ "tags": [
+  "attention mechanisms",
+  "computer vision",
+  "self-distillation",
+  "video understanding"
+ ],
+ "ideas": [
+  {
+   "name": "Attention Dilution in Streaming Streams",
+   "headline": "Feeding too many past visual tokens drowns out immediate perception",
+   "body": [
+    "In deep learning, **Transformer Attention** assigns a budget of weights across all input pieces, called tokens, such that the weights always sum to `1.0`. When an input is short, the model can dedicate large weights to the most critical clues.",
+    "When an AI watches a continuous video, retaining every past visual frame creates thousands of visual tokens. Even if the past frames contain no useful information for a current question, the attention mechanism still disperses small fractions of its total weight across them.",
+    "This scattering is known as **Attention Dilution**: the model spreads its attention weights across too many past tokens, drastically reducing the attention mass available for immediate observations. For instance, if four recent image tokens share an attention budget alone, each might receive a weight of `0.25`. But if 96 historical tokens are added, the average weight per token shrinks toward `0.01`, causing the model to miss quick visual events.",
+    "StreamDuo fixes this by replacing raw past frames with brief text captions. Because text conveys event semantics using far fewer tokens than dense image patches, the model's attention weights remain concentrated on recent visual frames."
+   ],
+   "analogy": "Trying to listen to a friend whisper a crucial clue right now while fifty people in the same room loudly recount what happened yesterday.",
+   "check": {
+    "question": "Why does adding dozens of past visual frames degrade a model's ability to identify what is happening right now?",
+    "options": [
+     "The model runs out of parameters to store new objects.",
+     "The attention mechanism spreads its total weight over hundreds of historical tokens, weakening its focus on recent tokens.",
+     "The model automatically deletes recent frames whenever historical frames are present."
+    ],
+    "answer": 1,
+    "why": "Because transformer attention weights must sum to 1.0, distributing weights across a large volume of past tokens reduces the attention mass dedicated to the current frames."
+   }
+  },
+  {
+   "name": "Privileged Information via Decoupled Views",
+   "headline": "Specialized teachers with isolated inputs provide cleaner guidance than a single overloaded teacher",
+   "body": [
+    "In **Knowledge Distillation**, a student network learns from a teacher network. Often, the teacher is given **Privileged Information**—a cleaner or more focused view of the data that makes the task easier during training, even if the student will not have that view during testing.",
+    "When a problem involves two competing goals—remembering past events and inspecting current details—giving one teacher all inputs at once leads to the same attention dilution that troubled the student. A joint teacher looking at both past text and current images easily gets confused by cross-source distractions.",
+    "Instead, we can construct two specialized teachers from the same underlying model using **Self-Distillation**. One teacher, the History teacher, receives only historical text summaries to focus entirely on past recall. The other, the Realtime teacher, receives only recent raw frames to focus entirely on immediate sight.",
+    "StreamDuo builds these two views from a single frozen model backbone (the foundational pre-trained neural network whose weights remain locked). By isolating past semantics from present sight, each teacher produces sharp, high-confidence probability distributions over the correct answer without interference from the other temporal source."
+   ],
+   "analogy": "Consulting two focused specialists in court—an archivist who only reads written historical records, and an eyewitness who only watches live video—instead of one overwhelmed witness forced to do both at once.",
+   "check": {
+    "question": "What is the advantage of using two decoupled teacher views instead of one joint teacher that sees everything?",
+    "options": [
+     "Decoupled teachers prevent cross-source distraction, giving clearer, more confident target predictions.",
+     "Decoupled teachers require double the model weights to be saved on the device during deployment.",
+     "Decoupled teachers eliminate the need to calculate any loss during training."
+    ],
+    "answer": 0,
+    "why": "Each decoupled teacher has privileged focus on only its relevant domain, avoiding the attention dilution that harms a joint teacher observing all modalities at once."
+   }
+  },
+  {
+   "name": "Evidence-Based Routing",
+   "headline": "Supervise each query only with the teacher that actually possesses the necessary evidence",
+   "body": [
+    "Not all questions asked about a streaming video need the same information. A question like 'What color was the car in the opening scene?' depends entirely on history, while 'What is the chef holding right now?' depends entirely on the present.",
+    "If you force a teacher that lacks the relevant evidence to supervise the student, it will guess blindly and provide noisy guidance. **Evidence-Based Routing** tests which information source actually contains the answer before assigning supervision.",
+    "To do this, an automated verifier (an evaluation step testing whether a query is solvable under given inputs) checks whether the query can be solved using past captions alone, recent frames alone, or both combined. For example, if a query can be answered using past captions alone (score = 1) but fails on recent frames alone (score = 0), supervision is routed strictly to the History teacher.",
+    "In StreamDuo, this filtering produces a curated training dataset where every question is supervised only by the teacher view that reliably holds the supporting evidence, discarding unanswerable queries."
+   ],
+   "analogy": "A triage nurse who checks whether an incoming patient needs a cardiologist, an orthopedic surgeon, or both, ensuring no doctor gives advice on injuries they cannot inspect.",
+   "check": {
+    "question": "A question asks about an object that disappeared from view ten minutes ago. What should evidence-based routing do?",
+    "options": [
+     "Route supervision to the Realtime teacher so the student learns to guess missing items.",
+     "Route supervision exclusively to the History teacher because the recent frames lack the necessary evidence.",
+     "Discard the question because all valid training queries must be answerable from recent frames."
+    ],
+    "answer": 1,
+    "why": "The recent frames contain no evidence for the past object, so only the History teacher can provide accurate, grounded supervision."
+   }
+  }
+ ],
+ "together": {
+  "summary": [
+   "StreamDuo unifies these concepts into a training and inference system. First, incoming video is decoupled into compact independent clip captions for history and raw frames for the present, preventing Attention Dilution. Next, two specialized privileged views are constructed from a frozen backbone via Self-Distillation.",
+   "Offline Evidence-Based Routing determines which specialist teacher—History, Realtime, or both—holds the necessary clues for each query. The unified student model is then trained with **On-Policy Training** using **Low-Rank Adaptation (LoRA)** to minimize the **Kullback-Leibler (KL) Divergence** between its predictions and the routed teacher targets."
+  ],
+  "steps": [
+   {
+    "title": "Partition and Caption",
+    "role": "data",
+    "short": "Summarize past clips into text",
+    "detail": "Historical frames are split into short chronological clips. A frozen vision-language model (a neural network trained to understand both images and text) generates independent, compact text captions for each clip."
+   },
+   {
+    "title": "Preserve Recent Frames",
+    "role": "data",
+    "short": "Keep recent window uncompressed",
+    "detail": "A small window of recent raw frames is retained without compression to preserve fine-grained visual details needed for present perception."
+   },
+   {
+    "title": "Construct Teacher Views",
+    "role": "teacher",
+    "short": "Build specialized privileged contexts",
+    "detail": "Two views are set up: a History teacher conditioned only on captions, and a Realtime teacher conditioned only on recent raw frames."
+   },
+   {
+    "title": "Offline Evidence Routing",
+    "role": "teacher",
+    "short": "Route questions by evidence source",
+    "detail": "An offline verifier checks query solvability under isolated inputs and assigns supervision to the History teacher, Realtime teacher, or both."
+   },
+   {
+    "title": "Feed Unified Student",
+    "role": "student",
+    "short": "Expose student to raw video",
+    "detail": "The student receives the full unseparated stream of raw historical and recent frames, challenging it to extract cues despite clutter."
+   },
+   {
+    "title": "On-Policy Distillation",
+    "role": "loss",
+    "short": "Minimize reverse KL divergence",
+    "detail": "The student's language model LoRA weights are optimized to match the predictive distribution of the routed teacher at the first answer token position."
+   },
+   {
+    "title": "Fast Streaming Inference",
+    "role": "output",
+    "short": "Answer using captions and recent frames",
+    "detail": "During deployment, the distilled model answers incoming queries using the lightweight clip captions alongside the recent frame window."
+   }
+  ]
+ },
+ "built_from": {
+  "summary": "StreamDuo adapts pretrained multimodal models using LoRA fine-tuning on the student, while the teachers and captioners use the exact same model backbone kept frozen.",
+  "parts": [
+   {
+    "name": "Qwen3-VL-4B",
+    "what_it_is": "A pretrained multimodal vision-language model with 4 billion parameters",
+    "role": "Backbone for student model and frozen teacher views",
+    "status": "fine-tuned"
+   },
+   {
+    "name": "Qwen3-VL-8B",
+    "what_it_is": "An 8-billion parameter vision-language model",
+    "role": "Backbone for student model, frozen teacher views, and probing",
+    "status": "fine-tuned"
+   },
+   {
+    "name": "Qwen2.5-VL-7B",
+    "what_it_is": "An existing open-weight vision-language model",
+    "role": "Evaluated backbone to test generalizability of the decoupled teacher framework",
+    "status": "fine-tuned"
+   }
+  ],
+  "training": [
+   {
+    "title": "Offline Dataset Construction",
+    "detail": "Historical frames are captioned and an offline verifier filters 56,081 verified examples into StreamDuo 56K based on evidence solvability."
+   },
+   {
+    "title": "LoRA Student Optimization",
+    "detail": "The student updates its language model parameters via LoRA by minimizing reverse KL divergence against the frozen routed teacher distributions."
+   }
+  ]
+ },
+ "insight": {
+  "question": "When monitoring an ongoing 360-second video stream, how does turning past video into compact text captions affect the number of context tokens the model must process?",
+  "options": [
+   "It makes no difference because vision-language models convert text into image-sized embeddings anyway.",
+   "Summarizing past frames into text captions reduces context tokens by over 75%, slashing memory and latency.",
+   "It drastically increases context tokens because describing a scene in words takes more space than raw pixels."
+  ],
+  "answer": 1,
+  "reveal": [
+   "Storing 16 raw historical visual frames alongside 4 recent frames requires a massive 9,096 context tokens, leading to slow processing and high latency. Summarizing those 16 past frames into compact clip captions slashes the required context length by 78.3%, requiring only 1,974 tokens.",
+   "This reduction cuts the **Time to First Token (TTFT)**—the delay before the model begins outputting its response—down to 0.65 seconds, allowing the model to respond almost instantaneously to live queries."
+  ],
+  "takeaway": "Representing past video events as text summaries provides dense semantic memory while drastically reducing token count and inference delay.",
+  "evidence": {
+   "caption": "Context tokens on a 360-second video sample (lower is better)",
+   "unit": "tokens",
+   "bars": [
+    {
+     "label": "SimpleStream-8B + 20f (raw frames)",
+     "value": 9096,
+     "highlight": false
+    },
+    {
+     "label": "StreamDuo-8B (caption memory)",
+     "value": 1974,
+     "highlight": true
+    }
+   ]
+  }
+ },
+ "results": null,
+ "limits": [
+  {
+   "title": "Pre-query Captioning Blindness",
+   "text": "The captioner must summarize each video clip before knowing what specific details future user questions will ask about."
+  },
+  {
+   "title": "Unrecoverable Visual Omissions",
+   "text": "If a fine visual detail is omitted from the caption and its frames leave the recent window, the reader has no raw pixels left to inspect."
+  },
+  {
+   "title": "Vulnerability to Text Hallucinations",
+   "text": "Incorrect words in a caption can mislead the model into giving a wrong answer even when the underlying video stream was clear."
+  }
+ ],
+ "quiz": [
+  {
+   "kind": "concept",
+   "question": "Why does Transformer Attention suffer from Attention Dilution when hundreds of historical image tokens are concatenated into the prompt?",
+   "options": [
+    "Attention weights across all tokens must sum to 1.0, so adding irrelevant past tokens dilutes the weight available for current tokens.",
+    "The transformer's feed-forward layers turn off whenever the sequence length exceeds 100 tokens.",
+    "Positional embeddings overwrite the visual tokens of recent frames."
+   ],
+   "answer": 0,
+   "why": "Because transformer attention normalizes weights via softmax to sum to 1.0, distributing mass over many past tokens inevitably reduces the weight assigned to recent frames."
+  },
+  {
+   "kind": "concept",
+   "question": "In Self-Distillation, where does the teacher model come from?",
+   "options": [
+    "A completely different, proprietary model architecture trained by an external team.",
+    "A tiny rule-based script that outputs pre-written template answers.",
+    "The exact same model family or backbone architecture, often initialized from identical pretrained weights."
+   ],
+   "answer": 2,
+   "why": "Self-distillation transfers knowledge between instances of the same model family or architecture, rather than relying on a foreign teacher network."
+  },
+  {
+   "kind": "apply",
+   "question": "Suppose you are designing an AI assistant for a hospital intensive care unit that monitors patient vital streams. If a doctor asks 'Did the patient experience an arrhythmia an hour ago?', which teacher view should guide the model during training?",
+   "options": [
+    "A historical teacher trained on structured medical event logs and past vitals summaries.",
+    "A real-time teacher trained exclusively on live monitor sensors from the last thirty seconds.",
+    "A random teacher model that alternates between live feeds and medical text."
+   ],
+   "answer": 0,
+   "why": "The event occurred in the past and is absent from the live sensor window, so only the historical summary view holds the necessary evidence to supervise the student."
+  },
+  {
+   "kind": "concept",
+   "question": "What is Privileged Information in knowledge distillation?",
+   "options": [
+    "Confidential training data that is encrypted to prevent weight extraction.",
+    "Additional or cleaner context provided to the teacher during training that is unavailable to the student at test time.",
+    "Special hardware accelerators reserved strictly for student inference."
+   ],
+   "answer": 1,
+   "why": "Privileged information refers to cleaner, richer, or isolated views given to the teacher to help it generate high-quality training targets for the student."
+  },
+  {
+   "kind": "apply",
+   "question": "An autonomous warehouse robot processes sensor streams. If asked 'Is there an obstacle directly in front of the wheels right now?', how should an evidence-based routing mechanism assign supervision?",
+   "options": [
+    "It should route supervision to a history teacher reading past floorplan logs.",
+    "It should route supervision to both teachers equally regardless of content.",
+    "It should route supervision to a real-time teacher observing the latest camera frames."
+   ],
+   "answer": 2,
+   "why": "Because immediate physical obstacles can only be verified in the live sensor stream, supervision must be routed to the real-time teacher."
+  },
+  {
+   "kind": "concept",
+   "question": "Why is Low-Rank Adaptation (LoRA) preferred over full parameter fine-tuning when adapting the student model?",
+   "options": [
+    "LoRA prevents the model from generating any text tokens during training.",
+    "LoRA freezes the base model weights and trains small parameter matrices, making training computationally efficient.",
+    "LoRA automatically generates captions for historical frames without needing a vision encoder."
+   ],
+   "answer": 1,
+   "why": "LoRA freezes the original pretrained weights and optimizes small auxiliary low-rank matrices, dramatically reducing training memory and compute costs."
+  },
+  {
+   "kind": "result",
+   "question": "When StreamDuo replaced raw past visual frames with compact text captions over an ongoing video stream, what was the primary effect on processing performance?",
+   "options": [
+    "It cut context token consumption by more than three-quarters and reduced the delay before generating the first token.",
+    "It tripled the total token count because natural language descriptions take more space than raw image patches.",
+    "It maintained identical latency while increasing GPU memory usage tenfold."
+   ],
+   "answer": 0,
+   "why": "Summarizing past visual frames into compact text captions drastically lowered the number of context tokens required, cutting latency and time to first token."
+  }
+ ],
+ "glossary": [
+  {
+   "term": "Streaming Video Understanding (SVU)",
+   "meaning": "Answering questions in real time over an ongoing video stream under strict memory and computation limits."
+  },
+  {
+   "term": "Attention Dilution",
+   "meaning": "A phenomenon where a model's attention weights spread thinly over too many past tokens, weakening focus on recent observations."
+  },
+  {
+   "term": "Privileged Information",
+   "meaning": "Cleaner or specialized data provided to a teacher model during training to help guide a student model."
+  },
+  {
+   "term": "Evidence-Based Routing",
+   "meaning": "A mechanism that checks which data view contains the answer to a question and directs training to the appropriate teacher."
+  },
+  {
+   "term": "Time to First Token (TTFT)",
+   "meaning": "The latency between receiving a question and generating the very first word or token of the response."
+  },
+  {
+   "term": "Low-Rank Adaptation (LoRA)",
+   "meaning": "A parameter-efficient fine-tuning technique that freezes original model weights and trains compact auxiliary matrices."
+  },
+  {
+   "term": "Historical Hallucination Detection (HLD)",
+   "meaning": "A benchmark task that tests whether a vision model incorrectly claims that nonexistent past events occurred."
+  },
+  {
+   "term": "Transformer Attention",
+   "meaning": "A mechanism that lets a neural network dynamically calculate compatibility weights between input tokens to decide which parts of the context to focus on."
+  },
+  {
+   "term": "Kullback-Leibler (KL) Divergence",
+   "meaning": "A mathematical measurement of how much one probability distribution diverges from a reference probability distribution."
+  },
+  {
+   "term": "Knowledge Distillation",
+   "meaning": "A training framework where a student model learns to mimic the detailed output probability distributions of a teacher model."
+  },
+  {
+   "term": "Self-Distillation",
+   "meaning": "A form of knowledge distillation where the teacher and student share the same underlying architecture or model family."
+  },
+  {
+   "term": "On-Policy Training",
+   "meaning": "A training setup where a model learns from actions and outputs dynamically generated by its own current policy rather than static pre-recorded data."
+  }
+ ],
+ "foundations": [
+  {
+   "id": "transformer-attention",
+   "name": "Transformer Attention",
+   "level": "basic",
+   "one_liner": "A mechanism that lets a neural network dynamically weigh which parts of an input to focus on when processing data.",
+   "prereqs": [],
+   "explain": [
+    "When you read a sentence or look at a video frame, certain words or regions matter more than others depending on context. Traditional neural networks (computer models inspired by biological brains that learn patterns from data) process inputs with fixed weights, but **Transformer Attention** lets the model compute relationships between all elements simultaneously.",
+    "It works by comparing every element (like a patch of an image or a word in a sentence) against every other element using **queries**, **keys**, and **values**. Think of a query as a question, a key as an index tag, and a value as the actual content. By taking the dot product (a mathematical way to measure how aligned two vectors are) of queries and keys, the model calculates a **compatibility score** that determines how much focus or 'attention' one element should place on another."
+   ],
+   "how_it_works": [
+    {
+     "step": "Compute Similarity",
+     "detail": "Multiply the query vector of an element by the key vectors of all elements to get raw matching scores."
+    },
+    {
+     "step": "Apply Softmax",
+     "detail": "Pass the scores through a softmax function to turn them into positive weights that sum to 1."
+    },
+    {
+     "step": "Weighted Sum",
+     "detail": "Multiply these attention weights by the value vectors and sum them up to produce the final contextualized output."
+    }
+   ],
+   "how_trained": [
+    "Attention mechanisms do not learn in isolation; they are embedded inside a larger neural network called a **Transformer**. The network is trained end-to-end using gradient descent (an optimization method that incrementally adjusts model parameters to reduce errors) to minimize a loss function (a mathematical formula measuring the gap between predicted and true answers), such as predicting the next token (a basic chunk of data, like a word piece or image patch) in text or the next frame in video.",
+    "During training, the weights of the query, key, and value projection matrices (grids of learned mathematical weights that transform data) are updated continuously based on how well the computed attention helps the model make accurate predictions."
+   ],
+   "example": {
+    "setup": "Imagine an attention mechanism with a query for the word 'it' and two keys representing 'dog' and 'ball', with key vectors [1, 0] and [0, 1]. The query vector is [1, 0].",
+    "steps": [
+     "Calculate dot products (scores): query dot key_dog = (1*1 + 0*0) = 1. Query dot key_ball = (1*0 + 0*1) = 0.",
+     "Apply exponential and softmax to scores: weight for dog = e^1 / (e^1 + e^0) roughly 0.73; weight for ball = e^0 / (e^1 + e^0) roughly 0.27.",
+     "Assume value vectors are V_dog = [5, 5] and V_ball = [1, 1].",
+     "Compute weighted sum: 0.73 * [5, 5] + 0.27 * [1, 1] = [3.65 + 0.27, 3.65 + 0.27] = [3.92, 3.92]."
+    ],
+    "result": "The output vector [3.92, 3.92] heavily blends the value of 'dog' because 'it' attended more to 'dog' than 'ball'."
+   },
+   "analogy": "Like sitting at a crowded dinner party and instantly tuning your focus to the person speaking across the table while turning down the volume of everyone else.",
+   "in_this_paper": "Transformer attention serves as the core mechanism of the multimodal language model decoder (the generation component of an AI that handles both text and visual inputs), whose entropy (a measure of how evenly values are spread) and mass distribution across tokens are analyzed to study attention dilution.",
+   "check": {
+    "question": "What is the primary purpose of the softmax step in attention?",
+    "options": [
+     "To convert raw matching scores into probability-like weights that sum to 1",
+     "To increase the dimensionality of the key vectors",
+     "To update the model's loss function directly"
+    ],
+    "answer": 0,
+    "why": "Softmax normalizes raw dot-product scores into positive weights summing to 1 so they can be used to compute a proper weighted average of the values."
+   }
+  },
+  {
+   "id": "kl-divergence",
+   "name": "Kullback-Leibler (KL) Divergence",
+   "level": "basic",
+   "one_liner": "A mathematical measure of how one probability distribution differs from a second, reference distribution.",
+   "prereqs": [],
+   "explain": [
+    "In machine learning, models often output probability distributions—for instance, the probability that the next word is 'cat', 'dog', or 'car'. **Kullback-Leibler (KL) Divergence** is a tool that tells us how much information is lost if we use a student model's predicted distribution to approximate a teacher model's target distribution.",
+    "Unlike standard distance metrics, KL divergence is **asymmetric**. This means measuring the divergence from distribution P to Q is not the same as from Q to P. In advanced training setups, choosing the direction of asymmetry—such as **reverse KL divergence**—forces the student to seek out the main modes (the most likely choices) of the teacher's distribution rather than spreading itself too thin."
+   ],
+   "how_it_works": [
+    {
+     "step": "Take Log Ratios",
+     "detail": "For each possible outcome, calculate the logarithm of the ratio between the reference probability and the approximation probability."
+    },
+    {
+     "step": "Weight by Reference",
+     "detail": "Multiply each log ratio by the true probability from the reference distribution."
+    },
+    {
+     "step": "Sum Results",
+     "detail": "Sum these values across all possible outcomes to get a single score representing the penalty or divergence."
+    }
+   ],
+   "how_trained": [
+    "KL divergence itself is a loss function component rather than a trainable model. It sits at the output layer during training, comparing the student model's output probabilities against the teacher model's output probabilities.",
+    "The gradients derived from this divergence are pushed backward through the student network using backpropagation (an algorithm that calculates prediction errors backward through a network to update its weights), updating the student's weights to make its predictions match the teacher's."
+   ],
+   "example": {
+    "setup": "Reference distribution P assigns probabilities [0.8, 0.2] to two classes. Approximation distribution Q assigns [0.5, 0.5].",
+    "steps": [
+     "Compute log ratios: log(0.8 / 0.5) = log(1.6) roughly 0.47; log(0.2 / 0.5) = log(0.4) roughly -0.92.",
+     "Multiply by P: 0.8 * 0.47 = 0.376; 0.2 * (-0.92) = -0.184.",
+     "Sum the weighted terms: 0.376 + (-0.184) = 0.192.",
+     "The KL divergence score is 0.192, representing the penalty for Q's mismatch from P."
+    ],
+    "result": "A non-zero divergence score indicates that Q does not perfectly match P."
+   },
+   "analogy": "Like measuring how surprised an expert (reference distribution) would be if they read a novice's simplified textbook (approximation distribution).",
+   "in_this_paper": "Mode-seeking reverse KL divergence is minimized to align the student's predictive distribution with the frozen teacher's target distribution.",
+   "check": {
+    "question": "Why is KL divergence asymmetric?",
+    "options": [
+     "Because it measures probability differences from the perspective of a specific reference distribution, changing which distribution is the reference changes the resulting score",
+     "Because it only works with negative numbers",
+     "Because it requires equal vector lengths"
+    ],
+    "answer": 0,
+    "why": "KL divergence measures how much information is lost when approximating a true reference distribution P with Q, making the choice of reference fundamental to the directional calculation."
+   }
+  },
+  {
+   "id": "lora",
+   "name": "Low-Rank Adaptation (LoRA)",
+   "level": "core",
+   "one_liner": "A parameter-efficient fine-tuning method that freezes a model's original weights and trains small auxiliary matrices instead.",
+   "prereqs": [],
+   "explain": [
+    "Modern neural networks have billions of parameters (the internal adjustable numbers that define how a model processes inputs), making full fine-tuning (adapting a pre-trained model to a specific task) computationally expensive and prone to forgetting pre-trained knowledge. **Low-Rank Adaptation (LoRA)** solves this by keeping the original model weights completely frozen and injecting small, trainable matrix pairs alongside the existing layers.",
+    "The core idea relies on the concept of **intrinsic rank**: updates to model weights during fine-tuning often lie in a much lower-dimensional subspace than the original weight matrices (two-dimensional grids of numbers). Instead of updating a giant weight matrix of size 4096 by 4096, LoRA decomposes the update into two tiny matrices—one of size 4096 by 8 and another of size 8 by 4096—drastically reducing the number of trainable parameters."
+   ],
+   "how_it_works": [
+    {
+     "step": "Freeze Original Weights",
+     "detail": "Lock the pre-trained weight matrix so its values never change during training."
+    },
+    {
+     "step": "Create Low-Rank Branch",
+     "detail": "Add a parallel path consisting of two low-rank matrices, A and B, initialized such that their product starts at zero."
+    },
+    {
+     "step": "Combine Outputs",
+     "detail": "During a forward pass, compute the original layer output and add the output of the low-rank branch scaled by a constant factor."
+    }
+   ],
+   "how_trained": [
+    "During training, input data flows through both the frozen base model and the LoRA matrices. The loss is computed against the target task, and gradients are calculated.",
+    "Crucially, backpropagation updates **only** the parameters inside matrices A and B. The original model weights remain untouched, saving immense memory and storage space."
+   ],
+   "example": {
+    "setup": "Original weight matrix W is size 4x4. We use LoRA rank r=1, with matrix A (size 1x4) and matrix B (size 4x1). Input x is [1, 2, 3, 4].",
+    "steps": [
+     "Original layer output: W * x (assume it evaluates to [10, 20, 30, 40]).",
+     "LoRA branch computation: Let A = [1, 0, 1, 0] and B transpose = [0, 1, 0, 1].",
+     "Compute A * x: (1*1 + 0*2 + 1*3 + 0*4) = 4.",
+     "Multiply by B: 4 * [0, 1, 0, 1] = [0, 4, 0, 4].",
+     "Final output = Original output + LoRA output = [10, 24, 30, 44]."
+    ],
+    "result": "We successfully modified the layer's output by tuning only a handful of parameters in matrices A and B."
+   },
+   "analogy": "Like adding sticky notes with targeted corrections onto pages of a printed textbook rather than rewriting and reprinting the entire book.",
+   "in_this_paper": "LoRA is applied to fine-tune the language model parameters of the student while keeping the rest of the model frozen.",
+   "check": {
+    "question": "What happens to the original model weights when using LoRA?",
+    "options": [
+     "They are frozen and remain unchanged throughout training",
+     "They are deleted to save disk space",
+     "They are updated via full gradient descent"
+    ],
+    "answer": 0,
+    "why": "LoRA freezes the original pre-trained weights entirely, restricting gradient updates exclusively to the injected low-rank adaptation matrices."
+   }
+  },
+  {
+   "id": "knowledge-distillation",
+   "name": "Knowledge Distillation",
+   "level": "core",
+   "one_liner": "A training framework where a compact student model learns to mimic a larger, more powerful teacher model.",
+   "prereqs": [
+    "kl-divergence"
+   ],
+   "explain": [
+    "Large models achieve high accuracy but are too slow and memory-heavy for real-time applications, while small models are fast but less accurate. **Knowledge Distillation** bridges this gap by training a small 'student' model not just on raw ground-truth labels, but on the rich probability outputs of a pre-trained 'teacher' model.",
+    "Instead of a label just saying 'this image is a dog (1.0)', the teacher model outputs a nuanced probability distribution: 'this image is 85% dog, 14% cat, and 1% car'. This extra information—often called **soft targets**—teaches the student the underlying relationships between classes, leading to significantly better performance than training on hard labels alone."
+   ],
+   "how_it_works": [
+    {
+     "step": "Generate Teacher Outputs",
+     "detail": "Pass training data through the frozen teacher model to obtain soft probability distributions."
+    },
+    {
+     "step": "Generate Student Outputs",
+     "detail": "Pass the same training data through the student model to get its predictions."
+    },
+    {
+     "step": "Compute Distillation Loss",
+     "detail": "Use KL divergence to measure the difference between the teacher's soft targets and the student's predictions."
+    }
+   ],
+   "how_trained": [
+    "The teacher model's weights are completely frozen and act as a fixed oracle. The student model's weights are updated using gradient descent.",
+    "The total loss function is often a combination of standard classification loss (matching hard ground-truth labels) and distillation loss (matching the teacher's soft probabilities), balanced by a hyperparameter weight."
+   ],
+   "example": {
+    "setup": "A teacher model outputs probabilities [0.9, 0.1] for classes A and B. A student model outputs [0.6, 0.4].",
+    "steps": [
+     "Feed identical input data into both the frozen teacher and trainable student.",
+     "Compute the student's prediction error against the hard label (Class A = 1).",
+     "Compute the KL divergence loss between the teacher's [0.9, 0.1] and the student's [0.6, 0.4].",
+     "Combine both losses and backpropagate gradients to update only the student model's weights."
+    ],
+    "result": "The student adjusts its internal parameters to shift its output probabilities closer to the teacher's nuanced distribution."
+   },
+   "analogy": "Like an experienced master craftsman mentoring an apprentice, passing down subtle insights and intuition rather than just handing them the final product rulebook.",
+   "in_this_paper": "It transfers information from privileged teacher context views into a unified student receiving noisy, full visual inputs.",
+   "check": {
+    "question": "What is the primary role of the teacher model during knowledge distillation?",
+    "options": [
+     "To provide soft probability targets that guide the student model during training",
+     "To update its own weights based on the student's feedback",
+     "To generate hard ground-truth labels from scratch"
+    ],
+    "answer": 0,
+    "why": "The teacher is typically frozen and acts as a guiding oracle, providing rich probability distributions for the student to mimic."
+   }
+  },
+  {
+   "id": "self-distillation",
+   "name": "Self-Distillation",
+   "level": "core",
+   "one_liner": "A special form of knowledge distillation where both the teacher and the student belong to the same model family or even share the exact same architecture.",
+   "prereqs": [
+    "knowledge-distillation"
+   ],
+   "explain": [
+    "Traditional knowledge distillation requires a massive model to teach a smaller one. **Self-distillation** takes a fascinating turn: the model learns from itself. This can happen across training epochs, across different layers of the same network, or by feeding different subsets of information to different copies of the same model.",
+    "Why does this work? When a model views data under cleaner, specialized conditions (such as having access to pre-processed summaries or privileged context), it can generate high-quality predictions. A copy of that same model receiving raw, noisy input can then distill those superior insights, effectively bootstrapping its own learning capability without needing a separate, gigantic teacher model."
+   ],
+   "how_it_works": [
+    {
+     "step": "Instantiate Models",
+     "detail": "Create teacher and student instances from the same base model architecture."
+    },
+    {
+     "step": "Provide Different Views",
+     "detail": "Feed privileged or processed inputs to the teacher view and raw inputs to the student view."
+    },
+    {
+     "step": "Align Distributions",
+     "detail": "Minimize the divergence between the student's output distribution and the teacher's output distribution."
+    }
+   ],
+   "how_trained": [
+    "The teacher instance is typically frozen or derived from an earlier checkpoint of the same model family. The student instance undergoes active weight updates (such as via LoRA).",
+    "The training loss compares the student's predictions on raw inputs to the teacher's predictions on clean or specialized inputs, transferring structured capabilities across identical model structures."
+   ],
+   "example": {
+    "setup": "A pretrained multimodal vision-language model is duplicated. Teacher copy gets a clean text caption of a video; student copy gets raw video frames.",
+    "steps": [
+     "Teacher processes the caption and outputs a target probability distribution for the next token: [0.8, 0.2].",
+     "Student processes the raw video frames and outputs its prediction: [0.4, 0.6].",
+     "Calculate KL divergence between teacher [0.8, 0.2] and student [0.4, 0.6].",
+     "Update student weights to reduce this divergence."
+    ],
+    "result": "The student learns to infer what the clean caption view would have concluded, directly from raw visual frames."
+   },
+   "analogy": "Like an experienced chess player studying their own annotated game notes from yesterday to improve their strategy in today's live match.",
+   "in_this_paper": "The framework creates two privileged views from a frozen model: a History teacher viewing only compact semantic captions and a Realtime teacher viewing only recent frames, guiding a unified student via self-distillation.",
+   "check": {
+    "question": "What distinguishes self-distillation from standard knowledge distillation?",
+    "options": [
+     "The teacher and student come from the same model family or architecture",
+     "The student model acts as the teacher for human annotators",
+     "No loss function is computed during training"
+    ],
+    "answer": 0,
+    "why": "Self-distillation involves teacher and student models that share the same base architecture or model family, unlike traditional distillation which pairs a distinct, much larger teacher with a smaller student."
+   }
+  },
+  {
+   "id": "on-policy-training",
+   "name": "On-Policy Training",
+   "level": "advanced",
+   "one_liner": "A training paradigm where a model learns from data and outputs generated dynamically by its own current policy rather than a fixed dataset.",
+   "prereqs": [
+    "self-distillation"
+   ],
+   "explain": [
+    "In standard machine learning, models are trained on **off-policy** data—meaning a fixed dataset collected ahead of time, like a static folder of images. **On-policy training**, by contrast, requires the model to actively generate its own rollouts (sequences of decisions or generated outputs produced by a model), responses, or trajectories during the training process, and then learn from the consequences or guidance of those self-generated actions.",
+    "This creates an active feedback loop: as the model's weights update, its behavior changes, which in turn changes the outputs it encounters and learns from. In distillation settings, **on-policy self-distillation** means the student model generates its own step-by-step predictions on the fly, and alignment losses are computed directly on those active rollouts."
+   ],
+   "how_it_works": [
+    {
+     "step": "Generate Rollout",
+     "detail": "The model processes current inputs and actively generates a sequence of tokens or outputs using its current weights."
+    },
+    {
+     "step": "Evaluate Predictions",
+     "detail": "Compare the model's active rollout predictions against target distributions provided by a teacher on those exact same generated steps."
+    },
+    {
+     "step": "Update Parameters",
+     "detail": "Compute gradients from the divergence between student and teacher distributions on these live rollouts and update the model."
+    }
+   ],
+   "how_trained": [
+    "Unlike static dataset training where data loaders pull fixed batches from disk, on-policy training evaluates the model dynamically on generated trajectories.",
+    "The training loss measures divergence at specific generation steps (such as the first answer token), and backpropagation updates the student's parameters so its live interactive behavior converges toward the teacher's policy."
+   ],
+   "example": {
+    "setup": "A student video model is asked a question on-policy, generating the first token 'The' live from its current weights.",
+    "steps": [
+     "Student generates token 'The' on the fly given raw video frames.",
+     "The frozen teacher model evaluates the same video frames and outputs its target probability distribution over vocabulary tokens.",
+     "Compute reverse KL divergence between the teacher's distribution and the student's live output distribution at that token position.",
+     "Backpropagate the resulting loss to update the student model."
+    ],
+    "result": "The student learns to align its live generative decisions with the teacher's preferred policy."
+   },
+   "analogy": "Like a driving student practicing live behind the wheel in real traffic and adjusting their steering immediately based on an instructor's real-time prompts, rather than just memorizing a textbook chapter.",
+   "in_this_paper": "StreamDuo aligns the student's predictive distribution over the first answer token with routed privileged teachers using reverse Kullback-Leibler divergence on active model rollouts.",
+   "check": {
+    "question": "What makes training 'on-policy' rather than off-policy?",
+    "options": [
+     "The model learns from outputs and rollouts generated dynamically by its current state during training",
+     "The model weights are completely frozen and never updated",
+     "The training data is restricted to static text files downloaded from the internet"
+    ],
+    "answer": 0,
+    "why": "On-policy training relies on the model generating its own live outputs or trajectories during the training loop, rather than depending solely on a fixed, pre-collected static dataset."
+   }
+  }
+ ],
+ "date": "2026-12-18",
+ "slug": "2026-12-18-harmonizing-past-and-present-in-streaming",
+ "model": "Gemini (gemini-flash-latest, gemini-flash-lite-latest)",
+ "paper": {
+  "title": "Harmonizing Past and Present: Streaming Video Understanding via Complementary On-Policy Self-Distillation",
+  "arxiv_id": "2612.26075",
+  "url": "https://arxiv.org/abs/2612.26075",
+  "upvotes": 42,
+  "authors": "Junwei Chen et al."
+ },
+ "notes": {
+  "removed_numbers": 0,
+  "source": "full text",
+  "why_this_paper": "chosen by hand"
+ },
+ "demo": {
+  "where": "idea",
+  "index": 0,
+  "file": "demo.html",
+  "caption": "A live interactive slider where adding historical image tokens visually dilutes an attention bar chart, showing the immediate tokens' attention mass drop from 80% to 5%."
+ }
+}

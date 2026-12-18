@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Attention Dilution in Streaming Video</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      background-color: #ffffff;
+      color: #141414;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 15px;
+      line-height: 1.45;
+      padding: 16px;
+      display: flex;
+      justify-content: center;
+    }
+    .container {
+      width: 100%;
+      max-width: 780px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    header h1 {
+      font-size: 19px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+    header p {
+      font-size: 14px;
+      color: #555555;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      background: #f8f8f8;
+      border: 1px solid #e2e2e2;
+      border-radius: 8px;
+      padding: 12px 14px;
+    }
+    .control-group {
+      flex: 1 1 240px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .control-label {
+      display: flex;
+      justify-content: space-between;
+      font-weight: 600;
+      font-size: 14px;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: #2f5bd3;
+      cursor: pointer;
+    }
+    .btn-toggle {
+      flex: 0 0 auto;
+      align-self: flex-end;
+      padding: 8px 14px;
+      font-size: 14px;
+      font-weight: 600;
+      font-family: inherit;
+      border-radius: 6px;
+      border: 2px solid #2f5bd3;
+      background-color: #ffffff;
+      color: #2f5bd3;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      height: 38px;
+    }
+    .btn-toggle.active {
+      background-color: #2f5bd3;
+      color: #ffffff;
+    }
+    .budget-card {
+      border: 1px solid #e0e0e0;
+      border-radius: 8px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .bar-label-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .total-bar {
+      height: 28px;
+      width: 100%;
+      background: #eee;
+      border-radius: 6px;
+      display: flex;
+      overflow: hidden;
+      border: 1px solid #ccc;
+    }
+    .bar-seg-now {
+      background-color: #ffe600;
+      color: #141414;
+      font-weight: 700;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: width 0.15s ease-out;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+    .bar-seg-past {
+      background-color: #2f5bd3;
+      color: #ffffff;
+      font-weight: 600;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: width 0.15s ease-out;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+    .chart-container {
+      border: 1px solid #e0e0e0;
+      border-radius: 8px;
+      padding: 12px 14px;
+      background: #ffffff;
+    }
+    .chart-title {
+      font-size: 14px;
+      font-weight: 600;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+    }
+    canvas {
+      width: 100%;
+      height: 140px;
+      display: block;
+    }
+    .readout {
+      padding: 12px 14px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 500;
+      background-color: #fff9d6;
+      border-left: 5px solid #ffe600;
+    }
+    .readout.danger {
+      background-color: #fbebee;
+      border-left-color: #d32f2f;
+      color: #721c24;
+    }
+    .legend {
+      display: flex;
+      gap: 16px;
+      font-size: 13px;
+      margin-top: 6px;
+    }
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .legend-swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 2px;
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>Transformer Attention Dilution in Video Streams</h1>
+    <p>Softmax attention distributes a fixed 100% budget across every token in memory.</p>
+  </header>
+
+  <div class="controls">
+    <div class="control-group">
+      <div class="control-label">
+        <span>Historical Tokens in Memory</span>
+        <span id="tokenCountLabel">0 tokens</span>
+      </div>
+      <input type="range" id="pastSlider" min="0" max="180" step="5" value="0">
+    </div>
+    <button class="btn-toggle" id="modeBtn" type="button">
+      <span>StreamDuo Text Mode</span>
+      <strong id="modeStatus">OFF</strong>
+    </button>
+  </div>
+
+  <div class="budget-card">
+    <div class="bar-label-row">
+      <span>Attention Budget Share (Sums to 100%)</span>
+      <span id="budgetSummary">Current: 100% | Past: 0%</span>
+    </div>
+    <div class="total-bar">
+      <div class="bar-seg-now" id="barNow">100%</div>
+      <div class="bar-seg-past" id="barPast"></div>
+    </div>
+    <div class="legend">
+      <div class="legend-item">
+        <span class="legend-swatch" style="background:#ffe600; border:1px solid #baa800;"></span>
+        <span>Immediate Frame (4 tokens)</span>
+      </div>
+      <div class="legend-item">
+        <span class="legend-swatch" style="background:#2f5bd3;"></span>
+        <span id="pastLegendLabel">Historical Video Tokens</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="chart-container">
+    <div class="chart-title">
+      <span>Per-Token Attention Weights</span>
+      <span style="font-size: 13px; color: #666;">Threshold to notice rapid motion: 5% / token</span>
+    </div>
+    <canvas id="tokenCanvas" height="140"></canvas>
+  </div>
+
+  <div class="readout" id="explanationText">
+    With no past frames competing, the model dedicates 100% of its attention to the immediate frame.
+  </div>
+</div>
+
+<script>
+(function() {
+  const slider = document.getElementById('pastSlider');
+  const tokenLabel = document.getElementById('tokenCountLabel');
+  const modeBtn = document.getElementById('modeBtn');
+  const modeStatus = document.getElementById('modeStatus');
+  const barNow = document.getElementById('barNow');
+  const barPast = document.getElementById('barPast');
+  const budgetSummary = document.getElementById('budgetSummary');
+  const pastLegendLabel = document.getElementById('pastLegendLabel');
+  const explanation = document.getElementById('explanationText');
+  const canvas = document.getElementById('tokenCanvas');
+  const ctx = canvas.getContext('2d');
+
+  let streamDuoActive = false;
+
+  modeBtn.addEventListener('click', () => {
+    streamDuoActive = !streamDuoActive;
+    modeBtn.classList.toggle('active', streamDuoActive);
+    modeStatus.textContent = streamDuoActive ? 'ON' : 'OFF';
+    pastLegendLabel.textContent = streamDuoActive 
+      ? 'StreamDuo Brief Captions (Compact Text)'
+      : 'Historical Video Tokens (Dense Pixels)';
+    update();
+  });
+
+  slider.addEventListener('input', update);
+
+  function resizeCanvas() {
+    const rect = canvas.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = rect.width * dpr;
+    canvas.height = 140 * dpr;
+    ctx.scale(dpr, dpr);
+  }
+  window.addEventListener('resize', () => {
+    resizeCanvas();
+    update();
+  });
+  resizeCanvas();
+
+  function update() {
+    const rawPast = parseInt(slider.value, 10);
+    tokenLabel.textContent = streamDuoActive 
+      ? `${rawPast} raw frames → compressed to ~4 text tokens`
+      : `${rawPast} raw visual tokens`;
+
+    // Transformer Softmax Model:
+    // 4 immediate tokens with high relevance logits (e.g. 2.4)
+    // Past tokens have lower base relevance (e.g. 0.6)
+    const numNow = 4;
+    const effPast = streamDuoActive ? (rawPast > 0 ? 4 : 0) : rawPast;
+    
+    const logitNow = 2.4;
+    const logitPast = 0.6;
+
+    const expNow = Math.exp(logitNow);
+    const expPast = Math.exp(logitPast);
+
+    const denom = (numNow * expNow) + (effPast * expPast);
+    const wNow = expNow / denom;
+    const wPast = effPast > 0 ? (expPast / denom) : 0;
+
+    const totalNowPct = Math.round((numNow * wNow) * 100);
+    const totalPastPct = 100 - totalNowPct;
+
+    // Update Progress Bar
+    barNow.style.width = totalNowPct + '%';
+    barPast.style.width = totalPastPct + '%';
+    barNow.textContent = totalNowPct > 8 ? `${totalNowPct}%` : '';
+    barPast.textContent = totalPastPct > 8 ? `${totalPastPct}%` : '';
+    budgetSummary.textContent = `Immediate Frame: ${totalNowPct}% | Context: ${totalPastPct}%`;
+
+    // Update Canvas Bar Graph
+    const rect = canvas.getBoundingClientRect();
+    const w = rect.width;
+    const h = 140;
+    ctx.clearRect(0, 0, w, h);
+
+    const padLeft = 10;
+    const padRight = 10;
+    const baselineY = h - 24;
+    const chartHeight = baselineY - 20;
+
+    // Detection threshold line (5% per token)
+    const threshWeight = 0.05;
+    const threshY = baselineY - (threshWeight / 0.28) * chartHeight;
+    ctx.strokeStyle = '#d32f2f';
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(padLeft, threshY);
+    ctx.lineTo(w - padRight, threshY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#d32f2f';
+    ctx.font = '11px system-ui';
+    ctx.fillText('Notice Threshold (5%)', padLeft + 6, threshY - 4);
+
+    // Draw Immediate Tokens (4 distinct yellow bars)
+    const nowWidth = 26;
+    const gap = 6;
+    for (let i = 0; i < numNow; i++) {
+      const barH = Math.min(chartHeight, (wNow / 0.28) * chartHeight);
+      const x = padLeft + i * (nowWidth + gap);
+      const y = baselineY - barH;
+
+      ctx.fillStyle = '#ffe600';
+      ctx.fillRect(x, y, nowWidth, barH);
+      ctx.strokeStyle = '#141414';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(x, y, nowWidth, barH);
+
+      // Label
+      ctx.fillStyle = '#141414';
+      ctx.font = '11px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillText(`T${i+1}`, x + nowWidth / 2, baselineY + 14);
+    }
+
+    // Divider line between current and past
+    const divX = padLeft + numNow * (nowWidth + gap) + 6;
+    ctx.strokeStyle = '#cccccc';
+    ctx.setLineDash([2, 2]);
+    ctx.beginPath();
+    ctx.moveTo(divX, 10);
+    ctx.lineTo(divX, baselineY + 16);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Draw Past Tokens
+    if (effPast > 0) {
+      const availWidth = (w - padRight) - (divX + 12);
+      const pastBarW = Math.max(2, Math.min(18, (availWidth / effPast) - 3));
+      const pastSpacing = availWidth / effPast;
+
+      for (let j = 0; j < effPast; j++) {
+        const barH = Math.max(2, (wPast / 0.28) * chartHeight);
+        const x = divX + 12 + (j * pastSpacing);
+        const y = baselineY - barH;
+
+        ctx.fillStyle = '#2f5bd3';
+        ctx.fillRect(x, y, pastBarW, barH);
+      }
+
+      ctx.fillStyle = '#555';
+      ctx.font = '11px system-ui';
+      ctx.textAlign = 'left';
+      ctx.fillText(`Past Context (${effPast} tokens)`, divX + 12, baselineY + 14);
+    } else {
+      ctx.fillStyle = '#888';
+      ctx.font = '12px system-ui';
+      ctx.textAlign = 'left';
+      ctx.fillText('No past tokens stored', divX + 12, baselineY - 40);
+    }
+
+    // Update Live Explanation Text
+    if (streamDuoActive) {
+      explanation.className = 'readout';
+      explanation.textContent = `StreamDuo compressed historical video into compact text (${effPast} tokens), preserving ${totalNowPct}% of attention on the live visual frame.`;
+    } else if (rawPast === 0) {
+      explanation.className = 'readout';
+      explanation.textContent = `Immediate frame gets 100% of the attention budget, allowing crisp perception of live events.`;
+    } else if (wNow < threshWeight || totalNowPct < 25) {
+      explanation.className = 'readout danger';
+      explanation.textContent = `Attention Dilution Alert: Spreading weights over ${rawPast} past visual tokens dropped immediate perception to ${totalNowPct}%, blinding the model to quick motion!`;
+    } else {
+      explanation.className = 'readout';
+      explanation.textContent = `Adding ${rawPast} past image tokens scatters attention mass, reducing immediate frame focus from 100% down to ${totalNowPct}%.`;
+    }
+  }
+
+  update();
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

@@ -1,191 +1,121 @@
 [
  {
-  "id": "attention-mechanism",
-  "name": "Attention Mechanism",
-  "level": "basic",
-  "one_liner": "A method that lets a model dynamically focus on the most relevant parts of an input sequence when processing each element.",
-  "prereqs": [],
-  "explain": [
-   "When reading a long sentence or watching a video, not every word or frame matters equally at every moment. Traditional neural networks processed inputs sequentially or compressed everything into a single fixed-size vector, which caused early details to fade away.",
-   "The **attention mechanism** solves this by letting each element look across all other elements and assign them importance weights. A word or video frame pulls information specifically from the parts that explain it best, rather than treating all inputs identically.",
-   "It works using three roles: a **Query** (what am I looking for?), a **Key** (what content do I have to offer?), and a **Value** (what information do I actually convey?). Comparing the Query against all Keys produces an attention score, which dictates how much of each Value to aggregate."
-  ],
-  "how_it_works": [
-   {
-    "step": "Compute dot products",
-    "detail": "Multiply the Query vector of the current item with the Key vectors of all candidate items to measure compatibility."
-   },
-   {
-    "step": "Scale and normalize",
-    "detail": "Divide scores by the square root of the key dimension to prevent extreme values, then apply the softmax function (a mathematical formula that converts arbitrary numbers into positive probabilities that sum to 1) so the weights sum to 1."
-   },
-   {
-    "step": "Weighted sum",
-    "detail": "Multiply each normalized attention weight by its corresponding Value vector and sum them up to produce the final output representation."
-   }
-  ],
-  "how_trained": [
-   "The linear projection matrices that transform raw inputs into Queries, Keys, and Values are initialized randomly and trained end-to-end via gradient descent.",
-   "During training, the model receives an input sequence and produces an output (such as predicting the next word). The loss penalizes wrong predictions, and backpropagation adjusts the Query, Key, and Value matrices so attention focuses on truly helpful tokens."
-  ],
-  "example": {
-   "setup": "Suppose a Query vector is q = [1, 0], and we have two tokens with Keys k1 = [1, 0], k2 = [0, 1], and Values v1 = [2, 4], v2 = [0, 8]. Scaling is omitted for simplicity.",
-   "steps": [
-    "Score token 1: q . k1 = (1 * 1) + (0 * 0) = 1",
-    "Score token 2: q . k2 = (1 * 0) + (0 * 1) = 0",
-    "Apply softmax: e^1 = 2.72, e^0 = 1.00; total = 3.72",
-    "Weight 1 = 2.72 / 3.72 = 0.73; Weight 2 = 1.00 / 3.72 = 0.27",
-    "Weighted sum: 0.73 * [2, 4] + 0.27 * [0, 8] = [1.46, 2.92] + [0, 2.16] = [1.46, 5.08]"
-   ],
-   "result": "The output [1.46, 5.08] leans heavily toward Token 1 because its Key matched the Query closely."
-  },
-  "analogy": "Imagine searching a library: your search term is the Query, the subject label on each book spine is the Key, and the actual text inside the book is the Value.",
-  "check": {
-   "question": "If a Query matches Key A with a dot product of 5 and Key B with a dot product of 1, what happens to their attention weights?",
-   "options": [
-    "Key B receives more attention weight because lower scores are preferred.",
-    "Key A receives significantly higher attention weight after applying softmax.",
-    "Both keys receive equal weight because softmax normalizes everything to 0.5."
-   ],
-   "answer": 1,
-   "why": "Softmax monotonically turns higher compatibility scores into larger probability weights that sum to 1."
-  },
-  "first_seen": "2026-12-18-harmonizing-past-and-present-in-video",
-  "lessons": [
-   {
-    "slug": "2026-12-18-harmonizing-past-and-present-in-video",
-    "date": "2026-12-18",
-    "title": "Harmonizing Past and Present in Video Understanding",
-    "in_this_paper": "The paper inspects how attention weights spread over time, discovering that hundreds of historical video frames dilute attention away from the critical current frames."
-   }
-  ]
- },
- {
   "id": "knowledge-distillation",
-  "name": "Knowledge Distillation and Privileged Information",
+  "name": "Knowledge Distillation",
   "level": "core",
-  "one_liner": "Training a model by having it match the probability predictions of a teacher model that has access to better or cleaner data.",
+  "one_liner": "A training framework where a compact student model learns to mimic a larger, more powerful teacher model.",
   "prereqs": [
-   "multimodal-llm",
    "kl-divergence"
   ],
   "explain": [
-   "Standard supervised learning trains a model using hard labels (e.g., 'dog' is 100%, 'cat' is 0%). However, hard labels hide rich relationships, such as the fact that a particular dog looks a little bit like a cat.",
-   "**Knowledge Distillation** trains a 'student' model to match the soft probability distribution generated by a 'teacher' model. These soft probabilities contain 'dark knowledge'—nuanced confidence rankings over wrong answers that teach the student why certain alternatives are plausible.",
-   "In **Privileged Information Distillation**, the teacher is given cleaner, richer, or pre-digested inputs (privileged views) that the student cannot access at test time. The student is fed raw, messy inputs but learns to produce the same high-quality predictions as the teacher."
+   "Large models achieve high accuracy but are too slow and memory-heavy for real-time applications, while small models are fast but less accurate. **Knowledge Distillation** bridges this gap by training a small 'student' model not just on raw ground-truth labels, but on the rich probability outputs of a pre-trained 'teacher' model.",
+   "Instead of a label just saying 'this image is a dog (1.0)', the teacher model outputs a nuanced probability distribution: 'this image is 85% dog, 14% cat, and 1% car'. This extra information—often called **soft targets**—teaches the student the underlying relationships between classes, leading to significantly better performance than training on hard labels alone."
   ],
   "how_it_works": [
    {
-    "step": "Provide privileged input to teacher",
-    "detail": "Feed the teacher clean, summarized, or specialized information to generate its target probability distribution over output tokens."
+    "step": "Generate Teacher Outputs",
+    "detail": "Pass training data through the frozen teacher model to obtain soft probability distributions."
    },
    {
-    "step": "Provide standard input to student",
-    "detail": "Feed the student the raw or unseparated inputs it will encounter in real-world deployment."
+    "step": "Generate Student Outputs",
+    "detail": "Pass the same training data through the student model to get its predictions."
    },
    {
-    "step": "Compute distillation loss",
-    "detail": "Compare the student's output probability distribution with the teacher's distribution using KL divergence."
-   },
-   {
-    "step": "Update student only",
-    "detail": "Freeze the teacher and backpropagate the gradients only into the student network's weights."
+    "step": "Compute Distillation Loss",
+    "detail": "Use KL divergence to measure the difference between the teacher's soft targets and the student's predictions."
    }
   ],
   "how_trained": [
-   "The teacher model is usually a high-capacity model, or an existing model running on clean views, and its weights are kept completely frozen.",
-   "Only the student's parameters are updated during training. The loss function compares the student's predicted logits against the teacher's soft targets using KL divergence or cross-entropy."
+   "The teacher model's weights are completely frozen and act as a fixed oracle. The student model's weights are updated using gradient descent.",
+   "The total loss function is often a combination of standard classification loss (matching hard ground-truth labels) and distillation loss (matching the teacher's soft probabilities), balanced by a hyperparameter weight."
   ],
   "example": {
-   "setup": "A student receives raw video. A teacher receives a privileged text summary. Vocabulary has 3 words: ['walked', 'ran', 'drove'].",
+   "setup": "A teacher model outputs probabilities [0.9, 0.1] for classes A and B. A student model outputs [0.6, 0.4].",
    "steps": [
-    "Teacher outputs probabilities: P_teacher = [0.70, 0.28, 0.02]",
-    "Student currently outputs: P_student = [0.40, 0.40, 0.20]",
-    "Hard ground truth only says 'walked' (1.0, 0, 0), ignoring that 'ran' is much closer than 'drove'.",
-    "Distillation loss computes KL(P_student || P_teacher), penalizing the student for overestimating 'drove' (0.20 vs 0.02).",
-    "Gradients push the student distribution toward [0.70, 0.28, 0.02]."
+    "Feed identical input data into both the frozen teacher and trainable student.",
+    "Compute the student's prediction error against the hard label (Class A = 1).",
+    "Compute the KL divergence loss between the teacher's [0.9, 0.1] and the student's [0.6, 0.4].",
+    "Combine both losses and backpropagate gradients to update only the student model's weights."
    ],
-   "result": "The student learns not just the correct answer, but the nuanced ranking of plausible alternatives."
+   "result": "The student adjusts its internal parameters to shift its output probabilities closer to the teacher's nuanced distribution."
   },
-  "analogy": "A driving student practices on a rainy road with blind spots, while the instructor watches an overhead drone feed with clear view and coaches the student where to steer.",
+  "analogy": "Like an experienced master craftsman mentoring an apprentice, passing down subtle insights and intuition rather than just handing them the final product rulebook.",
   "check": {
-   "question": "What is the primary benefit of privileged information distillation?",
+   "question": "What is the primary role of the teacher model during knowledge distillation?",
    "options": [
-    "The student learns to make high-quality predictions from raw inputs by learning from a teacher that had access to cleaner, specialized views.",
-    "The teacher model automatically reduces its own parameter count to match the student.",
-    "The student is forced to output only 1.0 or 0.0 hard labels for every class."
+    "To provide soft probability targets that guide the student model during training",
+    "To update its own weights based on the student's feedback",
+    "To generate hard ground-truth labels from scratch"
    ],
    "answer": 0,
-   "why": "Privileged information allows the teacher to provide high-quality supervision from clean or summarized inputs, training the student to succeed even without those privileged inputs at test time."
+   "why": "The teacher is typically frozen and acts as a guiding oracle, providing rich probability distributions for the student to mimic."
   },
-  "first_seen": "2026-12-18-harmonizing-past-and-present-in-video",
+  "first_seen": "2026-12-18-harmonizing-past-and-present-in-streaming",
   "lessons": [
    {
-    "slug": "2026-12-18-harmonizing-past-and-present-in-video",
+    "slug": "2026-12-18-harmonizing-past-and-present-in-streaming",
     "date": "2026-12-18",
-    "title": "Harmonizing Past and Present in Video Understanding",
-    "in_this_paper": "StreamDuo creates two specialized frozen teacher views—a History teacher given clean captions and a Realtime teacher given only recent frames—to supervise a single student model handling all raw frames."
+    "title": "Harmonizing Past and Present in Streaming Video",
+    "in_this_paper": "It transfers information from privileged teacher context views into a unified student receiving noisy, full visual inputs."
    }
   ]
  },
  {
   "id": "kl-divergence",
   "name": "Kullback-Leibler (KL) Divergence",
-  "level": "core",
-  "one_liner": "A statistical measure of how much one probability distribution differs from a reference probability distribution.",
+  "level": "basic",
+  "one_liner": "A mathematical measure of how one probability distribution differs from a second, reference distribution.",
   "prereqs": [],
   "explain": [
-   "When a neural network predicts a word or class, it outputs a probability distribution: a list of probabilities across all possible options that sum to 1. **Kullback-Leibler (KL) Divergence** measures the informational 'distance' or surprise encountered when using distribution Q to approximate distribution P.",
-   "KL divergence is asymmetric: `KL(P || Q)` (forward KL) is not equal to `KL(Q || P)` (reverse KL).",
-   "In **forward KL** `KL(P || Q)`, Q is penalized heavily if P places probability mass where Q places near zero. In **reverse KL** `KL(Q || P)`, Q is penalized if Q places probability mass where P places near zero, encouraging Q to be cautious and focus tightly on the most confident mode of P (mode-seeking behavior)."
+   "In machine learning, models often output probability distributions—for instance, the probability that the next word is 'cat', 'dog', or 'car'. **Kullback-Leibler (KL) Divergence** is a tool that tells us how much information is lost if we use a student model's predicted distribution to approximate a teacher model's target distribution.",
+   "Unlike standard distance metrics, KL divergence is **asymmetric**. This means measuring the divergence from distribution P to Q is not the same as from Q to P. In advanced training setups, choosing the direction of asymmetry—such as **reverse KL divergence**—forces the student to seek out the main modes (the most likely choices) of the teacher's distribution rather than spreading itself too thin."
   ],
   "how_it_works": [
    {
-    "step": "Obtain two probability distributions",
-    "detail": "Let P and Q be probability distributions over the same set of discrete outcomes."
+    "step": "Take Log Ratios",
+    "detail": "For each possible outcome, calculate the logarithm of the ratio between the reference probability and the approximation probability."
    },
    {
-    "step": "Compute log ratios",
-    "detail": "For each outcome i, compute the difference in log probabilities: `log(P(i)) - log(Q(i))`."
+    "step": "Weight by Reference",
+    "detail": "Multiply each log ratio by the true probability from the reference distribution."
    },
    {
-    "step": "Weight by the base distribution",
-    "detail": "For reverse KL `KL(Q || P)`, multiply each log ratio `log(Q(i) / P(i))` by `Q(i)` and sum across all outcomes."
+    "step": "Sum Results",
+    "detail": "Sum these values across all possible outcomes to get a single score representing the penalty or divergence."
    }
   ],
   "how_trained": [
-   "KL divergence is used directly as a training loss function. When training a student model Q to mimic a target model P, the model outputs logits (raw, unnormalized prediction scores) that are turned into probabilities via softmax.",
-   "The optimizer computes the gradients of the KL divergence with respect to the student's parameters, updating them to bring the student's predicted probability distribution closer to the target distribution."
+   "KL divergence itself is a loss function component rather than a trainable model. It sits at the output layer during training, comparing the student model's output probabilities against the teacher model's output probabilities.",
+   "The gradients derived from this divergence are pushed backward through the student network using backpropagation (an algorithm that calculates prediction errors backward through a network to update its weights), updating the student's weights to make its predictions match the teacher's."
   ],
   "example": {
-   "setup": "Suppose a model can output two tokens, A and B. Target distribution P = [0.9, 0.1] and student distribution Q = [0.6, 0.4]. Use natural log ln.",
+   "setup": "Reference distribution P assigns probabilities [0.8, 0.2] to two classes. Approximation distribution Q assigns [0.5, 0.5].",
    "steps": [
-    "Log ratios for reverse KL: ln(Q(A)/P(A)) = ln(0.6 / 0.9) = ln(0.667) = -0.405",
-    "ln(Q(B)/P(B)) = ln(0.4 / 0.1) = ln(4.0) = +1.386",
-    "Weight by Q: Q(A) * (-0.405) = 0.6 * (-0.405) = -0.243",
-    "Weight by Q: Q(B) * (1.386) = 0.4 * 1.386 = +0.554",
-    "Sum: Reverse KL(Q || P) = -0.243 + 0.554 = 0.311"
+    "Compute log ratios: log(0.8 / 0.5) = log(1.6) roughly 0.47; log(0.2 / 0.5) = log(0.4) roughly -0.92.",
+    "Multiply by P: 0.8 * 0.47 = 0.376; 0.2 * (-0.92) = -0.184.",
+    "Sum the weighted terms: 0.376 + (-0.184) = 0.192.",
+    "The KL divergence score is 0.192, representing the penalty for Q's mismatch from P."
    ],
-   "result": "The divergence is 0.311. The penalty is dominated by token B, where the student placed 40% probability despite the target only having 10%."
+   "result": "A non-zero divergence score indicates that Q does not perfectly match P."
   },
-  "analogy": "Forward KL is like packing for every possible weather condition so you never get caught unprepared (mean-covering). Reverse KL is like dressing strictly for the single most likely forecast so you are definitely comfortable when it occurs (mode-seeking).",
+  "analogy": "Like measuring how surprised an expert (reference distribution) would be if they read a novice's simplified textbook (approximation distribution).",
   "check": {
-   "question": "What happens in reverse KL divergence `KL(Q || P)` if the student Q assigns high probability to an answer where teacher P assigns near zero probability?",
+   "question": "Why is KL divergence asymmetric?",
    "options": [
-    "The loss remains zero because teacher P is ignored.",
-    "The loss produces a very large penalty because `log(Q / P)` blows up when P is near zero.",
-    "The loss turns negative and speeds up training automatically."
+    "Because it measures probability differences from the perspective of a specific reference distribution, changing which distribution is the reference changes the resulting score",
+    "Because it only works with negative numbers",
+    "Because it requires equal vector lengths"
    ],
-   "answer": 1,
-   "why": "In reverse KL, if Q is non-zero where P is near zero, the ratio Q(x)/P(x) becomes huge, producing an enormous loss penalty that forces Q to drop that mode."
+   "answer": 0,
+   "why": "KL divergence measures how much information is lost when approximating a true reference distribution P with Q, making the choice of reference fundamental to the directional calculation."
   },
-  "first_seen": "2026-12-18-harmonizing-past-and-present-in-video",
+  "first_seen": "2026-12-18-harmonizing-past-and-present-in-streaming",
   "lessons": [
    {
-    "slug": "2026-12-18-harmonizing-past-and-present-in-video",
+    "slug": "2026-12-18-harmonizing-past-and-present-in-streaming",
     "date": "2026-12-18",
-    "title": "Harmonizing Past and Present in Video Understanding",
-    "in_this_paper": "The student model is trained using reverse KL divergence to align its token probability predictions with those of the specialized frozen teacher models."
+    "title": "Harmonizing Past and Present in Streaming Video",
+    "in_this_paper": "Mode-seeking reverse KL divergence is minimized to align the student's predictive distribution with the frozen teacher's target distribution."
    }
   ]
  },
@@ -193,131 +123,240 @@
   "id": "lora",
   "name": "Low-Rank Adaptation (LoRA)",
   "level": "core",
-  "one_liner": "A parameter-efficient fine-tuning technique that adapts large neural networks by learning tiny low-rank update matrices instead of updating all weights.",
+  "one_liner": "A parameter-efficient fine-tuning method that freezes a model's original weights and trains small auxiliary matrices instead.",
   "prereqs": [],
   "explain": [
-   "Fine-tuning a modern vision-language model with billions of parameters requires immense GPU memory because standard training tracks gradients and optimizer states for every single weight.",
-   "**Low-Rank Adaptation (LoRA)** is based on the insight that the change in weight matrices during task-specific adaptation has a very low 'intrinsic rank'—meaning the essential updates can be expressed using far fewer dimensions.",
-   "Instead of updating a huge weight matrix `W` directly, LoRA freezes `W` and adds a bypass made of two tiny matrices `A` and `B` multiplied together (`W_new = W + B * A`). During training, only `A` and `B` are updated, reducing trainable parameters by over 99%."
+   "Modern neural networks have billions of parameters (the internal adjustable numbers that define how a model processes inputs), making full fine-tuning (adapting a pre-trained model to a specific task) computationally expensive and prone to forgetting pre-trained knowledge. **Low-Rank Adaptation (LoRA)** solves this by keeping the original model weights completely frozen and injecting small, trainable matrix pairs alongside the existing layers.",
+   "The core idea relies on the concept of **intrinsic rank**: updates to model weights during fine-tuning often lie in a much lower-dimensional subspace than the original weight matrices (two-dimensional grids of numbers). Instead of updating a giant weight matrix of size 4096 by 4096, LoRA decomposes the update into two tiny matrices—one of size 4096 by 8 and another of size 8 by 4096—drastically reducing the number of trainable parameters."
   ],
   "how_it_works": [
    {
-    "step": "Freeze original weights",
-    "detail": "Keep the pretrained weight matrix `W` (size d x k) completely frozen so it requires no gradient calculations."
+    "step": "Freeze Original Weights",
+    "detail": "Lock the pre-trained weight matrix so its values never change during training."
    },
    {
-    "step": "Introduce low-rank factor matrices",
-    "detail": "Create matrix `A` (size r x k) and matrix `B` (size d x r), where the rank `r` is a tiny integer like 8 or 16 (much smaller than d or k)."
+    "step": "Create Low-Rank Branch",
+    "detail": "Add a parallel path consisting of two low-rank matrices, A and B, initialized such that their product starts at zero."
    },
    {
-    "step": "Compute combined forward pass",
-    "detail": "For an input vector x, compute the output as `h = W * x + (B * A) * x * (alpha / r)`, where alpha is a constant scaling factor."
-   },
-   {
-    "step": "Optimize only adapters",
-    "detail": "Compute loss gradients exclusively with respect to `A` and `B`, leaving the base model untouched."
+    "step": "Combine Outputs",
+    "detail": "During a forward pass, compute the original layer output and add the output of the low-rank branch scaled by a constant factor."
    }
   ],
   "how_trained": [
-   "During training, inputs pass through both the frozen base layers and the LoRA adapter branches.",
-   "The loss (such as reverse KL divergence or cross-entropy) is computed at the output, and backpropagation calculates gradients only for matrices A and B.",
-   "After training, `B * A` can be permanently added back into `W`, resulting in zero extra inference latency."
+   "During training, input data flows through both the frozen base model and the LoRA matrices. The loss is computed against the target task, and gradients are calculated.",
+   "Crucially, backpropagation updates **only** the parameters inside matrices A and B. The original model weights remain untouched, saving immense memory and storage space."
   ],
   "example": {
-   "setup": "Suppose a model layer has dimension d = 4,096 and k = 4,096. We choose rank r = 4.",
+   "setup": "Original weight matrix W is size 4x4. We use LoRA rank r=1, with matrix A (size 1x4) and matrix B (size 4x1). Input x is [1, 2, 3, 4].",
    "steps": [
-    "Original matrix W has 4,096 * 4,096 = 16,777,216 parameters.",
-    "Matrix A has 4 * 4,096 = 16,384 parameters.",
-    "Matrix B has 4,096 * 4 = 16,384 parameters.",
-    "Total trainable parameters with LoRA: 16,384 + 16,384 = 32,768 parameters.",
-    "Parameter reduction ratio: 32,768 / 16,777,216 = 0.00195 (over 99.8% reduction)."
+    "Original layer output: W * x (assume it evaluates to [10, 20, 30, 40]).",
+    "LoRA branch computation: Let A = [1, 0, 1, 0] and B transpose = [0, 1, 0, 1].",
+    "Compute A * x: (1*1 + 0*2 + 1*3 + 0*4) = 4.",
+    "Multiply by B: 4 * [0, 1, 0, 1] = [0, 4, 0, 4].",
+    "Final output = Original output + LoRA output = [10, 24, 30, 44]."
    ],
-   "result": "The model adapts effectively while tracking gradients for only 0.2% of the original parameter count."
+   "result": "We successfully modified the layer's output by tuning only a handful of parameters in matrices A and B."
   },
-  "analogy": "Instead of reprinting an entire 1,000-page textbook to make minor updates, you attach a small transparent sticky note to each page with just the corrections written on it.",
+  "analogy": "Like adding sticky notes with targeted corrections onto pages of a printed textbook rather than rewriting and reprinting the entire book.",
   "check": {
-   "question": "Why does LoRA save substantial GPU memory during training?",
+   "question": "What happens to the original model weights when using LoRA?",
    "options": [
-    "It replaces all floating-point numbers with integers.",
-    "It skips the forward pass entirely for visual tokens.",
-    "It freezes the massive base weight matrices and computes gradients and optimizer states only for tiny low-rank adapter matrices."
+    "They are frozen and remain unchanged throughout training",
+    "They are deleted to save disk space",
+    "They are updated via full gradient descent"
    ],
-   "answer": 2,
-   "why": "By freezing the main weights and training only the low-rank matrices A and B, LoRA eliminates the need to store massive optimizer states and gradients for the full base model."
+   "answer": 0,
+   "why": "LoRA freezes the original pre-trained weights entirely, restricting gradient updates exclusively to the injected low-rank adaptation matrices."
   },
-  "first_seen": "2026-12-18-harmonizing-past-and-present-in-video",
+  "first_seen": "2026-12-18-harmonizing-past-and-present-in-streaming",
   "lessons": [
    {
-    "slug": "2026-12-18-harmonizing-past-and-present-in-video",
+    "slug": "2026-12-18-harmonizing-past-and-present-in-streaming",
     "date": "2026-12-18",
-    "title": "Harmonizing Past and Present in Video Understanding",
-    "in_this_paper": "StreamDuo keeps the vision encoder and base LLM frozen, training only LoRA adapter parameters on the student's language model during self-distillation."
+    "title": "Harmonizing Past and Present in Streaming Video",
+    "in_this_paper": "LoRA is applied to fine-tune the language model parameters of the student while keeping the rest of the model frozen."
    }
   ]
  },
  {
-  "id": "multimodal-llm",
-  "name": "Multimodal Large Language Models (MLLMs) and KV Caching",
-  "level": "core",
-  "one_liner": "A model that translates images or video frames into tokens so a language model can process them, using a cache to avoid recomputing past tokens.",
+  "id": "on-policy-training",
+  "name": "On-Policy Training",
+  "level": "advanced",
+  "one_liner": "A training paradigm where a model learns from data and outputs generated dynamically by its own current policy rather than a fixed dataset.",
   "prereqs": [
-   "attention-mechanism"
+   "self-distillation"
   ],
   "explain": [
-   "Large Language Models (LLMs)—deep learning systems trained to understand and generate text—excel at reasoning over text tokens. A **Multimodal Large Language Model (MLLM)** connects a vision encoder (a neural network, such as a vision transformer that processes image patches like text tokens) to an LLM so the model can read both words and visual inputs in a shared sequence.",
-   "A visual encoder cuts an image or video frame into a grid of small patches, projects each patch into a vector, and passes these visual vectors directly into the language model alongside text tokens.",
-   "When generating text autoregressively (one word or token after another), the model needs to attend to all preceding tokens. Instead of recomputing Keys and Values for every past frame and word at every step, **Key-Value (KV) Caching** stores these computed vectors in memory and only computes the new token."
+   "In standard machine learning, models are trained on **off-policy** data—meaning a fixed dataset collected ahead of time, like a static folder of images. **On-policy training**, by contrast, requires the model to actively generate its own rollouts (sequences of decisions or generated outputs produced by a model), responses, or trajectories during the training process, and then learn from the consequences or guidance of those self-generated actions.",
+   "This creates an active feedback loop: as the model's weights update, its behavior changes, which in turn changes the outputs it encounters and learns from. In distillation settings, **on-policy self-distillation** means the student model generates its own step-by-step predictions on the fly, and alignment losses are computed directly on those active rollouts."
   ],
   "how_it_works": [
    {
-    "step": "Encode visual inputs",
-    "detail": "Pass video frames through a visual encoder to turn pixel patches into sequences of visual token embeddings."
+    "step": "Generate Rollout",
+    "detail": "The model processes current inputs and actively generates a sequence of tokens or outputs using its current weights."
    },
    {
-    "step": "Concatenate with text",
-    "detail": "Arrange the visual tokens and user prompt tokens in chronological order as a single sequence of vectors."
+    "step": "Evaluate Predictions",
+    "detail": "Compare the model's active rollout predictions against target distributions provided by a teacher on those exact same generated steps."
    },
    {
-    "step": "Store Key-Value states in cache",
-    "detail": "During the attention forward pass, save each token's Key and Value vectors into the KV cache in GPU memory."
-   },
-   {
-    "step": "Generate tokens step by step",
-    "detail": "For each new output token, compute its Query and attend over all past tokens retrieved directly from the KV cache."
+    "step": "Update Parameters",
+    "detail": "Compute gradients from the divergence between student and teacher distributions on these live rollouts and update the model."
    }
   ],
   "how_trained": [
-   "MLLMs are pretrained on massive datasets of image-text pairs to align visual embeddings with word meanings.",
-   "They are then instruction-tuned (adapted using pairs of explicit user instructions and desired responses) on conversational and visual question-answering data using cross-entropy loss (a standard metric that measures the difference between predicted probabilities and target labels), teaching the model to output accurate text descriptions or answers based on the visual tokens provided."
+   "Unlike static dataset training where data loaders pull fixed batches from disk, on-policy training evaluates the model dynamically on generated trajectories.",
+   "The training loss measures divergence at specific generation steps (such as the first answer token), and backpropagation updates the student's parameters so its live interactive behavior converges toward the teacher's policy."
   ],
   "example": {
-   "setup": "Consider a video stream processed frame by frame. Each frame produces 100 visual tokens. Each token stores a Key and Value vector of 10 numbers total.",
+   "setup": "A student video model is asked a question on-policy, generating the first token 'The' live from its current weights.",
    "steps": [
-    "Process Frame 1: Generate 100 tokens, storing 100 * 10 = 1,000 numbers in the KV cache.",
-    "Process Frame 2: Add 100 new tokens, increasing the cache to 2,000 numbers.",
-    "Process Frame 60: The cache now holds 60 * 1,000 = 60,000 numbers.",
-    "Query the model: Answering a question requires attending across all 6,000 cached tokens."
+    "Student generates token 'The' on the fly given raw video frames.",
+    "The frozen teacher model evaluates the same video frames and outputs its target probability distribution over vocabulary tokens.",
+    "Compute reverse KL divergence between the teacher's distribution and the student's live output distribution at that token position.",
+    "Backpropagate the resulting loss to update the student model."
    ],
-   "result": "As video length grows, the KV cache and attention computation grow linearly, quickly exhausting GPU memory during streaming."
+   "result": "The student learns to align its live generative decisions with the teacher's preferred policy."
   },
-  "analogy": "Imagine transcribing a live courtroom: the visual encoder is a courtroom sketch artist translating scenes into flashcards, while the KV cache is the growing binder where you keep every previous card so you don't have to redraw past hours.",
+  "analogy": "Like a driving student practicing live behind the wheel in real traffic and adjusting their steering immediately based on an instructor's real-time prompts, rather than just memorizing a textbook chapter.",
   "check": {
-   "question": "Why does standard KV caching become problematic when processing long, continuous video streams?",
+   "question": "What makes training 'on-policy' rather than off-policy?",
    "options": [
-    "Visual tokens never generate Keys or Values, causing arithmetic underflow.",
-    "The cache accumulates tokens from every processed frame, causing memory usage and attention costs to explode.",
-    "The KV cache deletes the model's learned weights whenever a new frame arrives."
+    "The model learns from outputs and rollouts generated dynamically by its current state during training",
+    "The model weights are completely frozen and never updated",
+    "The training data is restricted to static text files downloaded from the internet"
    ],
-   "answer": 1,
-   "why": "Continuous video adds hundreds of visual tokens per second, making the KV cache grow linearly until GPU memory runs out."
+   "answer": 0,
+   "why": "On-policy training relies on the model generating its own live outputs or trajectories during the training loop, rather than depending solely on a fixed, pre-collected static dataset."
   },
-  "first_seen": "2026-12-18-harmonizing-past-and-present-in-video",
+  "first_seen": "2026-12-18-harmonizing-past-and-present-in-streaming",
   "lessons": [
    {
-    "slug": "2026-12-18-harmonizing-past-and-present-in-video",
+    "slug": "2026-12-18-harmonizing-past-and-present-in-streaming",
     "date": "2026-12-18",
-    "title": "Harmonizing Past and Present in Video Understanding",
-    "in_this_paper": "The paper uses MLLM backbones (like Qwen-VL) to understand video streams, tackling the issue that maintaining raw visual tokens in the KV cache over long video streams causes severe memory bloat."
+    "title": "Harmonizing Past and Present in Streaming Video",
+    "in_this_paper": "StreamDuo aligns the student's predictive distribution over the first answer token with routed privileged teachers using reverse Kullback-Leibler divergence on active model rollouts."
+   }
+  ]
+ },
+ {
+  "id": "self-distillation",
+  "name": "Self-Distillation",
+  "level": "core",
+  "one_liner": "A special form of knowledge distillation where both the teacher and the student belong to the same model family or even share the exact same architecture.",
+  "prereqs": [
+   "knowledge-distillation"
+  ],
+  "explain": [
+   "Traditional knowledge distillation requires a massive model to teach a smaller one. **Self-distillation** takes a fascinating turn: the model learns from itself. This can happen across training epochs, across different layers of the same network, or by feeding different subsets of information to different copies of the same model.",
+   "Why does this work? When a model views data under cleaner, specialized conditions (such as having access to pre-processed summaries or privileged context), it can generate high-quality predictions. A copy of that same model receiving raw, noisy input can then distill those superior insights, effectively bootstrapping its own learning capability without needing a separate, gigantic teacher model."
+  ],
+  "how_it_works": [
+   {
+    "step": "Instantiate Models",
+    "detail": "Create teacher and student instances from the same base model architecture."
+   },
+   {
+    "step": "Provide Different Views",
+    "detail": "Feed privileged or processed inputs to the teacher view and raw inputs to the student view."
+   },
+   {
+    "step": "Align Distributions",
+    "detail": "Minimize the divergence between the student's output distribution and the teacher's output distribution."
+   }
+  ],
+  "how_trained": [
+   "The teacher instance is typically frozen or derived from an earlier checkpoint of the same model family. The student instance undergoes active weight updates (such as via LoRA).",
+   "The training loss compares the student's predictions on raw inputs to the teacher's predictions on clean or specialized inputs, transferring structured capabilities across identical model structures."
+  ],
+  "example": {
+   "setup": "A pretrained multimodal vision-language model is duplicated. Teacher copy gets a clean text caption of a video; student copy gets raw video frames.",
+   "steps": [
+    "Teacher processes the caption and outputs a target probability distribution for the next token: [0.8, 0.2].",
+    "Student processes the raw video frames and outputs its prediction: [0.4, 0.6].",
+    "Calculate KL divergence between teacher [0.8, 0.2] and student [0.4, 0.6].",
+    "Update student weights to reduce this divergence."
+   ],
+   "result": "The student learns to infer what the clean caption view would have concluded, directly from raw visual frames."
+  },
+  "analogy": "Like an experienced chess player studying their own annotated game notes from yesterday to improve their strategy in today's live match.",
+  "check": {
+   "question": "What distinguishes self-distillation from standard knowledge distillation?",
+   "options": [
+    "The teacher and student come from the same model family or architecture",
+    "The student model acts as the teacher for human annotators",
+    "No loss function is computed during training"
+   ],
+   "answer": 0,
+   "why": "Self-distillation involves teacher and student models that share the same base architecture or model family, unlike traditional distillation which pairs a distinct, much larger teacher with a smaller student."
+  },
+  "first_seen": "2026-12-18-harmonizing-past-and-present-in-streaming",
+  "lessons": [
+   {
+    "slug": "2026-12-18-harmonizing-past-and-present-in-streaming",
+    "date": "2026-12-18",
+    "title": "Harmonizing Past and Present in Streaming Video",
+    "in_this_paper": "The framework creates two privileged views from a frozen model: a History teacher viewing only compact semantic captions and a Realtime teacher viewing only recent frames, guiding a unified student via self-distillation."
+   }
+  ]
+ },
+ {
+  "id": "transformer-attention",
+  "name": "Transformer Attention",
+  "level": "basic",
+  "one_liner": "A mechanism that lets a neural network dynamically weigh which parts of an input to focus on when processing data.",
+  "prereqs": [],
+  "explain": [
+   "When you read a sentence or look at a video frame, certain words or regions matter more than others depending on context. Traditional neural networks (computer models inspired by biological brains that learn patterns from data) process inputs with fixed weights, but **Transformer Attention** lets the model compute relationships between all elements simultaneously.",
+   "It works by comparing every element (like a patch of an image or a word in a sentence) against every other element using **queries**, **keys**, and **values**. Think of a query as a question, a key as an index tag, and a value as the actual content. By taking the dot product (a mathematical way to measure how aligned two vectors are) of queries and keys, the model calculates a **compatibility score** that determines how much focus or 'attention' one element should place on another."
+  ],
+  "how_it_works": [
+   {
+    "step": "Compute Similarity",
+    "detail": "Multiply the query vector of an element by the key vectors of all elements to get raw matching scores."
+   },
+   {
+    "step": "Apply Softmax",
+    "detail": "Pass the scores through a softmax function to turn them into positive weights that sum to 1."
+   },
+   {
+    "step": "Weighted Sum",
+    "detail": "Multiply these attention weights by the value vectors and sum them up to produce the final contextualized output."
+   }
+  ],
+  "how_trained": [
+   "Attention mechanisms do not learn in isolation; they are embedded inside a larger neural network called a **Transformer**. The network is trained end-to-end using gradient descent (an optimization method that incrementally adjusts model parameters to reduce errors) to minimize a loss function (a mathematical formula measuring the gap between predicted and true answers), such as predicting the next token (a basic chunk of data, like a word piece or image patch) in text or the next frame in video.",
+   "During training, the weights of the query, key, and value projection matrices (grids of learned mathematical weights that transform data) are updated continuously based on how well the computed attention helps the model make accurate predictions."
+  ],
+  "example": {
+   "setup": "Imagine an attention mechanism with a query for the word 'it' and two keys representing 'dog' and 'ball', with key vectors [1, 0] and [0, 1]. The query vector is [1, 0].",
+   "steps": [
+    "Calculate dot products (scores): query dot key_dog = (1*1 + 0*0) = 1. Query dot key_ball = (1*0 + 0*1) = 0.",
+    "Apply exponential and softmax to scores: weight for dog = e^1 / (e^1 + e^0) roughly 0.73; weight for ball = e^0 / (e^1 + e^0) roughly 0.27.",
+    "Assume value vectors are V_dog = [5, 5] and V_ball = [1, 1].",
+    "Compute weighted sum: 0.73 * [5, 5] + 0.27 * [1, 1] = [3.65 + 0.27, 3.65 + 0.27] = [3.92, 3.92]."
+   ],
+   "result": "The output vector [3.92, 3.92] heavily blends the value of 'dog' because 'it' attended more to 'dog' than 'ball'."
+  },
+  "analogy": "Like sitting at a crowded dinner party and instantly tuning your focus to the person speaking across the table while turning down the volume of everyone else.",
+  "check": {
+   "question": "What is the primary purpose of the softmax step in attention?",
+   "options": [
+    "To convert raw matching scores into probability-like weights that sum to 1",
+    "To increase the dimensionality of the key vectors",
+    "To update the model's loss function directly"
+   ],
+   "answer": 0,
+   "why": "Softmax normalizes raw dot-product scores into positive weights summing to 1 so they can be used to compute a proper weighted average of the values."
+  },
+  "first_seen": "2026-12-18-harmonizing-past-and-present-in-streaming",
+  "lessons": [
+   {
+    "slug": "2026-12-18-harmonizing-past-and-present-in-streaming",
+    "date": "2026-12-18",
+    "title": "Harmonizing Past and Present in Streaming Video",
+    "in_this_paper": "Transformer attention serves as the core mechanism of the multimodal language model decoder (the generation component of an AI that handles both text and visual inputs), whose entropy (a measure of how evenly values are spread) and mass distribution across tokens are analyzed to study attention dilution."
    }
   ]
  }
