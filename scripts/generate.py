@@ -385,6 +385,10 @@ def link_known(F, lib):
         return F
     for f in F:
         f["id"] = concept_key(f.get("id") or f.get("name"))
+        f["how_it_works"] = [s if isinstance(s, dict) else {"step": "", "detail": str(s)}
+                             for s in f.get("how_it_works") or []]
+        if not f["how_it_works"]:
+            del f["how_it_works"]
         c = find_concept(lib, f)
         if f.get("known") and c:
             f["id"], f["name"] = c["id"], c["name"]

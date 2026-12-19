@@ -1,12 +1,17 @@
 /* Shared rendering for a foundation concept: used by lesson pages and the concept library. */
 window.PL=(()=>{
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const md=s=>esc(s).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/(^|[^*])\*([^*\s][^*]*)\*/g,'$1<i>$2</i>');
+/* math: $...$ inline, $$...$$ display, rendered by KaTeX when it has loaded; plain text otherwise */
+const tex=(t,d)=>{try{if(window.katex)return katex.renderToString(t,{displayMode:d,throwOnError:false})}catch(e){}return `<span class="tex">${esc(t)}</span>`};
+const MATH=/\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$([^\s$](?:[^$\n]*?[^\s$\\])?)\$(?!\d)/g;
+const fmt=s=>s.replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/(^|[^*])\*([^*\s][^*]*)\*/g,'$1<i>$2</i>');
+const md=s=>{const m=[];const t=String(s??'').replace(MATH,(x,a,b,c,d)=>{m.push(a!=null||b!=null?tex(a??b,true):tex(c??d,false));return `\u0000${m.length-1}\u0000`});
+ return fmt(esc(t)).replace(/\u0000(\d+)\u0000/g,(x,i)=>m[i])};
 const paras=a=>(Array.isArray(a)?a:[a]).filter(Boolean).map(p=>`<p>${md(p)}</p>`).join('');
 /* the full explanation: basics, mechanism, training, worked example, analogy */
 const body=(c,extra)=>{const e=c.example||{};
  return `${paras(c.explain)}
-${(c.how_it_works||[]).length?`<h3>How it works, step by step</h3><ol class="steps">${c.how_it_works.map(s=>`<li><b>${md(s.step)}.</b> ${md(s.detail)}</li>`).join('')}</ol>`:''}
+${(c.how_it_works||[]).length?`<h3>How it works, step by step</h3><ol class="steps">${c.how_it_works.map(s=>typeof s==='string'?`<li>${md(s)}</li>`:`<li>${s.step?`<b>${md(s.step)}.</b> `:''}${md(s.detail)}</li>`).join('')}</ol>`:''}
 ${(c.how_trained||[]).length?`<h3>How it’s trained</h3>${paras(c.how_trained)}`:''}
 ${e.setup||(e.steps||[]).length?`<div class="card example"><h3>Worked example</h3>${e.setup?`<p>${md(e.setup)}</p>`:''}<ol>${(e.steps||[]).map(s=>`<li>${md(s)}</li>`).join('')}</ol>${e.result?`<p style="margin:0"><b>What it shows:</b> ${md(e.result)}</p>`:''}</div>`:''}
 ${extra||''}

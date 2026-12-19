@@ -94,7 +94,8 @@ Teaching rules for a full entry:
   by step, so the learner can follow the arithmetic. Keep numbers simple.
 - DEFINE BEFORE USE: explain every technical term the first time it appears. A foundation may
   use terms from earlier foundations (list them in "prereqs").
-- Plain words, short paragraphs (2-4 sentences). **bold** for key terms, `code` for formulas. No HTML.
+- Plain words, short paragraphs (2-4 sentences). **bold** for key terms. Write every formula or math symbol in LaTeX between single dollar signs,
+  e.g. $x_t = (1-t)x_0 + t x_1$ or $\\frac{{a}}{{b}}$ (escape backslashes in JSON). `code` only for code. No HTML.
 - "in_this_paper": one or two sentences on where the paper uses it. Don't use paper numbers.
 
 Return JSON:
@@ -145,7 +146,8 @@ Teaching rules:
   to apply the idea in a new situation outside this paper. At most 1 question may be about a
   specific result of this paper. Never ask about implementation details (hyperparameters,
   noise schedules, which layer does what, dataset names).
-- Light formatting only: **bold** for key terms, `code` for formulas. No HTML, no headings.
+- Light formatting only: **bold** for key terms, LaTeX between single dollar signs for math
+  (e.g. $\\mathrm{{softmax}}(QK^T)$; escape backslashes in JSON). No HTML, no headings.
 - Option lists are plain strings; "answer" is the 0-based index of the correct option. Vary the position of the correct answer.
 
 Return JSON with exactly this shape:

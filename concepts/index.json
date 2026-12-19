@@ -14,11 +14,26 @@
    "The core idea is the **consistency property**: if you start at any point along a generation trajectory, a consistency model should predict the exact same final destination. We use a teacher model to provide these target endpoints."
   ],
   "how_it_works": [
-   "Take a trained teacher diffusion or flow-matching model that can generate samples over many steps.",
-   "Sample a noisy state $x_t$ at a specific noise level $t$.",
-   "Use the teacher model (or target network) to take a step and predict the clean endpoint $x_1$.",
-   "Train a student model in a single forward pass to predict that same endpoint $x_1$ directly from the noisy state $x_t$.",
-   "Update the target network weights using an Exponential Moving Average (EMA, a technique that smoothly updates model parameters over time by averaging past values) of the student weights to stabilize training."
+   {
+    "step": "",
+    "detail": "Take a trained teacher diffusion or flow-matching model that can generate samples over many steps."
+   },
+   {
+    "step": "",
+    "detail": "Sample a noisy state $x_t$ at a specific noise level $t$."
+   },
+   {
+    "step": "",
+    "detail": "Use the teacher model (or target network) to take a step and predict the clean endpoint $x_1$."
+   },
+   {
+    "step": "",
+    "detail": "Train a student model in a single forward pass to predict that same endpoint $x_1$ directly from the noisy state $x_t$."
+   },
+   {
+    "step": "",
+    "detail": "Update the target network weights using an Exponential Moving Average (EMA, a technique that smoothly updates model parameters over time by averaging past values) of the student weights to stabilize training."
+   }
   ],
   "how_trained": [
    "Input: Noisy latents at various time steps and conditioning signals (like text or robot actions).",
@@ -73,11 +88,26 @@
    "DMD uses a frozen bidirectional reference model as a 'real score critic' and a trainable copy as a 'fake score critic', updating the student generator using score matching gradients (directional updates based on the gradient of data likelihoods) so that generated samples are indistinguishable from real video distributions."
   ],
   "how_it_works": [
-   "The student generator creates a batch of video clips starting from random noise (on-policy rollouts).",
-   "A frozen real score critic evaluates the likelihood of real video data.",
-   "A trainable fake score critic evaluates the generated video clips.",
-   "Compute a distribution matching loss (similar to score-based divergence) that pushes the fake score distribution to match the real score distribution.",
-   "Backpropagate through the student generator so it learns to produce sharper, more realistic video distributions."
+   {
+    "step": "",
+    "detail": "The student generator creates a batch of video clips starting from random noise (on-policy rollouts)."
+   },
+   {
+    "step": "",
+    "detail": "A frozen real score critic evaluates the likelihood of real video data."
+   },
+   {
+    "step": "",
+    "detail": "A trainable fake score critic evaluates the generated video clips."
+   },
+   {
+    "step": "",
+    "detail": "Compute a distribution matching loss (similar to score-based divergence) that pushes the fake score distribution to match the real score distribution."
+   },
+   {
+    "step": "",
+    "detail": "Backpropagate through the student generator so it learns to produce sharper, more realistic video distributions."
+   }
   ],
   "how_trained": [
    "Input: Random noise vectors passed through the student generator to produce on-policy video rollouts.",

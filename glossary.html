@@ -7,6 +7,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/katex/katex.min.css">
+<script src="assets/katex/katex.min.js"></script>
 <style>
 .letter{font-size:28px;font-weight:600;border-bottom:2px solid var(--line);margin:28px 0 4px;padding-bottom:4px}
 .term{display:grid;grid-template-columns:minmax(0,240px) minmax(0,1fr);gap:16px;padding:12px 0;border-bottom:2px solid var(--con)}
@@ -28,6 +30,7 @@
 <p id="empty" class="meta" hidden style="margin-top:16px">No terms match that search.</p>
 </div>
 </header>
+<script src="assets/concept.js"></script>
 <script>
 {
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -35,7 +38,7 @@ let terms=[];
 const draw=()=>{const q=document.getElementById('q').value.trim().toLowerCase();
  const hit=terms.filter(t=>!q||(t.term+' '+t.meaning).toLowerCase().includes(q));let last='',h='';
  for(const t of hit){const L=t.term[0].toUpperCase();if(L!==last){h+=`<div class="letter">${esc(/[A-Z]/.test(L)?L:'#')}</div>`;last=L}
-  h+=`<div class="term"><b>${esc(t.term)}</b><div><p>${esc(t.meaning)}</p>${t.from.map(f=>`<a href="${esc(f.path)}">From: ${esc(f.title)}</a>`).join(' · ')}</div></div>`}
+  h+=`<div class="term"><b>${esc(t.term)}</b><div><p>${PL.md(t.meaning)}</p>${t.from.map(f=>`<a href="${esc(f.path)}">From: ${esc(f.title)}</a>`).join(' · ')}</div></div>`}
  document.getElementById('g').innerHTML=h;document.getElementById('empty').hidden=hit.length>0};
 fetch('lessons/index.json',{cache:'no-store'}).then(r=>r.json()).then(list=>{
  const m=new Map();
