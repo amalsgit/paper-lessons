@@ -1,5 +1,193 @@
 [
  {
+  "id": "consistency-distillation",
+  "name": "Consistency Distillation",
+  "level": "advanced",
+  "one_liner": "A technique that compresses multi-step generative models into rapid few-step generators by enforcing that any point along a generation trajectory maps directly to the same starting endpoint.",
+  "prereqs": [
+   "flow-matching",
+   "knowledge-distillation"
+  ],
+  "explain": [
+   "Standard flow matching or diffusion requires running a neural network dozens or hundreds of steps sequentially to generate a clear image or video. This is computationally expensive and slow for real-time robotics.",
+   "**Consistency Distillation** solves this by training a new student model to jump directly from a noisy state to the final clean data point in just a few large steps (e.g., 4 steps), bypassing the need for dozens of tiny steps.",
+   "The core idea is the **consistency property**: if you start at any point along a generation trajectory, a consistency model should predict the exact same final destination. We use a teacher model to provide these target endpoints."
+  ],
+  "how_it_works": [
+   "Take a trained teacher diffusion or flow-matching model that can generate samples over many steps.",
+   "Sample a noisy state $x_t$ at a specific noise level $t$.",
+   "Use the teacher model (or target network) to take a step and predict the clean endpoint $x_1$.",
+   "Train a student model in a single forward pass to predict that same endpoint $x_1$ directly from the noisy state $x_t$.",
+   "Update the target network weights using an Exponential Moving Average (EMA, a technique that smoothly updates model parameters over time by averaging past values) of the student weights to stabilize training."
+  ],
+  "how_trained": [
+   "Input: Noisy latents at various time steps and conditioning signals (like text or robot actions).",
+   "Output: Predicted clean data latents in a single step.",
+   "Loss: Mean squared error between the student's direct prediction and the teacher's reference endpoint.",
+   "The student model is updated via gradient descent, while the teacher or target parameters are updated smoothly via EMA."
+  ],
+  "example": {
+   "setup": "A student model tries to predict the final clean latent $x_1 = 10.0$ from a noisy intermediate latent $x_t = 6.0$.",
+   "steps": [
+    "The teacher model reference predicts the clean endpoint is $9.8$.",
+    "The student model takes $x_t = 6.0$ and predicts an endpoint of $9.0$.",
+    "Calculate consistency loss: $(9.0 - 9.8)^2 = (-0.8)^2 = 0.64$.",
+    "Update student weights via gradient descent to bring its prediction closer to $9.8$.",
+    "Update target reference weights slightly toward the student weights using EMA."
+   ],
+   "result": "The student learns to jump straight to the correct endpoint from intermediate noise levels in fewer steps."
+  },
+  "analogy": "Like teaching an apprentice mapmaker: instead of walking every single mile of a cross-country route step-by-step, you train them to draw a direct arrow straight to the destination city from any halfway checkpoint.",
+  "check": {
+   "question": "What is the main goal of consistency distillation?",
+   "options": [
+    "To increase the number of diffusion steps for higher accuracy",
+    "To compress multi-step generation into a fast few-step generator",
+    "To replace text prompts with robot action tokens"
+   ],
+   "answer": 1,
+   "why": "Consistency distillation forces a model to map noisy states directly to clean endpoints in very few steps, enabling fast generation."
+  },
+  "first_seen": "2026-12-19-streaming-action-conditioned-video-world-models",
+  "lessons": [
+   {
+    "slug": "2026-12-19-streaming-action-conditioned-video-world-models",
+    "date": "2026-12-19",
+    "title": "Streaming Action-Conditioned Video World Models",
+    "in_this_paper": "Used to distill a block-causal teacher model into a fast 4-step generator."
+   }
+  ]
+ },
+ {
+  "id": "distribution-matching-distillation",
+  "name": "Distribution Matching Distillation (DMD)",
+  "level": "advanced",
+  "one_liner": "A reinforcement-learning-style distillation method that refines few-step generators by matching the entire statistical distribution of generated outputs against a real data critic.",
+  "prereqs": [
+   "consistency-distillation",
+   "on-policy-training"
+  ],
+  "explain": [
+   "While consistency distillation makes models fast, forcing them to strictly mimic a teacher's exact trajectory can lead to blurry outputs or accumulated errors when the model generates videos on its own.",
+   "**Distribution Matching Distillation (DMD)** shifts the goal: instead of matching individual trajectories step-for-step, the student generates full video clips on the fly (**on-policy rollouts**), and a critic model evaluates whether the *overall distribution* of generated videos looks realistic compared to real world data.",
+   "DMD uses a frozen bidirectional reference model as a 'real score critic' and a trainable copy as a 'fake score critic', updating the student generator using score matching gradients (directional updates based on the gradient of data likelihoods) so that generated samples are indistinguishable from real video distributions."
+  ],
+  "how_it_works": [
+   "The student generator creates a batch of video clips starting from random noise (on-policy rollouts).",
+   "A frozen real score critic evaluates the likelihood of real video data.",
+   "A trainable fake score critic evaluates the generated video clips.",
+   "Compute a distribution matching loss (similar to score-based divergence) that pushes the fake score distribution to match the real score distribution.",
+   "Backpropagate through the student generator so it learns to produce sharper, more realistic video distributions."
+  ],
+  "how_trained": [
+   "Input: Random noise vectors passed through the student generator to produce on-policy video rollouts.",
+   "Output: Updated student generator weights that produce realistic video distributions.",
+   "Loss: A surrogate loss combining score divergence between fake and real critics plus score regression losses.",
+   "The real critic remains frozen, while the fake critic and the student generator are updated during training."
+  ],
+  "example": {
+   "setup": "A student generator creates a fake video rollout. The real critic scores the real video distribution at $8.0$ and the fake critic scores the rollout at $5.0$.",
+   "steps": [
+    "Calculate the score discrepancy between real and fake critics: $8.0 - 5.0 = 3.0$ divergence.",
+    "Compute the DMD surrogate gradient based on this score difference.",
+    "Backpropagate the gradient through the student generator.",
+    "Update the student generator weights so its next generated video scores higher on the realistic critic scale.",
+    "Update the fake critic parameters to track the new generator outputs."
+   ],
+   "result": "The generator learns to produce video outputs whose statistical score matches real world video distributions."
+  },
+  "analogy": "Like a culinary student cooking meals on the fly: instead of following a strict recipe step-by-step, they cook dishes independently, and a master chef judge scores whether the overall flavor distribution matches world-class cuisine.",
+  "check": {
+   "question": "How does DMD differ from standard trajectory-matching consistency distillation?",
+   "options": [
+    "DMD matches the overall statistical distribution of generated outputs using score critics on self-rollouts.",
+    "DMD requires thousands of slow sequential diffusion steps.",
+    "DMD only works on static 2D images instead of video clips."
+   ],
+   "answer": 0,
+   "why": "DMD evaluates model-generated rollouts on-policy using real and fake score critics to match overall output distributions rather than rigidly tracking teacher trajectories."
+  },
+  "first_seen": "2026-12-19-streaming-action-conditioned-video-world-models",
+  "lessons": [
+   {
+    "slug": "2026-12-19-streaming-action-conditioned-video-world-models",
+    "date": "2026-12-19",
+    "title": "Streaming Action-Conditioned Video World Models",
+    "in_this_paper": "Used to refine the 4-step consistency-distilled causal model on its own rollouts using distribution matching against a bidirectional critic."
+   }
+  ]
+ },
+ {
+  "id": "flow-matching",
+  "name": "Flow Matching",
+  "level": "core",
+  "one_liner": "A generative modeling framework that trains a neural network to predict straight-line velocities pointing from random noise straight to data.",
+  "prereqs": [],
+  "explain": [
+   "Imagine you want to teach a computer to transform random static noise into a realistic video frame. Traditional diffusion adds tiny bits of noise step-by-step, but **Flow Matching** simplifies this by drawing a straight path from pure noise directly to a real image.",
+   "The neural network's job is not to guess the noise or the image directly, but to act like a velocity field. At any point along the straight line between noise and data, the network predicts the exact vector direction and speed you need to travel to reach the target image.",
+   "During training, we take a real image, pick a random noise sample, and interpolate a point between them. We then ask the network: if you are at this intermediate point, what velocity vector will bring you closer to the real image?"
+  ],
+  "how_it_works": [
+   {
+    "step": "Sample data and noise",
+    "detail": "Take a real data latent (a compressed numerical representation of an image or video) $x_1$ and a random Gaussian noise vector $x_0$."
+   },
+   {
+    "step": "Interpolate",
+    "detail": "Create an intermediate noisy state $x_t = (1 - t)x_0 + tx_1$ at a random time step $t$ between 0 and 1."
+   },
+   {
+    "step": "Compute target velocity",
+    "detail": "The true velocity vector pointing from noise to data is simply $x_1 - x_0$."
+   },
+   {
+    "step": "Network prediction",
+    "detail": "Feed $x_t$ and $t$ into the neural network to predict the velocity vector."
+   },
+   {
+    "step": "Loss calculation",
+    "detail": "Compute mean squared error between the predicted velocity and the true velocity $x_1 - x_0$."
+   }
+  ],
+  "how_trained": [
+   "A neural network backbone (such as a transformer) receives the noisy state $x_t$ and time $t$, and outputs a velocity prediction of the same shape as the data.",
+   "The loss is the Mean Squared Error (MSE) between the predicted velocity and the true vector $x_1 - x_0$.",
+   "Backpropagation updates the weights of the neural network to make its velocity predictions more accurate across all random interpolation times $t$."
+  ],
+  "example": {
+   "setup": "Let real data be $x_1 = 10.0$ and noise be $x_0 = 2.0$ at time $t = 0.5$.",
+   "steps": [
+    "Calculate intermediate state: $x_{0.5} = (1 - 0.5)(2.0) + (0.5)(10.0) = 1.0 + 5.0 = 6.0$.",
+    "Calculate true velocity: target vector = $x_1 - x_0 = 10.0 - 2.0 = 8.0$.",
+    "Suppose the neural network predicts a velocity of $7.5$ given state $6.0$ and time $0.5$.",
+    "Compute squared error loss: $(7.5 - 8.0)^2 = (-0.5)^2 = 0.25$.",
+    "Backpropagate this error to update network weights."
+   ],
+   "result": "The network adjusts its internal weights to predict a velocity closer to 8.0 for state 6.0."
+  },
+  "analogy": "Like teaching an archer: instead of aiming blindly, you show them arrows flying straight from a messy pile of feathers (noise) to a bullseye (data), and train them to point their bow with the exact correct angle and speed from any halfway point.",
+  "check": {
+   "question": "What is the primary target that a flow-matching neural network is trained to predict?",
+   "options": [
+    "The exact future video frame without any noise",
+    "The straight-line velocity vector pointing from noise to data",
+    "The probability distribution of text tokens"
+   ],
+   "answer": 1,
+   "why": "Flow matching specifically trains the model to regress the linear velocity vector (the difference between data and noise) at any intermediate interpolation point."
+  },
+  "first_seen": "2026-12-19-streaming-action-conditioned-video-world-models",
+  "lessons": [
+   {
+    "slug": "2026-12-19-streaming-action-conditioned-video-world-models",
+    "date": "2026-12-19",
+    "title": "Streaming Action-Conditioned Video World Models",
+    "in_this_paper": "Defines the continuous-time diffusion generative framework and loss used to train the video prediction backbone."
+   }
+  ]
+ },
+ {
   "id": "knowledge-distillation",
   "name": "Knowledge Distillation",
   "level": "core",
@@ -57,6 +245,12 @@
     "date": "2026-12-18",
     "title": "Harmonizing Past and Present in Streaming Video",
     "in_this_paper": "It transfers information from privileged teacher context views into a unified student receiving noisy, full visual inputs."
+   },
+   {
+    "slug": "2026-12-19-streaming-action-conditioned-video-world-models",
+    "date": "2026-12-19",
+    "title": "Streaming Action-Conditioned Video World Models",
+    "in_this_paper": "Used to compress a large, slow block-causal video teacher model into a fast 4-step generator."
    }
   ]
  },
@@ -237,6 +431,12 @@
     "date": "2026-12-18",
     "title": "Harmonizing Past and Present in Streaming Video",
     "in_this_paper": "StreamDuo aligns the student's predictive distribution over the first answer token with routed privileged teachers using reverse Kullback-Leibler divergence on active model rollouts."
+   },
+   {
+    "slug": "2026-12-19-streaming-action-conditioned-video-world-models",
+    "date": "2026-12-19",
+    "title": "Streaming Action-Conditioned Video World Models",
+    "in_this_paper": "Used to refine the video generator on its own generated rollouts instead of relying solely on recorded training videos."
    }
   ]
  },
@@ -298,6 +498,12 @@
     "date": "2026-12-18",
     "title": "Harmonizing Past and Present in Streaming Video",
     "in_this_paper": "The framework creates two privileged views from a frozen model: a History teacher viewing only compact semantic captions and a Realtime teacher viewing only recent frames, guiding a unified student via self-distillation."
+   },
+   {
+    "slug": "2026-12-19-streaming-action-conditioned-video-world-models",
+    "date": "2026-12-19",
+    "title": "Streaming Action-Conditioned Video World Models",
+    "in_this_paper": "Used when distilling the block-causal teacher model into the final few-step causal student generator using identical model structures."
    }
   ]
  },
@@ -357,6 +563,12 @@
     "date": "2026-12-18",
     "title": "Harmonizing Past and Present in Streaming Video",
     "in_this_paper": "Transformer attention serves as the core mechanism of the multimodal language model decoder (the generation component of an AI that handles both text and visual inputs), whose entropy (a measure of how evenly values are spread) and mass distribution across tokens are analyzed to study attention dilution."
+   },
+   {
+    "slug": "2026-12-19-streaming-action-conditioned-video-world-models",
+    "date": "2026-12-19",
+    "title": "Streaming Action-Conditioned Video World Models",
+    "in_this_paper": "Used across text captions and video tokens to let the model dynamically relate different parts of the scene and action history."
    }
   ]
  }

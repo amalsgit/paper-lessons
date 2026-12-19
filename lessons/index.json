@@ -183,5 +183,82 @@
       "self-distillation",
       "on-policy-training"
     ]
+  },
+  {
+    "slug": "2026-12-19-streaming-action-conditioned-video-world-models",
+    "date": "2026-12-19",
+    "path": "lessons/2026-12-19-streaming-action-conditioned-video-world-models/",
+    "title": "Streaming Action-Conditioned Video World Models",
+    "subtitle": "Understand how RoboForcing combines shared keypoints and few-step distillation to generate robot and human videos in real time.",
+    "paper_title": "RoboForcing: Streaming Action-Conditioned World Models across Embodiments",
+    "arxiv_id": "2612.28590",
+    "minutes": 25,
+    "tags": [
+      "computer vision",
+      "diffusion models",
+      "knowledge distillation",
+      "robotics",
+      "world models"
+    ],
+    "model": "Gemini (gemini-flash-latest, gemini-flash-lite-latest)",
+    "glossary": [
+      {
+        "term": "Block-Causal",
+        "meaning": "An attention structure where the model processes data in discrete multi-frame chunks, attending only to past chunks and never to future chunks."
+      },
+      {
+        "term": "Consistency Distillation",
+        "meaning": "A technique that distills a multi-step diffusion solver into a model capable of generating outputs in very few steps."
+      },
+      {
+        "term": "Distribution Matching Distillation (DMD)",
+        "meaning": "A method that optimizes a few-step generator by using gradients derived from the difference between real and fake distribution score functions."
+      },
+      {
+        "term": "PRoPE (Projective Rotary Position Embedding)",
+        "meaning": "An attention modification that encodes normalized camera projection matrices to model geometric transformations between views directly in attention."
+      },
+      {
+        "term": "Self-rollout",
+        "meaning": "Samples generated sequentially by the model feeding its own previously produced outputs as history."
+      },
+      {
+        "term": "Multi-view Canvas",
+        "meaning": "A single composite image frame arranged with head camera and wrist camera views laid out side-by-side on a shared token grid."
+      },
+      {
+        "term": "Mixture-of-Experts (MoE)",
+        "meaning": "A neural network layer architecture where dynamic routing activates only a subset of specialized sub-networks per token."
+      },
+      {
+        "term": "Flow Matching",
+        "meaning": "A generative modeling framework that trains a neural network to predict straight-line velocities pointing from noise to data."
+      },
+      {
+        "term": "VAE (Variational Autoencoder)",
+        "meaning": "A neural network architecture that compresses high-dimensional inputs like video frames into a compact latent space and reconstructs them back into pixels."
+      },
+      {
+        "term": "PSNR (Peak Signal-to-Noise Ratio)",
+        "meaning": "A standard logarithmic metric measured in decibels that quantifies image or video reconstruction fidelity relative to ground truth."
+      },
+      {
+        "term": "MANO",
+        "meaning": "A standard 3D parametric mesh model used in computer vision to describe human hand shape and joint kinematics."
+      },
+      {
+        "term": "End-Effector",
+        "meaning": "The physical device, tool, or gripper attached to the terminal end of a robotic arm that interacts directly with objects in the environment."
+      }
+    ],
+    "concepts": [
+      "transformer-attention",
+      "knowledge-distillation",
+      "self-distillation",
+      "on-policy-training",
+      "flow-matching",
+      "consistency-distillation",
+      "distribution-matching-distillation"
+    ]
   }
 ]
