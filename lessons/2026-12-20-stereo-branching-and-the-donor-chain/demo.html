@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Latent Hole Filling & Disocclusion</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #ffffff;
+      color: #141414;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 15px;
+      line-height: 1.4;
+      padding: 12px;
+      display: flex;
+      justify-content: center;
+    }
+    .container {
+      width: 100%;
+      max-width: 760px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    header h1 {
+      font-size: 17px;
+      font-weight: 700;
+      margin-bottom: 2px;
+    }
+    header p {
+      font-size: 14px;
+      color: #555555;
+    }
+    .controls {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      background: #f7f7f9;
+      padding: 10px 14px;
+      border-radius: 8px;
+      border: 1px solid #e1e4e8;
+    }
+    @media (max-width: 600px) {
+      .controls { grid-template-columns: 1fr; }
+    }
+    .ctrl-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .label-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .val-readout {
+      color: #2f5bd3;
+      font-weight: 700;
+    }
+    input[type=range] {
+      width: 100%;
+      accent-color: #2f5bd3;
+      cursor: pointer;
+    }
+    canvas {
+      width: 100%;
+      height: 200px;
+      display: block;
+      background: #ffffff;
+      border: 1px solid #d0d7de;
+      border-radius: 8px;
+    }
+    .explanation {
+      min-height: 40px;
+      font-size: 14px;
+      padding: 8px 12px;
+      border-left: 4px solid #ffe600;
+      background: #fffdf0;
+      border-radius: 0 6px 6px 0;
+      display: flex;
+      align-items: center;
+    }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      font-size: 13px;
+      margin-top: -4px;
+    }
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .swatch {
+      width: 14px;
+      height: 14px;
+      border-radius: 3px;
+      border: 1px solid #141414;
+    }
+    .sw-bg { background: #e6edfc; border-color: #2f5bd3; }
+    .sw-fg { background: #ffe600; }
+    .sw-hole { background: #fff1f0; border-color: #cf222e; border-style: dashed; }
+    .sw-guess { background: #d7e4ff; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Latent Hole Filling & Disocclusion</h1>
+      <p>Horizontal parallax exposes hidden background cells ("holes") that require initial guesses.</p>
+    </header>
+
+    <div class="controls">
+      <div class="ctrl-group">
+        <div class="label-row">
+          <span>Horizontal Disparity (Shift Left)</span>
+          <span class="val-readout" id="dispVal">2 cells</span>
+        </div>
+        <input type="range" id="dispSlider" min="0" max="3" value="2" step="1">
+      </div>
+      <div class="ctrl-group">
+        <div class="label-row">
+          <span>StereoGraft Hole Filling Step</span>
+          <span class="val-readout" id="stepVal">2. Copy Rightward BG</span>
+        </div>
+        <input type="range" id="stepSlider" min="0" max="2" value="1" step="1">
+      </div>
+    </div>
+
+    <canvas id="gridCanvas"></canvas>
+
+    <div class="legend">
+      <div class="legend-item"><div class="swatch sw-bg"></div> Background Cell</div>
+      <div class="legend-item"><div class="swatch sw-fg"></div> Foreground Latent</div>
+      <div class="legend-item"><div class="swatch sw-hole"></div> Disoccluded Hole</div>
+      <div class="legend-item"><div class="swatch sw-guess"></div> Borrowed Guess + Noise</div>
+    </div>
+
+    <div class="explanation" id="readoutText"></div>
+  </div>
+
+  <script>
+  (function() {
+    const dispSlider = document.getElementById('dispSlider');
+    const stepSlider = document.getElementById('stepSlider');
+    const dispVal = document.getElementById('dispVal');
+    const stepVal = document.getElementById('stepVal');
+    const readoutText = document.getElementById('readoutText');
+    const canvas = document.getElementById('gridCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const stepLabels = [
+      "0. Empty Holes (Raw Warping)",
+      "1. Copy Nearest Right BG",
+      "2. Add Scaled Gaussian Noise"
+    ];
+
+    const COLS = 10;
+    const ROWS = 3;
+    const FG_START = 4;
+    const FG_WIDTH = 3; // occupies cols 4, 5, 6 initially
+
+    function draw() {
+      const d = parseInt(dispSlider.value, 10);
+      const stage = parseInt(stepSlider.value, 10);
+
+      dispVal.textContent = d === 1 ? "1 cell" : d + " cells";
+      stepVal.textContent = stepLabels[stage];
+
+      if (d === 0) {
+        readoutText.innerHTML = "<strong>Aligned View:</strong> Foreground and background align directly; no hidden areas are exposed.";
+      } else if (stage === 0) {
+        readoutText.innerHTML = `<strong>Disocclusion:</strong> Foreground shifted left by ${d} cells, leaving ${d * 2} vacant latent cells with no incoming data.`;
+      } else if (stage === 1) {
+        readoutText.innerHTML = `<strong>Principled Guess:</strong> StereoGraft borrows clean background predictions from Col 7 (nearest right valid neighbor).`;
+      } else {
+        readoutText.innerHTML = `<strong>Noise Mixing:</strong> The borrowed guess is injected with scaled Gaussian noise so diffusion can synthesize natural textures.`;
+      }
+
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      ctx.resetTransform();
+      ctx.scale(dpr, dpr);
+
+      const W = rect.width;
+      const H = rect.height;
+      const padX = 14;
+      const padY = 22;
+      const cellW = (W - 2 * padX) / COLS;
+      const cellH = (H - 2 * padY - 14) / ROWS;
+
+      ctx.clearRect(0, 0, W, H);
+
+      // Col header indices
+      ctx.fillStyle = "#888888";
+      ctx.font = "12px system-ui";
+      ctx.textAlign = "center";
+      for (let c = 0; c < COLS; c++) {
+        ctx.fillText(`Col ${c}`, padX + c * cellW + cellW / 2, padY - 6);
+      }
+
+      const fgNewStart = FG_START - d;
+      const fgNewEnd = fgNewStart + FG_WIDTH - 1;
+      const holeStart = fgNewEnd + 1;
+      const holeEnd = FG_START + FG_WIDTH - 1;
+
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const x = padX + c * cellW;
+          const y = padY + r * cellH;
+          const isFgRow = (r === 1 || r === 2);
+          const isFgCell = isFgRow && (c >= fgNewStart && c <= fgNewEnd);
+          const isHole = isFgRow && (d > 0) && (c >= holeStart && c <= holeEnd);
+
+          if (isFgCell) {
+            ctx.fillStyle = "#ffe600";
+            ctx.fillRect(x + 2, y + 2, cellW - 4, cellH - 4);
+            ctx.strokeStyle = "#141414";
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(x + 2, y + 2, cellW - 4, cellH - 4);
+
+            ctx.fillStyle = "#141414";
+            ctx.font = "bold 13px system-ui";
+            ctx.fillText("FG", x + cellW / 2, y + cellH / 2 + 5);
+          } else if (isHole) {
+            if (stage === 0) {
+              ctx.fillStyle = "#fff1f0";
+              ctx.fillRect(x + 2, y + 2, cellW - 4, cellH - 4);
+              ctx.strokeStyle = "#cf222e";
+              ctx.setLineDash([4, 3]);
+              ctx.lineWidth = 1.5;
+              ctx.strokeRect(x + 2, y + 2, cellW - 4, cellH - 4);
+              ctx.setLineDash([]);
+
+              ctx.fillStyle = "#cf222e";
+              ctx.font = "bold 12px system-ui";
+              ctx.fillText("HOLE", x + cellW / 2, y + cellH / 2 + 4);
+            } else {
+              ctx.fillStyle = "#d7e4ff";
+              ctx.fillRect(x + 2, y + 2, cellW - 4, cellH - 4);
+              ctx.strokeStyle = "#2f5bd3";
+              ctx.lineWidth = 1.5;
+              ctx.strokeRect(x + 2, y + 2, cellW - 4, cellH - 4);
+
+              if (stage === 2) {
+                // Draw pseudo-noise speckles
+                for (let i = 0; i < 18; i++) {
+                  const seed = (r * 11 + c * 37 + i * 17);
+                  const nx = x + 6 + (Math.sin(seed) * 0.5 + 0.5) * (cellW - 12);
+                  const ny = y + 6 + (Math.cos(seed) * 0.5 + 0.5) * (cellH - 12);
+                  ctx.fillStyle = i % 2 === 0 ? "#141414" : "#ffffff";
+                  ctx.beginPath();
+                  ctx.arc(nx, ny, 1.5, 0, Math.PI * 2);
+                  ctx.fill();
+                }
+              }
+
+              ctx.fillStyle = "#2f5bd3";
+              ctx.font = "bold 12px system-ui";
+              ctx.fillText(stage === 1 ? "Copied" : "Guess+σ", x + cellW / 2, y + cellH / 2 + 4);
+            }
+          } else {
+            // Standard Background
+            ctx.fillStyle = "#e6edfc";
+            ctx.fillRect(x + 2, y + 2, cellW - 4, cellH - 4);
+            ctx.strokeStyle = "#b8ccf7";
+            ctx.lineWidth = 1;
+            ctx.strokeRect(x + 2, y + 2, cellW - 4, cellH - 4);
+
+            ctx.fillStyle = "#2f5bd3";
+            ctx.font = "12px system-ui";
+            ctx.fillText(c === 7 && isFgRow && d > 0 ? "BG (Ref)" : "BG", x + cellW / 2, y + cellH / 2 + 4);
+          }
+        }
+      }
+
+      // Draw borrowing trajectory arrow when holes exist and stage >= 1
+      if (d > 0 && stage >= 1) {
+        const sourceX = padX + 7 * cellW + 6;
+        const targetX = padX + holeEnd * cellW - 2;
+        const arrowY = padY + 1.5 * cellH;
+
+        ctx.strokeStyle = "#2f5bd3";
+        ctx.fillStyle = "#2f5bd3";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(sourceX, arrowY);
+        ctx.lineTo(targetX, arrowY);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(targetX, arrowY);
+        ctx.lineTo(targetX + 6, arrowY - 4);
+        ctx.lineTo(targetX + 6, arrowY + 4);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    dispSlider.addEventListener('input', draw);
+    stepSlider.addEventListener('input', draw);
+    window.addEventListener('resize', draw);
+    draw();
+  })();
+  </script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

@@ -148,6 +148,76 @@
   ]
  },
  {
+  "id": "stereo-disparity-and-warping",
+  "name": "Epipolar Stereo Geometry, Disparity, and Warping",
+  "level": "basic",
+  "one_liner": "The geometric relationship where distance along a 3D line of sight maps to horizontal pixel shifts between two side-by-side cameras, allowing images to be warped between views.",
+  "prereqs": [],
+  "explain": [
+   "When two cameras sit side-by-side with parallel optical axes separated by a horizontal distance $B$ (the **baseline**, or camera separation distance), they form a **rectified stereo** pair (meaning camera sensors share the exact same vertical alignment), just like human eyes. Because the cameras are offset horizontally, an object in the world appears at different horizontal pixel coordinates in the left and right camera views.",
+   "The difference in horizontal position between the corresponding points in the two images is called **disparity** (denoted $d$). Through similar triangles in camera optics, disparity is inversely proportional to the 3D distance $Z$ from the camera: $d = \\frac{f \\cdot B}{Z}$, where $f$ is the camera's focal length. Nearby objects have huge disparity and shift significantly; objects infinitely far away have zero disparity.",
+   "Using this rule, we can perform **warping**: taking pixels from the left camera and shifting them horizontally to synthesize what the right camera sees. However, when a foreground object shifts, it reveals background areas that were hidden from the left camera. These missing regions are called **disocclusions** (or holes), which cannot be copied and must be newly filled in."
+  ],
+  "how_it_works": [
+   {
+    "step": "Obtain depth and compute disparity",
+    "detail": "For every coordinate $(u, v)$ with depth $Z$, calculate the horizontal disparity shift $d = \\frac{f \\cdot B}{Z}$."
+   },
+   {
+    "step": "Map coordinates between views",
+    "detail": "To fill a pixel at position $(u_R, v)$ in the right view, compute its source coordinate in the left view: $u_L = u_R + d$."
+   },
+   {
+    "step": "Sample via bilinear interpolation",
+    "detail": "Because $u_L$ is generally a continuous decimal number, sample the value by taking a distance-weighted average of the four nearest integer pixel neighbors."
+   },
+   {
+    "step": "Detect occlusions and disocclusions",
+    "detail": "Check if multiple foreground pixels map to the same right-view coordinate (occlusion) or if no left-view pixels map to a coordinate (disocclusion/hole)."
+   },
+   {
+    "step": "Generate a binary visibility mask",
+    "detail": "Create a mask marked $1$ where warped surface data is valid and $0$ in disoccluded holes where new visual content must be synthesized."
+   }
+  ],
+  "how_trained": [
+   "Epipolar geometry and disparity warping are grounded in projective mathematics and optics; the geometric formulas themselves require no training.",
+   "Bilinear interpolation and coordinate sampling functions (such as `grid_sample` in PyTorch) are fully differentiable operations implemented with fixed analytical equations.",
+   "In machine learning pipelines, warping acts as a fixed layer: it takes an image and a depth/disparity map as inputs, applies the coordinate shift, and passes gradients back to whatever model predicted the depth."
+  ],
+  "example": {
+   "setup": "A camera has focal length $f = 100$ pixels and baseline $B = 0.1$ meters. We want to find the disparity of a foreground toy ($Z = 1$ meter) and a background wall ($Z = 5$ meters).",
+   "steps": [
+    "Foreground disparity: $d_{fore} = \\frac{100 \\times 0.1}{1.0} = 10$ pixels.",
+    "Background disparity: $d_{back} = \\frac{100 \\times 0.1}{5.0} = 2$ pixels.",
+    "To find where the foreground toy at right-view pixel $u_R = 30$ came from in the left view: $u_L = 30 + 10 = 40$.",
+    "To find where the background wall at right-view pixel $u_R = 30$ came from: $u_L = 30 + 2 = 32$.",
+    "Because the foreground shifts by 10 pixels and the background only by 2 pixels, 8 pixels directly behind the toy edge have no left-view source and become a disoccluded hole."
+   ],
+   "result": "The closer object shifts 5 times farther than the background, creating a disocclusion gap that requires newly synthesized pixels."
+  },
+  "analogy": "Hold your thumb a few inches in front of your nose and close your right eye, looking only with your left eye. Now switch eyes. Your thumb jumps dramatically across the room, exposing wallpaper behind it that your left eye could not see.",
+  "check": {
+   "question": "If an object moves twice as far away from a rectified stereo camera pair, what happens to its horizontal disparity?",
+   "options": [
+    "The disparity doubles because distant objects cover more visual field.",
+    "The disparity is cut in half because disparity is inversely proportional to depth.",
+    "The disparity shifts vertically instead of horizontally."
+   ],
+   "answer": 1,
+   "why": "From $d = \\frac{f \\cdot B}{Z}$, doubling the depth $Z$ reduces the disparity $d$ by a factor of 2."
+  },
+  "first_seen": "2026-12-20-stereo-branching-and-the-donor-chain",
+  "lessons": [
+   {
+    "slug": "2026-12-20-stereo-branching-and-the-donor-chain",
+    "date": "2026-12-20",
+    "title": "Stereo Branching and the Donor Chain",
+    "in_this_paper": "StereoGraft warps intermediate latent features from the left video generation trajectory to the right view using disparity maps derived from estimated scene depth, creating holes at disocclusions."
+   }
+  ]
+ },
+ {
   "id": "flow-matching",
   "name": "Flow Matching",
   "level": "core",
@@ -214,6 +284,85 @@
     "date": "2026-12-19",
     "title": "Streaming Action-Conditioned Video World Models",
     "in_this_paper": "Defines the continuous-time diffusion generative framework and loss used to train the video prediction backbone."
+   },
+   {
+    "slug": "2026-12-20-stereo-branching-and-the-donor-chain",
+    "date": "2026-12-20",
+    "title": "Stereo Branching and the Donor Chain",
+    "in_this_paper": "The text-to-video foundation models (Wan 2.1 and LTX-2.3) use flow matching to generate video latents by integrating velocity fields over continuous timesteps."
+   }
+  ]
+ },
+ {
+  "id": "flow-ode-inversion",
+  "name": "Flow-Matching ODE Inversion and Fixed-Point Iteration",
+  "level": "advanced",
+  "one_liner": "A numerical technique that runs a generative flow trajectory backward from a clean video to noise, refining intermediate steps iteratively to ensure perfect mathematical consistency.",
+  "prereqs": [
+   "flow-matching"
+  ],
+  "explain": [
+   "In flow matching, generation is an ordinary differential equation (**ODE**, a mathematical equation describing how states change over continuous time) solved forward in time: you start with pure Gaussian noise at timestep $t=1$ and use a numerical solver (like Euler steps, which take linear jumps along the velocity) to follow predicted velocity vectors until you reach a clean video at $t=0$.",
+   "However, if you want to edit or convert an *existing* real video into stereo without retraining the model, you need to go backward: start at the clean video at $t=0$ and determine the exact sequence of latent states and noise that would naturally generate that video. This process is called **ODE inversion**.",
+   "Simply taking backward Euler steps ($z_{t+\\Delta t} = z_t + \\Delta t \\cdot v_t$) accumulates numerical drift because the velocity field curves continuously across time. To eliminate this drift, **fixed-point iteration** (an iterative numerical method that repeatedly refines a solution until it stabilizes) is used: it takes an initial backward step guess and repeatedly refines it by checking whether integrating forward from the guessed state would land back on the exact starting state, locking the inverted trajectory onto the true path."
+  ],
+  "how_it_works": [
+   {
+    "step": "Start from clean latent",
+    "detail": "Begin with the known clean video latent state $z_0$ at timestep $t=0$."
+   },
+   {
+    "step": "Make an initial backward guess",
+    "detail": "Predict the next noisy state $z_{t+\\Delta t}^{(0)}$ along the backward step using the velocity field evaluated at the current state."
+   },
+   {
+    "step": "Evaluate velocity at guessed state",
+    "detail": "Pass the guessed state $z_{t+\\Delta t}^{(k)}$ into the neural velocity network to see what velocity the model would predict at that future timestep."
+   },
+   {
+    "step": "Apply fixed-point refinement",
+    "detail": "Update the guess using an implicit numerical formula so that the average velocity between the two endpoints matches the step displacement: $z_{t+\\Delta t}^{(k+1)} = z_t + \\Delta t \\cdot v_\\theta(z_{t+\\Delta t}^{(k)}, t+\\Delta t)$."
+   },
+   {
+    "step": "Repeat and advance",
+    "detail": "Perform 1 to 2 fixed-point iterations until the guess stabilizes, store the intermediate checkpoint, and proceed to the next timestep toward $t=1$."
+   }
+  ],
+  "how_trained": [
+   "ODE inversion and fixed-point iteration require no training; they are purely numerical integration algorithms applied to an already trained, frozen generative model.",
+   "The underlying velocity network $v_\\theta$ was trained during standard flow matching to predict straight-line velocity vectors between noise and data.",
+   "Because the model weights are frozen, the quality of inversion depends entirely on the numerical solver accuracy and the number of fixed-point iterations used per step."
+  ],
+  "example": {
+   "setup": "Suppose a 1D latent starts at $z_0 = 4.0$ at $t=0$. We want to take one backward step of size $\\Delta t = 0.5$ toward $t=0.5$. Suppose the velocity network rule is $v(z, t) = -0.5 \\cdot z$ (values made up).",
+   "steps": [
+    "Evaluate velocity at current state: $v(4.0, 0) = -0.5 \\times 4.0 = -2.0$.",
+    "Initial naive guess (Euler backward): $z_{0.5}^{(0)} = z_0 - \\Delta t \\cdot v(z_0) = 4.0 - 0.5 \\times (-2.0) = 5.0$.",
+    "Check velocity at guessed state: $v(5.0, 0.5) = -0.5 \\times 5.0 = -2.5$.",
+    "Fixed-point update: $z_{0.5}^{(1)} = z_0 - \\Delta t \\cdot v(z_{0.5}^{(0)}) = 4.0 - 0.5 \\times (-2.5) = 5.25$.",
+    "Second check: $v(5.25, 0.5) = -0.5 \\times 5.25 = -2.625$.",
+    "Second fixed-point update: $z_{0.5}^{(2)} = 4.0 - 0.5 \\times (-2.625) = 5.31$."
+   ],
+   "result": "Fixed-point iteration refined the naive guess of 5.0 to 5.31, preventing compounding error when reversing the flow trajectory."
+  },
+  "analogy": "Imagine rolling a bowling ball down a curved ramp. If you want to know where it must have started, you don't just guess backward based on its final speed; you place the ball at your guessed starting point, release it, and adjust your guess until rolling it forward lands exactly where the real ball stopped.",
+  "check": {
+   "question": "What is the primary benefit of using fixed-point iteration during diffusion ODE inversion?",
+   "options": [
+    "It trains the velocity network to run twice as fast.",
+    "It reduces numerical drift and approximation error, ensuring the backward trajectory accurately reconstructs intermediate generative states.",
+    "It forces the model to ignore depth maps and produce flat 2D projections."
+   ],
+   "answer": 1,
+   "why": "Standard explicit numerical steps accumulate error when reversing nonlinear ODE trajectories; fixed-point iterations refine each step to keep the reconstructed latents accurate."
+  },
+  "first_seen": "2026-12-20-stereo-branching-and-the-donor-chain",
+  "lessons": [
+   {
+    "slug": "2026-12-20-stereo-branching-and-the-donor-chain",
+    "date": "2026-12-20",
+    "title": "Stereo Branching and the Donor Chain",
+    "in_this_paper": "To convert existing 2D monocular videos into stereo without retraining, StereoGraft inverts the input video back toward noise using two fixed-point iterations per step up to the branching timestep."
    }
   ]
  },
@@ -344,6 +493,73 @@
   ]
  },
  {
+  "id": "latent-autoencoder",
+  "name": "Latent Autoencoders",
+  "level": "basic",
+  "one_liner": "A neural network pair that compresses high-dimensional images or video frames into a compact feature grid and later decompresses them back into pixels.",
+  "prereqs": [],
+  "explain": [
+   "A standard video frame contains millions of individual color numbers (pixels). Running complex generative neural networks directly on millions of pixels per frame across an entire video is computationally prohibitive and forces the model to waste capacity memorizing tiny pixel noise rather than scene composition.",
+   "A **latent autoencoder** solves this by splitting the problem into two parts: an **encoder** and a **decoder**. The encoder compresses the spatial dimensions of an image into a smaller grid of high-level feature vectors called a **latent representation** (or latent tensor). The decoder performs the reverse, reading the compact latent grid and reconstructing the full-resolution pixel image.",
+   "Because the latent representation preserves the spatial layout (e.g., the top-left cell in the latent grid corresponds to the top-left region of the image) while drastically reducing the number of values, generative models can simulate scene dynamics, lighting, and motion entirely inside this compact latent space."
+  ],
+  "how_it_works": [
+   {
+    "step": "Encode high-resolution input",
+    "detail": "Pass a high-resolution image of shape $(H, W, 3)$ through the convolutional encoder network to reduce spatial dimensions by a downsampling factor $s$ (e.g., $8\\times$)."
+   },
+   {
+    "step": "Produce the latent grid",
+    "detail": "The encoder outputs a compact latent tensor $z$ of shape $(H/s, W/s, C)$, where $C$ is the number of feature channels describing texture, geometry, and semantics for each cell."
+   },
+   {
+    "step": "Manipulate or generate latents",
+    "detail": "Downstream generative models operate entirely on $z$ rather than the raw pixels."
+   },
+   {
+    "step": "Decode back to pixels",
+    "detail": "Pass the final latent tensor $z$ through the decoder network, which upsamples the features back to the original $(H, W, 3)$ pixel frame."
+   }
+  ],
+  "how_trained": [
+   "A latent autoencoder is trained on millions of diverse images or video clips. The training framework feeds an image $x$ into the encoder to get latent $z = E(x)$, and then feeds $z$ into the decoder to get reconstructed image $\\hat{x} = D(z)$.",
+   "The loss function combines a pixel-level reconstruction loss (such as mean squared error between $x$ and $\\hat{x}$), a perceptual loss (comparing high-level feature activations from a pretrained vision network), and a regularization loss (such as Kullback-Leibler divergence, which keeps latent distributions smoothly structured).",
+   "Both the encoder and decoder are trained end-to-end using gradient descent. Once trained, their weights are completely frozen, providing a fixed, reliable bridge between pixels and latents for generative models."
+  ],
+  "example": {
+   "setup": "Imagine a tiny $1$-channel image of size $4 \\times 4$ pixels compressed by an encoder with downsampling factor $s = 2$ into a $2 \\times 2$ latent grid with $1$ channel (all values made up for illustration).",
+   "steps": [
+    "Input image $4 \\times 4$ has 16 pixel values: [[2, 2, 8, 8], [2, 2, 8, 8], [4, 4, 0, 0], [4, 4, 0, 0]].",
+    "The encoder summarizes each non-overlapping $2 \\times 2$ patch into a single latent value.",
+    "Top-left patch average: $(2+2+2+2)/4 = 2.0$. Top-right patch average: $(8+8+8+8)/4 = 8.0$.",
+    "Bottom-left patch average: $(4+4+4+4)/4 = 4.0$. Bottom-right patch average: $(0+0+0+0)/4 = 0.0$.",
+    "The resulting latent grid $z$ has size $2 \\times 2$: [[2.0, 8.0], [4.0, 0.0]].",
+    "The decoder reads this $2 \\times 2$ grid and expands each value back into a $2 \\times 2$ patch to reconstruct the 16 pixels."
+   ],
+   "result": "The latent representation compressed 16 values down to 4 values while preserving the spatial arrangement of the original scene."
+  },
+  "analogy": "An architect does not transport thousands of heavy concrete slabs to design a room layout; they draw a compact blueprint on a single sheet of paper. Once all room dimensions are finalized on paper, builders read the blueprint to construct the full-scale building.",
+  "check": {
+   "question": "Why do modern video diffusion models generate videos in latent space instead of directly generating RGB pixels?",
+   "options": [
+    "Latent space completely removes all geometric and spatial relationships so colors can be predicted faster.",
+    "Latents compress spatial dimensions, drastically lowering computational cost while letting the model focus on semantics rather than pixel noise.",
+    "Decoders are capable of inventing brand-new objects that the generative model forgot to create in latent space."
+   ],
+   "answer": 1,
+   "why": "Latent representations preserve 2D layout at a fraction of the spatial resolution, allowing generative networks to process motion and structure efficiently."
+  },
+  "first_seen": "2026-12-20-stereo-branching-and-the-donor-chain",
+  "lessons": [
+   {
+    "slug": "2026-12-20-stereo-branching-and-the-donor-chain",
+    "date": "2026-12-20",
+    "title": "Stereo Branching and the Donor Chain",
+    "in_this_paper": "The text-to-video backbones operate on compact video latents; StereoGraft decodes these latents to inspect intermediate geometry and warps the latents directly between stereo viewpoints."
+   }
+  ]
+ },
+ {
   "id": "lora",
   "name": "Low-Rank Adaptation (LoRA)",
   "level": "core",
@@ -400,6 +616,74 @@
     "date": "2026-12-18",
     "title": "Harmonizing Past and Present in Streaming Video",
     "in_this_paper": "LoRA is applied to fine-tune the language model parameters of the student while keeping the rest of the model frozen."
+   }
+  ]
+ },
+ {
+  "id": "monocular-depth-estimation",
+  "name": "Monocular Depth Estimation",
+  "level": "core",
+  "one_liner": "Predicting the relative 3D distance of every pixel in a scene from a single 2D image using visual cues learned by a neural network.",
+  "prereqs": [
+   "latent-autoencoder"
+  ],
+  "explain": [
+   "A single 2D photo loses the third dimension: mathematically, infinitely many different 3D scenes could project to the exact same 2D pixel grid. Despite this ambiguity, humans easily perceive which objects are close and which are far away by interpreting contextual cues like perspective lines, object sizes, shadows, and occlusion boundaries.",
+   "**Monocular depth estimation** trains a deep neural network to replicate this ability. Given a single RGB (red, green, blue color) image, the network outputs a dense 2D depth map of the exact same spatial dimensions, predicting an estimated depth value $Z$ (or relative inverse depth $1/Z$) for every pixel.",
+   "In stereo generation pipelines where true physical camera measurements do not exist, monocular depth models provide the geometric foundation required to calculate disparity shifts and warp views."
+  ],
+  "how_it_works": [
+   {
+    "step": "Input single RGB frame",
+    "detail": "Pass a decoded 2D image frame through a vision backbone (such as a Vision Transformer neural network)."
+   },
+   {
+    "step": "Extract multi-scale contextual features",
+    "detail": "The network examines global context (horizon lines, vanishing points) and local boundaries (sharp object silhouettes)."
+   },
+   {
+    "step": "Predict dense depth map",
+    "detail": "A convolutional or attention decoder outputs a single-channel map of the same height and width containing estimated depth values."
+   },
+   {
+    "step": "Normalize to relative disparity",
+    "detail": "Scale the predicted values between $0$ (infinitely far background) and $1$ (closest foreground object) to establish proportional parallax shifts."
+   }
+  ],
+  "how_trained": [
+   "A monocular depth estimation model is trained on diverse datasets containing millions of images paired with ground-truth depth maps recorded from LiDAR (laser distance measuring) scanners, RGB-D (color plus depth) sensors, or derived via multi-view 3D reconstruction.",
+   "The model is trained using scale-invariant loss functions, which penalize errors in the relative depth relationships between pairs of pixels rather than demanding exact physical meter units (since photos can be taken with unknown zoom levels or crop factors).",
+   "An edge-aware smoothness loss is also applied to ensure that depth values change smoothly across flat surfaces (like walls and roads) while maintaining crisp, sudden depth jumps precisely at object silhouettes."
+  ],
+  "example": {
+   "setup": "A monocular depth model processes a 3-pixel horizontal strip showing a person standing in front of a distant mountain (values made up).",
+   "steps": [
+    "Model receives RGB pixel colors: [Person_Jacket, Person_Arm, Mountain].",
+    "Model predicts raw depth values $Z$: [2.0 meters, 2.0 meters, 50.0 meters].",
+    "Calculate inverse depth values $1/Z$: [0.5, 0.5, 0.02].",
+    "Normalize inverse depth into $[0, 1]$ disparity range: min value is 0.02, max value is 0.5.",
+    "Normalized disparity: Person pixels get 1.0 (shift maximum amount), Mountain gets 0.0 (does not shift)."
+   ],
+   "result": "The model successfully isolated foreground surfaces from background surfaces from a single view, enabling accurate disparity calculation."
+  },
+  "analogy": "A painter looking at a flat canvas knows that a small car drawn near the top of the canvas is far away on the horizon, whereas a large car drawn near the bottom is parked right next to the viewer.",
+  "check": {
+   "question": "Why do monocular depth estimators output relative inverse depth ($1/Z$) rather than absolute physical meters when guiding stereo disparity?",
+   "options": [
+    "Inverse depth cannot be computed with neural networks due to division by zero.",
+    "Single images lack physical scale calibration, and horizontal stereo disparity is directly proportional to inverse depth.",
+    "Relative depth only works for black-and-white images."
+   ],
+   "answer": 1,
+   "why": "Single photos lack scale metadata (a toy car close up looks like a real car far away), and stereo disparity $d \\propto 1/Z$ naturally scales linearly with inverse depth."
+  },
+  "first_seen": "2026-12-20-stereo-branching-and-the-donor-chain",
+  "lessons": [
+   {
+    "slug": "2026-12-20-stereo-branching-and-the-donor-chain",
+    "date": "2026-12-20",
+    "title": "Stereo Branching and the Donor Chain",
+    "in_this_paper": "StereoGraft uses an off-the-shelf monocular depth estimator (Depth Anything 3, an existing neural network for predicting depth from single images) to predict depth maps from intermediate decoded video latents during the generation process."
    }
   ]
  },

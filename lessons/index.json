@@ -260,5 +260,67 @@
       "consistency-distillation",
       "distribution-matching-distillation"
     ]
+  },
+  {
+    "slug": "2026-12-20-stereo-branching-and-the-donor-chain",
+    "date": "2026-12-20",
+    "path": "lessons/2026-12-20-stereo-branching-and-the-donor-chain/",
+    "title": "Stereo Branching and the Donor Chain",
+    "subtitle": "Synthesizing immersive 3D stereoscopic video from frozen generative models without extra training",
+    "paper_title": "StereoGraft: Training-Free Text-To-Stereo Video Generation Via Stereo Branching",
+    "arxiv_id": "2612.29130",
+    "minutes": 20,
+    "tags": [
+      "flow matching",
+      "generative models",
+      "stereoscopic vision",
+      "video synthesis"
+    ],
+    "model": "Gemini (gemini-flash-latest)",
+    "glossary": [
+      {
+        "term": "disocclusion",
+        "meaning": "Regions of a scene that are hidden behind foreground objects from one viewpoint but become exposed and visible from another."
+      },
+      {
+        "term": "disparity",
+        "meaning": "The horizontal pixel difference in the location of a corresponding 3D scene point between left and right camera images."
+      },
+      {
+        "term": "stereo branching",
+        "meaning": "Splitting off a secondary camera viewpoint's denoising trajectory from an ongoing primary viewpoint's trajectory early in sampling."
+      },
+      {
+        "term": "donor chain",
+        "meaning": "A sequence of scheduled refreshes where the secondary view preserves and re-noises its own generated content in disoccluded holes while refreshing shared surfaces."
+      },
+      {
+        "term": "boundary padding",
+        "meaning": "Expanding disocclusion hole masks by integer latent cells to eliminate boundary artifacts caused by mixed foreground-background latent tokens."
+      },
+      {
+        "term": "latent warping",
+        "meaning": "Shifting feature tokens across spatial coordinates directly on a compressed latent grid according to estimated disparity."
+      },
+      {
+        "term": "monocular depth estimation",
+        "meaning": "Predicting dense 3D relative distance values for every pixel from a single 2D image using visual perspective and appearance cues."
+      },
+      {
+        "term": "flow matching",
+        "meaning": "A generative modeling framework that trains neural networks to regress straight-line velocity vector fields mapping random noise directly to clean data."
+      },
+      {
+        "term": "anaglyph",
+        "meaning": "A stereoscopic 3D image format that encodes separate views for each eye using complementary color filters such as red and cyan."
+      }
+    ],
+    "concepts": [
+      "latent-autoencoder",
+      "stereo-disparity-and-warping",
+      "flow-matching",
+      "monocular-depth-estimation",
+      "flow-ode-inversion"
+    ]
   }
 ]
