@@ -20,11 +20,20 @@ learner_profile: >
   best from analogies, small worked examples with numbers, and things to try.
 
 # How to pick the paper:
-#   educational = the AI picks, from the top trending papers in your field, the one that teaches the most transferable concept
-#   top         = simply the most upvoted paper in your field
+#   educational = the AI picks, from today's pool, the one that teaches the most transferable concept
+#   top         = simply the most upvoted trending paper in your field
+# The pool mixes two sources:
+#   1. papers trending on Hugging Face Papers this week (fresh)
+#   2. the most cited papers in your field from the venues below (established), via Semantic Scholar
 selection: educational
-candidates: 6        # how many top papers the AI chooses from
-min_upvotes: 2       # ignore papers with fewer Hugging Face upvotes
+candidates: 6        # how many trending papers join the pool
+min_upvotes: 2       # ignore trending papers with fewer Hugging Face upvotes
+
+# Venues (conferences and journals). Papers must also be on arXiv in your categories above.
+# Short names known to the script: CVPR, ICCV, ECCV, NeurIPS, ICLR, WACV, TPAMI.
+venues: [CVPR, ICCV, ECCV, NeurIPS, ICLR, WACV, TPAMI]
+venue_years: 3       # only papers from the last N years (this year included)
+venue_candidates: 6  # how many venue papers join the pool (taking turns between venues)
 
 # Gemini models, tried in order. If one is overloaded, the next is used.
 # "-latest" names always point at Google's current versions.

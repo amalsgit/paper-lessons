@@ -25,8 +25,22 @@ def main():
     errs = g.check_lesson(bad)
     assert any("quiz[0]" in e for e in errs) and any("glossary" in e for e in errs), errs
 
+    # venue pool: round robin between venues, done and off-field papers dropped (network faked)
+    fake = {"CVPR": [("1", 900), ("2", 800), ("3", 700)], "ICLR": [("4", 950), ("5", 500)], "TPAMI": []}
+    real = g.s2_top_cited, g.arxiv_meta, g.time.sleep
+    g.s2_top_cited = lambda v, since: [{"id": i, "venue": v, "citations": c} for i, c in fake[v]]
+    g.arxiv_meta = lambda ids: {i: {"id": i, "title": i, "abstract": "", "authors": ["A"],
+                                    "categories": ["cs.LG"] if i == "4" else ["cs.CV"]} for i in ids}
+    g.time.sleep = lambda s: None
+    try:
+        got = g.venue_candidates({"venues": ["CVPR", "ICLR", "TPAMI"], "venue_candidates": 3, "arxiv_categories": ["cs.CV"]}, {"1"})
+    finally:
+        g.s2_top_cited, g.arxiv_meta, g.time.sleep = real
+    assert sorted(p["id"] for p in got) == ["2", "3", "5"] and [p["id"] for p in got if p["venue"] == "CVPR"] == ["2", "3"], got
+    assert g.source_label(next(p for p in got if p["id"] == "2")) == "CVPR, 800 citations"
+
     q = {"question": "?", "options": ["a", "b"], "answer": 0}
-    T = {"quiz": [dict(q, kind="concept"), dict(q, kind="apply"), dict(q, kind="result"), dict(q, kind="result"),
+    T ={"quiz": [dict(q, kind="concept"), dict(q, kind="apply"), dict(q, kind="result"), dict(q, kind="result"),
                   dict(q, kind="detail"), dict(q, kind="apply")]}
     assert g.tidy_quiz(T) == 2 and [x["kind"] for x in T["quiz"]] == ["concept", "apply", "result", "apply"], T
 

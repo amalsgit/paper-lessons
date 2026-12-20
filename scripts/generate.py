@@ -81,7 +81,68 @@ def arxiv_meta(ids):
     return meta
 
 
+# Semantic Scholar's names for the venues config.yml lists by short name.
+VENUES = {
+    "CVPR": "Computer Vision and Pattern Recognition",
+    "ICCV": "IEEE International Conference on Computer Vision",
+    "ECCV": "European Conference on Computer Vision",
+    "NeurIPS": "Neural Information Processing Systems",
+    "ICLR": "International Conference on Learning Representations",
+    "WACV": "IEEE Workshop/Winter Conference on Applications of Computer Vision",
+    "TPAMI": "IEEE Transactions on Pattern Analysis and Machine Intelligence",
+}
+
+
+def s2_top_cited(venue, since, limit=40):
+    """The most cited papers from one venue since a year, with arXiv ids, from Semantic Scholar."""
+    params = {"venue": VENUES.get(venue, venue), "year": f"{since}-", "sort": "citationCount:desc",
+              "fields": "title,venue,year,citationCount,externalIds"}
+    for attempt in range(4):
+        r = requests.get("https://api.semanticscholar.org/graph/v1/paper/search/bulk", params=params, headers=UA, timeout=60)
+        if r.status_code != 429:
+            break
+        time.sleep(10 * (attempt + 1))  # the free pool is shared and often busy
+    r.raise_for_status()
+    out = []
+    for p in r.json().get("data") or []:
+        aid = (p.get("externalIds") or {}).get("ArXiv")
+        if aid:
+            out.append({"id": aid, "venue": venue, "citations": p.get("citationCount") or 0})
+        if len(out) >= limit:
+            break
+    return out
+
+
+def venue_candidates(cfg, done_ids):
+    """Highly cited papers in the field from the configured venues, taking turns between venues."""
+    venues, want = cfg.get("venues") or [], cfg.get("venue_candidates", 6)
+    if not venues or want <= 0:
+        return []
+    since = dt.date.today().year - cfg.get("venue_years", 3) + 1
+    k = dt.date.today().toordinal() % len(venues)
+    venues = venues[k:] + venues[:k]   # a different venue goes first each day, so all get a turn
+    lists = []
+    for v in venues:
+        try:
+            lists.append([p for p in s2_top_cited(v, since) if p["id"] not in done_ids])
+        except Exception as e:
+            log(f"Semantic Scholar failed for {v}:", e)
+        time.sleep(1)
+    found = [p for l in lists for p in l]
+    meta = arxiv_meta(list(dict.fromkeys(p["id"] for p in found))) if found else {}
+    cats = set(cfg["arxiv_categories"])
+    lists = [[dict(meta[p["id"]], upvotes=0, venue=p["venue"], citations=p["citations"]) for p in l
+              if p["id"] in meta and cats & set(meta[p["id"]]["categories"])] for l in lists]
+    out, seen = [], set()
+    for row in range(max(map(len, lists), default=0)):   # round robin: each venue's best, then next best...
+        for l in lists:
+            if row < len(l) and l[row]["id"] not in seen and len(out) < want:
+                out.append(l[row]); seen.add(l[row]["id"])
+    return out
+
+
 def candidates(cfg, done_ids):
+    """Today's pool: trending papers in the field plus highly cited papers from top venues."""
     cats = set(cfg["arxiv_categories"])
     try:
         trending = [p for p in hf_trending() if p["id"] not in done_ids and p["upvotes"] >= cfg.get("min_upvotes", 0)]
@@ -92,12 +153,21 @@ def candidates(cfg, done_ids):
     out = [dict(meta[p["id"]], upvotes=p["upvotes"]) for p in trending
            if p["id"] in meta and cats & set(meta[p["id"]]["categories"])]
     out.sort(key=lambda p: -p["upvotes"])
+    out = out[: cfg.get("candidates", 6)]
+    ids = {p["id"] for p in out}
+    out += [p for p in venue_candidates(cfg, done_ids) if p["id"] not in ids]
     if not out:
-        log("No trending paper in the field; using the newest arXiv papers instead.")
+        log("No trending or venue paper in the field; using the newest arXiv papers instead.")
         q = " OR ".join(f"cat:{c}" for c in cats)
         latest = arxiv_query({"search_query": q, "sortBy": "submittedDate", "sortOrder": "descending", "max_results": 20})
         out = [dict(p, upvotes=0) for p in latest.values() if p["id"] not in done_ids]
     return out
+
+
+def source_label(p):
+    if p.get("venue"):
+        return f"{p['venue']}, {p.get('citations', 0)} citations"
+    return f"trending, {p.get('upvotes', 0)} upvotes" if p.get("upvotes") else "new on arXiv"
 
 
 def pick(cfg, cands):
@@ -105,8 +175,8 @@ def pick(cfg, cands):
         return None, "no candidates"
     if cfg.get("selection") != "educational" or len(cands) == 1 or not os.environ.get("GEMINI_API_KEY"):
         return cands[0], "most upvoted"
-    top = cands[: cfg.get("candidates", 6)]
-    listing = "\n\n".join(f"[{p['id']}] {p['title']} ({p['upvotes']} upvotes)\n{p['abstract'][:1200]}" for p in top)
+    top = cands
+    listing = "\n\n".join(f"[{p['id']}] {p['title']} ({source_label(p)})\n{p['abstract'][:1200]}" for p in top)
     try:
         ans = gemini(cfg, prompts.PICK.format(field=cfg["field_name"], profile=cfg["learner_profile"],
                                               level=cfg["level"], papers=listing))
@@ -534,10 +604,10 @@ def main():
     if not paper:
         log("No new paper found today.")
         return
-    log(f"Picked {paper['id']} ({paper['upvotes']} upvotes): {paper['title']} — {reason}")
+    log(f"Picked {paper['id']} ({source_label(paper)}): {paper['title']} — {reason}")
     if a.dry_run:
-        for p in cands[:10]:
-            print(f"{p['upvotes']:>4}  {p['id']}  {p['title'][:90]}")
+        for p in cands:
+            print(f"{source_label(p):<34}  {p['id']}  {p['title'][:80]}")
         return
 
     text, source = full_text(paper, cfg.get("max_paper_chars", 150000))
@@ -600,7 +670,8 @@ def main():
         "slug": f"{today}-{slugify(L['title'])}",
         "model": "Gemini (" + ", ".join(USED_MODELS or models(cfg)) + ")",
         "paper": {"title": paper["title"], "arxiv_id": paper["id"], "url": f"https://arxiv.org/abs/{paper['id']}",
-                  "upvotes": paper["upvotes"], "authors": (authors[0] + " et al.") if len(authors) > 2 else " and ".join(authors)},
+                  "upvotes": paper["upvotes"], "venue": paper.get("venue"), "citations": paper.get("citations"),
+                  "authors": (authors[0] + " et al.") if len(authors) > 2 else " and ".join(authors)},
         "notes": {"removed_numbers": removed, "source": source, "why_this_paper": reason},
     })
     out = LESSONS / L["slug"]

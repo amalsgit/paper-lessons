@@ -38,7 +38,7 @@ let h='';
 const p=L.paper||{};
 h+=`<section class="band" id="top"><div class="in">
 <h1>${md(L.title)}</h1>
-<div class="meta">${esc(L.date)} · from <a href="${esc(p.url)}">${md(p.title)}</a>${p.upvotes?` · ${esc(p.upvotes)} upvotes on Hugging Face`:''}${L.minutes?` · about ${esc(L.minutes)} minutes`:''}</div>
+<div class="meta">${esc(L.date)} · from <a href="${esc(p.url)}">${md(p.title)}</a>${p.venue?` · ${esc(p.venue)}${p.citations?`, cited ${esc(p.citations)} times`:''}`:p.upvotes?` · ${esc(p.upvotes)} upvotes on Hugging Face`:''}${L.minutes?` · about ${esc(L.minutes)} minutes`:''}</div>
 <p class="big">${md(L.subtitle)}</p>
 <div style="margin-top:16px">${paras(L.intro)}</div>
 ${(L.tags||[]).length?`<div class="btns" style="gap:6px">${L.tags.map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div>`:''}

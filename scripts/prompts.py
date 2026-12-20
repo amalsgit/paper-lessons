@@ -4,9 +4,11 @@ PICK = """You choose today's study paper for a learner in {field}.
 Learner: {profile}
 Level: {level}
 
-Below are today's top trending papers in the field. Pick the ONE whose core idea teaches the most
-useful, transferable concept (a technique or principle the learner will meet again), rather than
-a benchmark, dataset, survey or engineering report. Prefer papers with a clear mechanism.
+Below is today's pool: papers trending this week, and highly cited papers from top venues
+(CVPR, ICCV, ECCV, NeurIPS, ICLR, ...). Weigh them equally: a fresh trending paper and an
+established, influential one can both make the best lesson. Pick the ONE whose core idea teaches
+the most useful, transferable concept (a technique or principle the learner will meet again),
+rather than a benchmark, dataset, survey or engineering report. Prefer papers with a clear mechanism.
 
 {papers}
 

@@ -6,7 +6,9 @@ everything you've learned from the basics up, and a growing glossary.
 
 **How it works, every morning:**
 
-1. GitHub Actions finds the top trending papers in your field on Hugging Face Papers and arXiv.
+1. GitHub Actions builds a pool of papers in your field: the top trending ones on Hugging Face Papers,
+   plus the most cited recent papers from CVPR, ICCV, ECCV, NeurIPS, ICLR, WACV and TPAMI
+   (via Semantic Scholar; all fetched from arXiv). Change the venues in `config.yml`.
 2. Gemini picks the one that teaches the most useful concept, and reads its **full text**.
 3. Gemini writes study notes (with exact numbers and quotes, the models the paper builds on and
    how it is trained). Then it teaches the **basics** the paper takes for granted (for example
