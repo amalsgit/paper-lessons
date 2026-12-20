@@ -403,7 +403,7 @@ let h='';
 const p=L.paper||{};
 h+=`<section class="band" id="top"><div class="in">
 <h1>${md(L.title)}</h1>
-<div class="meta">${esc(L.date)} · from <a href="${esc(p.url)}">${md(p.title)}</a>${p.upvotes?` · ${esc(p.upvotes)} upvotes on Hugging Face`:''}${L.minutes?` · about ${esc(L.minutes)} minutes`:''}</div>
+<div class="meta">${esc(L.date)} · from <a href="${esc(p.url)}">${md(p.title)}</a>${p.venue?` · ${esc(p.venue)}${p.citations?`, cited ${esc(p.citations)} times`:''}`:p.upvotes?` · ${esc(p.upvotes)} upvotes on Hugging Face`:''}${L.minutes?` · about ${esc(L.minutes)} minutes`:''}</div>
 <p class="big">${md(L.subtitle)}</p>
 <div style="margin-top:16px">${paras(L.intro)}</div>
 ${(L.tags||[]).length?`<div class="btns" style="gap:6px">${L.tags.map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div>`:''}
@@ -492,6 +492,22 @@ if((L.glossary||[]).length){
 <div class="flash" id="flash">${L.glossary.map((g,i)=>`<button class="fc" data-i="${i}" aria-expanded="false"><b>${md(g.term)}</b><span>Tap to reveal</span></button>`).join('')}</div>`);
 }
 
+/* continue in Claude: copy the lesson (or the demo's code) as text to paste into a chat */
+const here=location.href.split('#')[0].replace(/index\.html$/,'');
+const pdf=p.arxiv_id?`https://arxiv.org/pdf/${p.arxiv_id}`:'';
+h+=`<section class="band ask" id="ask"><div class="in">
+<h2>Continue in Claude</h2>
+<p>Want to ask follow-up questions, or have a better visualization built? Copy the lesson and paste it into a Claude chat, then ask away.</p>
+<div class="btns">
+<button id="cp-lesson">Copy lesson for Claude</button>
+${L.demo?'<button id="cp-demo">Copy demo code for Claude</button>':''}
+<a class="btn" href="https://claude.ai/new" target="_blank" rel="noopener">Open Claude ↗</a>
+${pdf?`<a class="btn" href="${esc(pdf)}" target="_blank" rel="noopener">Paper PDF ↗</a>`:''}
+</div>
+<p class="fb" id="cp-msg" hidden></p>
+<textarea id="cp-box" hidden readonly aria-label="Text to copy"></textarea>
+<p class="meta">Tip: for questions about details the lesson skips, also attach the paper PDF to the chat.</p>
+</div></section>`;
 h+=`<footer class="band"><div class="in"><p>Concepts taught from the full text of <a href="${esc(p.url)}">${md(p.title)}</a>${p.authors?` (${esc(p.authors)})`:''}. Written automatically by ${esc(L.model||'an AI model')}, so it can contain mistakes: check anything important against the paper. ${L.notes&&L.notes.removed_numbers?`${esc(L.notes.removed_numbers)} number(s) that couldn’t be found in the paper were removed.`:'Every chart number was found in the paper text.'}</p><p><a href="../../">← All lessons</a> · <a href="../../concepts.html">Concept library</a> · <a href="../../glossary.html">Glossary</a></p></div></footer>`;
 
 document.getElementById('main').innerHTML=h;
@@ -517,6 +533,37 @@ document.getElementById('main').addEventListener('click',e=>{const b=e.target.cl
  setA(g,k,+b.dataset.j);save();show(k);if(g.sec)done(g.sec);score()});
 Object.keys(groups).forEach(show);score();
 const qr=document.getElementById('qreset');
+/* text for Claude */
+const plain=a=>(Array.isArray(a)?a:[a]).filter(Boolean).join('\n\n');
+const optsTxt=c=>c&&c.options?c.options.map((o,j)=>`  ${'ABCDEFG'[j]}. ${o}${j===c.answer?'  (correct)':''}`).join('\n'):'';
+const lessonText=()=>{const o=[];
+ o.push(`I'm studying a research paper with a lesson from my study site. Please help me understand it further: answer my follow-up questions, and when useful build interactive visualizations (as an artifact) of the concepts. Teach from the basics; I'm a beginner.`);
+ o.push(`# Paper\n${p.title}${p.authors?` (${p.authors})`:''}\narXiv: ${p.url||''}${pdf?`\nPDF: ${pdf}`:''}${p.venue?`\nVenue: ${p.venue}`:''}\nLesson page: ${here}\nLesson data (JSON): ${here}lesson.json`);
+ o.push(`# Lesson: ${L.title}\n${L.subtitle||''}\n\n${plain(L.intro)}`);
+ Fd.forEach((f,i)=>{const F=f.known&&f.full?Object.assign({},f.full,f):f,e=F.example||{};
+  o.push(`## Basics ${i+1}: ${F.name}\n${F.one_liner||F.recap||''}\n\n${plain(F.explain)}`
+   +((F.how_it_works||[]).length?`\n\nHow it works:\n${F.how_it_works.map((s,j)=>`${j+1}. ${typeof s==='string'?s:(s.step?s.step+'. ':'')+(s.detail||'')}`).join('\n')}`:'')
+   +((F.how_trained||[]).length?`\n\nHow it's trained:\n${plain(F.how_trained)}`:'')
+   +(e.setup?`\n\nWorked example: ${e.setup}\n${(e.steps||[]).map(x=>'- '+x).join('\n')}${e.result?`\nResult: ${e.result}`:''}`:'')
+   +(F.in_this_paper?`\n\nIn this paper: ${F.in_this_paper}`:''))});
+ (L.ideas||[]).forEach((d,i)=>o.push(`## The paper's idea ${i+1}: ${d.name}\n${d.headline||''}\n\n${plain(d.body)}`));
+ const T=L.together;if(T)o.push(`## How it fits together\n${T.summary||''}\n${(T.steps||[]).map((s,j)=>`${j+1}. ${s.title||''}: ${s.detail||s.short||''}`).join('\n')}`);
+ const B=L.built_from;if(B)o.push(`## What it's built from\n${B.summary||''}\n${(B.parts||[]).map(x=>`- ${x.name} (${x.status||'not stated'}): ${x.what_it_is||''} ${x.role||''}`).join('\n')}${(B.training||[]).length?`\n\nTraining:\n${B.training.map((x,j)=>`${j+1}. ${x.title}: ${x.detail}`).join('\n')}`:''}`);
+ const I=L.insight;if(I)o.push(`## Key result\n${I.question||''}\n${I.reveal||''}\n${I.takeaway||''}`);
+ if((L.limits||[]).length)o.push(`## Limits\n${L.limits.map(x=>'- '+x).join('\n')}`);
+ if((L.glossary||[]).length)o.push(`## Glossary\n${L.glossary.map(g=>`- ${g.term}: ${g.meaning}`).join('\n')}`);
+ if(L.demo)o.push(`(The lesson also has an interactive demo: ${here}${L.demo.file||'demo.html'})`);
+ o.push(`My first question:`);
+ return o.join('\n\n')};
+let demoCode=null;
+if(L.demo&&location.protocol.startsWith('http'))fetch(L.demo.file||'demo.html').then(r=>r.ok?r.text():null).then(t=>demoCode=t).catch(()=>{});
+const demoText=()=>demoCode&&`Below is an interactive HTML demo from my lesson "${L.title}" on the paper "${p.title}" (${p.url||''}). It is meant to teach: ${L.demo.caption||''}\n\nPlease improve it as an artifact: make the concept clearer and more visual, explain what each control does, and keep it working on a phone. Here is what I'd like changed:\n\n\n--- demo.html ---\n${demoCode}`;
+const msg=document.getElementById('cp-msg'),box=document.getElementById('cp-box');
+const copy=async(t,what)=>{if(!t){msg.hidden=false;msg.textContent='The demo is still loading. Try again in a second.';return}
+ try{await navigator.clipboard.writeText(t);box.hidden=true;msg.hidden=false;msg.textContent=`Copied the ${what} (${Math.round(t.length/1000)}k characters). Open Claude and paste it into a new chat, then type your question at the end.`}
+ catch(e){box.hidden=false;box.value=t;box.focus();box.select();msg.hidden=false;msg.textContent='Your browser blocked copying. The text is selected below: copy it by hand.'}};
+document.getElementById('cp-lesson').addEventListener('click',()=>copy(lessonText(),'lesson'));
+const cd=document.getElementById('cp-demo');if(cd)cd.addEventListener('click',()=>copy(demoText(),'demo code'));
 if(qr)qr.addEventListener('click',()=>{st.quiz={};delete st.done.quiz;save();markNav();document.querySelectorAll('[data-g^="q"]').forEach(box=>{box.querySelectorAll('button').forEach(b=>{b.disabled=false;b.classList.remove('right','wrong')});box.nextElementSibling.hidden=true});score()});
 
 /* step-through */
