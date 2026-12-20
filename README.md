@@ -19,8 +19,11 @@ everything you've learned from the basics up, and a growing glossary.
    question, what the system is built from (which parts are frozen, fine-tuned or trained from
    scratch) and how it's trained, a quiz and flashcards.
 4. Any chart number that can't be found in the paper is removed.
-5. Gemini also writes one small interactive demo. It's tested in a real browser; if it breaks,
-   the lesson is published without it.
+5. Gemini also writes interactive demos, each tested in a real browser (a broken one is left out):
+   one for an idea of the paper, and a **visualization for each basic concept**. Concept
+   visualizations are saved in the concept library (`concepts/demos/`) and reused by every lesson
+   that teaches that concept; up to `concept_demos` new ones are made per run. To fill in older
+   concepts sooner: Actions → Daily lesson → Run workflow, with "concept_demos" set to a number.
 6. The lesson is added to the site, and every new basic is logged in the concept library
    (`concepts/index.json`, shown on `concepts.html`). GitHub Pages publishes the site.
 
@@ -57,6 +60,7 @@ and GitHub emails you about it.
 index.html               the archive home page
 concepts.html            the concept library: every basic taught, in full, with where you met it
 concepts/index.json      the concept library's data (added to by each lesson)
+concepts/demos/          one interactive visualization per concept
 glossary.html            every term from every lesson
 lessons/index.json       list of lessons (the home page and glossary read this)
 lessons/<date>-<name>/   one lesson: index.html, lesson.json, optional demo.html

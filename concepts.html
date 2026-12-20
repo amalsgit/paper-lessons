@@ -36,7 +36,7 @@ const card=c=>{const k=c.check;
 <p class="meta" style="margin:4px 0 0">Met in ${c.lessons.length} lesson${c.lessons.length===1?'':'s'}</p></summary>
 <div style="margin-top:16px">
 ${(c.prereqs||[]).length?`<p class="prereq">Builds on: ${c.prereqs.map(p=>{const x=byId(p);return x?`<a href="#${esc(p)}">${esc(x.name)}</a>`:esc(p.replace(/-/g,' '))}).join(', ')}</p>`:''}
-${PL.body(c)}
+${PL.body(c,c.demo?`<figure style="margin:18px 0 0"><p class="kicker" style="margin:0 0 6px">Visualize it</p><iframe class="demo" data-src="concepts/${esc(c.demo)}" title="Interactive visualization: ${esc(c.name)}" sandbox="allow-scripts"></iframe><figcaption class="meta" style="margin:6px 0 0">${md(c.demo_caption||'')}</figcaption></figure>`:'')}
 ${k&&k.options?`<div style="margin-top:20px"><h3>Quick check: ${md(k.question)}</h3><div class="opts" data-a="${+k.answer}">${k.options.map((o,j)=>`<button data-j="${j}">${md(o)}</button>`).join('')}</div><p class="fb" hidden>${md(k.why)}</p></div>`:''}
 <h3 style="margin-top:20px">Where you met it</h3>
 <ul>${c.lessons.map(u=>`<li><a href="lessons/${esc(u.slug)}/">${esc(u.title)}</a> <span class="meta">(${esc(u.date)})</span>${u.in_this_paper?`: ${md(u.in_this_paper)}`:''}</li>`).join('')}</ul>
@@ -55,6 +55,10 @@ lv.innerHTML=['','basic','core','advanced'].map(l=>`<button data-l="${l}" aria-p
 lv.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;level=b.dataset.l;lv.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));draw()});
 document.getElementById('q').addEventListener('input',draw);
 addEventListener('hashchange',draw);
+/* visualizations load only when their concept is opened, and size themselves to fit */
+document.getElementById('list').addEventListener('toggle',e=>{const d=e.target;if(d.open)d.querySelectorAll('iframe[data-src]').forEach(f=>{f.src=f.dataset.src;f.removeAttribute('data-src')})},true);
+addEventListener('message',e=>{const f=[...document.querySelectorAll('iframe.demo')].find(x=>x.contentWindow===e.source);
+ if(f&&e.data&&e.data.type==='demo-height'&&+e.data.h>0)f.style.height=Math.min(1600,Math.max(320,+e.data.h+4))+'px'});
 fetch('concepts/index.json',{cache:'no-store'}).then(r=>r.ok?r.json():[]).catch(()=>[]).then(list=>{all=list;
  document.getElementById('count').textContent=all.length?`${all.length} concept${all.length===1?'':'s'} so far. Basic ones first.`:'No concepts yet: they are added with each new lesson.';draw()});
 }

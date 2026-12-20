@@ -112,6 +112,7 @@ Return JSON:
     "how_trained": ["1-3 short paragraphs"],
     "example": {{"setup": "the toy situation", "steps": ["each line one calculation or move"], "result": "what it shows"}},
     "analogy": "one vivid everyday analogy",
+    "demo_pitch": "1-2 sentences: the interactive visualization that would make this concept click: what is drawn, what the learner changes (sliders/buttons), and what they should notice",
     "in_this_paper": "...",
     "check": {{"question": "...", "options": ["...", "...", "..."], "answer": 0, "why": "1-2 sentences"}}}}
 ]}}
@@ -166,7 +167,7 @@ Return JSON with exactly this shape:
      "analogy": "one vivid everyday analogy",
      "check": {{"question": "...", "options": ["...", "...", "..."], "answer": 0, "why": "1-2 sentences"}}}}
  ],
- "demo_idea": {{"where": "foundation | idea", "index": 0, "pitch": "one sentence: a small interactive demo (sliders/buttons + a live drawing) that would make this idea click"}},
+ "demo_idea": {{"where": "idea", "index": 0, "pitch": "one sentence: a small interactive demo (sliders/buttons + a live drawing) that would make this idea of the paper click"}},
  "together": {{
    "summary": ["1-2 paragraphs: how the paper combines the ideas, naming them"],
    "steps": [{{"title": "short", "role": "data | student | teacher | model | loss | output", "short": "max 12 words", "detail": "2-3 sentences"}}]
@@ -192,8 +193,8 @@ Quiz "kind": "concept" = why an idea works; "apply" = use an idea in a new situa
 "result" = a finding of this paper (at most 1). Label honestly; questions about implementation details
 (settings, coefficients, formats, schedules, dataset names) are not allowed at all.
 "built_from" comes only from the notes (models_used, training): never guess a model's status.
-The demo may illustrate a foundation (e.g. attention weights, a teacher-student loop) or an idea:
-pick whichever is easiest to grasp by playing with it.
+The basics already get their own visualizations, so the demo illustrates one of the paper's ideas:
+pick the one easiest to grasp by playing with it.
 At least 2 quiz questions must test the foundations.
 Sizes: 2-4 ideas, 5-8 steps, 2-5 evidence bars, 3-7 result bars (same metric and setting only,
 or set "results" to null), 2-4 limits, 6-8 quiz questions, 6-10 glossary terms.
@@ -232,6 +233,9 @@ Requirements:
   blue #2f5bd3 for a second series, font-family system-ui. Font sizes 14-17px.
 - Must work with no errors. Wrap the script in an IIFE. Keep it under 250 lines.
 - Model the concept faithfully and simply; if it is not physical, use an abstract diagram.
+- Start with a short title and one line saying what to try. Label every element on screen (arrows,
+  boxes, axes, colours); show the actual numbers the concept computes where they fit, so the
+  learner can see each step of the mechanism change, not only the final result.
 Return only the HTML file."""
 
 REVIEW = """You are a careful editor checking a lesson for a learner before it is published.

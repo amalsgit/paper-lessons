@@ -66,6 +66,26 @@ def main():
     assert removed == 1, removed
     assert [b["value"] for b in L["results"]["bars"]] == [28.88, 33.04, 46.69]
 
+    # concept visualizations: today's concepts first, saved in the library, attached when rendering (Gemini faked)
+    real_root, real_build = g.ROOT, g.build_demo
+    g.ROOT = pathlib.Path(tempfile.mkdtemp())
+    def fake_build(cfg, name, headline, body, pitch, path):
+        path.parent.mkdir(parents=True, exist_ok=True); path.write_text("<!DOCTYPE html><p>viz</p>"); return name != "Broken"
+    g.build_demo = fake_build
+    try:
+        vlib = [{"id": "a", "name": "A", "explain": ["x"]}, {"id": "b", "name": "Broken", "explain": ["x"]},
+                {"id": "c", "name": "C", "explain": ["x"], "demo_pitch": "drag it"}]
+        made = g.concept_demos({"demo": True}, vlib, first=["c"], limit=2)
+        assert made == ["c", "a"], made
+        assert vlib[2]["demo"] == "demos/c.html" and vlib[2]["demo_caption"] == "drag it", vlib[2]
+        vout = g.ROOT / "lessons" / "x"
+        VL = {"title": "t", "foundations": [{"id": "c", "name": "C"}, {"id": "b", "name": "Broken"}]}
+        g.render(VL, vout, vlib)
+        assert VL["foundations"][0]["concept_demo"]["file"] == "../../concepts/demos/c.html", VL
+        assert "concept_demo" not in VL["foundations"][1]
+    finally:
+        g.ROOT, g.build_demo = real_root, real_build
+
     L.pop("demo_idea")
     L.update({"date": "2026-12-17", "slug": "2026-12-17-test", "model": "test",
               "paper": {"title": "360°-JEPA", "arxiv_id": "2612.22573", "url": "https://arxiv.org/abs/2612.22573", "upvotes": 159, "authors": "Zhang et al."},

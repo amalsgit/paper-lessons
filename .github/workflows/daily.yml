@@ -15,6 +15,10 @@ on:
         description: "Replace today's lesson if there already is one"
         type: boolean
         default: false
+      concept_demos:
+        description: "Instead of a lesson, only make visualizations for up to this many concepts that lack one (0 = make a lesson)"
+        required: false
+        default: "0"
   push:
     branches: [main]         # re-publish the site when you change it
 
@@ -30,7 +34,7 @@ concurrency:
 jobs:
   lesson:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -41,6 +45,7 @@ jobs:
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
           paper: ${{ inputs.paper }}
           replace: ${{ inputs.replace }}
+          concept_demos: ${{ inputs.concept_demos }}
 
       - name: Collect the website files
         run: |

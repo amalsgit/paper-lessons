@@ -42,9 +42,13 @@ gemini_models:
   - gemini-flash-latest
   - gemini-flash-lite-latest
 
-# Ask the AI for one small custom interactive demo per lesson.
-# It is tested in a real browser; if it fails, the lesson is published without it.
+# Interactive demos, each tested in a real browser (a failing one is left out):
+#   - one for an idea of the paper, in each lesson
+#   - one visualization per basic concept, saved in the concept library and reused by every
+#     lesson that teaches that concept. Up to concept_demos new ones per run (today's basics
+#     first, then older concepts that still lack one). Each costs 1-3 Gemini requests.
 demo: true
+concept_demos: 3
 
 # Longest paper text sent to the AI (characters). The references section is always cut.
 max_paper_chars: 150000

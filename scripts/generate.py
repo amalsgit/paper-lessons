@@ -410,8 +410,15 @@ def slugify(s):
     return "-".join(s.split("-")[:6]) or "lesson"
 
 
-def render(L, out_dir):
+def render(L, out_dir, lib=None):
     out_dir.mkdir(parents=True, exist_ok=True)
+    lib = load_library() if lib is None else lib
+    for f in L.get("foundations") or []:   # each basic's visualization lives in the concept library
+        c = find_concept(lib, f)
+        if c and c.get("demo") and (ROOT / "concepts" / c["demo"]).exists():
+            f["concept_demo"] = {"file": "../../concepts/" + c["demo"], "caption": c.get("demo_caption", "")}
+        else:
+            f.pop("concept_demo", None)
     data = json.dumps(L, ensure_ascii=False, indent=1).replace("</", "<\\/")
     page = TEMPLATE.read_text().replace("__TITLE__", html.escape(L["title"])).replace("__DATA__", data)
     (out_dir / "index.html").write_text(page)
@@ -423,7 +430,8 @@ def render(L, out_dir):
 # Later lessons recap a known concept and link to it instead of teaching it again.
 
 CONCEPT_FIELDS = ("id", "name", "level", "one_liner", "prereqs", "explain", "how_it_works", "how_trained",
-                  "example", "analogy", "check")
+                  "example", "analogy", "check", "demo_pitch", "demo", "demo_caption")
+CONCEPT_DEMOS = ROOT / "concepts" / "demos"
 
 
 def load_library():
@@ -512,45 +520,86 @@ def add_height_reporter(code):
     return code[:i] + HEIGHT_REPORTER + code[i:] if i >= 0 else code + HEIGHT_REPORTER
 
 
-def make_demo(cfg, L, out_dir):
-    di = L.pop("demo_idea", None)
-    if not cfg.get("demo") or not isinstance(di, dict):
-        return None
-    full = [f for f in L.get("foundations") or [] if not f.get("known")]
-    where = "foundation" if di.get("where") == "foundation" and full else "idea"
-    i = di.get("index", di.get("idea", 0))
-    items = L["foundations"] if where == "foundation" else L["ideas"]
-    if not isinstance(i, int) or not 0 <= i < len(items) or items[i].get("known"):
-        i = L["foundations"].index(full[0]) if where == "foundation" else 0
-    item = items[i]
-    body = item.get("body") or (item.get("explain", []) + [s.get("step", "") + ": " + s.get("detail", "") for s in item.get("how_it_works", [])])
-    prompt = prompts.DEMO.format(name=item["name"], headline=item.get("headline") or item.get("one_liner", ""),
-                                 body=" ".join(body), pitch=di.get("pitch", ""), level=cfg["level"])
-    path = out_dir / "demo.html"
+def concept_body(item):
+    if item.get("body"):
+        return item["body"]
+    steps = [s if isinstance(s, str) else f"{s.get('step', '')}: {s.get('detail', '')}" for s in item.get("how_it_works") or []]
+    return (item.get("explain") or []) + steps
+
+
+def build_demo(cfg, name, headline, body, pitch, path):
+    """Ask Gemini for an interactive demo and keep it only if it works in a real browser."""
+    prompt = prompts.DEMO.format(name=name, headline=headline, body=" ".join(body), pitch=pitch, level=cfg["level"])
+    path.parent.mkdir(parents=True, exist_ok=True)
     small_text_only = lambda ps: ps and all("smaller than 11px" in x for x in ps)
     for attempt in range(3):
         try:
             code = gemini(cfg, prompt, json_mode=False, temperature=0.5)
         except Exception as e:
-            log("Demo generation failed:", e)
-            return None
+            log(f"Demo generation failed ({name}):", e)
+            return False
         code = re.sub(r"^```(?:html)?\s*|\s*```$", "", code.strip())
         if not code.lstrip().lower().startswith("<!doctype html"):
             code = "<!DOCTYPE html>\n" + code
         path.write_text(add_height_reporter(code))
         problems = browser_check([path], "demo").get(str(path), ["no result"])
         if not problems:
-            log("Demo passed the browser check.")
-            return {"where": where, "index": i, "file": "demo.html", "caption": di.get("pitch") or "Try it."}
-        log("Demo problems:", problems)
+            log(f"Demo for {name} passed the browser check.")
+            return True
+        log(f"Demo problems ({name}):", problems)
         if attempt == 2 and small_text_only(problems):
             log("Keeping the demo: it works, only some labels are small on phones.")
-            return {"where": where, "index": i, "file": "demo.html", "caption": di.get("pitch") or "Try it."}
+            return True
         prompt += "\n\nYour previous version had these problems; fix them:\n- " + "\n- ".join(problems) + \
                   "\n\nPrevious version:\n" + code[:20000]
     path.unlink(missing_ok=True)
-    log("Demo dropped; the lesson is published without it.")
+    log(f"Demo for {name} dropped.")
+    return False
+
+
+def make_demo(cfg, L, out_dir):
+    """One demo for the paper's own idea (the basics get theirs from the concept library)."""
+    di = L.pop("demo_idea", None)
+    if not cfg.get("demo") or not isinstance(di, dict) or not L.get("ideas"):
+        return None
+    i = di.get("index", di.get("idea", 0)) if di.get("where") != "foundation" else 0
+    if not isinstance(i, int) or not 0 <= i < len(L["ideas"]):
+        i = 0
+    item = L["ideas"][i]
+    if build_demo(cfg, item["name"], item.get("headline", ""), concept_body(item), di.get("pitch", ""), out_dir / "demo.html"):
+        return {"where": "idea", "index": i, "file": "demo.html", "caption": di.get("pitch") or "Try it."}
+    log("The lesson is published without an idea demo.")
     return None
+
+
+GENERIC_PITCH = ("The single most illuminating interactive visualization of this concept: show its mechanism "
+                 "step by step on a tiny example, and let the learner change the input and watch every step update.")
+
+
+def concept_demos(cfg, lib, first=(), limit=3):
+    """Give library concepts their own visualization, today's lesson's first. Returns the ids that got one."""
+    if not cfg.get("demo") or limit <= 0:
+        return []
+    order = [c for i in first for c in lib if c["id"] == i] + [c for c in lib if c["id"] not in first]
+    made, tries = [], 0
+    for c in order:
+        if len(made) >= limit or tries >= limit + 2:   # don't spend the day's quota on demos that keep failing
+            break
+        if c.get("demo") and (ROOT / "concepts" / c["demo"]).exists():
+            continue
+        if not c.get("explain"):
+            continue
+        rel, tries = f"demos/{c['id']}.html", tries + 1
+        if build_demo(cfg, c["name"], c.get("one_liner", ""), concept_body(c), c.get("demo_pitch") or GENERIC_PITCH,
+                      ROOT / "concepts" / rel):
+            c["demo"], c["demo_caption"] = rel, c.get("demo_pitch") or "Try it: change the controls and watch each step."
+            made.append(c["id"])
+    return made
+
+
+def rerender_all(lib):
+    for j in sorted(LESSONS.glob("*/lesson.json")):
+        render(json.loads(j.read_text()), j.parent, lib)
 
 
 def main():
@@ -561,8 +610,17 @@ def main():
     ap.add_argument("--date", help="lesson date, YYYY-MM-DD (default: today, UTC)")
     ap.add_argument("--paper", help="use this arXiv id instead of picking a trending paper")
     ap.add_argument("--replace", action="store_true", help="delete the lesson already made for this date and make it again")
+    ap.add_argument("--concept-demos", type=int, metavar="N",
+                    help="only make visualizations for up to N library concepts that lack one, then re-render lessons")
     a = ap.parse_args()
     cfg = yaml.safe_load((ROOT / "config.yml").read_text())
+    if a.concept_demos is not None:
+        lib = load_library()
+        made = concept_demos(cfg, lib, limit=a.concept_demos)
+        save_library(lib)
+        rerender_all(lib)
+        log(f"Made {len(made)} concept visualization(s): {', '.join(made) or 'none'}")
+        return
 
     if a.render:
         L = json.loads(pathlib.Path(a.render).read_text())
@@ -688,6 +746,11 @@ def main():
     new = log_concepts(L, lib)
     save_library(lib)
     log(f"Concept library: {new} new concept(s), {len(lib)} in total.")
+    made = concept_demos(cfg, lib, first=[f["id"] for f in L.get("foundations") or []], limit=cfg.get("concept_demos", 3))
+    if made:
+        save_library(lib)
+        rerender_all(lib)
+    log(f"Concept visualizations made: {', '.join(made) or 'none'}")
     log(f"Published {out.relative_to(ROOT)} ({removed} unverified numbers removed, demo: {'yes' if L['demo'] else 'no'})")
 
 

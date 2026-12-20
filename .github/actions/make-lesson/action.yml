@@ -9,6 +9,9 @@ inputs:
   replace:
     required: false
     default: "false"
+  concept_demos:
+    required: false
+    default: "0"
 runs:
   using: composite
   steps:
@@ -30,18 +33,23 @@ runs:
         GEMINI_API_KEY: ${{ inputs.gemini_api_key }}
         PAPER: ${{ inputs.paper }}
         REPLACE: ${{ inputs.replace }}
+        CONCEPT_DEMOS: ${{ inputs.concept_demos }}
       run: |
         if [ -z "$GEMINI_API_KEY" ]; then echo "::error::Add a GEMINI_API_KEY secret (Settings → Secrets and variables → Actions)"; exit 1; fi
         args=()
         if [ -n "$PAPER" ]; then args+=(--paper "$PAPER"); fi
         if [ "$REPLACE" = "true" ]; then args+=(--replace); fi
+        if [ -n "$CONCEPT_DEMOS" ] && [ "$CONCEPT_DEMOS" != "0" ]; then args=(--concept-demos "$CONCEPT_DEMOS"); fi
         python scripts/generate.py "${args[@]}"
     - name: Save the lesson to the repository
       shell: bash
+      env:
+        CONCEPT_DEMOS: ${{ inputs.concept_demos }}
       run: |
         git config user.name "paper-lessons bot"
         git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
         git add -A lessons concepts
         if git diff --cached --quiet; then echo "No new lesson today."; exit 0; fi
-        git commit -m "Lesson for $(date -u +%F)"
+        if [ -n "$CONCEPT_DEMOS" ] && [ "$CONCEPT_DEMOS" != "0" ]; then msg="Concept visualizations"; else msg="Lesson for $(date -u +%F)"; fi
+        git commit -m "$msg"
         git push
