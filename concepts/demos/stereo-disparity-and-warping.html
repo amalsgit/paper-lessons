@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Epipolar Stereo Geometry, Disparity, and Warping</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: system-ui, -apple-system, sans-serif;
+    background: #ffffff;
+    color: #141414;
+    padding: 12px;
+    font-size: 14px;
+    line-height: 1.4;
+  }
+  header { margin-bottom: 10px; }
+  h1 { font-size: 17px; font-weight: 700; margin-bottom: 4px; }
+  .instructions { color: #555; font-size: 13px; }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    background: #f7f7f8;
+    padding: 10px 14px;
+    border-radius: 6px;
+    margin: 10px 0;
+    align-items: center;
+  }
+  .control-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  input[type=range] { width: 110px; accent-color: #2f5bd3; cursor: pointer; }
+  .readout-card {
+    background: #f0f4ff;
+    border-left: 4px solid #2f5bd3;
+    padding: 8px 12px;
+    font-size: 13px;
+    border-radius: 0 4px 4px 0;
+    margin-bottom: 12px;
+  }
+  .readout-card strong { color: #141414; }
+  .panels {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .panel {
+    flex: 1 1 320px;
+    border: 1px solid #e1e4e8;
+    border-radius: 6px;
+    padding: 8px;
+    background: #fff;
+  }
+  .panel-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: #444;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 4px;
+    display: flex;
+    justify-content: space-between;
+  }
+  svg { display: block; width: 100%; height: auto; }
+  text { font-family: system-ui, -apple-system, sans-serif; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Epipolar Stereo Geometry, Disparity & Warping</h1>
+  <p class="instructions">Adjust depth and baseline to see how 3D position maps to horizontal pixel shift ($d = \frac{f \cdot B}{Z}$) and creates disocclusion holes.</p>
+</header>
+
+<div class="controls">
+  <div class="control-group">
+    <label for="depthSlider">Object Depth $Z$:</label>
+    <input type="range" id="depthSlider" min="45" max="95" value="60">
+    <span id="depthVal">60</span>
+  </div>
+  <div class="control-group">
+    <label for="baseSlider">Baseline $B$:</label>
+    <input type="range" id="baseSlider" min="24" max="64" value="40">
+    <span id="baseVal">40</span>
+  </div>
+</div>
+
+<div class="readout-card" id="explanation">
+  Computing disparity...
+</div>
+
+<div class="panels">
+  <div class="panel">
+    <div class="panel-title"><span>1. Top-Down 3D World</span><span>Rectified Setup</span></div>
+    <svg id="svgWorld" viewBox="0 0 340 240"></svg>
+  </div>
+  <div class="panel">
+    <div class="panel-title"><span>2. Pixel Scanline Warping</span><span>Left &rarr; Right View</span></div>
+    <svg id="svgWarp" viewBox="0 0 340 240"></svg>
+  </div>
+</div>
+
+<script>
+(function() {
+  const depthSlider = document.getElementById('depthSlider');
+  const baseSlider = document.getElementById('baseSlider');
+  const depthVal = document.getElementById('depthVal');
+  const baseVal = document.getElementById('baseVal');
+  const explanation = document.getElementById('explanation');
+  const svgWorld = document.getElementById('svgWorld');
+  const svgWarp = document.getElementById('svgWarp');
+
+  const f = 80;        // Virtual focal length
+  const Z_bg = 140;    // Background wall depth
+
+  function update() {
+    const Z_fg = parseFloat(depthSlider.value);
+    const B = parseFloat(baseSlider.value);
+    depthVal.textContent = Z_fg;
+    baseVal.textContent = B;
+
+    // Disparities: d = (f * B) / Z
+    const d_fg = Math.round((f * B) / Z_fg);
+    const d_bg = Math.round((f * B) / Z_bg);
+    const holeSize = Math.max(0, d_fg - d_bg);
+
+    explanation.innerHTML = `Disparity $d = \\frac{f \\cdot B}{Z}$. Foreground ($Z=${Z_fg}$): <strong>$d_{fg} = ${d_fg}$px</strong> shift. Background ($Z=${Z_bg}$): <strong>$d_{bg} = ${d_bg}$px</strong> shift. Warping shifts foreground farther left, exposing a <strong>${holeSize}px disocclusion hole</strong> invisible to the left camera.`;
+
+    // 1. Draw World Diagram (Top-Down)
+    const midX = 170;
+    const camY = 205;
+    const cL_x = midX - B;
+    const cR_x = midX + B;
+    const fgY = 40 + (Z_fg - 45) * 1.8;
+    const fgW = 44;
+    const fgL = midX - fgW/2;
+    const fgR = midX + fgW/2;
+
+    svgWorld.innerHTML = `
+      <defs>
+        <pattern id="diagHatch" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+          <line x1="0" y1="0" x2="0" y2="6" stroke="#cc0000" stroke-width="1.5" />
+        </pattern>
+      </defs>
+      <!-- Background wall -->
+      <rect x="25" y="25" width="290" height="12" fill="#2f5bd3" rx="2"/>
+      <text x="30" y="20" fill="#2f5bd3" font-size="13" font-weight="700">Background (Z = ${Z_bg})</text>
+
+      <!-- Disoccluded sector on background (visible to right cam, blocked from left) -->
+      <polygon points="${cR_x},${camY} ${fgR},${fgY} ${Math.min(310, fgR + (fgR - cR_x) * (25 - fgY) / (fgY - camY))},25 ${Math.min(310, fgR + (fgR - cL_x) * (25 - fgY) / (fgY - camY))},25 ${fgR},${fgY}" fill="url(#diagHatch)" opacity="0.35"/>
+
+      <!-- Rays from Left Camera -->
+      <line x1="${cL_x}" y1="${camY}" x2="${fgL}" y2="${fgY}" stroke="#888" stroke-dasharray="3,3"/>
+      <line x1="${cL_x}" y1="${camY}" x2="${fgR}" y2="${fgY}" stroke="#888" stroke-dasharray="3,3"/>
+      <!-- Rays from Right Camera -->
+      <line x1="${cR_x}" y1="${camY}" x2="${fgL}" y2="${fgY}" stroke="#2f5bd3" stroke-width="1.5" opacity="0.7"/>
+      <line x1="${cR_x}" y1="${camY}" x2="${fgR}" y2="${fgY}" stroke="#2f5bd3" stroke-width="1.5" opacity="0.7"/>
+
+      <!-- Foreground Object -->
+      <rect x="${fgL}" y="${fgY - 10}" width="${fgW}" height="20" fill="#ffe600" stroke="#141414" stroke-width="1.5" rx="3"/>
+      <text x="${midX}" y="${fgY + 4}" fill="#141414" font-size="13" font-weight="700" text-anchor="middle">Object (Z=${Z_fg})</text>
+
+      <!-- Camera Baseline and Cameras -->
+      <line x1="${cL_x}" y1="${camY}" x2="${cR_x}" y2="${camY}" stroke="#141414" stroke-width="2"/>
+      <text x="${midX}" y="${camY + 28}" fill="#141414" font-size="13" font-weight="700" text-anchor="middle">Baseline B = ${B}</text>
+
+      <!-- Left Cam -->
+      <rect x="${cL_x - 14}" y="${camY - 6}" width="28" height="14" fill="#555" rx="2"/>
+      <text x="${cL_x}" y="${camY - 10}" fill="#333" font-size="13" font-weight="700" text-anchor="middle">Cam L</text>
+
+      <!-- Right Cam -->
+      <rect x="${cR_x - 14}" y="${camY - 6}" width="28" height="14" fill="#2f5bd3" rx="2"/>
+      <text x="${cR_x}" y="${camY - 10}" fill="#2f5bd3" font-size="13" font-weight="700" text-anchor="middle">Cam R</text>
+    `;
+
+    // 2. Draw Scanline Warping Diagram
+    const origL = 145;
+    const origR = 205;
+    const trackL = 25;
+    const trackR = 315;
+
+    // Shift positions
+    const warpObjL = origL - d_fg;
+    const warpObjR = origR - d_fg;
+    const holeL = warpObjR;
+    const holeR = Math.min(trackR, origR - d_bg);
+
+    svgWarp.innerHTML = `
+      <defs>
+        <pattern id="holePattern" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+          <line x1="0" y1="0" x2="0" y2="6" stroke="#d9383a" stroke-width="2" />
+        </pattern>
+      </defs>
+
+      <!-- LEFT VIEW -->
+      <text x="${trackL}" y="20" fill="#141414" font-size="13" font-weight="700">Left View (Source Image u<tspan font-size="10" dy="2">L</tspan><tspan font-size="13" dy="-2">)</tspan></text>
+      <!-- Background left -->
+      <rect x="${trackL}" y="28" width="${origL - trackL}" height="24" fill="#2f5bd3"/>
+      <!-- Foreground -->
+      <rect x="${origL}" y="28" width="${origR - origL}" height="24" fill="#ffe600" stroke="#141414"/>
+      <text x="${(origL + origR)/2}" y="44" fill="#141414" font-size="13" font-weight="700" text-anchor="middle">Obj</text>
+      <!-- Background right -->
+      <rect x="${origR}" y="28" width="${trackR - origR}" height="24" fill="#2f5bd3"/>
+
+      <!-- DISPARITY ARROWS -->
+      <!-- FG shift arrow -->
+      <path d="M ${(origL+origR)/2} 55 L ${(warpObjL+warpObjR)/2} 108" fill="none" stroke="#141414" stroke-width="1.8" stroke-dasharray="3,2" marker-end="url(#arrow)"/>
+      <text x="${(origL + warpObjL)/2 + 8}" y="85" fill="#141414" font-size="13" font-weight="700">Shift -${d_fg}px</text>
+
+      <!-- Background shift arrow -->
+      <path d="M ${trackR - 30} 55 L ${trackR - 30 - d_bg} 108" fill="none" stroke="#2f5bd3" stroke-width="1.5" stroke-dasharray="3,2"/>
+      <text x="${trackR - 25 - d_bg}" y="85" fill="#2f5bd3" font-size="13" font-weight="700">-${d_bg}px</text>
+
+      <!-- WARPED RIGHT VIEW -->
+      <text x="${trackL}" y="108" fill="#141414" font-size="13" font-weight="700">Warped Right View (u<tspan font-size="10" dy="2">R</tspan><tspan font-size="13" dy="-2"> = u</tspan><tspan font-size="10" dy="2">L</tspan><tspan font-size="13" dy="-2"> - d)</tspan></text>
+
+      <!-- Warped background left -->
+      <rect x="${trackL}" y="115" width="${Math.max(0, origL - d_bg - trackL)}" height="24" fill="#2f5bd3"/>
+      <!-- Warped Foreground (shifts further left, occluding BG) -->
+      <rect x="${warpObjL}" y="115" width="${warpObjR - warpObjL}" height="24" fill="#ffe600" stroke="#141414"/>
+      <text x="${(warpObjL + warpObjR)/2}" y="131" fill="#141414" font-size="13" font-weight="700" text-anchor="middle">Obj</text>
+
+      <!-- Disocclusion Hole -->
+      ${holeSize > 0 ? `
+        <rect x="${holeL}" y="115" width="${holeR - holeL}" height="24" fill="url(#holePattern)" stroke="#d9383a" stroke-width="1.5"/>
+        <text x="${(holeL + holeR)/2}" y="102" fill="#d9383a" font-size="13" font-weight="700" text-anchor="middle">Hole (${holeSize}px)</text>
+      ` : ''}
+
+      <!-- Warped background right -->
+      <rect x="${holeR}" y="115" width="${trackR - holeR}" height="24" fill="#2f5bd3"/>
+
+      <!-- VISIBILITY MASK -->
+      <text x="${trackL}" y="165" fill="#141414" font-size="13" font-weight="700">Visibility Mask (1 = Valid Copied Pixel, 0 = Hole)</text>
+      <rect x="${trackL}" y="172" width="${trackR - trackL}" height="18" fill="#e2e8f0" rx="3"/>
+      <rect x="${trackL}" y="172" width="${Math.max(0, holeL - trackL)}" height="18" fill="#48bb78" rx="2"/>
+      ${holeSize > 0 ? `
+        <rect x="${holeL}" y="172" width="${holeR - holeL}" height="18" fill="#e53e3e"/>
+        <text x="${(holeL + holeR)/2}" y="185" fill="#ffffff" font-size="11" font-weight="700" text-anchor="middle">0</text>
+      ` : ''}
+      <rect x="${holeR}" y="172" width="${trackR - holeR}" height="18" fill="#48bb78" rx="2"/>
+      <text x="${(trackL + holeL)/4 + trackL*0.75}" y="185" fill="#ffffff" font-size="11" font-weight="700" text-anchor="middle">Mask = 1</text>
+      <text x="${trackR - 35}" y="185" fill="#ffffff" font-size="11" font-weight="700" text-anchor="middle">Mask = 1</text>
+
+      <text x="${trackL}" y="215" fill="#555" font-size="13">&bull; Blue = Background &nbsp; &bull; Yellow = Foreground &nbsp; &bull; Red Hatch = Disocclusion</text>
+    `;
+  }
+
+  depthSlider.addEventListener('input', update);
+  baseSlider.addEventListener('input', update);
+  update();
+})();
+</script>
+
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

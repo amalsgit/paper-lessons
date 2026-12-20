@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Flow Matching Demo</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #ffffff;
+      color: #141414;
+      font-size: 15px;
+      line-height: 1.4;
+      padding: 14px;
+      max-width: 900px;
+      margin: 0 auto;
+    }
+    h1 { font-size: 18px; font-weight: 700; margin-bottom: 2px; }
+    p.subtitle { font-size: 14px; color: #555; margin-bottom: 12px; }
+    .layout {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 680px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+    .panel {
+      border: 1px solid #e0e0e0;
+      border-radius: 8px;
+      padding: 12px;
+      background: #fff;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 280px;
+      border-radius: 6px;
+      background: #fafafa;
+      border: 1px solid #eee;
+    }
+    .controls {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .control-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 14px;
+    }
+    .slider-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 60%;
+    }
+    input[type=range] {
+      flex: 1;
+      accent-color: #2f5bd3;
+      cursor: pointer;
+    }
+    .val-badge {
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+      min-width: 38px;
+      text-align: right;
+    }
+    button {
+      background: #f0f0f0;
+      border: 1px solid #ccc;
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 14px;
+      cursor: pointer;
+      font-weight: 600;
+      color: #141414;
+    }
+    button:hover { background: #e5e5e5; }
+    .readout {
+      margin-top: 10px;
+      padding: 10px;
+      border-radius: 6px;
+      background: #f7f7f7;
+      border-left: 4px solid #ffe600;
+      font-size: 14px;
+      min-height: 40px;
+    }
+    .math-card {
+      margin-bottom: 8px;
+      padding: 8px 10px;
+      background: #fbfbfb;
+      border: 1px solid #eee;
+      border-radius: 6px;
+      font-size: 13.5px;
+    }
+    .math-title { font-weight: 700; margin-bottom: 2px; font-size: 13px; text-transform: uppercase; color: #555; }
+    .hl-blue { color: #2f5bd3; font-weight: 600; }
+    .hl-yellow { background: #ffe600; padding: 1px 4px; border-radius: 3px; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <h1>Flow Matching: Straight-Line Velocity Field</h1>
+  <p class="subtitle">Drag time <strong>t</strong> or the data target to watch how Flow Matching points directly from noise to data.</p>
+
+  <div class="layout">
+    <div class="panel">
+      <canvas id="canvas" width="400" height="280"></canvas>
+      <div class="controls">
+        <div class="control-row">
+          <label for="timeSlider"><strong>Time (t):</strong></label>
+          <div class="slider-wrap">
+            <input id="timeSlider" type="range" min="0" max="1" step="0.01" value="0.4">
+            <span class="val-badge" id="tVal">0.40</span>
+          </div>
+        </div>
+        <div class="control-row">
+          <label for="targetSlider"><strong>Target Data y₁:</strong></label>
+          <div class="slider-wrap">
+            <input id="targetSlider" type="range" min="-2.2" max="2.2" step="0.1" value="1.8">
+            <span class="val-badge" id="targetVal">+1.8</span>
+          </div>
+        </div>
+        <div class="control-row" style="justify-content: flex-end;">
+          <button id="btnRand">🎲 Sample New Noise x₀</button>
+        </div>
+      </div>
+      <div class="readout" id="explanation">Loading...</div>
+    </div>
+
+    <div class="panel">
+      <div class="math-card">
+        <div class="math-title">Step 1: Endpoints</div>
+        Noise <span class="hl-blue">x₀</span> = [<span id="mX0">-2.0, -1.5</span>]<br>
+        Target Data <strong>x₁</strong> = [<span id="mX1">+2.0, +1.8</span>]
+      </div>
+      <div class="math-card">
+        <div class="math-title">Step 2: Linear Interpolation (xₜ)</div>
+        Formula: <em>xₜ = (1 - t)x₀ + t x₁</em><br>
+        State at <span id="mTime">t = 0.40</span>: <span class="hl-yellow" id="mXt">[ -0.40, -0.18 ]</span>
+      </div>
+      <div class="math-card">
+        <div class="math-title">Step 3: Target Velocity (v)</div>
+        Formula: <em>v = dxₜ/dt = x₁ - x₀</em><br>
+        True Velocity: <strong>v</strong> = [<span id="mV">+4.00, +3.30</span>]<br>
+        <span style="font-size:12.5px; color:#666;">Notice: v is completely straight & constant for all t along this path!</span>
+      </div>
+      <div class="math-card" style="border-left: 3px solid #2f5bd3;">
+        <div class="math-title">Step 4: Neural Net Training</div>
+        Input to NN: <code>(xₜ, t)</code><br>
+        Loss: <code>|| NN(xₜ, t) - (x₁ - x₀) ||²</code><br>
+        The model learns to steer whatever state it visits directly toward true data.
+      </div>
+    </div>
+  </div>
+
+  <script>
+  (() => {
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const tSlider = document.getElementById('timeSlider');
+    const targetSlider = document.getElementById('targetSlider');
+    const btnRand = document.getElementById('btnRand');
+
+    const tVal = document.getElementById('tVal');
+    const targetVal = document.getElementById('targetVal');
+    const explanation = document.getElementById('explanation');
+
+    const mX0 = document.getElementById('mX0');
+    const mX1 = document.getElementById('mX1');
+    const mTime = document.getElementById('mTime');
+    const mXt = document.getElementById('mXt');
+    const mV = document.getElementById('mV');
+
+    let x0 = { x: -2.0, y: -1.2 };
+    let x1 = { x: 2.2, y: parseFloat(targetSlider.value) };
+
+    function randNoise() {
+      x0 = {
+        x: Number((Math.random() * 2 - 3).toFixed(2)),
+        y: Number((Math.random() * 4 - 2).toFixed(2))
+      };
+      render();
+    }
+
+    btnRand.addEventListener('click', randNoise);
+    tSlider.addEventListener('input', render);
+    targetSlider.addEventListener('input', () => {
+      x1.y = parseFloat(targetSlider.value);
+      render();
+    });
+
+    function toScreen(pt, w, h) {
+      const scale = Math.min(w, h) / 7;
+      return {
+        x: w / 2 + pt.x * scale,
+        y: h / 2 - pt.y * scale
+      };
+    }
+
+    function drawArrow(from, to, color, width, headLen = 10) {
+      const dx = to.x - from.x;
+      const dy = to.y - from.y;
+      const angle = Math.atan2(dy, dx);
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.moveTo(from.x, from.y);
+      ctx.lineTo(to.x, to.y);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(to.x, to.y);
+      ctx.lineTo(to.x - headLen * Math.cos(angle - Math.PI / 6), to.y - headLen * Math.sin(angle - Math.PI / 6));
+      ctx.lineTo(to.x - headLen * Math.cos(angle + Math.PI / 6), to.y - headLen * Math.sin(angle + Math.PI / 6));
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    function render() {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      ctx.scale(dpr, dpr);
+      const w = rect.width;
+      const h = rect.height;
+
+      const t = parseFloat(tSlider.value);
+      x1.y = parseFloat(targetSlider.value);
+
+      tVal.textContent = t.toFixed(2);
+      targetVal.textContent = (x1.y >= 0 ? '+' : '') + x1.y.toFixed(1);
+
+      // Calculations
+      const xt = {
+        x: (1 - t) * x0.x + t * x1.x,
+        y: (1 - t) * x0.y + t * x1.y
+      };
+      const v = { x: x1.x - x0.x, y: x1.y - x0.y };
+
+      // Update text values
+      mX0.textContent = `${x0.x.toFixed(2)}, ${x0.y.toFixed(2)}`;
+      mX1.textContent = `${x1.x.toFixed(2)}, ${x1.y.toFixed(2)}`;
+      mTime.textContent = `t = ${t.toFixed(2)}`;
+      mXt.textContent = `[ ${xt.x.toFixed(2)}, ${xt.y.toFixed(2)} ]`;
+      mV.textContent = `${v.x >= 0 ? '+' : ''}${v.x.toFixed(2)}, ${v.y >= 0 ? '+' : ''}${v.y.toFixed(2)}`;
+
+      explanation.textContent = `At t = ${t.toFixed(2)}, the model sees state xₜ = (${xt.x.toFixed(1)}, ${xt.y.toFixed(1)}) and is trained to predict velocity v = (${v.x.toFixed(1)}, ${v.y.toFixed(1)}), pointing in a straight line straight to the data target.`;
+
+      // Draw Grid
+      ctx.clearRect(0, 0, w, h);
+      ctx.strokeStyle = '#ebebeb';
+      ctx.lineWidth = 1;
+      const origin = toScreen({ x: 0, y: 0 }, w, h);
+      ctx.beginPath();
+      ctx.moveTo(0, origin.y); ctx.lineTo(w, origin.y);
+      ctx.moveTo(origin.x, 0); ctx.lineTo(origin.x, h);
+      ctx.stroke();
+
+      const p0 = toScreen(x0, w, h);
+      const p1 = toScreen(x1, w, h);
+      const pt = toScreen(xt, w, h);
+
+      // Draw Straight Trajectory Line
+      ctx.strokeStyle = '#b0c0ee';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p1.x, p1.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Draw Predicted Velocity Vector Arrow from x_t toward x_1
+      const arrowEnd = {
+        x: pt.x + (p1.x - p0.x) * 0.45,
+        y: pt.y + (p1.y - p0.y) * 0.45
+      };
+      drawArrow(pt, arrowEnd, '#141414', 3, 11);
+
+      // Label Velocity Vector
+      ctx.fillStyle = '#141414';
+      ctx.font = 'bold 13px system-ui';
+      ctx.fillText('Velocity v = x₁ - x₀', pt.x + 12, pt.y - 12);
+
+      // Draw Noise Point (x0)
+      ctx.fillStyle = '#2f5bd3';
+      ctx.beginPath(); ctx.arc(p0.x, p0.y, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#2f5bd3';
+      ctx.font = '600 13px system-ui';
+      ctx.fillText('Noise (x₀)', p0.x - 30, p0.y + 20);
+
+      // Draw Data Target Point (x1)
+      ctx.fillStyle = '#141414';
+      ctx.beginPath(); ctx.arc(p1.x, p1.y, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#141414';
+      ctx.font = '600 13px system-ui';
+      ctx.fillText('Data (x₁)', p1.x + 10, p1.y + 4);
+
+      // Draw Current Interpolated Point (xt)
+      ctx.fillStyle = '#ffe600';
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, 9, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#141414';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      ctx.fillStyle = '#141414';
+      ctx.font = 'bold 13px system-ui';
+      ctx.fillText(`xₜ (t=${t.toFixed(2)})`, pt.x - 25, pt.y - 16);
+    }
+
+    window.addEventListener('resize', render);
+    render();
+  })();
+  </script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

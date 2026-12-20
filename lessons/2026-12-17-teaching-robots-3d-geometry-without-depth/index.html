@@ -394,6 +394,8 @@ let nsec=0;
 const sec=(id,label,html)=>{secs.push([id,label]);return `<section class="band${++nsec%2?' alt':''}" id="${id}"><div class="in">${html}</div></section>`};
 const demoFor=(where,i,name)=>{const D=L.demo;if(!D||(D.where||'idea')!==where||(D.index??D.idea)!==i)return '';
  return `<figure style="margin:18px 0 0"><iframe class="demo" src="${esc(D.file||'demo.html')}" title="Interactive demo: ${esc(name)}" sandbox="allow-scripts" loading="lazy"></iframe><figcaption class="meta" style="margin:6px 0 0">${md(D.caption||'Try it: an interactive demo written for this lesson.')}</figcaption></figure>`};
+const viz=(f)=>{const D=f.concept_demo;if(!D)return '';
+ return `<figure style="margin:18px 0 0"><p class="kicker" style="margin:0 0 6px">Visualize it</p><iframe class="demo" src="${esc(D.file)}" title="Interactive visualization: ${esc(f.name)}" sandbox="allow-scripts" loading="lazy"></iframe><figcaption class="meta" style="margin:6px 0 0">${md(D.caption||'Try it: change the controls and watch each step.')}</figcaption></figure>`};
 const check=(k,c)=>c?`<div style="margin-top:22px"><h3>Quick check: ${md(c.question)}</h3>${opts(k,c.options)}</div>`:'';
 const opts=(name,o)=>`<div class="opts" data-g="${name}">${o.map((t,j)=>`<button data-j="${j}">${md(t)}</button>`).join('')}</div><p class="fb" hidden></p>`;
 const bars=(b,unit)=>{const m=Math.max(...b.bars.map(x=>Math.abs(+x.value)||0))*1.1||1;
@@ -423,11 +425,11 @@ if(Fd.length){
   const paper=f.in_this_paper?`<div class="inpaper"><b>In this paper.</b> ${md(f.in_this_paper)}</div>`:'';
   const pre=(f.prereqs||[]).length?`<p class="prereq">Builds on: ${f.prereqs.map(fname).join(', ')}</p>`:'';
   h+=sec('f-'+f.id,`Basics · ${f.name}`,f.known?`${head}<h2>${md(f.name)}</h2>
-<p class="big">${md(f.recap)}</p>${paper}
+<p class="big">${md(f.recap)}</p>${viz(f)}${paper}
 ${f.full?`<details class="again"><summary>Show the full explanation again</summary>${PL.body(f.full)}</details>`:''}
 <p style="margin-top:12px"><a href="../../concepts.html#${esc(f.id)}">Open in your concept library →</a></p>`
   :`${head}<h2>${md(f.name)}</h2>${f.one_liner?`<p class="big" style="margin-bottom:16px">${md(f.one_liner)}</p>`:''}${pre}
-${PL.body(f,demoFor('foundation',i,f.name))}${paper}${check('f'+i,f.check)}`);
+${PL.body(f,viz(f)+demoFor('foundation',i,f.name))}${paper}${check('f'+i,f.check)}`);
  });
 }
 

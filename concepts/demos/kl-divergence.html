@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kullback-Leibler (KL) Divergence Demo</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #ffffff;
+    color: #141414;
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 15px;
+    line-height: 1.4;
+    padding: 14px;
+    display: flex;
+    justify-content: center;
+  }
+  .app {
+    width: 100%;
+    max-width: 740px;
+  }
+  header { margin-bottom: 12px; }
+  h1 { font-size: 18px; font-weight: 700; margin-bottom: 4px; }
+  .subtitle { font-size: 14px; color: #444; }
+  
+  .controls {
+    background: #f8f9fb;
+    border: 1px solid #e2e4e8;
+    border-radius: 8px;
+    padding: 12px;
+    margin-bottom: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .ctrl-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 14px;
+  }
+  .slider-box {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+  }
+  input[type="range"] {
+    flex: 1;
+    height: 6px;
+    accent-color: #2f5bd3;
+    cursor: pointer;
+  }
+  .dir-btns {
+    display: flex;
+    gap: 6px;
+  }
+  button {
+    background: #ffffff;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  button.active {
+    background: #2f5bd3;
+    color: #ffffff;
+    border-color: #2f5bd3;
+  }
+  .chart-wrapper {
+    width: 100%;
+    margin-bottom: 10px;
+  }
+  svg {
+    display: block;
+    width: 100%;
+  }
+  .readout {
+    background: #fdfae5;
+    border-left: 4px solid #ffe600;
+    padding: 10px 12px;
+    border-radius: 0 6px 6px 0;
+    font-size: 14px;
+    color: #141414;
+    min-height: 40px;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Kullback-Leibler (KL) Divergence</h1>
+    <p class="subtitle">Drag the slider to adjust the Student distribution and watch each step compute information loss.</p>
+  </header>
+
+  <div class="controls">
+    <div class="ctrl-row">
+      <span>Student $Q$ ('Cat' probability): <strong id="q-val">0.30</strong></span>
+      <div class="dir-btns">
+        <button id="btn-fwd" class="active">Forward: KL(P || Q)</button>
+        <button id="btn-rev">Reverse: KL(Q || P)</button>
+      </div>
+    </div>
+    <div class="slider-box">
+      <span style="font-size:13px; color:#666;">0.05</span>
+      <input id="q-slider" type="range" min="0.05" max="0.95" step="0.05" value="0.30">
+      <span style="font-size:13px; color:#666;">0.95</span>
+    </div>
+  </div>
+
+  <div class="chart-wrapper" id="svg-container">
+    <svg id="viz"></svg>
+  </div>
+
+  <div class="readout" id="live-readout"></div>
+</div>
+
+<script>
+(function() {
+  const qSlider = document.getElementById('q-slider');
+  const qValSpan = document.getElementById('q-val');
+  const btnFwd = document.getElementById('btn-fwd');
+  const btnRev = document.getElementById('btn-rev');
+  const container = document.getElementById('svg-container');
+  const svg = document.getElementById('viz');
+  const readout = document.getElementById('live-readout');
+
+  // Teacher fixed distribution: Cat = 0.75, Dog = 0.25
+  const P = [0.75, 0.25];
+  let isForward = true;
+
+  btnFwd.addEventListener('click', () => {
+    isForward = true;
+    btnFwd.classList.add('active');
+    btnRev.classList.remove('active');
+    render();
+  });
+
+  btnRev.addEventListener('click', () => {
+    isForward = false;
+    btnRev.classList.add('active');
+    btnFwd.classList.remove('active');
+    render();
+  });
+
+  qSlider.addEventListener('input', () => {
+    qValSpan.textContent = parseFloat(qSlider.value).toFixed(2);
+    render();
+  });
+
+  function render() {
+    const qCat = parseFloat(qSlider.value);
+    const qDog = parseFloat((1.0 - qCat).toFixed(2));
+    const Q = [qCat, qDog];
+
+    // Reference (Ref) vs Approximating (App)
+    const ref = isForward ? P : Q;
+    const app = isForward ? Q : P;
+    const refName = isForward ? 'P (Teacher)' : 'Q (Student)';
+    const appName = isForward ? 'Q (Student)' : 'P (Teacher)';
+    const formulaPrefix = isForward ? 'D_KL(P || Q)' : 'D_KL(Q || P)';
+
+    // Step calculations for Cat (0) and Dog (1)
+    const ratio0 = ref[0] / app[0];
+    const logRatio0 = Math.log(ratio0);
+    const weighted0 = ref[0] * logRatio0;
+
+    const ratio1 = ref[1] / app[1];
+    const logRatio1 = Math.log(ratio1);
+    const weighted1 = ref[1] * logRatio1;
+
+    const totalKL = Math.max(0, weighted0 + weighted1);
+
+    // Compute alternate KL to demonstrate asymmetry
+    const altWeighted0 = app[0] * Math.log(app[0] / ref[0]);
+    const altWeighted1 = app[1] * Math.log(app[1] / ref[1]);
+    const altTotal = Math.max(0, altWeighted0 + altWeighted1);
+
+    const w = container.clientWidth || 600;
+    const isStacked = w < 540;
+    const cardW = isStacked ? (w - 4) : Math.floor((w - 12) / 2);
+    const cardH = 175;
+    const totalH = isStacked ? (cardH * 2 + 100) : (cardH + 105);
+
+    svg.setAttribute('viewBox', `0 0 ${w} ${totalH}`);
+    svg.style.height = `${totalH}px`;
+
+    const outcomes = [
+      { name: 'Cat', refP: ref[0], appP: app[0], ratio: ratio0, logR: logRatio0, weight: weighted0 },
+      { name: 'Dog', refP: ref[1], appP: app[1], ratio: ratio1, logR: logRatio1, weight: weighted1 }
+    ];
+
+    let html = `<defs>
+      <filter id="shadow" x="-5%" y="-5%" width="110%" height="110%">
+        <feDropShadow dx="0" dy="1" stdDeviation="1.5" flood-color="#000" flood-opacity="0.08"/>
+      </filter>
+    </defs>`;
+
+    outcomes.forEach((o, i) => {
+      const cx = isStacked ? 2 : (i * (cardW + 8) + 2);
+      const cy = isStacked ? (i * (cardH + 8)) : 0;
+      const refBarH = Math.round(o.refP * 65);
+      const appBarH = Math.round(o.appP * 65);
+      const refBarY = 100 - refBarH;
+      const appBarY = 100 - appBarH;
+
+      html += `
+        <g transform="translate(${cx}, ${cy})">
+          <rect width="${cardW}" height="${cardH}" rx="8" fill="#ffffff" stroke="#e2e4e8" filter="url(#shadow)"/>
+          <text x="14" y="24" font-size="15" font-weight="700" fill="#141414">Outcome: "${o.name}"</text>
+          
+          <!-- Bar 1: Ref -->
+          <rect x="20" y="${refBarY}" width="38" height="${refBarH}" fill="#ffe600" stroke="#141414" stroke-width="1.2" rx="2"/>
+          <text x="39" y="${refBarY - 6}" font-size="13" font-weight="700" text-anchor="middle" fill="#141414">${o.refP.toFixed(2)}</text>
+          <text x="39" y="116" font-size="13" font-weight="600" text-anchor="middle" fill="#555">Ref</text>
+
+          <!-- Bar 2: App -->
+          <rect x="68" y="${appBarY}" width="38" height="${appBarH}" fill="#2f5bd3" stroke="#141414" stroke-width="1.2" rx="2"/>
+          <text x="87" y="${appBarY - 6}" font-size="13" font-weight="700" text-anchor="middle" fill="#2f5bd3">${o.appP.toFixed(2)}</text>
+          <text x="87" y="116" font-size="13" font-weight="600" text-anchor="middle" fill="#555">Approx</text>
+
+          <!-- Step breakdown text -->
+          <text x="124" y="55" font-size="13" fill="#333">1. Ratio: <tspan font-weight="600">${o.ratio.toFixed(2)}</tspan></text>
+          <text x="124" y="78" font-size="13" fill="#333">2. ln(Ratio): <tspan font-weight="600">${o.logR.toFixed(2)}</tspan></text>
+          <text x="124" y="101" font-size="13" fill="#333">3. Weight by Ref:</text>
+          <text x="124" y="122" font-size="14" font-weight="700" fill="${o.weight >= 0 ? '#141414' : '#c32727'}">
+            ${o.refP.toFixed(2)} × ${o.logR.toFixed(2)} = ${o.weight.toFixed(3)}
+          </text>
+
+          <!-- Footnote divider -->
+          <line x1="14" y1="138" x2="${cardW - 14}" y2="138" stroke="#f0f0f0"/>
+          <text x="14" y="158" font-size="13" fill="#666">Penalty contribution: <tspan font-weight="700" fill="#141414">${o.weight.toFixed(3)}</tspan></text>
+        </g>
+      `;
+    });
+
+    // Total KL Panel
+    const sumY = isStacked ? (cardH * 2 + 16) : (cardH + 12);
+    const sumW = w - 4;
+    const sumH = 80;
+
+    html += `
+      <g transform="translate(2, ${sumY})">
+        <rect width="${sumW}" height="${sumH}" rx="8" fill="#f4f6fc" stroke="#2f5bd3" stroke-width="1.5"/>
+        <text x="16" y="28" font-size="15" font-weight="700" fill="#141414">
+          Sum: ${formulaPrefix} = ${weighted0.toFixed(3)} + ${weighted1.toFixed(3)} = <tspan fill="#2f5bd3">${totalKL.toFixed(3)} nats</tspan>
+        </text>
+        <text x="16" y="52" font-size="13" fill="#444">
+          Opposite Direction (${isForward ? 'Reverse' : 'Forward'}): <tspan font-weight="700">${altTotal.toFixed(3)} nats</tspan> — ${Math.abs(totalKL - altTotal) < 0.01 ? 'Equal only when identical.' : 'Different! KL is asymmetric.'}
+        </text>
+      </g>
+    `;
+
+    svg.innerHTML = html;
+
+    // Live Readout sentence
+    if (Math.abs(qCat - P[0]) < 0.02) {
+      readout.textContent = `Perfect match: Student Q matches Teacher P, producing zero information loss (${totalKL.toFixed(3)} nats).`;
+    } else if (isForward) {
+      if (qCat < P[0]) {
+        readout.textContent = `Forward KL heavily penalizes Student Q for underestimating 'Cat' (${qCat.toFixed(2)} vs ${P[0]}), because Reference P assigns high weight (${P[0]}) to that error.`;
+      } else {
+        readout.textContent = `Student overestimates 'Cat' (${qCat.toFixed(2)} vs ${P[0]}), underestimating 'Dog', causing an overall information divergence of ${totalKL.toFixed(3)} nats.`;
+      }
+    } else {
+      readout.textContent = `In Reverse KL, the Student Q acts as reference; errors are weighted by Q itself, leading to ${totalKL.toFixed(3)} nats divergence instead of ${altTotal.toFixed(3)}.`;
+    }
+  }
+
+  window.addEventListener('resize', render);
+  render();
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

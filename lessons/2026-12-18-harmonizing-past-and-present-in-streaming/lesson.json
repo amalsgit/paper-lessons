@@ -436,6 +436,10 @@
     ],
     "answer": 0,
     "why": "KL divergence measures how much information is lost when approximating a true reference distribution P with Q, making the choice of reference fundamental to the directional calculation."
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/kl-divergence.html",
+    "caption": "Try it: change the controls and watch each step."
    }
   },
   {
@@ -541,6 +545,10 @@
     ],
     "answer": 0,
     "why": "The teacher is typically frozen and acts as a guiding oracle, providing rich probability distributions for the student to mimic."
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/knowledge-distillation.html",
+    "caption": "Try it: change the controls and watch each step."
    }
   },
   {

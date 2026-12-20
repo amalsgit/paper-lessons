@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Distribution Matching Distillation (DMD)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #ffffff;
+      color: #141414;
+      font-size: 14px;
+      padding: 16px;
+      display: flex;
+      justify-content: center;
+    }
+    .container {
+      width: 100%;
+      max-width: 820px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    h1 { font-size: 18px; font-weight: 700; }
+    .subtitle { font-size: 14px; color: #555; }
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px;
+      background: #f7f7f8;
+      padding: 12px;
+      border-radius: 8px;
+    }
+    .control-item { display: flex; flex-direction: column; gap: 4px; }
+    .control-item label { font-size: 13px; font-weight: 600; }
+    .control-item input[type="range"] { accent-color: #2f5bd3; cursor: pointer; }
+    .btn-group { display: flex; gap: 6px; }
+    .btn-group button {
+      flex: 1;
+      padding: 6px;
+      border: 1px solid #ccc;
+      background: #fff;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .btn-group button.active {
+      background: #ffe600;
+      border-color: #141414;
+      color: #141414;
+    }
+    canvas {
+      width: 100%;
+      height: 250px;
+      background: #fafafa;
+      border: 1px solid #e0e0e0;
+      border-radius: 8px;
+      display: block;
+    }
+    .stats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 13px;
+    }
+    .badge {
+      padding: 4px 8px;
+      border-radius: 4px;
+      background: #eee;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .indicator { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+    .explanation {
+      background: #f0f4ff;
+      border-left: 4px solid #2f5bd3;
+      padding: 8px 12px;
+      font-size: 13px;
+      line-height: 1.4;
+      min-height: 38px;
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+  <div>
+    <h1>Distribution Matching Distillation (DMD)</h1>
+    <p class="subtitle">Try adjusting the distillation step to see how score critics push on-policy rollouts to match real distributions.</p>
+  </div>
+
+  <div class="controls">
+    <div class="control-item">
+      <label>Distillation Method</label>
+      <div class="btn-group">
+        <button id="btnDMD" class="active">DMD (Score Matching)</button>
+        <button id="btnTraj">Trajectory Mimic</button>
+      </div>
+    </div>
+    <div class="control-item">
+      <label for="stepRange">Distillation Progress: Step <span id="stepVal">0</span> / 10</label>
+      <input type="range" id="stepRange" min="0" max="10" value="0">
+    </div>
+    <div class="control-item">
+      <label for="probeRange">Inspect Sample ($x$): <span id="probeVal">+0.9</span></label>
+      <input type="range" id="probeRange" min="-30" max="30" value="9">
+    </div>
+  </div>
+
+  <canvas id="plot"></canvas>
+
+  <div class="stats">
+    <div class="badge"><span class="indicator" style="background:#2f5bd3"></span> Real Critic $s_{real}(x)$: <b id="sRealText">0.00</b></div>
+    <div class="badge"><span class="indicator" style="background:#b8860b"></span> Fake Critic $s_{fake}(x)$: <b id="sFakeText">0.00</b></div>
+    <div class="badge" style="background:#ffe600"><span class="indicator" style="background:#141414"></span> Net DMD Update $(s_{real} - s_{fake})$: <b id="dmdGradText">0.00</b></div>
+  </div>
+
+  <div class="explanation" id="readoutText"></div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('plot');
+  const ctx = canvas.getContext('2d');
+  const stepRange = document.getElementById('stepRange');
+  const probeRange = document.getElementById('probeRange');
+  const stepVal = document.getElementById('stepVal');
+  const probeVal = probeValElem = document.getElementById('probeVal');
+  const sRealText = document.getElementById('sRealText');
+  const sFakeText = document.getElementById('sFakeText');
+  const dmdGradText = document.getElementById('dmdGradText');
+  const readoutText = document.getElementById('readoutText');
+  const btnDMD = document.getElementById('btnDMD');
+  const btnTraj = document.getElementById('btnTraj');
+
+  let method = 'dmd'; // 'dmd' or 'traj'
+
+  btnDMD.onclick = () => { method = 'dmd'; btnDMD.classList.add('active'); btnTraj.classList.remove('active'); draw(); };
+  btnTraj.onclick = () => { method = 'traj'; btnTraj.classList.add('active'); btnDMD.classList.remove('active'); draw(); };
+  stepRange.oninput = () => { stepVal.textContent = stepRange.value; draw(); };
+  probeRange.oninput = () => { probeValElem.textContent = (probeRange.value / 10).toFixed(1); draw(); };
+
+  function normPdf(x, mu, sigma) {
+    const d = (x - mu) / sigma;
+    return (1 / (sigma * Math.sqrt(2 * Math.PI))) * Math.exp(-0.5 * d * d);
+  }
+
+  // Real data: Bimodal distribution representing diverse real video modes (e.g., left/right motion)
+  function pReal(x) {
+    return 0.5 * normPdf(x, -1.8, 0.65) + 0.5 * normPdf(x, 1.8, 0.65);
+  }
+
+  function gradPReal(x) {
+    const g1 = normPdf(x, -1.8, 0.65) * (-(x + 1.8) / (0.65 * 0.65));
+    const g2 = normPdf(x, 1.8, 0.65) * (-(x - 1.8) / (0.65 * 0.65));
+    return 0.5 * g1 + 0.5 * g2;
+  }
+
+  function scoreReal(x) {
+    const p = pReal(x);
+    return p > 1e-6 ? gradPReal(x) / p : 0;
+  }
+
+  // Fake generator distribution evolving across training steps
+  function pFake(x, step) {
+    const alpha = step / 10;
+    if (method === 'dmd') {
+      // DMD progressively resolves the two modes cleanly without mode averaging
+      const w0 = 1 - alpha;
+      const wModes = alpha * 0.5;
+      const curMu = 1.8 * alpha;
+      const sig = 1.4 - 0.75 * alpha;
+      return w0 * normPdf(x, 0, 1.4) + wModes * normPdf(x, -curMu, sig) + wModes * normPdf(x, curMu, sig);
+    } else {
+      // Trajectory distillation averages targets, collapsing to blurry mean at center
+      const sig = 1.4 - 0.9 * alpha;
+      return normPdf(x, 0, sig);
+    }
+  }
+
+  function scoreFake(x, step) {
+    const eps = 0.001;
+    const p = pFake(x, step);
+    if (p < 1e-6) return 0;
+    return (pFake(x + eps, step) - pFake(x - eps, step)) / (2 * eps * p);
+  }
+
+  function draw() {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    canvas.width = rect.width * dpr;
+    canvas.height = rect.height * dpr;
+    ctx.scale(dpr, dpr);
+
+    const W = rect.width, H = rect.height;
+    ctx.clearRect(0, 0, W, H);
+
+    const step = parseInt(stepRange.value, 10);
+    const probeX = parseFloat(probeRange.value) / 10;
+
+    const xMin = -3.8, xMax = 3.8;
+    const yMax = 0.65;
+    const mapX = x => ((x - xMin) / (xMax - xMin)) * (W - 80) + 40;
+    const mapY = y => H - 35 - (y / yMax) * (H - 60);
+
+    // Baseline axis
+    ctx.strokeStyle = '#cccccc';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(mapX(xMin), mapY(0));
+    ctx.lineTo(mapX(xMax), mapY(0));
+    ctx.stroke();
+
+    // Axis Labels
+    ctx.fillStyle = '#666';
+    ctx.font = '13px system-ui';
+    ctx.textAlign = 'center';
+    [-3, -2, -1, 0, 1, 2, 3].forEach(v => {
+      ctx.fillText(v, mapX(v), mapY(0) + 16);
+    });
+
+    // Draw Real Distribution (Blue)
+    ctx.beginPath();
+    ctx.strokeStyle = '#2f5bd3';
+    ctx.lineWidth = 2.5;
+    for (let px = xMin; px <= xMax; px += 0.05) {
+      const y = pReal(px);
+      if (px === xMin) ctx.moveTo(mapX(px), mapY(y));
+      else ctx.lineTo(mapX(px), mapY(y));
+    }
+    ctx.stroke();
+
+    // Draw Student Fake Distribution (Yellow fill + dark gold stroke)
+    ctx.beginPath();
+    ctx.fillStyle = 'rgba(255, 230, 0, 0.35)';
+    ctx.strokeStyle = '#b8860b';
+    ctx.lineWidth = 2.5;
+    ctx.moveTo(mapX(xMin), mapY(0));
+    for (let px = xMin; px <= xMax; px += 0.05) {
+      ctx.lineTo(mapX(px), mapY(pFake(px, step)));
+    }
+    ctx.lineTo(mapX(xMax), mapY(0));
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Evaluate scores at probe point
+    const sR = scoreReal(probeX);
+    const sF = scoreFake(probeX, step);
+    const dmdGrad = sR - sF;
+
+    sRealText.textContent = (sR >= 0 ? '+' : '') + sR.toFixed(2);
+    sFakeText.textContent = (sF >= 0 ? '+' : '') + sF.toFixed(2);
+    dmdGradText.textContent = (dmdGrad >= 0 ? '+' : '') + dmdGrad.toFixed(2);
+
+    // Draw probe line & gradient arrows
+    const pxCanvas = mapX(probeX);
+    const pyCanvas = mapY(Math.max(pReal(probeX), pFake(probeX, step)));
+
+    ctx.strokeStyle = '#141414';
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(pxCanvas, mapY(0));
+    ctx.lineTo(pxCanvas, pyCanvas - 20);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Draw Score Arrow: Net DMD Gradient
+    const arrowLen = Math.max(-60, Math.min(60, dmdGrad * 24));
+    const arrowY = mapY(0) - 15;
+    ctx.strokeStyle = '#141414';
+    ctx.fillStyle = '#141414';
+    ctx.lineWidth = 3;
+
+    ctx.beginPath();
+    ctx.moveTo(pxCanvas, arrowY);
+    ctx.lineTo(pxCanvas + arrowLen, arrowY);
+    ctx.stroke();
+
+    if (Math.abs(arrowLen) > 4) {
+      const dir = Math.sign(arrowLen);
+      ctx.beginPath();
+      ctx.moveTo(pxCanvas + arrowLen, arrowY);
+      ctx.lineTo(pxCanvas + arrowLen - dir * 6, arrowY - 4);
+      ctx.lineTo(pxCanvas + arrowLen - dir * 6, arrowY + 4);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Legend in Canvas
+    ctx.textAlign = 'left';
+    ctx.font = 'bold 13px system-ui';
+    ctx.fillStyle = '#2f5bd3';
+    ctx.fillText('— Real Data p_real (Critic target)', 45, 24);
+    ctx.fillStyle = '#9e7300';
+    ctx.fillText('— Student Rollouts p_fake', 45, 42);
+
+    // Live Readout sentence
+    if (method === 'dmd') {
+      if (step === 0) {
+        readoutText.innerHTML = `<b>Step 0:</b> Initial student creates an over-smoothed blob. At $x=${probeX.toFixed(1)}$, the critic gradient <b>(${dmdGrad > 0 ? 'pushing right →' : 'pushing left ←'})</b> directs rollouts toward valid real data modes.`;
+      } else if (step < 10) {
+        readoutText.innerHTML = `<b>Step ${step} (Iterative Distillation):</b> Net score gradient $\\nabla \\log p_{real} - \\nabla \\log p_{fake}$ pushes mass away from oversaturated fake regions into real modes.`;
+      } else {
+        readoutText.innerHTML = `<b>Step 10 (Converged):</b> The student's on-policy distribution matches the real critic perfectly; net gradient vanishes, producing sharp multi-modal outputs.`;
+      }
+    } else {
+      readoutText.innerHTML = `<b>Trajectory Mimicking Mode:</b> Step-for-step regression collapses multimodal data into a single blurry average at $x=0$, failing to reproduce sharp distinct video modes.`;
+    }
+  }
+
+  window.addEventListener('resize', draw);
+  draw();
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

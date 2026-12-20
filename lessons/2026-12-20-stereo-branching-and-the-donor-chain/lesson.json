@@ -449,6 +449,10 @@
     ],
     "answer": 1,
     "why": "From $d = \\frac{f \\cdot B}{Z}$, doubling the depth $Z$ reduces the disparity $d$ by a factor of 2."
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/stereo-disparity-and-warping.html",
+    "caption": "Try it: change the controls and watch each step."
    }
   },
   {
@@ -517,6 +521,10 @@
      "answer": 1,
      "why": "Flow matching specifically trains the model to regress the linear velocity vector (the difference between data and noise) at any intermediate interpolation point."
     }
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/flow-matching.html",
+    "caption": "Try it: change the controls and watch each step."
    }
   },
   {
@@ -642,6 +650,10 @@
     ],
     "answer": 1,
     "why": "Standard explicit numerical steps accumulate error when reversing nonlinear ODE trajectories; fixed-point iterations refine each step to keep the reconstructed latents accurate."
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/flow-ode-inversion.html",
+    "caption": "Try it: change the controls and watch each step."
    }
   }
  ],

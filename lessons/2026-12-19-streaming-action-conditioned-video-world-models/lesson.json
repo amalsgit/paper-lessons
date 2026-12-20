@@ -457,6 +457,10 @@
      "answer": 0,
      "why": "The teacher is typically frozen and acts as a guiding oracle, providing rich probability distributions for the student to mimic."
     }
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/knowledge-distillation.html",
+    "caption": "Try it: change the controls and watch each step."
    }
   },
   {
@@ -637,6 +641,10 @@
     ],
     "answer": 1,
     "why": "Flow matching specifically trains the model to regress the linear velocity vector (the difference between data and noise) at any intermediate interpolation point."
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/flow-matching.html",
+    "caption": "Try it: change the controls and watch each step."
    }
   },
   {
@@ -703,6 +711,10 @@
     ],
     "answer": 1,
     "why": "Consistency distillation forces a model to map noisy states directly to clean endpoints in very few steps, enabling fast generation."
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/consistency-distillation.html",
+    "caption": "Try it: change the controls and watch each step."
    }
   },
   {
@@ -769,6 +781,10 @@
     ],
     "answer": 0,
     "why": "DMD evaluates model-generated rollouts on-policy using real and fake score critics to match overall output distributions rather than rigidly tracking teacher trajectories."
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/distribution-matching-distillation.html",
+    "caption": "Try it: change the controls and watch each step."
    }
   }
  ],

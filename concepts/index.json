@@ -71,7 +71,9 @@
     "title": "Streaming Action-Conditioned Video World Models",
     "in_this_paper": "Used to distill a block-causal teacher model into a fast 4-step generator."
    }
-  ]
+  ],
+  "demo": "demos/consistency-distillation.html",
+  "demo_caption": "Try it: change the controls and watch each step."
  },
  {
   "id": "distribution-matching-distillation",
@@ -145,7 +147,9 @@
     "title": "Streaming Action-Conditioned Video World Models",
     "in_this_paper": "Used to refine the 4-step consistency-distilled causal model on its own rollouts using distribution matching against a bidirectional critic."
    }
-  ]
+  ],
+  "demo": "demos/distribution-matching-distillation.html",
+  "demo_caption": "Try it: change the controls and watch each step."
  },
  {
   "id": "stereo-disparity-and-warping",
@@ -215,7 +219,9 @@
     "title": "Stereo Branching and the Donor Chain",
     "in_this_paper": "StereoGraft warps intermediate latent features from the left video generation trajectory to the right view using disparity maps derived from estimated scene depth, creating holes at disocclusions."
    }
-  ]
+  ],
+  "demo": "demos/stereo-disparity-and-warping.html",
+  "demo_caption": "Try it: change the controls and watch each step."
  },
  {
   "id": "flow-matching",
@@ -291,7 +297,9 @@
     "title": "Stereo Branching and the Donor Chain",
     "in_this_paper": "The text-to-video foundation models (Wan 2.1 and LTX-2.3) use flow matching to generate video latents by integrating velocity fields over continuous timesteps."
    }
-  ]
+  ],
+  "demo": "demos/flow-matching.html",
+  "demo_caption": "Try it: change the controls and watch each step."
  },
  {
   "id": "flow-ode-inversion",
@@ -364,7 +372,9 @@
     "title": "Stereo Branching and the Donor Chain",
     "in_this_paper": "To convert existing 2D monocular videos into stereo without retraining, StereoGraft inverts the input video back toward noise using two fixed-point iterations per step up to the branching timestep."
    }
-  ]
+  ],
+  "demo": "demos/flow-ode-inversion.html",
+  "demo_caption": "Try it: change the controls and watch each step."
  },
  {
   "id": "knowledge-distillation",
@@ -431,7 +441,9 @@
     "title": "Streaming Action-Conditioned Video World Models",
     "in_this_paper": "Used to compress a large, slow block-causal video teacher model into a fast 4-step generator."
    }
-  ]
+  ],
+  "demo": "demos/knowledge-distillation.html",
+  "demo_caption": "Try it: change the controls and watch each step."
  },
  {
   "id": "kl-divergence",
@@ -490,7 +502,9 @@
     "title": "Harmonizing Past and Present in Streaming Video",
     "in_this_paper": "Mode-seeking reverse KL divergence is minimized to align the student's predictive distribution with the frozen teacher's target distribution."
    }
-  ]
+  ],
+  "demo": "demos/kl-divergence.html",
+  "demo_caption": "Try it: change the controls and watch each step."
  },
  {
   "id": "latent-autoencoder",

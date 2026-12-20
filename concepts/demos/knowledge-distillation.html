@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Knowledge Distillation Demo</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #ffffff;
+    color: #141414;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 15px;
+    line-height: 1.4;
+    padding: 12px;
+    max-width: 880px;
+    margin: 0 auto;
+  }
+  h1 { font-size: 18px; font-weight: 700; margin-bottom: 2px; }
+  .subtitle { font-size: 14px; color: #555; margin-bottom: 10px; }
+  .controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 10px;
+    background: #f8f9fa;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+  }
+  .ctrl-item { display: flex; flex-direction: column; gap: 4px; }
+  .ctrl-label { display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; }
+  .val-badge { color: #2f5bd3; font-weight: 700; }
+  input[type=range] { width: 100%; accent-color: #2f5bd3; cursor: pointer; }
+  .btn-row { display: flex; gap: 6px; }
+  .btn-row button {
+    flex: 1;
+    background: #fff;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    padding: 6px 4px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn-row button.active {
+    background: #141414;
+    color: #ffffff;
+    border-color: #141414;
+  }
+  .readout {
+    background: #fffde6;
+    border-left: 4px solid #ffe600;
+    padding: 8px 12px;
+    font-size: 13.5px;
+    margin-bottom: 12px;
+    border-radius: 0 4px 4px 0;
+    min-height: 38px;
+    display: flex;
+    align-items: center;
+  }
+  .panels {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  @media (max-width: 620px) {
+    .panels { grid-template-columns: 1fr; }
+  }
+  .panel {
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    padding: 10px;
+    background: #ffffff;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .panel-header {
+    border-bottom: 1px solid #f0f0f0;
+    padding-bottom: 6px;
+  }
+  .panel-title { font-size: 14px; font-weight: 700; }
+  .panel-sub { font-size: 12px; color: #666; }
+  svg { display: block; width: 100%; height: auto; }
+  .loss-card {
+    background: #f7f9ff;
+    border: 1px solid #c7d5f8;
+    border-radius: 8px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .loss-header {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13.5px;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+</style>
+</head>
+<body>
+
+<h1>Knowledge Distillation: Dark Knowledge & Soft Targets</h1>
+<p class="subtitle">Try changing the input sample, softening temperature (<em>T</em>), and student training step.</p>
+
+<div class="controls">
+  <div class="ctrl-item">
+    <div class="ctrl-label"><span>1. Input Sample</span></div>
+    <div class="btn-row" id="sample-btns">
+      <button class="active" data-idx="0">Shiba (Cat-like Dog)</button>
+      <button data-idx="1">Bulldog (Pure Dog)</button>
+    </div>
+  </div>
+
+  <div class="ctrl-item">
+    <div class="ctrl-label">
+      <span>2. Softmax Temperature (<em>T</em>)</span>
+      <span class="val-badge" id="temp-val">T = 2.5</span>
+    </div>
+    <input type="range" id="temp-slider" min="1.0" max="5.0" step="0.5" value="2.5">
+  </div>
+
+  <div class="ctrl-item">
+    <div class="ctrl-label">
+      <span>3. Student Training</span>
+      <span class="val-badge" id="train-val">50%</span>
+    </div>
+    <input type="range" id="train-slider" min="0" max="100" step="5" value="50">
+  </div>
+</div>
+
+<div class="readout" id="readout">Loading...</div>
+
+<div class="panels">
+  <!-- Hard Target Panel -->
+  <div class="panel">
+    <div class="panel-header">
+      <div class="panel-title">Ground Truth (Hard)</div>
+      <div class="panel-sub">Rigid 1.0 label, zero nuance</div>
+    </div>
+    <svg id="hard-svg" viewBox="0 0 280 115" width="100%" height="115"></svg>
+  </div>
+
+  <!-- Teacher Panel -->
+  <div class="panel" style="border-top: 3px solid #ffe600;">
+    <div class="panel-header">
+      <div class="panel-title">Teacher Model (Large)</div>
+      <div class="panel-sub" id="teacher-t-sub">Soft targets at T = 2.5</div>
+    </div>
+    <svg id="teacher-svg" viewBox="0 0 280 115" width="100%" height="115"></svg>
+  </div>
+
+  <!-- Student Panel -->
+  <div class="panel" style="border-top: 3px solid #2f5bd3;">
+    <div class="panel-header">
+      <div class="panel-title">Student Model (Compact)</div>
+      <div class="panel-sub">Mimics softened teacher output</div>
+    </div>
+    <svg id="student-svg" viewBox="0 0 280 115" width="100%" height="115"></svg>
+  </div>
+</div>
+
+<div class="loss-card">
+  <div class="loss-header">
+    <span><strong>Distillation Loss (KL Divergence):</strong> <span id="loss-num" style="color:#2f5bd3; font-weight:700;">0.000</span></span>
+    <span id="loss-status">Transferring dark knowledge...</span>
+  </div>
+  <svg viewBox="0 0 320 14" width="100%" height="14">
+    <rect x="0" y="2" width="320" height="10" rx="5" fill="#e2e8f0" />
+    <rect id="loss-meter" x="0" y="2" width="50" height="10" rx="5" fill="#2f5bd3" />
+  </svg>
+</div>
+
+<script>
+(function() {
+  const classes = ["Dog", "Cat", "Car"];
+  const samples = [
+    { name: "Shiba", logits: [3.2, 1.8, -2.4], hard: [1, 0, 0] },
+    { name: "Bulldog", logits: [4.4, -0.6, -3.0], hard: [1, 0, 0] }
+  ];
+
+  let sampleIdx = 0;
+  let temperature = 2.5;
+  let trainProgress = 0.5;
+
+  const tempSlider = document.getElementById("temp-slider");
+  const tempVal = document.getElementById("temp-val");
+  const trainSlider = document.getElementById("train-slider");
+  const trainVal = document.getElementById("train-val");
+  const readout = document.getElementById("readout");
+  const teacherTSub = document.getElementById("teacher-t-sub");
+  const lossNum = document.getElementById("loss-num");
+  const lossStatus = document.getElementById("loss-status");
+  const lossMeter = document.getElementById("loss-meter");
+  const sampleBtns = document.querySelectorAll("#sample-btns button");
+
+  const hardSvg = document.getElementById("hard-svg");
+  const teacherSvg = document.getElementById("teacher-svg");
+  const studentSvg = document.getElementById("student-svg");
+
+  function softmax(logits, T) {
+    const scaled = logits.map(v => v / T);
+    const maxVal = Math.max(...scaled);
+    const exp = scaled.map(v => Math.exp(v - maxVal));
+    const sum = exp.reduce((a, b) => a + b, 0);
+    return exp.map(v => v / sum);
+  }
+
+  function klDivergence(P, Q) {
+    let kl = 0;
+    for (let i = 0; i < P.length; i++) {
+      if (P[i] > 1e-9) {
+        kl += P[i] * Math.log(P[i] / Math.max(Q[i], 1e-9));
+      }
+    }
+    return Math.max(0, kl);
+  }
+
+  function renderSvgBars(svgEl, probs, barColor) {
+    let markup = "";
+    classes.forEach((cls, i) => {
+      const y = i * 36 + 6;
+      const pct = (probs[i] * 100).toFixed(1);
+      const barW = Math.max(2, Math.round(probs[i] * 280));
+      markup += `
+        <text x="0" y="${y + 12}" font-size="13" font-weight="600" fill="#141414">${cls}</text>
+        <text x="280" y="${y + 12}" font-size="13" font-weight="700" text-anchor="end" fill="#141414">${pct}%</text>
+        <rect x="0" y="${y + 18}" width="280" height="12" rx="3" fill="#eeeeee" />
+        <rect x="0" y="${y + 18}" width="${barW}" height="12" rx="3" fill="${barColor}" />
+      `;
+    });
+    svgEl.innerHTML = markup;
+  }
+
+  function update() {
+    tempVal.textContent = "T = " + temperature.toFixed(1);
+    trainVal.textContent = Math.round(trainProgress * 100) + "%";
+    teacherTSub.textContent = "Soft targets at T = " + temperature.toFixed(1);
+
+    const s = samples[sampleIdx];
+    const hardProbs = s.hard;
+    const teacherSoft = softmax(s.logits, temperature);
+
+    // Initial student state is untrained (uniform 33.3%), converges toward teacher soft targets
+    const uniform = [0.333, 0.333, 0.333];
+    const studentProbs = uniform.map((u, i) => (1 - trainProgress) * u + trainProgress * teacherSoft[i]);
+
+    // Distillation loss: KL Divergence between teacher's soft targets and student predictions
+    const kl = klDivergence(teacherSoft, studentProbs);
+    lossNum.textContent = kl.toFixed(3);
+
+    // Update loss meter (max KL visually capped around 0.6)
+    const meterWidth = Math.min(320, Math.max(4, (kl / 0.6) * 320));
+    lossMeter.setAttribute("width", meterWidth);
+
+    // Render bar charts
+    renderSvgBars(hardSvg, hardProbs, "#8f9aa7");
+    renderSvgBars(teacherSvg, teacherSoft, "#ffe600");
+    renderSvgBars(studentSvg, studentProbs, "#2f5bd3");
+
+    // Dynamic explanatory readout
+    if (trainProgress >= 0.95) {
+      lossStatus.textContent = "Distilled! Student matches teacher.";
+      readout.textContent = `Fully distilled: The compact student matches the teacher's soft probabilities, driving KL divergence loss to ${kl.toFixed(3)}.`;
+    } else if (temperature <= 1.0) {
+      lossStatus.textContent = "Low T: probabilities are sharp.";
+      readout.textContent = `At T = 1.0 (standard softmax), probabilities collapse toward 1.0; raise T to reveal subtle class relationships (dark knowledge).`;
+    } else if (sampleIdx === 0) {
+      lossStatus.textContent = "Student training in progress...";
+      readout.textContent = `Soft targets reveal dark knowledge: the teacher shows this dog is ${(teacherSoft[1]*100).toFixed(0)}% similar to a cat, guiding the compact student beyond a rigid 1.0 label.`;
+    } else {
+      lossStatus.textContent = "Student training in progress...";
+      readout.textContent = `For a bulldog, the teacher assigns ${(teacherSoft[0]*100).toFixed(0)}% dog and minimal cat (${(teacherSoft[1]*100).toFixed(0)}%), teaching the student distinct category boundaries.`;
+    }
+  }
+
+  sampleBtns.forEach((btn, idx) => {
+    btn.addEventListener("click", () => {
+      sampleBtns.forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      sampleIdx = idx;
+      update();
+    });
+  });
+
+  tempSlider.addEventListener("input", (e) => {
+    temperature = parseFloat(e.target.value);
+    update();
+  });
+
+  trainSlider.addEventListener("input", (e) => {
+    trainProgress = parseFloat(e.target.value) / 100;
+    update();
+  });
+
+  update();
+})();
+</script>
+
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>
