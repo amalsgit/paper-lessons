@@ -16,7 +16,7 @@ on:
         type: boolean
         default: false
       concept_demos:
-        description: "Instead of a lesson, only make visualizations for up to this many concepts that lack one (0 = make a lesson)"
+        description: "Instead of a lesson, only add extras to the concept library: visualizations for up to this many concepts, and videos for every concept and past paper that lacks them (0 = make a lesson)"
         required: false
         default: "0"
   push:

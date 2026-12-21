@@ -436,6 +436,10 @@ def render(L, out_dir, lib=None):
             f["concept_demo"] = {"file": "../../concepts/" + c["demo"], "caption": c.get("demo_caption", "")}
         else:
             f.pop("concept_demo", None)
+        if c and c.get("videos"):
+            f["videos"] = c["videos"]
+        else:
+            f.pop("videos", None)
     data = json.dumps(L, ensure_ascii=False, indent=1).replace("</", "<\\/")
     page = TEMPLATE.read_text().replace("__TITLE__", html.escape(L["title"])).replace("__DATA__", data)
     (out_dir / "index.html").write_text(page)
@@ -447,7 +451,8 @@ def render(L, out_dir, lib=None):
 # Later lessons recap a known concept and link to it instead of teaching it again.
 
 CONCEPT_FIELDS = ("id", "name", "level", "one_liner", "prereqs", "explain", "how_it_works", "how_trained",
-                  "example", "analogy", "check", "demo_pitch", "demo", "demo_caption")
+                  "example", "analogy", "check", "demo_pitch", "demo", "demo_caption",
+                  "videos", "videos_checked")
 CONCEPT_DEMOS = ROOT / "concepts" / "demos"
 
 
@@ -614,6 +619,123 @@ def concept_demos(cfg, lib, first=(), limit=3):
     return made
 
 
+# ---------------------------------------------------------------- videos
+# Real YouTube search results (read from the public results page, no key needed); Gemini only chooses
+# among them, so every link is a real video. Concept picks are saved in the library and reused.
+
+YT_UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36",
+         "Accept-Language": "en-US,en;q=0.9"}
+
+
+def seconds(t):
+    n = 0
+    for part in str(t or "").split(":"):
+        if not part.isdigit():
+            return 0
+        n = n * 60 + int(part)
+    return n
+
+
+def youtube_search(query, limit=8, min_s=120, max_s=5400):
+    r = requests.get("https://www.youtube.com/results", params={"search_query": query, "hl": "en", "gl": "US"},
+                     headers=YT_UA, cookies={"CONSENT": "YES+1"}, timeout=30)
+    r.raise_for_status()
+    m = re.search(r"var ytInitialData = (\{.*?\});</script>", r.text, re.S)
+    if not m:
+        return []
+    found = []
+    def walk(o):
+        if isinstance(o, dict):
+            if "videoRenderer" in o:
+                found.append(o["videoRenderer"])
+                return
+            for x in o.values():
+                walk(x)
+        elif isinstance(o, list):
+            for x in o:
+                walk(x)
+    walk(json.loads(m.group(1)))
+    out = []
+    for v in found:
+        text = lambda k: (v.get(k) or {}).get("simpleText") or "".join(x.get("text", "") for x in (v.get(k) or {}).get("runs", []))
+        length = text("lengthText")
+        if not v.get("videoId") or not min_s <= seconds(length) <= max_s:   # skips shorts, live streams, 10-hour courses
+            continue
+        out.append({"id": v["videoId"], "title": text("title"), "channel": text("ownerText"), "length": length,
+                    "views": text("viewCountText"), "age": text("publishedTimeText")})
+        if len(out) >= limit:
+            break
+    return out
+
+
+def choose_videos(cfg, topics, per_topic=2):
+    """topics: {key: (description, search results)}. Returns {key: [chosen videos with a 'why']}."""
+    topics = {k: v for k, v in topics.items() if v[1]}
+    if not topics:
+        return {}
+    listing = "\n\n".join(f"[{k}] {desc}\n" + "\n".join(
+        f"  {i}. {r['title']} | {r['channel']} | {r['length']} | {r['views']} | {r['age']}" for i, r in enumerate(res))
+        for k, (desc, res) in topics.items())
+    ans = gemini(cfg, prompts.VIDEOS.format(field=cfg["field_name"], profile=cfg["learner_profile"],
+                                            per_topic=per_topic, topics=listing), temperature=0.2, key="picks")
+    out = {}
+    for p in ans.get("picks") or []:
+        k = str(p.get("topic", "")).strip("[] ")
+        if k not in topics:
+            continue
+        res, seen = topics[k][1], set()
+        for v in p.get("videos") or []:
+            i = v.get("index") if isinstance(v, dict) else v
+            if isinstance(i, int) and 0 <= i < len(res) and i not in seen and len(seen) < per_topic:
+                seen.add(i)
+                out.setdefault(k, []).append({k2: res[i][k2] for k2 in ("id", "title", "channel", "length")}
+                                             | {"why": str(v.get("why", "")) if isinstance(v, dict) else ""})
+    return out
+
+
+def find_videos(cfg, lib, L=None, first=(), limit=8, recheck_days=30):
+    """Pick videos for library concepts that have none yet (today's first), and for the lesson's paper.
+    One Gemini call in all. Returns the number of concepts that got videos."""
+    if not cfg.get("videos", True):
+        return 0
+    today = dt.date.today()
+    def due(c):
+        if c.get("videos"):
+            return False
+        try:
+            return (today - dt.date.fromisoformat(c.get("videos_checked", ""))).days >= recheck_days
+        except ValueError:
+            return True
+    order = [c for i in first for c in lib if c["id"] == i] + [c for c in lib if c["id"] not in first]
+    todo = [c for c in order if due(c)][:limit]
+    topics = {}
+    for c in todo:
+        try:
+            topics[c["id"]] = (f"Concept: {c['name']} — {c.get('one_liner', '')}", youtube_search(f"{c['name']} explained"))
+        except Exception as e:
+            log(f"YouTube search failed for {c['name']}: {e}")
+        time.sleep(1)
+    if L is not None and "videos" not in L:
+        try:
+            topics["paper"] = (f"Paper: \"{L['paper']['title']}\" (talks or walkthroughs of this exact paper)",
+                               youtube_search(L["paper"]["title"]))
+        except Exception as e:
+            log(f"YouTube search failed for the paper: {e}")
+    try:
+        picks = choose_videos(cfg, topics)
+    except Exception as e:
+        log("Choosing videos failed:", e)
+        return 0
+    for c in todo:
+        if c["id"] in topics:
+            c["videos_checked"] = today.isoformat()
+            if picks.get(c["id"]):
+                c["videos"] = picks[c["id"]]
+    if L is not None and "paper" in topics:
+        L["videos"] = picks.get("paper", [])
+    return sum(1 for c in todo if picks.get(c["id"]))
+
+
 def rerender_all(lib):
     for j in sorted(LESSONS.glob("*/lesson.json")):
         render(json.loads(j.read_text()), j.parent, lib)
@@ -631,9 +753,15 @@ def main():
                     help="only make visualizations for up to N library concepts that lack one, then re-render lessons")
     a = ap.parse_args()
     cfg = yaml.safe_load((ROOT / "config.yml").read_text())
-    if a.concept_demos is not None:
+    if a.concept_demos is not None:   # library extras only: visualizations (up to N) and videos
         lib = load_library()
         made = concept_demos(cfg, lib, limit=a.concept_demos)
+        log(f"Videos found for {find_videos(cfg, lib, limit=40)} concept(s).")
+        for j in sorted(LESSONS.glob("*/lesson.json")):   # talks about each past paper
+            L = json.loads(j.read_text())
+            if "videos" not in L and "paper" in L:
+                find_videos(cfg, [], L)
+                j.write_text(json.dumps(L, ensure_ascii=False, indent=1))
         save_library(lib)
         rerender_all(lib)
         log(f"Made {len(made)} concept visualization(s): {', '.join(made) or 'none'}")
@@ -763,10 +891,13 @@ def main():
     new = log_concepts(L, lib)
     save_library(lib)
     log(f"Concept library: {new} new concept(s), {len(lib)} in total.")
-    made = concept_demos(cfg, lib, first=[f["id"] for f in L.get("foundations") or []], limit=cfg.get("concept_demos", 3))
-    if made:
-        save_library(lib)
-        rerender_all(lib)
+    ids = [f["id"] for f in L.get("foundations") or []]
+    made = concept_demos(cfg, lib, first=ids, limit=cfg.get("concept_demos", 3))
+    got = find_videos(cfg, lib, L, first=ids)
+    log(f"Videos: {got} concept(s), {len(L.get('videos') or [])} about the paper.")
+    save_library(lib)
+    render(L, out, lib)   # saves the paper's videos into lesson.json before every page is re-rendered
+    rerender_all(lib)
     log(f"Concept visualizations made: {', '.join(made) or 'none'}")
     log(f"Published {out.relative_to(ROOT)} ({removed} unverified numbers removed, demo: {'yes' if L['demo'] else 'no'})")
 

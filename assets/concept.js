@@ -16,7 +16,12 @@ ${(c.how_trained||[]).length?`<h3>How it’s trained</h3>${paras(c.how_trained)}
 ${e.setup||(e.steps||[]).length?`<div class="card example"><h3>Worked example</h3>${e.setup?`<p>${md(e.setup)}</p>`:''}<ol>${(e.steps||[]).map(s=>`<li>${md(s)}</li>`).join('')}</ol>${e.result?`<p style="margin:0"><b>What it shows:</b> ${md(e.result)}</p>`:''}</div>`:''}
 ${extra||''}
 ${c.analogy?`<div class="read" style="max-width:760px;margin-top:14px"><b>Analogy.</b> ${md(c.analogy)}</div>`:''}`};
+/* videos to watch: real YouTube picks, plus a search link so there is always somewhere to go */
+const videos=(list,query,label)=>{const v=(list||[]).filter(x=>x&&/^[\w-]{6,20}$/.test(x.id||''));
+ const search=query?`<a class="yt-more" href="https://www.youtube.com/results?search_query=${encodeURIComponent(query)}" target="_blank" rel="noopener">Search YouTube for more ↗</a>`:'';
+ if(!v.length&&!search)return '';
+ return `<div class="yt"><p class="kicker" style="margin:0 0 8px">${esc(label||'Watch to learn more')}</p>${v.length?`<div class="yt-list">${v.map(x=>`<a class="yt-card" href="https://www.youtube.com/watch?v=${x.id}" target="_blank" rel="noopener"><span class="yt-thumb"><img src="https://i.ytimg.com/vi/${x.id}/mqdefault.jpg" alt="" loading="lazy" width="320" height="180">${x.length?`<span class="yt-len">${esc(x.length)}</span>`:''}</span><span class="yt-text"><b>${esc(x.title)}</b><span class="meta">${esc(x.channel)}</span>${x.why?`<span class="yt-why">${md(x.why)}</span>`:''}</span></a>`).join('')}</div>`:''}${search}</div>`};
 const STATUS={'frozen':'','fine-tuned':'tuned','trained from scratch':'trained'};
 const status=s=>`<span class="st ${STATUS[String(s).toLowerCase()]??''}">${esc(s||'not stated')}</span>`;
-return {esc,md,paras,body,status};
+return {esc,md,paras,body,status,videos};
 })();

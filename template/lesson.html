@@ -60,11 +60,11 @@ if(Fd.length){
   const paper=f.in_this_paper?`<div class="inpaper"><b>In this paper.</b> ${md(f.in_this_paper)}</div>`:'';
   const pre=(f.prereqs||[]).length?`<p class="prereq">Builds on: ${f.prereqs.map(fname).join(', ')}</p>`:'';
   h+=sec('f-'+f.id,`Basics · ${f.name}`,f.known?`${head}<h2>${md(f.name)}</h2>
-<p class="big">${md(f.recap)}</p>${viz(f)}${paper}
+<p class="big">${md(f.recap)}</p>${viz(f)}${paper}${PL.videos(f.videos,f.name+' explained')}
 ${f.full?`<details class="again"><summary>Show the full explanation again</summary>${PL.body(f.full)}</details>`:''}
 <p style="margin-top:12px"><a href="../../concepts.html#${esc(f.id)}">Open in your concept library →</a></p>`
   :`${head}<h2>${md(f.name)}</h2>${f.one_liner?`<p class="big" style="margin-bottom:16px">${md(f.one_liner)}</p>`:''}${pre}
-${PL.body(f,viz(f)+demoFor('foundation',i,f.name))}${paper}${check('f'+i,f.check)}`);
+${PL.body(f,viz(f)+demoFor('foundation',i,f.name))}${paper}${PL.videos(f.videos,f.name+' explained')}${check('f'+i,f.check)}`);
  });
 }
 
@@ -116,6 +116,10 @@ if(R&&R.bars&&R.bars.length>1){
 
 if((L.limits||[]).length){
  h+=sec('limits','Limits',`<h2>Where the idea stops working</h2><ul>${L.limits.map(x=>`<li><b>${md(x.title)}.</b> ${md(x.text)}</li>`).join('')}</ul>`);
+}
+
+if((L.videos||[]).length){
+ h+=sec('watch','Watch',`<h2>Watch the paper explained</h2><p>Talks and walkthroughs of this paper, for after you know the basics.</p>${PL.videos(L.videos,'','Videos about this paper')}`);
 }
 
 if((L.quiz||[]).length){

@@ -24,7 +24,11 @@ everything you've learned from the basics up, and a growing glossary.
    visualizations are saved in the concept library (`concepts/demos/`) and reused by every lesson
    that teaches that concept; up to `concept_demos` new ones are made per run. To fill in older
    concepts sooner: Actions → Daily lesson → Run workflow, with "concept_demos" set to a number.
-6. The lesson is added to the site, and every new basic is logged in the concept library
+6. **Videos to watch**: the run reads real YouTube search results for each basic concept and for the
+   paper, and Gemini picks up to two good explainers per concept (plus a talk or walkthrough of the
+   paper if one exists). Every concept also links to a YouTube search. Concept picks are saved in the
+   library and reused; turn this off with `videos: false` in `config.yml`.
+7. The lesson is added to the site, and every new basic is logged in the concept library
    (`concepts/index.json`, shown on `concepts.html`). GitHub Pages publishes the site.
 
 Costs nothing within Gemini's free tier and GitHub's free plan for public repositories.

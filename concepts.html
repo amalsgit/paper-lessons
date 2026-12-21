@@ -36,7 +36,7 @@ const card=c=>{const k=c.check;
 <p class="meta" style="margin:4px 0 0">Met in ${c.lessons.length} lesson${c.lessons.length===1?'':'s'}</p></summary>
 <div style="margin-top:16px">
 ${(c.prereqs||[]).length?`<p class="prereq">Builds on: ${c.prereqs.map(p=>{const x=byId(p);return x?`<a href="#${esc(p)}">${esc(x.name)}</a>`:esc(p.replace(/-/g,' '))}).join(', ')}</p>`:''}
-${PL.body(c,c.demo?`<figure style="margin:18px 0 0"><p class="kicker" style="margin:0 0 6px">Visualize it</p><iframe class="demo" data-src="concepts/${esc(c.demo)}" title="Interactive visualization: ${esc(c.name)}" sandbox="allow-scripts"></iframe><figcaption class="meta" style="margin:6px 0 0">${md(c.demo_caption||'')}</figcaption></figure>`:'')}
+${PL.body(c,c.demo?`<figure style="margin:18px 0 0"><p class="kicker" style="margin:0 0 6px">Visualize it</p><iframe class="demo" data-src="concepts/${esc(c.demo)}" title="Interactive visualization: ${esc(c.name)}" sandbox="allow-scripts"></iframe><figcaption class="meta" style="margin:6px 0 0">${md(c.demo_caption||'')}</figcaption></figure>`:'')}${PL.videos(c.videos,c.name+' explained')}
 ${k&&k.options?`<div style="margin-top:20px"><h3>Quick check: ${md(k.question)}</h3><div class="opts" data-a="${+k.answer}">${k.options.map((o,j)=>`<button data-j="${j}">${md(o)}</button>`).join('')}</div><p class="fb" hidden>${md(k.why)}</p></div>`:''}
 <h3 style="margin-top:20px">Where you met it</h3>
 <ul>${c.lessons.map(u=>`<li><a href="lessons/${esc(u.slug)}/">${esc(u.title)}</a> <span class="meta">(${esc(u.date)})</span>${u.in_this_paper?`: ${md(u.in_this_paper)}`:''}</li>`).join('')}</ul>

@@ -52,3 +52,8 @@ concept_demos: 3
 
 # Longest paper text sent to the AI (characters). The references section is always cut.
 max_paper_chars: 150000
+
+# YouTube videos to watch: for each basic concept (saved in the concept library and reused) and,
+# when one exists, a talk or walkthrough of the paper itself. The run reads real YouTube search
+# results and Gemini picks the best ones (one Gemini request per run; no YouTube key needed).
+videos: true

@@ -136,6 +136,20 @@ def main():
     assert g.as_object([{"id": "x"}], "foundations") == {"foundations": [{"id": "x"}]}
     assert g.as_object([{"title": "t"}]) == {"title": "t"}
     assert g.as_object([1, 2]) is None and g.as_object("text") is None
+    # Videos: Gemini may only choose among real search results; bad indexes are dropped.
+    real_search, real_gem = g.youtube_search, g.gemini
+    res = [{"id": f"vid{i}xxxxx", "title": f"T{i}", "channel": "C", "length": "9:00", "views": "1 view", "age": "1y"} for i in range(3)]
+    g.youtube_search = lambda q, **k: res
+    g.gemini = lambda cfg, prompt, **k: {"picks": [{"topic": "a", "videos": [{"index": 1, "why": "good"}, {"index": 7}]},
+                                                  {"topic": "paper", "videos": []}]}
+    try:
+        lib = [{"id": "a", "name": "A"}, {"id": "b", "name": "B", "videos": [{"id": "old"}]}]
+        Lv = {"paper": {"title": "P"}}
+        assert g.find_videos({"field_name": "x", "learner_profile": "y"}, lib, Lv) == 1
+        assert lib[0]["videos"] == [{"id": "vid1xxxxx", "title": "T1", "channel": "C", "length": "9:00", "why": "good"}]
+        assert lib[1]["videos"] == [{"id": "old"}] and "videos_checked" not in lib[1] and Lv["videos"] == []
+    finally:
+        g.youtube_search, g.gemini = real_search, real_gem
     print("All pipeline checks passed:", out / "index.html")
 
 
