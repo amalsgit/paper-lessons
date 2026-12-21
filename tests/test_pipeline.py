@@ -140,7 +140,7 @@ def main():
     real_search, real_gem = g.youtube_search, g.gemini
     res = [{"id": f"vid{i}xxxxx", "title": f"T{i}", "channel": "C", "length": "9:00", "views": "1 view", "age": "1y"} for i in range(3)]
     g.youtube_search = lambda q, **k: res
-    g.gemini = lambda cfg, prompt, **k: {"picks": [{"topic": "a", "videos": [{"index": 1, "why": "good"}, {"index": 7}]},
+    g.gemini = lambda cfg, prompt, **k: {"picks": [{"topic": "a", "videos": [{"index": "1", "why": "good"}, {"index": 7}]},
                                                   {"topic": "paper", "videos": []}]}
     try:
         lib = [{"id": "a", "name": "A"}, {"id": "b", "name": "B", "videos": [{"id": "old"}]}]

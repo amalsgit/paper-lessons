@@ -678,18 +678,25 @@ def choose_videos(cfg, topics, per_topic=2):
         for k, (desc, res) in topics.items())
     ans = gemini(cfg, prompts.VIDEOS.format(field=cfg["field_name"], profile=cfg["learner_profile"],
                                             per_topic=per_topic, topics=listing), temperature=0.2, key="picks")
-    out = {}
+    out, keys = {}, {k.lower(): k for k in topics}
     for p in ans.get("picks") or []:
-        k = str(p.get("topic", "")).strip("[] ")
-        if k not in topics:
+        if not isinstance(p, dict):
+            continue
+        k = keys.get(str(p.get("topic", "")).strip("[] ").lower()) or (next(iter(topics)) if len(topics) == 1 else None)
+        if not k:
             continue
         res, seen = topics[k][1], set()
         for v in p.get("videos") or []:
             i = v.get("index") if isinstance(v, dict) else v
-            if isinstance(i, int) and 0 <= i < len(res) and i not in seen and len(seen) < per_topic:
+            try:
+                i = int(str(i).strip())   # some models answer "0" instead of 0
+            except ValueError:
+                continue
+            if 0 <= i < len(res) and i not in seen and len(seen) < per_topic:
                 seen.add(i)
                 out.setdefault(k, []).append({k2: res[i][k2] for k2 in ("id", "title", "channel", "length")}
                                              | {"why": str(v.get("why", "")) if isinstance(v, dict) else ""})
+    log("Videos chosen: " + ", ".join(f"{k} {len(out.get(k, []))}" for k in topics))
     return out
 
 
@@ -759,7 +766,8 @@ def main():
         log(f"Videos found for {find_videos(cfg, lib, limit=40)} concept(s).")
         for j in sorted(LESSONS.glob("*/lesson.json")):   # talks about each past paper
             L = json.loads(j.read_text())
-            if "videos" not in L and "paper" in L:
+            if not L.get("videos") and "paper" in L:
+                L.pop("videos", None)
                 find_videos(cfg, [], L)
                 j.write_text(json.dumps(L, ensure_ascii=False, indent=1))
         save_library(lib)
