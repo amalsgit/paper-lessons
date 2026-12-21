@@ -450,7 +450,23 @@
    "concept_demo": {
     "file": "../../concepts/demos/transformer-attention.html",
     "caption": "Try it: change the controls and watch each step."
-   }
+   },
+   "videos": [
+    {
+     "id": "eMlx5fFNoYc",
+     "title": "Attention in transformers, step-by-step | Deep Learning Chapter 6",
+     "channel": "3Blue1Brown",
+     "length": "26:10",
+     "why": "Unsurpassed geometric and visual explanation of query, key, and value vectors and dot-product attention mechanics."
+    },
+    {
+     "id": "RNF0FvRjGZk",
+     "title": "I Visualised Attention in Transformers",
+     "channel": "Gal Lahat",
+     "length": "13:01",
+     "why": "Visualizes the flow of attention weights dynamically to build deep mechanical intuition for how tokens update one another."
+    }
+   ]
   },
   {
    "id": "cross-attention",
@@ -517,7 +533,23 @@
    "concept_demo": {
     "file": "../../concepts/demos/cross-attention.html",
     "caption": "Show two rows of blocks: 'Current Frame' (3 blocks) and 'Past Memory' (4 blocks). Clicking any Current Frame block draws colored rays to the Memory blocks, with line thickness showing attention weights; dragging a memory slider changes the memory's features and shows the attention rays dynamically redirect."
-   }
+   },
+   "videos": [
+    {
+     "id": "aw3H-wPuRcw",
+     "title": "Cross Attention | Method Explanation | Math Explained",
+     "channel": "Outlier",
+     "length": "13:06",
+     "why": "Walks step-by-step through the matrix mathematics and query-key-value routing that define cross-attention."
+    },
+    {
+     "id": "smOnJtCevoU",
+     "title": "Cross Attention in Transformers | 100 Days Of Deep Learning | CampusX",
+     "channel": "CampusX",
+     "length": "34:07",
+     "why": "Features a detailed, beginner-friendly deep dive into how cross-attention integrates separate conditioning sequences."
+    }
+   ]
   },
   {
    "id": "hierarchical-vision-transformer",
@@ -580,7 +612,23 @@
    "concept_demo": {
     "file": "../../concepts/demos/hierarchical-vision-transformer.html",
     "caption": "Show an image decomposed into a multi-tier pyramid. Clicking on an eye in the portrait highlights a tiny 4x4 patch in Stage 1, a larger region in Stage 2, and the entire face token in Stage 3, revealing how features blend local boundaries into semantic concepts."
-   }
+   },
+   "videos": [
+    {
+     "id": "tFYxJZBAbE8",
+     "title": "Swin Transformer: Hierarchical Vision Transformer using Shifted Windows (paper illustrated)",
+     "channel": "AI Bites",
+     "length": "12:06",
+     "why": "Uses clear visual diagrams to show how hierarchical windowing merges patches across stages from fine to coarse resolution."
+    },
+    {
+     "id": "Pnr1RAz2rpI",
+     "title": "Deep Learning Foundations by Soheil Feizi : Hierarchical Vision Transformers",
+     "channel": "Soheil Feizi",
+     "length": "34:52",
+     "why": "A university lecture covering the architectural design principles of hierarchical vision backbones."
+    }
+   ]
   },
   {
    "id": "promptable-segmentation",
@@ -642,7 +690,23 @@
     ],
     "answer": 1,
     "why": "The prompt encoder converts sparse spatial inputs (clicks, boxes) into dense embedding tokens that instruct the decoder on which object to segment."
-   }
+   },
+   "videos": [
+    {
+     "id": "eYhvJR4zFUM",
+     "title": "Segment Anything - Model explanation with code",
+     "channel": "Umar Jamil",
+     "length": "42:53",
+     "why": "Comprehensive architecture breakdown and code walkthrough of how prompt encoders, image embeddings, and mask decoders interact."
+    },
+    {
+     "id": "OhxJkqD1vuE",
+     "title": "Explaining the Segment Anything Model - Network architecture, Dataset, Training",
+     "channel": "Neural Breakdown with AVB",
+     "length": "13:02",
+     "why": "Explains the underlying training objective, positional prompt representations, and ambiguity-handling mechanisms of SAM."
+    }
+   ]
   },
   {
    "id": "streaming-video-memory",
@@ -729,7 +793,8 @@
   "index": 1,
   "file": "demo.html",
   "caption": "An interactive slider that lets you adjust how many past frame memories are stored in the memory bank, showing live attention heatmaps on a moving object as it gets occluded and reappears."
- }
+ },
+ "videos": []
 }</script>
 <script src="../../assets/concept.js"></script>
 <script>
@@ -777,11 +842,11 @@ if(Fd.length){
   const paper=f.in_this_paper?`<div class="inpaper"><b>In this paper.</b> ${md(f.in_this_paper)}</div>`:'';
   const pre=(f.prereqs||[]).length?`<p class="prereq">Builds on: ${f.prereqs.map(fname).join(', ')}</p>`:'';
   h+=sec('f-'+f.id,`Basics · ${f.name}`,f.known?`${head}<h2>${md(f.name)}</h2>
-<p class="big">${md(f.recap)}</p>${viz(f)}${paper}
+<p class="big">${md(f.recap)}</p>${viz(f)}${paper}${PL.videos(f.videos,f.name+' explained')}
 ${f.full?`<details class="again"><summary>Show the full explanation again</summary>${PL.body(f.full)}</details>`:''}
 <p style="margin-top:12px"><a href="../../concepts.html#${esc(f.id)}">Open in your concept library →</a></p>`
   :`${head}<h2>${md(f.name)}</h2>${f.one_liner?`<p class="big" style="margin-bottom:16px">${md(f.one_liner)}</p>`:''}${pre}
-${PL.body(f,viz(f)+demoFor('foundation',i,f.name))}${paper}${check('f'+i,f.check)}`);
+${PL.body(f,viz(f)+demoFor('foundation',i,f.name))}${paper}${PL.videos(f.videos,f.name+' explained')}${check('f'+i,f.check)}`);
  });
 }
 
@@ -833,6 +898,10 @@ if(R&&R.bars&&R.bars.length>1){
 
 if((L.limits||[]).length){
  h+=sec('limits','Limits',`<h2>Where the idea stops working</h2><ul>${L.limits.map(x=>`<li><b>${md(x.title)}.</b> ${md(x.text)}</li>`).join('')}</ul>`);
+}
+
+if((L.videos||[]).length){
+ h+=sec('watch','Watch',`<h2>Watch the paper explained</h2><p>Talks and walkthroughs of this paper, for after you know the basics.</p>${PL.videos(L.videos,'','Videos about this paper')}`);
 }
 
 if((L.quiz||[]).length){

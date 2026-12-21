@@ -389,7 +389,23 @@
    "concept_demo": {
     "file": "../../concepts/demos/transformer-attention.html",
     "caption": "Try it: change the controls and watch each step."
-   }
+   },
+   "videos": [
+    {
+     "id": "eMlx5fFNoYc",
+     "title": "Attention in transformers, step-by-step | Deep Learning Chapter 6",
+     "channel": "3Blue1Brown",
+     "length": "26:10",
+     "why": "Unsurpassed geometric and visual explanation of query, key, and value vectors and dot-product attention mechanics."
+    },
+    {
+     "id": "RNF0FvRjGZk",
+     "title": "I Visualised Attention in Transformers",
+     "channel": "Gal Lahat",
+     "length": "13:01",
+     "why": "Visualizes the flow of attention weights dynamically to build deep mechanical intuition for how tokens update one another."
+    }
+   ]
   },
   {
    "id": "kl-divergence",
@@ -444,7 +460,23 @@
    "concept_demo": {
     "file": "../../concepts/demos/kl-divergence.html",
     "caption": "Try it: change the controls and watch each step."
-   }
+   },
+   "videos": [
+    {
+     "id": "q0AkK8aYbLY",
+     "title": "The KL Divergence : Data Science Basics",
+     "channel": "ritvikmath",
+     "length": "18:14",
+     "why": "Builds the KL divergence formula step-by-step using worked discrete numerical examples and intuitive analogies."
+    },
+    {
+     "id": "tXE23653JrU",
+     "title": "Fantastic KL Divergence and How to (Actually) Compute It",
+     "channel": "Jia-Bin Huang",
+     "length": "11:46",
+     "why": "Explains the mathematical meaning of forward vs. reverse KL divergence and how to compute it in code."
+    }
+   ]
   },
   {
    "id": "lora",
@@ -496,7 +528,27 @@
     ],
     "answer": 0,
     "why": "LoRA freezes the original pre-trained weights entirely, restricting gradient updates exclusively to the injected low-rank adaptation matrices."
-   }
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/lora.html",
+    "caption": "Try it: change the controls and watch each step."
+   },
+   "videos": [
+    {
+     "id": "DhRoTONcyZE",
+     "title": "What is Low-Rank Adaptation (LoRA) | explained by the inventor",
+     "channel": "Edward Hu",
+     "length": "7:29",
+     "why": "Taught by the inventor of LoRA, explaining the intrinsic rank hypothesis and low-rank matrix decomposition."
+    },
+    {
+     "id": "PXWYUTMt-AU",
+     "title": "LoRA: Low-Rank Adaptation of Large Language Models - Explained visually + PyTorch code from scratch",
+     "channel": "Umar Jamil",
+     "length": "26:55",
+     "why": "Provides an in-depth mathematical walkthrough alongside clean PyTorch code written from scratch."
+    }
+   ]
   },
   {
    "id": "knowledge-distillation",
@@ -553,7 +605,23 @@
    "concept_demo": {
     "file": "../../concepts/demos/knowledge-distillation.html",
     "caption": "Try it: change the controls and watch each step."
-   }
+   },
+   "videos": [
+    {
+     "id": "jrJKRYAdh7I",
+     "title": "Knowledge Distillation: How LLMs train each other",
+     "channel": "Julia Turc",
+     "length": "16:04",
+     "why": "Clearly illustrates soft targets, temperature scaling, and cross-entropy distillation losses with intuitive examples."
+    },
+    {
+     "id": "BUCSTKQOzcM",
+     "title": "Knowledge Distillation in Neural Networks - Explained!",
+     "channel": "CodeEmporium",
+     "length": "13:25",
+     "why": "Breaks down Hinton's original distillation framework with concrete equations and loss term comparisons."
+    }
+   ]
   },
   {
    "id": "self-distillation",
@@ -606,7 +674,23 @@
     ],
     "answer": 0,
     "why": "Self-distillation involves teacher and student models that share the same base architecture or model family, unlike traditional distillation which pairs a distinct, much larger teacher with a smaller student."
-   }
+   },
+   "videos": [
+    {
+     "id": "O2OlL2Wp48A",
+     "title": "Self-Distillation: A New Way to Teach and Align AI Models | Andreas Krause (ETH Zürich)",
+     "channel": "FAR․AI",
+     "length": "8:48",
+     "why": "Prof. Andreas Krause discusses the conceptual mechanisms and alignment benefits of self-distillation."
+    },
+    {
+     "id": "wxOZWD6wYVY",
+     "title": "How On Policy Self Distillation Works - Sasha Rush",
+     "channel": "Dwarkesh Clips",
+     "length": "13:15",
+     "why": "Prof. Sasha Rush explains how iterative self-distillation works dynamically within on-policy generation."
+    }
+   ]
   },
   {
    "id": "on-policy-training",
@@ -659,7 +743,23 @@
     ],
     "answer": 0,
     "why": "On-policy training relies on the model generating its own live outputs or trajectories during the training loop, rather than depending solely on a fixed, pre-collected static dataset."
-   }
+   },
+   "videos": [
+    {
+     "id": "YUKUXoUg3Nc",
+     "title": "Reinforcement Learning: on-policy vs off-policy algorithms",
+     "channel": "CodeEmporium",
+     "length": "14:47",
+     "why": "Breaks down the fundamental difference between on-policy and off-policy algorithms using clear worked scenarios."
+    },
+    {
+     "id": "-XYzgDX3iRQ",
+     "title": "On-Policy vs Off-Policy RL - One Term Changes Everything",
+     "channel": "DataMListic",
+     "length": "5:13",
+     "why": "A concise comparison explaining why policy evaluation changes fundamentally when learning from current vs. historical actions."
+    }
+   ]
   }
  ],
  "date": "2026-12-18",
@@ -682,5 +782,6 @@
   "index": 0,
   "file": "demo.html",
   "caption": "A live interactive slider where adding historical image tokens visually dilutes an attention bar chart, showing the immediate tokens' attention mass drop from 80% to 5%."
- }
+ },
+ "videos": []
 }

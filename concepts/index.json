@@ -73,7 +73,24 @@
    }
   ],
   "demo": "demos/consistency-distillation.html",
-  "demo_caption": "Try it: change the controls and watch each step."
+  "demo_caption": "Try it: change the controls and watch each step.",
+  "videos_checked": "2026-12-21",
+  "videos": [
+   {
+    "id": "Bm63OwAl2Io",
+    "title": "Introduction to Consistency Models",
+    "channel": "AI Papers Academy",
+    "length": "5:20",
+    "why": "Provides a clean, concise breakdown of how consistency models map trajectory points directly to data endpoints."
+   },
+   {
+    "id": "L9nsCHHMv-c",
+    "title": "CMU 10799 S26: Lecture 10 - Distillation, Consistency Models & Flow Maps - Diffusion & Flow Matching",
+    "channel": "Kelly He",
+    "length": "1:11:17",
+    "why": "A thorough CMU graduate lecture explaining the theoretical foundations of distillation, consistency models, and flow maps."
+   }
+  ]
  },
  {
   "id": "cross-attention",
@@ -146,7 +163,24 @@
    }
   ],
   "demo": "demos/cross-attention.html",
-  "demo_caption": "Show two rows of blocks: 'Current Frame' (3 blocks) and 'Past Memory' (4 blocks). Clicking any Current Frame block draws colored rays to the Memory blocks, with line thickness showing attention weights; dragging a memory slider changes the memory's features and shows the attention rays dynamically redirect."
+  "demo_caption": "Show two rows of blocks: 'Current Frame' (3 blocks) and 'Past Memory' (4 blocks). Clicking any Current Frame block draws colored rays to the Memory blocks, with line thickness showing attention weights; dragging a memory slider changes the memory's features and shows the attention rays dynamically redirect.",
+  "videos_checked": "2026-12-21",
+  "videos": [
+   {
+    "id": "aw3H-wPuRcw",
+    "title": "Cross Attention | Method Explanation | Math Explained",
+    "channel": "Outlier",
+    "length": "13:06",
+    "why": "Walks step-by-step through the matrix mathematics and query-key-value routing that define cross-attention."
+   },
+   {
+    "id": "smOnJtCevoU",
+    "title": "Cross Attention in Transformers | 100 Days Of Deep Learning | CampusX",
+    "channel": "CampusX",
+    "length": "34:07",
+    "why": "Features a detailed, beginner-friendly deep dive into how cross-attention integrates separate conditioning sequences."
+   }
+  ]
  },
  {
   "id": "distribution-matching-distillation",
@@ -222,7 +256,24 @@
    }
   ],
   "demo": "demos/distribution-matching-distillation.html",
-  "demo_caption": "Try it: change the controls and watch each step."
+  "demo_caption": "Try it: change the controls and watch each step.",
+  "videos_checked": "2026-12-21",
+  "videos": [
+   {
+    "id": "4gFLEU3Xr3Y",
+    "title": "One-step Diffusion with Distribution Matching Distillation",
+    "channel": "Soroush Mehraban",
+    "length": "19:30",
+    "why": "Explains how distribution matching distillation trains one-step generators using score and distribution matching objectives."
+   },
+   {
+    "id": "b4kgVjinE3s",
+    "title": "One-step Diffusion with Distribution Matching Distillation",
+    "channel": "Arxiv Papers",
+    "length": "21:44",
+    "why": "Walks through the original paper's formulation and mechanics for matching distributions with a real-data critic."
+   }
+  ]
  },
  {
   "id": "stereo-disparity-and-warping",
@@ -294,7 +345,24 @@
    }
   ],
   "demo": "demos/stereo-disparity-and-warping.html",
-  "demo_caption": "Try it: change the controls and watch each step."
+  "demo_caption": "Try it: change the controls and watch each step.",
+  "videos_checked": "2026-12-21",
+  "videos": [
+   {
+    "id": "6kpBqfgSPRc",
+    "title": "Epipolar Geometry | Uncalibrated Stereo",
+    "channel": "First Principles of Computer Vision",
+    "length": "14:42",
+    "why": "Masterclass lecture by Prof. Shree Nayar deriving the epipolar constraint and fundamental geometric relationships."
+   },
+   {
+    "id": "cLeF-KNHgwU",
+    "title": "Epipolar Geometry Basics (Cyrill Stachniss)",
+    "channel": "Cyrill Stachniss",
+    "length": "24:35",
+    "why": "Clear university-level derivation of epipolar lines, baseline geometry, and camera correspondence by Prof. Cyrill Stachniss."
+   }
+  ]
  },
  {
   "id": "flow-matching",
@@ -372,7 +440,24 @@
    }
   ],
   "demo": "demos/flow-matching.html",
-  "demo_caption": "Try it: change the controls and watch each step."
+  "demo_caption": "Try it: change the controls and watch each step.",
+  "videos_checked": "2026-12-21",
+  "videos": [
+   {
+    "id": "DDq_pIfHqLs",
+    "title": "How I Understand Flow Matching",
+    "channel": "Jia-Bin Huang",
+    "length": "16:25",
+    "why": "Offers an exceptionally intuitive visual explanation of probability paths and vector fields from Prof. Jia-Bin Huang."
+   },
+   {
+    "id": "firXjwZ_6KI",
+    "title": "Flow-Matching vs Diffusion Models explained side by side",
+    "channel": "AI Coffee Break with Letitia",
+    "length": "16:08",
+    "why": "Provides a direct side-by-side conceptual comparison between straight-line flow matching and curved diffusion trajectories."
+   }
+  ]
  },
  {
   "id": "flow-ode-inversion",
@@ -447,7 +532,8 @@
    }
   ],
   "demo": "demos/flow-ode-inversion.html",
-  "demo_caption": "Try it: change the controls and watch each step."
+  "demo_caption": "Try it: change the controls and watch each step.",
+  "videos_checked": "2026-12-21"
  },
  {
   "id": "hierarchical-vision-transformer",
@@ -516,7 +602,24 @@
    }
   ],
   "demo": "demos/hierarchical-vision-transformer.html",
-  "demo_caption": "Show an image decomposed into a multi-tier pyramid. Clicking on an eye in the portrait highlights a tiny 4x4 patch in Stage 1, a larger region in Stage 2, and the entire face token in Stage 3, revealing how features blend local boundaries into semantic concepts."
+  "demo_caption": "Show an image decomposed into a multi-tier pyramid. Clicking on an eye in the portrait highlights a tiny 4x4 patch in Stage 1, a larger region in Stage 2, and the entire face token in Stage 3, revealing how features blend local boundaries into semantic concepts.",
+  "videos_checked": "2026-12-21",
+  "videos": [
+   {
+    "id": "tFYxJZBAbE8",
+    "title": "Swin Transformer: Hierarchical Vision Transformer using Shifted Windows (paper illustrated)",
+    "channel": "AI Bites",
+    "length": "12:06",
+    "why": "Uses clear visual diagrams to show how hierarchical windowing merges patches across stages from fine to coarse resolution."
+   },
+   {
+    "id": "Pnr1RAz2rpI",
+    "title": "Deep Learning Foundations by Soheil Feizi : Hierarchical Vision Transformers",
+    "channel": "Soheil Feizi",
+    "length": "34:52",
+    "why": "A university lecture covering the architectural design principles of hierarchical vision backbones."
+   }
+  ]
  },
  {
   "id": "knowledge-distillation",
@@ -585,7 +688,24 @@
    }
   ],
   "demo": "demos/knowledge-distillation.html",
-  "demo_caption": "Try it: change the controls and watch each step."
+  "demo_caption": "Try it: change the controls and watch each step.",
+  "videos_checked": "2026-12-21",
+  "videos": [
+   {
+    "id": "jrJKRYAdh7I",
+    "title": "Knowledge Distillation: How LLMs train each other",
+    "channel": "Julia Turc",
+    "length": "16:04",
+    "why": "Clearly illustrates soft targets, temperature scaling, and cross-entropy distillation losses with intuitive examples."
+   },
+   {
+    "id": "BUCSTKQOzcM",
+    "title": "Knowledge Distillation in Neural Networks - Explained!",
+    "channel": "CodeEmporium",
+    "length": "13:25",
+    "why": "Breaks down Hinton's original distillation framework with concrete equations and loss term comparisons."
+   }
+  ]
  },
  {
   "id": "kl-divergence",
@@ -646,7 +766,24 @@
    }
   ],
   "demo": "demos/kl-divergence.html",
-  "demo_caption": "Try it: change the controls and watch each step."
+  "demo_caption": "Try it: change the controls and watch each step.",
+  "videos_checked": "2026-12-21",
+  "videos": [
+   {
+    "id": "q0AkK8aYbLY",
+    "title": "The KL Divergence : Data Science Basics",
+    "channel": "ritvikmath",
+    "length": "18:14",
+    "why": "Builds the KL divergence formula step-by-step using worked discrete numerical examples and intuitive analogies."
+   },
+   {
+    "id": "tXE23653JrU",
+    "title": "Fantastic KL Divergence and How to (Actually) Compute It",
+    "channel": "Jia-Bin Huang",
+    "length": "11:46",
+    "why": "Explains the mathematical meaning of forward vs. reverse KL divergence and how to compute it in code."
+   }
+  ]
  },
  {
   "id": "latent-autoencoder",
@@ -713,6 +850,25 @@
     "title": "Stereo Branching and the Donor Chain",
     "in_this_paper": "The text-to-video backbones operate on compact video latents; StereoGraft decodes these latents to inspect intermediate geometry and warps the latents directly between stereo viewpoints."
    }
+  ],
+  "demo": "demos/latent-autoencoder.html",
+  "demo_caption": "Try it: change the controls and watch each step.",
+  "videos_checked": "2026-12-21",
+  "videos": [
+   {
+    "id": "hZ4a4NgM3u0",
+    "title": "Autoencoders | Deep Learning Animated",
+    "channel": "Deepia",
+    "length": "11:41",
+    "why": "Animates the core autoencoder bottleneck, explaining how high-dimensional inputs are compressed into a compact latent space."
+   },
+   {
+    "id": "qJeaCHQ1k2w",
+    "title": "Variational Autoencoders | Generative AI Animated",
+    "channel": "Deepia",
+    "length": "20:09",
+    "why": "Visualizes how variational autoencoders structure and regularize the latent space for downstream generative tasks."
+   }
   ]
  },
  {
@@ -772,6 +928,25 @@
     "date": "2026-12-18",
     "title": "Harmonizing Past and Present in Streaming Video",
     "in_this_paper": "LoRA is applied to fine-tune the language model parameters of the student while keeping the rest of the model frozen."
+   }
+  ],
+  "demo": "demos/lora.html",
+  "demo_caption": "Try it: change the controls and watch each step.",
+  "videos_checked": "2026-12-21",
+  "videos": [
+   {
+    "id": "DhRoTONcyZE",
+    "title": "What is Low-Rank Adaptation (LoRA) | explained by the inventor",
+    "channel": "Edward Hu",
+    "length": "7:29",
+    "why": "Taught by the inventor of LoRA, explaining the intrinsic rank hypothesis and low-rank matrix decomposition."
+   },
+   {
+    "id": "PXWYUTMt-AU",
+    "title": "LoRA: Low-Rank Adaptation of Large Language Models - Explained visually + PyTorch code from scratch",
+    "channel": "Umar Jamil",
+    "length": "26:55",
+    "why": "Provides an in-depth mathematical walkthrough alongside clean PyTorch code written from scratch."
    }
   ]
  },
@@ -841,6 +1016,25 @@
     "title": "Stereo Branching and the Donor Chain",
     "in_this_paper": "StereoGraft uses an off-the-shelf monocular depth estimator (Depth Anything 3, an existing neural network for predicting depth from single images) to predict depth maps from intermediate decoded video latents during the generation process."
    }
+  ],
+  "demo": "demos/monocular-depth-estimation.html",
+  "demo_caption": "Try it: change the controls and watch each step.",
+  "videos_checked": "2026-12-21",
+  "videos": [
+   {
+    "id": "sz30TDttIBA",
+    "title": "How Neural Nets estimate depth from 2D images? Monocular Depth Estimation Explained!",
+    "channel": "Neural Breakdown with AVB",
+    "length": "12:57",
+    "why": "Explains the visual cues and network architectures convolutional and transformer models use to infer depth from a single 2D image."
+   },
+   {
+    "id": "fs0jZx9o9rc",
+    "title": "Depth Anything V2 Monocular Depth Estimation (Explanation and Real Time Demo)",
+    "channel": "Kevin Wood | Robotics & AI",
+    "length": "13:33",
+    "why": "Breaks down modern foundation depth models like Depth Anything V2 with live visual output demonstrations."
+   }
   ]
  },
  {
@@ -907,6 +1101,23 @@
     "date": "2026-12-19",
     "title": "Streaming Action-Conditioned Video World Models",
     "in_this_paper": "Used to refine the video generator on its own generated rollouts instead of relying solely on recorded training videos."
+   }
+  ],
+  "videos_checked": "2026-12-21",
+  "videos": [
+   {
+    "id": "YUKUXoUg3Nc",
+    "title": "Reinforcement Learning: on-policy vs off-policy algorithms",
+    "channel": "CodeEmporium",
+    "length": "14:47",
+    "why": "Breaks down the fundamental difference between on-policy and off-policy algorithms using clear worked scenarios."
+   },
+   {
+    "id": "-XYzgDX3iRQ",
+    "title": "On-Policy vs Off-Policy RL - One Term Changes Everything",
+    "channel": "DataMListic",
+    "length": "5:13",
+    "why": "A concise comparison explaining why policy evaluation changes fundamentally when learning from current vs. historical actions."
    }
   ]
  },
@@ -978,6 +1189,23 @@
     "title": "Streaming Memory Networks for Video Segmentation",
     "in_this_paper": "SAM 2 extends this promptable interaction to videos: users can click or box an object on any video frame, and the model propagates that promptable decision across the entire sequence."
    }
+  ],
+  "videos_checked": "2026-12-21",
+  "videos": [
+   {
+    "id": "eYhvJR4zFUM",
+    "title": "Segment Anything - Model explanation with code",
+    "channel": "Umar Jamil",
+    "length": "42:53",
+    "why": "Comprehensive architecture breakdown and code walkthrough of how prompt encoders, image embeddings, and mask decoders interact."
+   },
+   {
+    "id": "OhxJkqD1vuE",
+    "title": "Explaining the Segment Anything Model - Network architecture, Dataset, Training",
+    "channel": "Neural Breakdown with AVB",
+    "length": "13:02",
+    "why": "Explains the underlying training objective, positional prompt representations, and ambiguity-handling mechanisms of SAM."
+   }
   ]
  },
  {
@@ -1044,6 +1272,23 @@
     "date": "2026-12-19",
     "title": "Streaming Action-Conditioned Video World Models",
     "in_this_paper": "Used when distilling the block-causal teacher model into the final few-step causal student generator using identical model structures."
+   }
+  ],
+  "videos_checked": "2026-12-21",
+  "videos": [
+   {
+    "id": "O2OlL2Wp48A",
+    "title": "Self-Distillation: A New Way to Teach and Align AI Models | Andreas Krause (ETH Zürich)",
+    "channel": "FAR․AI",
+    "length": "8:48",
+    "why": "Prof. Andreas Krause discusses the conceptual mechanisms and alignment benefits of self-distillation."
+   },
+   {
+    "id": "wxOZWD6wYVY",
+    "title": "How On Policy Self Distillation Works - Sasha Rush",
+    "channel": "Dwarkesh Clips",
+    "length": "13:15",
+    "why": "Prof. Sasha Rush explains how iterative self-distillation works dynamically within on-policy generation."
    }
   ]
  },
@@ -1115,7 +1360,8 @@
     "title": "Streaming Memory Networks for Video Segmentation",
     "in_this_paper": "This is the core engine of SAM 2: it streams through video frames in real time, maintaining a FIFO memory bank of past spatial memories and object pointers to propagate segmentations seamlessly across time."
    }
-  ]
+  ],
+  "videos_checked": "2026-12-21"
  },
  {
   "id": "transformer-attention",
@@ -1188,6 +1434,23 @@
    }
   ],
   "demo": "demos/transformer-attention.html",
-  "demo_caption": "Try it: change the controls and watch each step."
+  "demo_caption": "Try it: change the controls and watch each step.",
+  "videos_checked": "2026-12-21",
+  "videos": [
+   {
+    "id": "eMlx5fFNoYc",
+    "title": "Attention in transformers, step-by-step | Deep Learning Chapter 6",
+    "channel": "3Blue1Brown",
+    "length": "26:10",
+    "why": "Unsurpassed geometric and visual explanation of query, key, and value vectors and dot-product attention mechanics."
+   },
+   {
+    "id": "RNF0FvRjGZk",
+    "title": "I Visualised Attention in Transformers",
+    "channel": "Gal Lahat",
+    "length": "13:01",
+    "why": "Visualizes the flow of attention weights dynamically to build deep mechanical intuition for how tokens update one another."
+   }
+  ]
  }
 ]

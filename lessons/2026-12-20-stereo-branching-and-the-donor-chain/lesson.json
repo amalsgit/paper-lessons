@@ -387,7 +387,27 @@
     ],
     "answer": 1,
     "why": "Latent representations preserve 2D layout at a fraction of the spatial resolution, allowing generative networks to process motion and structure efficiently."
-   }
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/latent-autoencoder.html",
+    "caption": "Try it: change the controls and watch each step."
+   },
+   "videos": [
+    {
+     "id": "hZ4a4NgM3u0",
+     "title": "Autoencoders | Deep Learning Animated",
+     "channel": "Deepia",
+     "length": "11:41",
+     "why": "Animates the core autoencoder bottleneck, explaining how high-dimensional inputs are compressed into a compact latent space."
+    },
+    {
+     "id": "qJeaCHQ1k2w",
+     "title": "Variational Autoencoders | Generative AI Animated",
+     "channel": "Deepia",
+     "length": "20:09",
+     "why": "Visualizes how variational autoencoders structure and regularize the latent space for downstream generative tasks."
+    }
+   ]
   },
   {
    "id": "stereo-disparity-and-warping",
@@ -453,7 +473,23 @@
    "concept_demo": {
     "file": "../../concepts/demos/stereo-disparity-and-warping.html",
     "caption": "Try it: change the controls and watch each step."
-   }
+   },
+   "videos": [
+    {
+     "id": "6kpBqfgSPRc",
+     "title": "Epipolar Geometry | Uncalibrated Stereo",
+     "channel": "First Principles of Computer Vision",
+     "length": "14:42",
+     "why": "Masterclass lecture by Prof. Shree Nayar deriving the epipolar constraint and fundamental geometric relationships."
+    },
+    {
+     "id": "cLeF-KNHgwU",
+     "title": "Epipolar Geometry Basics (Cyrill Stachniss)",
+     "channel": "Cyrill Stachniss",
+     "length": "24:35",
+     "why": "Clear university-level derivation of epipolar lines, baseline geometry, and camera correspondence by Prof. Cyrill Stachniss."
+    }
+   ]
   },
   {
    "id": "flow-matching",
@@ -525,7 +561,23 @@
    "concept_demo": {
     "file": "../../concepts/demos/flow-matching.html",
     "caption": "Try it: change the controls and watch each step."
-   }
+   },
+   "videos": [
+    {
+     "id": "DDq_pIfHqLs",
+     "title": "How I Understand Flow Matching",
+     "channel": "Jia-Bin Huang",
+     "length": "16:25",
+     "why": "Offers an exceptionally intuitive visual explanation of probability paths and vector fields from Prof. Jia-Bin Huang."
+    },
+    {
+     "id": "firXjwZ_6KI",
+     "title": "Flow-Matching vs Diffusion Models explained side by side",
+     "channel": "AI Coffee Break with Letitia",
+     "length": "16:08",
+     "why": "Provides a direct side-by-side conceptual comparison between straight-line flow matching and curved diffusion trajectories."
+    }
+   ]
   },
   {
    "id": "monocular-depth-estimation",
@@ -585,7 +637,27 @@
     ],
     "answer": 1,
     "why": "Single photos lack scale metadata (a toy car close up looks like a real car far away), and stereo disparity $d \\propto 1/Z$ naturally scales linearly with inverse depth."
-   }
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/monocular-depth-estimation.html",
+    "caption": "Try it: change the controls and watch each step."
+   },
+   "videos": [
+    {
+     "id": "sz30TDttIBA",
+     "title": "How Neural Nets estimate depth from 2D images? Monocular Depth Estimation Explained!",
+     "channel": "Neural Breakdown with AVB",
+     "length": "12:57",
+     "why": "Explains the visual cues and network architectures convolutional and transformer models use to infer depth from a single 2D image."
+    },
+    {
+     "id": "fs0jZx9o9rc",
+     "title": "Depth Anything V2 Monocular Depth Estimation (Explanation and Real Time Demo)",
+     "channel": "Kevin Wood | Robotics & AI",
+     "length": "13:33",
+     "why": "Breaks down modern foundation depth models like Depth Anything V2 with live visual output demonstrations."
+    }
+   ]
   },
   {
    "id": "flow-ode-inversion",
@@ -677,5 +749,6 @@
   "index": 1,
   "file": "demo.html",
   "caption": "An interactive 2D grid where a foreground square shifts left based on a disparity slider, highlighting the resulting empty hole cells and displaying how the nearest rightward background vector is copied and mixed with noise."
- }
+ },
+ "videos": []
 }

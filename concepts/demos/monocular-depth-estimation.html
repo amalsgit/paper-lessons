@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Monocular Depth Estimation</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #ffffff;
+    color: #141414;
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 14px;
+    padding: 12px;
+    display: flex;
+    justify-content: center;
+  }
+  .app {
+    width: 100%;
+    max-width: 820px;
+  }
+  h1 { font-size: 18px; margin-bottom: 4px; }
+  .instructions { font-size: 14px; color: #444; margin-bottom: 12px; }
+  .controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    background: #f5f5f7;
+    padding: 10px 14px;
+    border-radius: 8px;
+    margin-bottom: 12px;
+  }
+  @media (max-width: 580px) {
+    .controls { grid-template-columns: 1fr; }
+  }
+  .control-item { display: flex; flex-direction: column; gap: 4px; }
+  .control-item label {
+    font-size: 13px;
+    font-weight: 600;
+    display: flex;
+    justify-content: space-between;
+  }
+  input[type=range] { width: 100%; cursor: pointer; }
+  .canvas-wrap {
+    width: 100%;
+    background: #fafafc;
+    border: 1px solid #d4d4d8;
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  canvas { display: block; width: 100%; height: auto; }
+  .readout-box {
+    margin-top: 10px;
+    padding: 10px 12px;
+    background: #f0f4ff;
+    border-left: 4px solid #2f5bd3;
+    border-radius: 4px;
+    font-size: 14px;
+    line-height: 1.4;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>Monocular Depth Estimation</h1>
+  <div class="instructions">Adjust distance and object height to see how perspective cues allow a network to estimate 3D depth from one 2D image.</div>
+
+  <div class="controls">
+    <div class="control-item">
+      <label for="zSlider">Distance Z (depth): <span id="zVal">2.5 m</span></label>
+      <input type="range" id="zSlider" min="1.0" max="6.0" step="0.1" value="2.5">
+    </div>
+    <div class="control-item">
+      <label for="hSlider">True Physical Height: <span id="hVal">1.2 m</span></label>
+      <input type="range" id="hSlider" min="0.6" max="2.0" step="0.1" value="1.2">
+    </div>
+  </div>
+
+  <div class="canvas-wrap">
+    <canvas id="cv" width="800" height="340"></canvas>
+  </div>
+
+  <div class="readout-box" id="readoutText">
+    Calculating depth estimation cues...
+  </div>
+</div>
+
+<script>
+(function() {
+  const zSlider = document.getElementById('zSlider');
+  const hSlider = document.getElementById('hSlider');
+  const zVal = document.getElementById('zVal');
+  const hVal = document.getElementById('hVal');
+  const readout = document.getElementById('readoutText');
+  const cv = document.getElementById('cv');
+  const ctx = cv.getContext('2d');
+
+  function depthToColor(dNorm) {
+    // dNorm: 0.0 (far) to 1.0 (close)
+    // Blue (#2f5bd3: 47, 91, 211) -> Accent Yellow (#ffe600: 255, 230, 0)
+    const r = Math.round(47 + (255 - 47) * dNorm);
+    const g = Math.round(91 + (230 - 91) * dNorm);
+    const b = Math.round(211 + (0 - 211) * dNorm);
+    return `rgb(${r},${g},${b})`;
+  }
+
+  function draw() {
+    const Z = parseFloat(zSlider.value);
+    const H = parseFloat(hSlider.value);
+    zVal.textContent = Z.toFixed(1) + ' m';
+    hVal.textContent = H.toFixed(1) + ' m';
+
+    // Focal constant for projection
+    const f = 260;
+    const horizonY = 120;
+    const roadBaseY = 300;
+    // Object ground contact Y in 2D image:
+    // Perspective ground projection: Y_contact moves towards horizon as Z increases
+    const contactY = horizonY + (roadBaseY - horizonY) / (0.45 * Z + 0.4);
+    const pixelH = (H * f) / Z;
+    const pixelW = pixelH * 0.7;
+    const objTopY = contactY - pixelH;
+    const objX = 195;
+
+    // Relative disparity: 1 / Z scaled to [0, 1] range (Z from 1 to 6)
+    const minZ = 1.0, maxZ = 6.0;
+    const dispNorm = ((1 / Z) - (1 / maxZ)) / ((1 / minZ) - (1 / maxZ));
+    const predZ = (1 / ((dispNorm * ((1 / minZ) - (1 / maxZ))) + (1 / maxZ))).toFixed(1);
+
+    ctx.clearRect(0, 0, 800, 340);
+
+    // Divider & Panel Backgrounds
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, 800, 340);
+
+    // ================= PANEL 1: 2D RGB Input Scene =================
+    // Sky
+    ctx.fillStyle = '#edf2f7';
+    ctx.fillRect(10, 35, 375, horizonY - 35);
+    // Ground
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(10, horizonY, 375, 295 - horizonY);
+
+    // Horizon line
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(10, horizonY);
+    ctx.lineTo(385, horizonY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Road perspective lines to vanishing point (195, horizonY)
+    ctx.fillStyle = '#cbd5e1';
+    ctx.beginPath();
+    ctx.moveTo(195, horizonY);
+    ctx.lineTo(60, 300);
+    ctx.lineTo(330, 300);
+    ctx.closePath();
+    ctx.fill();
+
+    // Road markings
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(195, horizonY);
+    ctx.lineTo(195, 300);
+    ctx.stroke();
+
+    // 2D Object (Car/Box)
+    ctx.fillStyle = '#2f5bd3';
+    ctx.fillRect(objX - pixelW / 2, objTopY, pixelW, pixelH);
+    ctx.strokeStyle = '#141414';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(objX - pixelW / 2, objTopY, pixelW, pixelH);
+
+    // Visual Cue annotations
+    // 1. Apparent pixel height bracket
+    ctx.strokeStyle = '#d97706';
+    ctx.lineWidth = 1.5;
+    const brX = objX + pixelW / 2 + 8;
+    ctx.beginPath();
+    ctx.moveTo(brX - 4, objTopY); ctx.lineTo(brX, objTopY);
+    ctx.lineTo(brX, contactY); ctx.lineTo(brX - 4, contactY);
+    ctx.stroke();
+    ctx.fillStyle = '#b45309';
+    ctx.font = '13px system-ui';
+    ctx.fillText(`h = ${Math.round(pixelH)}px`, brX + 4, objTopY + pixelH / 2 + 4);
+
+    // 2. Contact point circle
+    ctx.fillStyle = '#e11d48';
+    ctx.beginPath();
+    ctx.arc(objX, contactY, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#141414';
+    ctx.font = '13px system-ui';
+    ctx.fillText(`contact Y`, objX - 60, contactY + 4);
+
+    // Horizon label
+    ctx.fillStyle = '#64748b';
+    ctx.fillText(`Horizon (vanishing point)`, 15, horizonY - 6);
+
+    // Panel 1 Title
+    ctx.fillStyle = '#141414';
+    ctx.font = 'bold 14px system-ui';
+    ctx.fillText('1. Input 2D RGB Frame (Cues)', 10, 24);
+
+    // Middle Divider
+    ctx.strokeStyle = '#d4d4d8';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(395, 10); ctx.lineTo(395, 330);
+    ctx.stroke();
+
+    // ================= PANEL 2: Predicted Depth Map =================
+    ctx.fillStyle = '#141414';
+    ctx.font = 'bold 14px system-ui';
+    ctx.fillText('2. Predicted Depth Map (Inverse Depth 1/Z)', 410, 24);
+
+    // Depth background: Sky is infinitely far (Z = inf, dNorm = 0 -> deep blue)
+    ctx.fillStyle = depthToColor(0.0);
+    ctx.fillRect(410, 35, 375, horizonY - 35);
+
+    // Ground gradient: depth gets closer from horizon to bottom
+    for (let y = horizonY; y < 300; y += 2) {
+      const gNorm = ((y - horizonY) / (300 - horizonY)) * 0.7; // ground depth increases towards viewer
+      ctx.fillStyle = depthToColor(gNorm);
+      ctx.fillRect(410, y, 375, 2);
+    }
+
+    // Depth of the object: uniform estimated relative inverse depth
+    ctx.fillStyle = depthToColor(dispNorm);
+    ctx.fillRect(410 + (objX - 10) - pixelW / 2, objTopY, pixelW, pixelH);
+    ctx.strokeStyle = '#141414';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(410 + (objX - 10) - pixelW / 2, objTopY, pixelW, pixelH);
+
+    // Value tag over object in depth map
+    ctx.fillStyle = '#141414';
+    ctx.font = 'bold 13px system-ui';
+    ctx.fillText(`1/Z = ${dispNorm.toFixed(2)}`, 410 + objX - 34, objTopY + pixelH / 2 - 2);
+    ctx.font = '13px system-ui';
+    ctx.fillText(`(Z ≈ ${predZ}m)`, 410 + objX - 28, objTopY + pixelH / 2 + 14);
+
+    // ================= Color Bar Legend =================
+    const barX = 415, barY = 312, barW = 360, barH = 12;
+    const grad = ctx.createLinearGradient(barX, 0, barX + barW, 0);
+    grad.addColorStop(0, depthToColor(0.0));
+    grad.addColorStop(0.5, depthToColor(0.5));
+    grad.addColorStop(1, depthToColor(1.0));
+    ctx.fillStyle = grad;
+    ctx.fillRect(barX, barY, barW, barH);
+    ctx.strokeStyle = '#888';
+    ctx.strokeRect(barX, barY, barW, barH);
+
+    ctx.fillStyle = '#141414';
+    ctx.font = '13px system-ui';
+    ctx.fillText('Far (0.0 / Z=∞)', barX, barY + 24);
+    ctx.fillText('Disparity / 1/Z Scale', barX + 115, barY + 24);
+    ctx.fillText('Near (1.0 / Z=1m)', barX + barW - 105, barY + 24);
+
+    // Highlight current object value on color bar
+    const indicatorX = barX + dispNorm * barW;
+    ctx.fillStyle = '#141414';
+    ctx.beginPath();
+    ctx.moveTo(indicatorX, barY - 2);
+    ctx.lineTo(indicatorX - 5, barY - 8);
+    ctx.lineTo(indicatorX + 5, barY - 8);
+    ctx.closePath();
+    ctx.fill();
+
+    // Live Readout description
+    readout.textContent = `At distance Z = ${Z.toFixed(1)}m, the ${H.toFixed(1)}m object projects to ${Math.round(pixelH)}px height with ground contact Y = ${Math.round(contactY)}px. The network combines these cues to output relative disparity 1/Z = ${dispNorm.toFixed(2)} (estimated Z = ${predZ}m).`;
+  }
+
+  zSlider.addEventListener('input', draw);
+  hSlider.addEventListener('input', draw);
+  draw();
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>
