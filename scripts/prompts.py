@@ -267,6 +267,7 @@ Below are TOPICS. Each has a short description and the real YouTube search resul
 channel, length, views, age). For each topic choose up to {per_topic} videos that best teach THAT topic:
 - Prefer clear explainers from trusted teachers and channels (for example university lectures, well-known
   educators, the paper's authors or the conference's own talk), and videos with a good view count for their age.
+- Only English-language videos (skip any whose title is mostly in another language).
 - The video must be about the topic itself, not something that only shares a word with it.
 - For a "paper" topic, only choose a talk or walkthrough of that exact paper; choose none if none is there.
 - Choose none rather than a weak match. Never invent videos: only use the given indexes.
