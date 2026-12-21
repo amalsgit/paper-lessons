@@ -647,7 +647,11 @@
      "length": "5:13",
      "why": "A concise comparison explaining why policy evaluation changes fundamentally when learning from current vs. historical actions."
     }
-   ]
+   ],
+   "concept_demo": {
+    "file": "../../concepts/demos/on-policy-training.html",
+    "caption": "Try it: change the controls and watch each step."
+   }
   },
   {
    "id": "flow-matching",
@@ -925,5 +929,13 @@
   "file": "demo.html",
   "caption": "An interactive timeline where sliding a chunk mask reveals how future video tokens are masked out from attending to upcoming frames."
  },
- "videos": []
+ "videos": [
+  {
+   "id": "HQ81_5tgWHQ",
+   "title": "[CV] One world model for hands and robots | RoboForcing: Streaming Action-Conditioned World Models a",
+   "channel": "Daily Frontier Papers",
+   "length": "10:57",
+   "why": "Provides a direct walkthrough of the RoboForcing paper, explaining how it trains streaming action-conditioned world models across robotic embodiments and human hands."
+  }
+ ]
 }

@@ -779,5 +779,13 @@
   "file": "demo.html",
   "caption": "An interactive slider that lets you adjust how many past frame memories are stored in the memory bank, showing live attention heatmaps on a moving object as it gets occluded and reappears."
  },
- "videos": []
+ "videos": [
+  {
+   "id": "DCtEpYFOtiQ",
+   "title": "SAM2: Segment Anything in Images and Videos - Paper Walkthrough",
+   "channel": "DataMListic",
+   "length": "5:15",
+   "why": "Clear walkthrough of the SAM 2 paper explaining the core concepts and architecture."
+  }
+ ]
 }

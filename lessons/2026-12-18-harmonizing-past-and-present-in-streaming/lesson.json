@@ -759,7 +759,11 @@
      "length": "5:13",
      "why": "A concise comparison explaining why policy evaluation changes fundamentally when learning from current vs. historical actions."
     }
-   ]
+   ],
+   "concept_demo": {
+    "file": "../../concepts/demos/on-policy-training.html",
+    "caption": "Try it: change the controls and watch each step."
+   }
   }
  ],
  "date": "2026-12-18",
