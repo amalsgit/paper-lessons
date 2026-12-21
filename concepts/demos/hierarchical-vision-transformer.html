@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hierarchical Vision Transformer (H-ViT)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: system-ui, -apple-system, sans-serif;
+    background: #ffffff;
+    color: #141414;
+    padding: 14px;
+    display: flex;
+    justify-content: center;
+  }
+  .app { width: 100%; max-width: 860px; }
+  h1 { font-size: 19px; font-weight: 700; margin-bottom: 4px; }
+  .subtitle { font-size: 14px; color: #555; margin-bottom: 12px; }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 14px;
+  }
+  .btn {
+    background: #f0f2f5;
+    border: 1px solid #ccd0d5;
+    color: #141414;
+    padding: 6px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .btn:hover { background: #e4e6eb; }
+  .btn.active {
+    background: #ffe600;
+    border-color: #d4be00;
+    color: #141414;
+  }
+  .stages-container {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  @media (max-width: 620px) {
+    .stages-container { flex-direction: column; }
+  }
+  .stage-card {
+    flex: 1;
+    background: #fdfdfd;
+    border: 1px solid #e2e4e8;
+    border-radius: 8px;
+    padding: 10px;
+    text-align: center;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+  }
+  .stage-title { font-size: 14px; font-weight: 700; margin-bottom: 2px; }
+  .stage-meta { font-size: 13px; color: #2f5bd3; font-weight: 600; margin-bottom: 6px; }
+  canvas {
+    width: 100%;
+    max-width: 220px;
+    aspect-ratio: 1;
+    cursor: pointer;
+    border-radius: 4px;
+    border: 1px solid #ccc;
+    touch-action: none;
+  }
+  .stage-desc { font-size: 13px; color: #444; margin-top: 6px; }
+  .readout {
+    background: #f4f6fb;
+    border-left: 4px solid #2f5bd3;
+    padding: 10px 14px;
+    font-size: 14px;
+    line-height: 1.45;
+    border-radius: 0 6px 6px 0;
+  }
+  .highlight-tag {
+    background: #ffe600;
+    padding: 1px 5px;
+    border-radius: 3px;
+    font-weight: 600;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>Hierarchical Vision Transformer (H-ViT)</h1>
+  <p class="subtitle">Click any region below to trace how tiny pixel patches merge into high-level visual concepts.</p>
+
+  <div class="controls">
+    <span style="font-size:13px; font-weight:600;">Presets:</span>
+    <button class="btn active" id="btn-eye">Left Eye</button>
+    <button class="btn" id="btn-mouth">Smile</button>
+    <button class="btn" id="btn-hair">Hair Edge</button>
+    <button class="btn" id="btn-bg">Sky BG</button>
+  </div>
+
+  <div class="stages-container">
+    <div class="stage-card">
+      <div class="stage-title">Stage 1: Fine Patches</div>
+      <div class="stage-meta">8×8 Grid (64 tokens) • Depth: 64d</div>
+      <canvas id="c1" width="200" height="200"></canvas>
+      <div class="stage-desc">Small 4×4px field captures precise local edges.</div>
+    </div>
+
+    <div class="stage-card">
+      <div class="stage-title">Stage 2: Merged Parts</div>
+      <div class="stage-meta">4×4 Grid (16 tokens) • Depth: 128d</div>
+      <canvas id="c2" width="200" height="200"></canvas>
+      <div class="stage-desc">2×2 tokens merge into 8×8px sub-features.</div>
+    </div>
+
+    <div class="stage-card">
+      <div class="stage-title">Stage 3: Global Semantics</div>
+      <div class="stage-meta">2×2 Grid (4 tokens) • Depth: 256d</div>
+      <canvas id="c3" width="200" height="200"></canvas>
+      <div class="stage-desc">Coarse 16×16px field models entire face parts.</div>
+    </div>
+  </div>
+
+  <div class="readout" id="readout">Loading...</div>
+</div>
+
+<script>
+(function() {
+  const pixelMap = [
+    [0, 0, 1, 1, 1, 1, 0, 0],
+    [0, 1, 1, 1, 1, 1, 1, 0],
+    [0, 1, 2, 1, 1, 2, 1, 0],
+    [0, 1, 1, 1, 1, 1, 1, 0],
+    [0, 1, 3, 3, 3, 3, 1, 0],
+    [0, 0, 1, 1, 1, 1, 0, 0],
+    [0, 0, 0, 4, 4, 0, 0, 0],
+    [0, 4, 4, 4, 4, 4, 4, 0]
+  ];
+  const colorMap = {
+    0: '#e1eaf7', // sky
+    1: '#ffdbb4', // skin
+    2: '#2f5bd3', // eye
+    3: '#e65100', // smile
+    4: '#a3b8cc'  // clothes
+  };
+
+  let selectedX = 2; // base 8x8 coords
+  let selectedY = 2;
+
+  const c1 = document.getElementById('c1');
+  const c2 = document.getElementById('c2');
+  const c3 = document.getElementById('c3');
+  const readout = document.getElementById('readout');
+
+  function drawStage(canvas, gridDim, activeGX, activeGY, patchScale) {
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width;
+    const h = canvas.height;
+    const step = w / gridDim;
+    ctx.clearRect(0, 0, w, h);
+
+    // Draw base pixel patches
+    const pxSize = w / 8;
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        ctx.fillStyle = colorMap[pixelMap[r][c]];
+        ctx.fillRect(c * pxSize, r * pxSize, pxSize, pxSize);
+      }
+    }
+
+    // Grid token boundaries
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(20, 20, 20, 0.25)';
+    for (let i = 0; i <= gridDim; i++) {
+      ctx.beginPath();
+      ctx.moveTo(i * step, 0); ctx.lineTo(i * step, h);
+      ctx.moveTo(0, i * step); ctx.lineTo(w, i * step);
+      ctx.stroke();
+    }
+
+    // Highlight token
+    const hx = activeGX * step;
+    const hy = activeGY * step;
+
+    ctx.fillStyle = 'rgba(255, 230, 0, 0.55)';
+    ctx.fillRect(hx, hy, step, step);
+
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#141414';
+    ctx.strokeRect(hx + 1.5, hy + 1.5, step - 3, step - 3);
+
+    // Blue inner anchor dot
+    ctx.fillStyle = '#2f5bd3';
+    ctx.beginPath();
+    ctx.arc(hx + step / 2, hy + step / 2, 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Scale label badge
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(hx + 4, hy + 4, 38, 16);
+    ctx.strokeStyle = '#141414';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(hx + 4, hy + 4, 38, 16);
+    ctx.fillStyle = '#141414';
+    ctx.font = 'bold 10px system-ui';
+    ctx.fillText(`${patchScale}px`, hx + 8, hy + 16);
+  }
+
+  function getFeatureName(x, y) {
+    const type = pixelMap[y][x];
+    if (type === 2) return "an Eye detail";
+    if (type === 3) return "a Smile corner";
+    if (type === 1) return y <= 1 ? "Hair border" : "Face boundary";
+    if (type === 4) return "Clothing/Neck";
+    return "Background empty sky";
+  }
+
+  function update() {
+    const s2X = Math.floor(selectedX / 2);
+    const s2Y = Math.floor(selectedY / 2);
+    const s3X = Math.floor(selectedX / 4);
+    const s3Y = Math.floor(selectedY / 4);
+
+    drawStage(c1, 8, selectedX, selectedY, 4);
+    drawStage(c2, 4, s2X, s2Y, 8);
+    drawStage(c3, 2, s3X, s3Y, 16);
+
+    const feat = getFeatureName(selectedX, selectedY);
+    readout.innerHTML = `Observing <span class="highlight-tag">${feat}</span>: ` +
+      `<b>Stage 1</b> keeps 64 high-resolution tokens (4×4px, 64d) for fine edges; ` +
+      `<b>Stage 2</b> groups 2×2 neighbors into 16 tokens (8×8px, 128d); ` +
+      `<b>Stage 3</b> pools down to 4 global tokens (16×16px, 256d) encoding overall facial semantics.`;
+  }
+
+  function handleCanvasClick(e, gridDim, multiplier) {
+    const rect = e.target.getBoundingClientRect();
+    const x = Math.floor(((e.clientX - rect.left) / rect.width) * gridDim);
+    const y = Math.floor(((e.clientY - rect.top) / rect.height) * gridDim);
+    selectedX = Math.min(7, Math.max(0, x * multiplier));
+    selectedY = Math.min(7, Math.max(0, y * multiplier));
+    clearActiveButtons();
+    update();
+  }
+
+  c1.addEventListener('pointerdown', (e) => handleCanvasClick(e, 8, 1));
+  c2.addEventListener('pointerdown', (e) => handleCanvasClick(e, 4, 2));
+  c3.addEventListener('pointerdown', (e) => handleCanvasClick(e, 2, 4));
+
+  const buttons = [
+    { id: 'btn-eye', x: 2, y: 2 },
+    { id: 'btn-mouth', x: 3, y: 4 },
+    { id: 'btn-hair', x: 3, y: 0 },
+    { id: 'btn-bg', x: 0, y: 0 }
+  ];
+
+  function clearActiveButtons() {
+    buttons.forEach(b => document.getElementById(b.id).classList.remove('active'));
+  }
+
+  buttons.forEach(b => {
+    const el = document.getElementById(b.id);
+    el.addEventListener('click', () => {
+      clearActiveButtons();
+      el.classList.add('active');
+      selectedX = b.x;
+      selectedY = b.y;
+      update();
+    });
+  });
+
+  update();
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

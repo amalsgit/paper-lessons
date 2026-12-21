@@ -322,5 +322,83 @@
       "monocular-depth-estimation",
       "flow-ode-inversion"
     ]
+  },
+  {
+    "slug": "2026-12-21-streaming-memory-networks-for-video-segmentation",
+    "date": "2026-12-21",
+    "path": "lessons/2026-12-21-streaming-memory-networks-for-video-segmentation/",
+    "title": "Streaming Memory Networks for Video Segmentation",
+    "subtitle": "Understand how SAM 2 extends image segmentation to videos by maintaining a memory bank of past frames and object pointers.",
+    "paper_title": "SAM 2: Segment Anything in Images and Videos",
+    "arxiv_id": "2408.00714",
+    "minutes": 20,
+    "tags": [
+      "attention",
+      "computer vision",
+      "transformers",
+      "video segmentation"
+    ],
+    "model": "Gemini (gemini-flash-latest, gemini-flash-lite-latest)",
+    "glossary": [
+      {
+        "term": "Hierarchical Spatial Features",
+        "meaning": "Multiscale visual representations that capture fine boundaries in early layers and broad concepts in later layers."
+      },
+      {
+        "term": "Streaming Memory Architecture",
+        "meaning": "A system that processes frames sequentially and stores recent states in a bounded buffer."
+      },
+      {
+        "term": "FIFO Memory Bank",
+        "meaning": "A first-in, first-out data structure that stores recent frames and drops the oldest ones when full."
+      },
+      {
+        "term": "Cross-Attention",
+        "meaning": "An attention mechanism where queries come from one sequence while keys and values come from a separate sequence."
+      },
+      {
+        "term": "High-Level Semantic Information",
+        "meaning": "Abstract conceptual properties like what an object is rather than its exact pixel boundaries."
+      },
+      {
+        "term": "Masklet",
+        "meaning": "A spatio-temporal segmentation mask representing the extent of an object across multiple video frames."
+      },
+      {
+        "term": "Promptable Visual Segmentation",
+        "meaning": "A task generalizing image segmentation to videos where prompts like clicks, boxes, or masks can be given on any frame to generate and refine object masklets."
+      },
+      {
+        "term": "Streaming Memory",
+        "meaning": "An architectural component storing previous frame predictions and prompts in a memory bank to condition current frame processing."
+      },
+      {
+        "term": "Object Pointer",
+        "meaning": "Lightweight vector tokens storing high-level semantic information about the target object based on mask decoder output tokens."
+      },
+      {
+        "term": "Memory Attention",
+        "meaning": "A transformer-based module that conditions current frame image features on past frame memories and object pointers."
+      },
+      {
+        "term": "Semi-supervised VOS",
+        "meaning": "A video object segmentation setting where an object mask is provided as supervision only in the first frame and must be tracked throughout."
+      },
+      {
+        "term": "Data Engine",
+        "meaning": "An interactive loop combining model predictions with human annotators to collect and verify large-scale training data."
+      },
+      {
+        "term": "FIFO Queue",
+        "meaning": "A first-in, first-out data structure used to maintain a bounded history of recent frames in the memory bank."
+      }
+    ],
+    "concepts": [
+      "transformer-attention",
+      "cross-attention",
+      "hierarchical-vision-transformer",
+      "promptable-segmentation",
+      "streaming-video-memory"
+    ]
   }
 ]

@@ -1,0 +1,945 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Streaming Memory Networks for Video Segmentation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/site.css">
+<link rel="stylesheet" href="../../assets/katex/katex.min.css">
+<script src="../../assets/katex/katex.min.js"></script>
+</head>
+<body>
+<nav class="top" aria-label="Lesson sections"><div class="scroll" id="nav"></div></nav>
+<main id="main"><p class="band">Loading lesson…</p></main>
+<script id="data" type="application/json">{
+ "title": "Streaming Memory Networks for Video Segmentation",
+ "subtitle": "Understand how SAM 2 extends image segmentation to videos by maintaining a memory bank of past frames and object pointers.",
+ "minutes": 20,
+ "intro": [
+  "Traditional image segmentation models look at a single snapshot of the world, but the real world moves, changes, and hides behind obstacles. To segment objects across a whole video, a model needs a way to remember what it saw in the past without having to load every single frame at once.",
+  "This lesson explores how computer vision models achieve this by combining hierarchical spatial features (multiscale visual representations that capture fine boundaries in early layers and broad concepts in later layers) with a streaming memory architecture (a system that processes frames sequentially and stores recent states in a bounded buffer). You will learn how past frames and object states are stored and retrieved using attention mechanisms.",
+  "We will build these concepts up step by step, culminating in how SAM 2 processes videos in real time with minimal user input."
+ ],
+ "tags": [
+  "attention",
+  "computer vision",
+  "transformers",
+  "video segmentation"
+ ],
+ "ideas": [
+  {
+   "name": "Streaming Architecture",
+   "headline": "Processing videos frame-by-frame with a bounded memory buffer",
+   "body": [
+    "Imagine trying to read a thousand-page book by memorizing every word at once versus reading page by page while keeping a small notepad of key events. A streaming architecture processes long videos sequentially, one frame at a time, avoiding memory overload. It maintains a FIFO memory bank (a first-in, first-out data structure that stores recent frames and drops the oldest ones when full) of recent past frames and object states so the model always knows what it is tracking without looking at the entire video history.",
+    "Instead of recomputing everything from scratch or storing every past frame, the model relies on a fixed-size buffer that keeps only the most relevant recent information. This allows the system to run in real time on arbitrarily long videos.",
+    "The paper uses this streaming approach to consume video frames sequentially one at a time, maintaining a FIFO memory bank of recent frames and prompted frames to condition current feature embeddings."
+   ],
+   "analogy": "Like a detective reading a unfolding case file page by page, jotting down key clues on a small whiteboard rather than staring at a wall of every past photograph.",
+   "check": {
+    "question": "Why is a streaming architecture necessary for processing long video sequences?",
+    "kind": "concept",
+    "options": [
+     "It allows the model to load all video frames simultaneously into memory for global optimization.",
+     "It enables real-time processing of arbitrarily long videos without overloading memory by keeping a bounded buffer of past states.",
+     "It removes the need for any neural network layers after the initial frame encoding."
+    ],
+    "answer": 1,
+    "why": "A streaming architecture processes frames sequentially and uses a bounded memory buffer to avoid storing the entire video at once."
+   }
+  },
+  {
+   "name": "Memory Attention",
+   "headline": "Conditioning current frame features on historical context using cross-attention",
+   "body": [
+    "When a model looks at the current video frame, it needs to know how the target object looked in previous frames. Memory attention uses cross-attention (an attention mechanism where queries come from one sequence while keys and values come from a separate sequence) where the queries come from the current frame's image features, while the keys and values come from the stored memories in the memory bank. This lets the current frame query the history for matching patterns.",
+    "For example, if a cat moves behind a chair and reappears, the current frame's query searches the keys and values of past frames where the cat was visible. The attention weights pull the correct visual content forward to help segment the cat right now.",
+    "The paper applies memory attention blocks containing cross-attention to retrieve information from stored spatial memories and object pointers, blending historical context with the current frame's unconditioned features."
+   ],
+   "analogy": "Like flipping back through your photo album to check what shirt your friend was wearing earlier today before identifying them in a crowd.",
+   "check": {
+    "question": "In the memory attention module, what role do past frames play during cross-attention?",
+    "kind": "concept",
+    "options": [
+     "They act as queries to search for new objects in the current frame.",
+     "They act as keys and values, providing historical information that the current frame queries.",
+     "They are completely ignored until the final frame of the video is reached."
+    ],
+    "answer": 1,
+    "why": "The current frame provides queries, while past frames in the memory bank provide keys and values to supply historical context."
+   }
+  },
+  {
+   "name": "Object Pointers",
+   "headline": "Storing lightweight vector tokens for high-level object semantics",
+   "body": [
+    "Spatial feature maps from past frames can take up a lot of storage space. To capture high-level semantic information (abstract conceptual properties like what an object is rather than its exact pixel boundaries) about the target object more efficiently, the model extracts compact vector tokens from the mask decoder outputs. These tokens summarize what the object is, acting like a concise ID card.",
+    "By storing these object pointers alongside spatial memory maps, the model can perform cross-attention on both detailed spatial locations and abstract semantic identities. This helps maintain track of the object even if its appearance changes slightly due to lighting or motion.",
+    "The paper stores a list of object pointers as lightweight vectors for high-level semantic information, allowing the memory attention module to cross-attend to both spatial features and these semantic pointers."
+   ],
+   "analogy": "Like writing down a suspect's distinct badge number and hair color on a sticky note instead of carrying around their entire security file.",
+   "check": {
+    "question": "What is the primary advantage of using object pointers alongside spatial memory feature maps?",
+    "kind": "concept",
+    "options": [
+     "They replace the need for an image encoder entirely.",
+     "They provide compact, high-level semantic tokens that summarize object identity efficiently.",
+     "They increase the spatial resolution of every video frame to 4K."
+    ],
+    "answer": 1,
+    "why": "Object pointers store lightweight vector tokens capturing high-level semantic information about the target object."
+   }
+  }
+ ],
+ "together": {
+  "summary": [
+   "The paper unifies image and video segmentation into a single framework called Promptable Visual Segmentation (PVS). It starts by extracting multiscale features from each incoming video frame using a Hierarchical Vision Transformer (a visual backbone that processes image patches across multiple resolution stages, moving from fine local details to broad global semantics). These unconditioned features are then passed through memory attention blocks where cross-attention blends current visual data with historical context from a streaming memory bank.",
+   "User prompts like clicks or bounding boxes are encoded to initialize or refine object masklets (spatio-temporal segmentation masks representing the extent of an object across multiple video frames). Finally, a transformer-based mask decoder outputs precise segmentation masks and object presence scores, while a memory encoder updates the memory bank for future frames."
+  ],
+  "steps": [
+   {
+    "title": "Frame encoding",
+    "role": "model",
+    "short": "Extract unconditioned multiscale features from each video frame.",
+    "detail": "Pass each incoming video frame through the hierarchical image encoder to obtain unconditioned feature embeddings."
+   },
+   {
+    "title": "Prompt encoding",
+    "role": "data",
+    "short": "Encode user clicks, boxes, or masks.",
+    "detail": "Encode user prompts provided on any video frame to represent the target object's spatial extent."
+   },
+   {
+    "title": "Memory conditioning",
+    "role": "model",
+    "short": "Blend current features with past memories.",
+    "detail": "Condition current frame features using memory attention by attending to past frame memories and object pointers stored in a memory bank."
+   },
+   {
+    "title": "Mask decoding",
+    "role": "output",
+    "short": "Predict object segmentation masks and IoU.",
+    "detail": "Use a transformer-based mask decoder combining conditioned frame features and prompts to predict segmentation masks and IoU."
+   },
+   {
+    "title": "Presence detection",
+    "role": "loss",
+    "short": "Predict if the object is visible.",
+    "detail": "Predict an occlusion score via an additional head to determine if the target object is visible in the current frame."
+   },
+   {
+    "title": "Memory encoding",
+    "role": "student",
+    "short": "Generate new memory features from masks and frames.",
+    "detail": "Generate new memory features by fusing the predicted output mask with unconditioned frame embeddings using convolutional layers."
+   },
+   {
+    "title": "Memory bank update",
+    "role": "model",
+    "short": "Store recent memories in FIFO queues.",
+    "detail": "Store the newly generated memory in FIFO queues of recent unprompted frames and prompted frames for future frame conditioning."
+   },
+   {
+    "title": "Interactive refinement",
+    "role": "data",
+    "short": "Correct errors with additional user prompts.",
+    "detail": "Allow users to supply additional refinement prompts on any frame to correct errors and update propagation across the video."
+   }
+  ]
+ },
+ "built_from": {
+  "summary": "SAM 2 is assembled from the original Segment Anything Model and a Hierarchical Vision Transformer backbone, enhanced with a streaming memory attention architecture for videos.",
+  "parts": [
+   {
+    "name": "Segment Anything Model (SAM)",
+    "what_it_is": "A foundation model for promptable image segmentation.",
+    "role": "Serves as the foundational image segmentation model generalized by SAM 2 and used in annotation phases.",
+    "status": "used as a tool"
+   },
+   {
+    "name": "Hiera",
+    "what_it_is": "A hierarchical vision transformer backbone for efficient multiscale feature extraction.",
+    "role": "Acts as the hierarchical image encoder providing unconditioned feature embeddings for video frames.",
+    "status": "fine-tuned"
+   },
+   {
+    "name": "XMem++",
+    "what_it_is": "A state-of-the-art video object segmentation model.",
+    "role": "Used as a baseline video object segmentation model combined with SAM for zero-shot comparisons.",
+    "status": "used as a tool"
+   },
+   {
+    "name": "Cutie",
+    "what_it_is": "A memory-based video object segmentation model.",
+    "role": "Used as a baseline video object segmentation model combined with SAM and modified to accept multi-frame mask inputs.",
+    "status": "used as a tool"
+   }
+  ],
+  "training": [
+   {
+    "title": "Image Pre-training",
+    "detail": "Pre-train SAM 2 on static images using the SA-1B dataset."
+   },
+   {
+    "title": "Joint Training",
+    "detail": "Jointly train on image and video data using an alternating strategy between static images and video sequences."
+   },
+   {
+    "title": "Fine-tuning",
+    "detail": "Fine-tune on 16-frame sequences sampled from challenging videos with a frozen image encoder."
+   }
+  ]
+ },
+ "insight": {
+  "question": "When extending an image segmentation model to handle videos with streaming memory, what was the most surprising impact on image segmentation performance itself?",
+  "options": [
+   "Image segmentation accuracy dropped significantly because the video memory introduced distracting temporal noise.",
+   "Image segmentation became much slower due to the overhead of maintaining empty memory buffers.",
+   "Image segmentation actually became both more accurate and 6x faster than the original SAM model."
+  ],
+  "answer": 2,
+  "reveal": [
+   "Intuitively, adding video tracking machinery might seem like it would bloat the model and slow down single-image processing. However, by replacing the heavy encoder from the original Segment Anything Model with a streamlined Hierarchical Vision Transformer, the new model achieved higher accuracy while running significantly faster on static images.",
+   "When applied to a single image, the streaming memory bank is simply empty, allowing the model to behave like SAM while benefiting from a more efficient underlying architecture."
+  ],
+  "takeaway": "Architectural simplifications designed for video streaming can simultaneously make image processing faster and more accurate.",
+  "evidence": {
+   "caption": "Image segmentation speedup compared to SAM",
+   "unit": "x",
+   "bars": [
+    {
+     "label": "SAM speed",
+     "value": 1,
+     "highlight": false
+    },
+    {
+     "label": "SAM 2 speedup",
+     "value": 6,
+     "highlight": true
+    }
+   ]
+  }
+ },
+ "results": {
+  "title": "SAM 2 achieves higher accuracy with fewer user interactions across video benchmarks",
+  "caption": "Interaction reduction factor in video segmentation",
+  "unit": "x",
+  "bars": [
+   {
+    "label": "Prior approaches",
+    "value": 1,
+    "highlight": false
+   },
+   {
+    "label": "SAM 2",
+    "value": 3,
+    "highlight": true
+   }
+  ]
+ },
+ "limits": [
+  {
+   "title": "Abrupt shot changes",
+   "text": "May fail to segment objects across sudden camera cuts or abrupt changes in scene composition."
+  },
+  {
+   "title": "Crowded occlusions",
+   "text": "Can lose track of or confuse objects in crowded scenes after long occlusions or in extended videos."
+  },
+  {
+   "title": "Fine details",
+   "text": "Struggles with accurately tracking objects with very thin or fine details when they are fast-moving."
+  },
+  {
+   "title": "Independent processing",
+   "text": "Processes each object independently without inter-object communication or joint contextual reasoning."
+  }
+ ],
+ "quiz": [
+  {
+   "kind": "concept",
+   "question": "What is the primary role of Queries, Keys, and Values in transformer attention?",
+   "options": [
+    "Queries represent what the model is looking for, Keys describe what information is held, and Values contain the actual content to pass forward.",
+    "Queries store the final output mask, Keys control the learning rate, and Values represent pixel coordinates.",
+    "Queries compress the video frames, Keys act as user mouse clicks, and Values calculate the loss function."
+   ],
+   "answer": 0,
+   "why": "Transformer attention maps input vectors into Queries, Keys, and Values to compute weighted sums based on relevance dot products."
+  },
+  {
+   "kind": "concept",
+   "question": "How does cross-attention differ from self-attention in a video segmentation model?",
+   "options": [
+    "Cross-attention compares a sequence against itself, while self-attention compares tokens across completely separate sequences.",
+    "Cross-attention allows queries from the current frame to retrieve keys and values from historical past frames, whereas self-attention processes elements within the same sequence.",
+    "Cross-attention is only used for static images, while self-attention is exclusively used for video streaming."
+   ],
+   "answer": 1,
+   "why": "Cross-attention bridges information between separate sequences, such as querying past frame memories from the current frame."
+  },
+  {
+   "kind": "apply",
+   "question": "If you wanted to build a real-time smart home camera system that tracks a pet moving through multiple rooms without loading hours of past footage into memory, which architectural design would be most appropriate?",
+   "options": [
+    "A streaming memory architecture that retains a bounded FIFO buffer of past frame states and queries them via cross-attention.",
+    "A static batch processor that waits until the end of the day to load all video frames into memory simultaneously.",
+    "A feedforward image classifier that processes each frame completely independently with no memory of prior frames."
+   ],
+   "answer": 0,
+   "why": "A streaming architecture with a bounded FIFO buffer enables real-time processing over long video sequences without memory overflow."
+  },
+  {
+   "kind": "apply",
+   "question": "Suppose you are designing an interactive medical imaging tool where a radiologist clicks on a tumor in a 3D MRI scan slice, and the system needs to propagate the segmentation to adjacent slices. Which mechanism should you use to pass anatomical context from previous slices to the current slice?",
+   "options": [
+    "Cross-attention, where the current slice features act as queries and prior slice memories act as keys and values.",
+    "Random image cropping to remove irrelevant background anatomy.",
+    "A fully connected linear layer that flattens the entire 3D volume into a single vector."
+   ],
+   "answer": 0,
+   "why": "Cross-attention allows current features to query and retrieve historical context from prior memory states, making it ideal for sequential propagation."
+  },
+  {
+   "kind": "concept",
+   "question": "What would happen if the streaming memory bank in SAM 2 had no capacity limit (infinite FIFO queue)?",
+   "options": [
+    "Memory usage and computation would grow unboundedly over time, destroying real-time processing capability.",
+    "The model would instantly become 10x faster and use zero memory.",
+    "The model would stop recognizing all user prompts."
+   ],
+   "answer": 0,
+   "why": "Maintaining an unbounded memory buffer would cause computational and memory costs to scale linearly with video length, preventing real-time inference."
+  },
+  {
+   "kind": "result",
+   "question": "How does SAM 2 compare to prior video segmentation approaches in terms of user interaction efficiency?",
+   "options": [
+    "It requires 3x more user interactions to achieve the same accuracy.",
+    "It achieves significantly higher video segmentation accuracy while using 3x fewer user interactions.",
+    "It requires complete manual re-annotation of every frame."
+   ],
+   "answer": 1,
+   "why": "SAM 2 leverages its streaming memory to achieve better accuracy using 3x fewer interactions than prior approaches."
+  },
+  {
+   "kind": "concept",
+   "question": "Why does a hierarchical vision transformer process image patches across multiple resolution stages?",
+   "options": [
+    "To move progressively from fine local details to broad global semantics.",
+    "To reduce the video resolution to a single pixel for faster training.",
+    "To ensure every frame is processed with a different color palette."
+   ],
+   "answer": 0,
+   "why": "Hierarchical vision transformers use multiscale stages to capture both local spatial details and broad global context."
+  }
+ ],
+ "glossary": [
+  {
+   "term": "Hierarchical Spatial Features",
+   "meaning": "Multiscale visual representations that capture fine boundaries in early layers and broad concepts in later layers."
+  },
+  {
+   "term": "Streaming Memory Architecture",
+   "meaning": "A system that processes frames sequentially and stores recent states in a bounded buffer."
+  },
+  {
+   "term": "FIFO Memory Bank",
+   "meaning": "A first-in, first-out data structure that stores recent frames and drops the oldest ones when full."
+  },
+  {
+   "term": "Cross-Attention",
+   "meaning": "An attention mechanism where queries come from one sequence while keys and values come from a separate sequence."
+  },
+  {
+   "term": "High-Level Semantic Information",
+   "meaning": "Abstract conceptual properties like what an object is rather than its exact pixel boundaries."
+  },
+  {
+   "term": "Masklet",
+   "meaning": "A spatio-temporal segmentation mask representing the extent of an object across multiple video frames."
+  },
+  {
+   "term": "Promptable Visual Segmentation",
+   "meaning": "A task generalizing image segmentation to videos where prompts like clicks, boxes, or masks can be given on any frame to generate and refine object masklets."
+  },
+  {
+   "term": "Streaming Memory",
+   "meaning": "An architectural component storing previous frame predictions and prompts in a memory bank to condition current frame processing."
+  },
+  {
+   "term": "Object Pointer",
+   "meaning": "Lightweight vector tokens storing high-level semantic information about the target object based on mask decoder output tokens."
+  },
+  {
+   "term": "Memory Attention",
+   "meaning": "A transformer-based module that conditions current frame image features on past frame memories and object pointers."
+  },
+  {
+   "term": "Semi-supervised VOS",
+   "meaning": "A video object segmentation setting where an object mask is provided as supervision only in the first frame and must be tracked throughout."
+  },
+  {
+   "term": "Data Engine",
+   "meaning": "An interactive loop combining model predictions with human annotators to collect and verify large-scale training data."
+  },
+  {
+   "term": "FIFO Queue",
+   "meaning": "A first-in, first-out data structure used to maintain a bounded history of recent frames in the memory bank."
+  }
+ ],
+ "foundations": [
+  {
+   "id": "transformer-attention",
+   "name": "Transformer Attention",
+   "known": true,
+   "recap": "Transformer attention calculates how relevant different parts of an input sequence are to each other. It maps an input vector into three roles: Queries (what am I looking for?), Keys (what information do I hold?), and Values (the actual content to pass forward). By taking the dot product of Queries and Keys, the model produces attention weights that compute a weighted sum of the Values.",
+   "in_this_paper": "SAM 2 uses self-attention inside its frame encoder and memory attention layers so that visual tokens within an individual video frame can communicate and share spatial context.",
+   "full": {
+    "id": "transformer-attention",
+    "name": "Transformer Attention",
+    "level": "basic",
+    "one_liner": "A mechanism that lets a neural network dynamically weigh which parts of an input to focus on when processing data.",
+    "prereqs": [],
+    "explain": [
+     "When you read a sentence or look at a video frame, certain words or regions matter more than others depending on context. Traditional neural networks (computer models inspired by biological brains that learn patterns from data) process inputs with fixed weights, but **Transformer Attention** lets the model compute relationships between all elements simultaneously.",
+     "It works by comparing every element (like a patch of an image or a word in a sentence) against every other element using **queries**, **keys**, and **values**. Think of a query as a question, a key as an index tag, and a value as the actual content. By taking the dot product (a mathematical way to measure how aligned two vectors are) of queries and keys, the model calculates a **compatibility score** that determines how much focus or 'attention' one element should place on another."
+    ],
+    "how_it_works": [
+     {
+      "step": "Compute Similarity",
+      "detail": "Multiply the query vector of an element by the key vectors of all elements to get raw matching scores."
+     },
+     {
+      "step": "Apply Softmax",
+      "detail": "Pass the scores through a softmax function to turn them into positive weights that sum to 1."
+     },
+     {
+      "step": "Weighted Sum",
+      "detail": "Multiply these attention weights by the value vectors and sum them up to produce the final contextualized output."
+     }
+    ],
+    "how_trained": [
+     "Attention mechanisms do not learn in isolation; they are embedded inside a larger neural network called a **Transformer**. The network is trained end-to-end using gradient descent (an optimization method that incrementally adjusts model parameters to reduce errors) to minimize a loss function (a mathematical formula measuring the gap between predicted and true answers), such as predicting the next token (a basic chunk of data, like a word piece or image patch) in text or the next frame in video.",
+     "During training, the weights of the query, key, and value projection matrices (grids of learned mathematical weights that transform data) are updated continuously based on how well the computed attention helps the model make accurate predictions."
+    ],
+    "example": {
+     "setup": "Imagine an attention mechanism with a query for the word 'it' and two keys representing 'dog' and 'ball', with key vectors [1, 0] and [0, 1]. The query vector is [1, 0].",
+     "steps": [
+      "Calculate dot products (scores): query dot key_dog = (1*1 + 0*0) = 1. Query dot key_ball = (1*0 + 0*1) = 0.",
+      "Apply exponential and softmax to scores: weight for dog = e^1 / (e^1 + e^0) roughly 0.73; weight for ball = e^0 / (e^1 + e^0) roughly 0.27.",
+      "Assume value vectors are V_dog = [5, 5] and V_ball = [1, 1].",
+      "Compute weighted sum: 0.73 * [5, 5] + 0.27 * [1, 1] = [3.65 + 0.27, 3.65 + 0.27] = [3.92, 3.92]."
+     ],
+     "result": "The output vector [3.92, 3.92] heavily blends the value of 'dog' because 'it' attended more to 'dog' than 'ball'."
+    },
+    "analogy": "Like sitting at a crowded dinner party and instantly tuning your focus to the person speaking across the table while turning down the volume of everyone else.",
+    "check": {
+     "question": "What is the primary purpose of the softmax step in attention?",
+     "options": [
+      "To convert raw matching scores into probability-like weights that sum to 1",
+      "To increase the dimensionality of the key vectors",
+      "To update the model's loss function directly"
+     ],
+     "answer": 0,
+     "why": "Softmax normalizes raw dot-product scores into positive weights summing to 1 so they can be used to compute a proper weighted average of the values."
+    }
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/transformer-attention.html",
+    "caption": "Try it: change the controls and watch each step."
+   }
+  },
+  {
+   "id": "cross-attention",
+   "name": "Cross-Attention",
+   "level": "core",
+   "one_liner": "An attention mechanism where queries come from one sequence while keys and values come from a separate sequence.",
+   "prereqs": [
+    "transformer-attention"
+   ],
+   "explain": [
+    "In standard **self-attention**, every query, key, and value comes from the exact same sequence. Tokens look inward at their peers within the same sentence or image. But computer vision tasks often require one stream of information to read and incorporate information from a completely different source.",
+    "**Cross-attention** decouples the query source from the key-value source. One sequence produces the **Queries** (the questions: 'What parts of the past or prompt match my current location?'), while a completely different sequence provides the **Keys** and **Values** (the context: 'Here is what was seen earlier and what each part means').",
+    "This allows a neural network to look up information across time, modalities, or user instructions. The output sequence keeps the exact shape and length of the query input, but every token is enriched with targeted insights retrieved from the external source."
+   ],
+   "how_it_works": [
+    {
+     "step": "Generate Queries from the target sequence",
+     "detail": "Pass the target features $X_A$ through a learned linear projection matrix $W_Q$ to compute queries $Q = X_A W_Q$."
+    },
+    {
+     "step": "Generate Keys and Values from the reference sequence",
+     "detail": "Pass the separate reference features $X_B$ through learned linear matrices $W_K$ and $W_V$ to compute keys $K = X_B W_K$ and values $V = X_B W_V$."
+    },
+    {
+     "step": "Compute affinity matrix",
+     "detail": "Calculate dot products between $Q$ and $K^T$, then divide by the square root of the key dimension $\\sqrt{d_k}$ to stabilize gradients."
+    },
+    {
+     "step": "Normalize with Softmax",
+     "detail": "Apply the softmax function along each row to turn raw affinity scores into probabilities that sum to 1."
+    },
+    {
+     "step": "Weight and aggregate Values",
+     "detail": "Multiply the normalized attention weights by $V$ to yield context-aware vectors matching the shape of $X_A$."
+    }
+   ],
+   "how_trained": [
+    "Cross-attention layers are trained end-to-end as part of the overall neural network. During backpropagation, error gradients flow both back into the query branch and backward through the key-value branch into the reference source.",
+    "The projection weights $W_Q$, $W_K$, and $W_V$ are updated with gradient descent so that matching query-key pairs yield high positive dot products when information retrieval improves the downstream loss (such as a segmentation or prediction error)."
+   ],
+   "example": {
+    "setup": "A current frame token $q = [1.0, 0.0]$ looks up context from two stored past memory tokens $m_1$ and $m_2$ with keys $k_1 = [1.0, 0.0]$, $k_2 = [0.0, 1.0]$ and values $v_1 = [4.0]$, $v_2 = [2.0]$ (made-up 1D/2D numbers, scaling factor omitted for simplicity).",
+    "steps": [
+     "Calculate dot products: score_1 = q · k_1 = 1*1 + 0*0 = 1.0, score_2 = q · k_2 = 1*0 + 0*1 = 0.0.",
+     "Compute softmax: exp(1.0) ≈ 2.718, exp(0.0) = 1.0. Sum = 3.718.",
+     "Attention weights: w_1 = 2.718 / 3.718 ≈ 0.73, w_2 = 1.0 / 3.718 ≈ 0.27.",
+     "Aggregate values: output = 0.73 * 4.0 + 0.27 * 2.0 = 2.92 + 0.54 = 3.46."
+    ],
+    "result": "The current token retrieves an output of 3.46, heavily weighted toward memory token 1 because their features aligned."
+   },
+   "analogy": "Imagine you are writing an essay (the Queries). You consult an encyclopedia open on your desk (the Keys and Values). You do not rewrite the encyclopedia; you use your questions to look up specific chapters and copy relevant facts directly into your essay.",
+   "demo_pitch": "Show two rows of blocks: 'Current Frame' (3 blocks) and 'Past Memory' (4 blocks). Clicking any Current Frame block draws colored rays to the Memory blocks, with line thickness showing attention weights; dragging a memory slider changes the memory's features and shows the attention rays dynamically redirect.",
+   "in_this_paper": "SAM 2 uses cross-attention inside its memory attention module: current video frame tokens act as queries to look up historical object positions and user prompts stored in a memory bank.",
+   "check": {
+    "question": "What determines the output length (number of tokens) in a cross-attention operation?",
+    "options": [
+     "The number of tokens in the reference context sequence providing Keys and Values.",
+     "The number of tokens in the target sequence providing Queries.",
+     "The sum of both sequences combined."
+    ],
+    "answer": 1,
+    "why": "Cross-attention produces one output vector for every query token. The keys and values dictate what information is gathered, but not how many output tokens are produced."
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/cross-attention.html",
+    "caption": "Show two rows of blocks: 'Current Frame' (3 blocks) and 'Past Memory' (4 blocks). Clicking any Current Frame block draws colored rays to the Memory blocks, with line thickness showing attention weights; dragging a memory slider changes the memory's features and shows the attention rays dynamically redirect."
+   }
+  },
+  {
+   "id": "hierarchical-vision-transformer",
+   "name": "Hierarchical Vision Transformer",
+   "level": "core",
+   "one_liner": "A visual backbone that processes image patches across multiple resolution stages, moving from fine local details to broad global semantics.",
+   "prereqs": [
+    "transformer-attention"
+   ],
+   "explain": [
+    "Standard Vision Transformers (**ViTs**) slice an image into fixed non-overlapping patches (e.g., $16 \\times 16$ pixels) and maintain the exact same spatial grid and feature dimension throughout every layer. While effective, this is computationally expensive and discards high-resolution spatial boundaries needed to outline fine edges.",
+    "A **hierarchical vision transformer** introduces stages like a traditional convolutional network. Early stages process small patches at high spatial resolution to capture intricate boundaries. Later stages progressively merge neighboring tokens, shrinking the spatial grid while expanding the feature channel depth to build high-level scene concepts.",
+    "Modern architectures like **Hiera** simplify this process by using plain dense self-attention with windowing and mask-based pretraining. This yields a multiscale pyramid of feature maps without needing complex cross-shaped windows or specialized shift operations."
+   ],
+   "how_it_works": [
+    {
+     "step": "Patch Partition",
+     "detail": "Split an image of size $H \\times W$ into small initial patches (e.g., $4 \\times 4$ pixels) and project each patch into a vector embedding."
+    },
+    {
+     "step": "Stage-wise Local/Global Attention",
+     "detail": "Apply transformer self-attention blocks within local windows or across tokens to model visual relationships at the current resolution."
+    },
+    {
+     "step": "Token Merging (Downsampling)",
+     "detail": "Group clusters of adjacent spatial tokens (e.g., $2 \\times 2$ blocks) and concatenate or project them into a single token, cutting spatial dimensions in half while doubling feature depth."
+    },
+    {
+     "step": "Expose Multiscale Features",
+     "detail": "Output intermediate feature grids from each stage (e.g., 1/4, 1/8, and 1/16 of the original resolution) for downstream decoders to use."
+    }
+   ],
+   "how_trained": [
+    "Hierarchical vision encoders are frequently pre-trained using **Masked Autoencoding (MAE)**: a large percentage (e.g., 70-80%) of the image patches are blanked out, and the model is trained to reconstruct the missing raw pixels using Mean Squared Error (MSE) loss.",
+    "Once pre-trained, the backbone weights are fine-tuned on target tasks (such as segmentation or detection). Often, lower layers undergo **layer decay**, meaning early layers receive smaller learning rates to preserve general edge features while later layers adapt to specific task requirements."
+   ],
+   "example": {
+    "setup": "An image with resolution 32x32 pixels enters a 2-stage hierarchical vision model.",
+    "steps": [
+     "Stage 1 patchification: Sliced into 4x4 pixel patches, giving (32/4) x (32/4) = 8x8 = 64 tokens with 32 channels each.",
+     "Stage 1 processing: 64 tokens pass through self-attention, preserving fine spatial details of sharp edges.",
+     "Stage 2 merging: Every 2x2 group of tokens is merged into 1 token. Spatial grid drops from 8x8 to 4x4 (16 tokens). Channels increase from 32 to 64.",
+     "Stage 2 processing: The 16 tokens pass through self-attention, capturing large semantic structures."
+    ],
+    "result": "The decoder receives two representations: high-resolution 8x8 feature maps for precise boundaries and lower-resolution 4x4 feature maps for global identity."
+   },
+   "analogy": "Inspecting a detailed painting: first you lean in 3 inches away with a magnifying glass to check brushstrokes and pencil marks, then you step back 10 feet to see the entire composition and lighting.",
+   "demo_pitch": "Show an image decomposed into a multi-tier pyramid. Clicking on an eye in the portrait highlights a tiny 4x4 patch in Stage 1, a larger region in Stage 2, and the entire face token in Stage 3, revealing how features blend local boundaries into semantic concepts.",
+   "in_this_paper": "SAM 2 uses an MAE pre-trained Hiera hierarchical encoder to extract multiscale visual features from each video frame, feeding high-resolution maps directly to the mask decoder for crisp object boundaries.",
+   "check": {
+    "question": "Why does a hierarchical transformer downsample token grids across stages instead of keeping a uniform grid throughout?",
+    "options": [
+     "To decrease computation in later layers while producing multiscale features that combine fine boundary details with broad semantic context.",
+     "To prevent the transformer from using any self-attention operations.",
+     "Because neural networks can only calculate loss on images whose spatial resolution is 4x4."
+    ],
+    "answer": 0,
+    "why": "Downsampling reduces the number of tokens when learning complex concepts and outputs a pyramid of spatial resolutions, allowing decoders to construct accurate high-resolution masks."
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/hierarchical-vision-transformer.html",
+    "caption": "Show an image decomposed into a multi-tier pyramid. Clicking on an eye in the portrait highlights a tiny 4x4 patch in Stage 1, a larger region in Stage 2, and the entire face token in Stage 3, revealing how features blend local boundaries into semantic concepts."
+   }
+  },
+  {
+   "id": "promptable-segmentation",
+   "name": "Promptable Segmentation",
+   "level": "core",
+   "one_liner": "A segmentation framework that predicts a pixel-accurate object mask in real time given user-provided cues like clicks, bounding boxes, or rough masks.",
+   "prereqs": [
+    "transformer-attention",
+    "cross-attention"
+   ],
+   "explain": [
+    "Traditional segmentation models are trained to classify a fixed set of categories (e.g., 'car', 'person', 'dog'). If you want to segment a microscope slide or a specific obscure object, traditional models fail because the concept was never in their training label dictionary.",
+    "**Promptable segmentation** shifts the task from 'name and segment this specific class' to 'cut out whatever object is indicated by my prompt'. A **prompt** can be a foreground click, a background click, a bounding box, or a rough mask scribble.",
+    "A lightweight **mask decoder** runs cross-attention between learned output tokens and image features, conditioned on the encoded prompt tokens. Because the decoder is fast, users can add or adjust points interactively and see updated mask boundaries in milliseconds."
+   ],
+   "how_it_works": [
+    {
+     "step": "Encode image features",
+     "detail": "A heavy vision backbone processes the input image once to produce a 2D spatial feature grid."
+    },
+    {
+     "step": "Encode prompt markers",
+     "detail": "Convert point coordinates, bounding boxes, or rough masks into compact prompt embedding vectors using positional encodings and learned type embeddings (e.g., positive vs. negative click)."
+    },
+    {
+     "step": "Run two-way cross-attention",
+     "detail": "A fast mask decoder alternates between prompt-to-image attention and image-to-prompt attention to contextualize the prompt within the visual scene."
+    },
+    {
+     "step": "Generate mask via dot product",
+     "detail": "Upsample image features and compute a per-pixel dot product against the decoded mask tokens, producing a probability mask indicating whether each pixel belongs to the prompted object."
+    }
+   ],
+   "how_trained": [
+    "The model is trained on diverse image-mask pairs using simulated prompts. For each ground-truth object mask, the training pipeline randomly generates point clicks (sampling points inside and outside the mask) or bounding boxes with small random noise.",
+    "The predicted mask is evaluated against the true mask using a combined **Focal Loss** (which handles extreme foreground/background pixel imbalance) and **Dice Loss** (which measures mask overlap and boundary agreement).",
+    "An auxiliary head often predicts the **Intersection-over-Union (IoU)** score to estimate the model's confidence in its own output, trained with Mean Absolute Error (MAE) loss."
+   ],
+   "example": {
+    "setup": "A user clicks at pixel coordinates (x=10, y=20) labeled as foreground (+1) on an image of a dog.",
+    "steps": [
+     "Encode prompt: The coordinate (10, 20) is transformed into a 256-dimensional positional vector, and a learned 'positive point' vector is added.",
+     "Cross-attention: The prompt vector attends to the image feature map, locating the visual boundary of the dog containing coordinate (10, 20).",
+     "Decoder output: The decoder outputs an object representation vector v_obj = [0.8, -0.5].",
+     "Pixel classification: Pixel A inside the dog has feature f_A = [1.0, -0.5], giving dot product (0.8)(1.0) + (-0.5)(-0.5) = 1.05 (positive -> Dog).",
+     "Pixel B on the grass has feature f_B = [-1.0, 1.0], giving dot product (0.8)(-1.0) + (-0.5)(1.0) = -1.30 (negative -> Background)."
+    ],
+    "result": "The model outputs a binary mask separating the prompted dog from the grass without needing a pre-assigned category label."
+   },
+   "analogy": "Think of a smart 'magic wand' selection tool in photo editing software: instead of having to trace the entire dog by hand, you click once on its collar, and the software instantly highlights the dog's exact borders.",
+   "demo_pitch": "Display an image with two overlapping objects. As the user clicks anywhere on the image, show green dots appearing, and watch a glowing mask boundary snap in real-time to the selected object's outline.",
+   "in_this_paper": "SAM 2 extends this promptable interaction to videos: users can click or box an object on any video frame, and the model propagates that promptable decision across the entire sequence.",
+   "check": {
+    "question": "What is the primary role of the prompt encoder in promptable segmentation?",
+    "options": [
+     "To classify the image into one of 1,000 ImageNet categories.",
+     "To translate user interactions (such as point clicks or boxes) into embedding vectors that guide the mask decoder.",
+     "To compress video files into smaller MP4 formats."
+    ],
+    "answer": 1,
+    "why": "The prompt encoder converts sparse spatial inputs (clicks, boxes) into dense embedding tokens that instruct the decoder on which object to segment."
+   }
+  },
+  {
+   "id": "streaming-video-memory",
+   "name": "Streaming Video Memory Architecture",
+   "level": "advanced",
+   "one_liner": "A system that processes video frame-by-frame, maintaining a bounded memory buffer of past states and object features to track objects without loading the entire video at once.",
+   "prereqs": [
+    "cross-attention",
+    "promptable-segmentation"
+   ],
+   "explain": [
+    "Videos can contain thousands of frames. Attempting to feed an entire video sequence into a neural network simultaneously causes GPU memory to run out almost instantly, making real-time or long-video processing impossible.",
+    "A **streaming architecture** resolves this by operating sequentially: it reads one frame at a time ($t_1, t_2, t_3, \\dots$), generates the output for that frame, and stores a compact summary of the frame's features into a **memory bank**.",
+    "When processing frame $t$, the network uses cross-attention to query the memory bank. To prevent memory from growing without bound, the memory bank uses a First-In, First-Out (**FIFO**) eviction policy for recent frames while permanently retaining key prompt frames. Lightweight summary vectors, called **object pointers**, track high-level identity across time."
+   ],
+   "how_it_works": [
+    {
+     "step": "Process current frame",
+     "detail": "Pass the current video frame $I_t$ through the image encoder to obtain unconditioned visual tokens."
+    },
+    {
+     "step": "Retrieve historical context",
+     "detail": "Apply cross-attention where current frame tokens act as queries and the memory bank (past frame memories + object pointers) acts as keys and values."
+    },
+    {
+     "step": "Predict frame mask",
+     "detail": "The conditioned tokens are sent through the mask decoder to generate the object segmentation mask and an occlusion/visibility score for the current frame."
+    },
+    {
+     "step": "Encode memory and update bank",
+     "detail": "Pass the predicted mask and current frame features through a memory encoder to form a new memory entry; append it to the memory bank and discard the oldest unprompted frame if capacity is exceeded."
+    }
+   ],
+   "how_trained": [
+    "The streaming model is trained on multi-frame video clips (e.g., 8 frames) unrolled sequentially. During each training iteration, the model sequentially predicts masks frame-by-frame, writing each frame's output into memory.",
+    "Training simulates real interactive user sessions: random frames in the sequence are selected for simulated user clicks or corrective prompts, forcing the network to learn both forward propagation and backward correction.",
+    "Gradients backpropagate through the memory attention operations across all unrolled frames, updating the image encoder, memory attention, prompt decoder, and memory encoder simultaneously."
+   ],
+   "example": {
+    "setup": "A memory bank has capacity for 2 recent frames plus 1 prompt frame. A user prompts an object on Frame 0. The video plays Frame 1, 2, and 3.",
+    "steps": [
+     "Frame 0 (Prompted): Mask predicted. Memory Bank = [Mem_0 (Permanent Prompt)].",
+     "Frame 1: Reads Mem_0 via cross-attention. Predicts Mask 1. Memory Bank = [Mem_0, Mem_1].",
+     "Frame 2: Reads Mem_0 and Mem_1. Predicts Mask 2. Memory Bank = [Mem_0, Mem_1, Mem_2] (Capacity reached).",
+     "Frame 3: Reads Mem_0, Mem_1, and Mem_2. Predicts Mask 3. To store Mem_3, FIFO discards oldest non-prompt frame (Mem_1).",
+     "Updated Bank: [Mem_0 (Permanent), Mem_2, Mem_3]."
+    ],
+    "result": "Frame 3 maintains memory of the original user prompt (Mem_0) plus recent temporal movement (Mem_2, Mem_3) while memory footprint stays constant."
+   },
+   "analogy": "Imagine taking live notes during a 3-hour lecture. You keep the lecturer's opening thesis statement pinned to the top of your notepad, but for everything else, you keep only the last two pages of notes visible on your clipboard, recycling older pages as new ones are written.",
+   "demo_pitch": "An animation showing video frames sliding in from the right one by one. A small 'Memory Bank' tray holds up to 3 cards; watch the oldest unpinned card slide out to the trash as new frames arrive, while attention highlight beams connect the active frame to the remaining cards.",
+   "in_this_paper": "This is the core engine of SAM 2: it streams through video frames in real time, maintaining a FIFO memory bank of past spatial memories and object pointers to propagate segmentations seamlessly across time.",
+   "check": {
+    "question": "Why does a streaming video memory architecture use a FIFO queue for unprompted past frames rather than storing all past frames indefinitely?",
+    "options": [
+     "Because older frames always have inverted RGB colors.",
+     "To keep computational and GPU memory costs fixed regardless of whether the video is 10 seconds or 2 hours long.",
+     "Because transformer cross-attention is mathematically impossible with more than 3 tokens."
+    ],
+    "answer": 1,
+    "why": "Without bounding memory via FIFO eviction, the memory bank would grow indefinitely with video length, eventually exceeding GPU VRAM and slowing down attention computations."
+   }
+  }
+ ],
+ "date": "2026-12-21",
+ "slug": "2026-12-21-streaming-memory-networks-for-video-segmentation",
+ "model": "Gemini (gemini-flash-latest, gemini-flash-lite-latest)",
+ "paper": {
+  "title": "SAM 2: Segment Anything in Images and Videos",
+  "arxiv_id": "2408.00714",
+  "url": "https://arxiv.org/abs/2408.00714",
+  "upvotes": 0,
+  "venue": "ICLR",
+  "citations": 5623,
+  "authors": "Nikhila Ravi et al."
+ },
+ "notes": {
+  "removed_numbers": 0,
+  "source": "full text",
+  "why_this_paper": "SAM 2 introduces promptable visual segmentation and extends it to video via an intuitive streaming memory bank, offering clear, transferable concepts like prompt conditioning and cross-frame attention that can be easily explained with step-by-step numerical toy examples."
+ },
+ "demo": {
+  "where": "idea",
+  "index": 1,
+  "file": "demo.html",
+  "caption": "An interactive slider that lets you adjust how many past frame memories are stored in the memory bank, showing live attention heatmaps on a moving object as it gets occluded and reappears."
+ }
+}</script>
+<script src="../../assets/concept.js"></script>
+<script>
+{
+const L=JSON.parse(document.getElementById('data').textContent);
+const {esc,md,paras}=PL;
+const KEY='lesson:'+L.slug;
+let st={};try{st=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
+st.quiz=st.quiz||{};st.checks=st.checks||{};st.done=st.done||{};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+
+const secs=[];
+let nsec=0;
+const sec=(id,label,html)=>{secs.push([id,label]);return `<section class="band${++nsec%2?' alt':''}" id="${id}"><div class="in">${html}</div></section>`};
+const demoFor=(where,i,name)=>{const D=L.demo;if(!D||(D.where||'idea')!==where||(D.index??D.idea)!==i)return '';
+ return `<figure style="margin:18px 0 0"><iframe class="demo" src="${esc(D.file||'demo.html')}" title="Interactive demo: ${esc(name)}" sandbox="allow-scripts" loading="lazy"></iframe><figcaption class="meta" style="margin:6px 0 0">${md(D.caption||'Try it: an interactive demo written for this lesson.')}</figcaption></figure>`};
+const viz=(f)=>{const D=f.concept_demo;if(!D)return '';
+ return `<figure style="margin:18px 0 0"><p class="kicker" style="margin:0 0 6px">Visualize it</p><iframe class="demo" src="${esc(D.file)}" title="Interactive visualization: ${esc(f.name)}" sandbox="allow-scripts" loading="lazy"></iframe><figcaption class="meta" style="margin:6px 0 0">${md(D.caption||'Try it: change the controls and watch each step.')}</figcaption></figure>`};
+const check=(k,c)=>c?`<div style="margin-top:22px"><h3>Quick check: ${md(c.question)}</h3>${opts(k,c.options)}</div>`:'';
+const opts=(name,o)=>`<div class="opts" data-g="${name}">${o.map((t,j)=>`<button data-j="${j}">${md(t)}</button>`).join('')}</div><p class="fb" hidden></p>`;
+const bars=(b,unit)=>{const m=Math.max(...b.bars.map(x=>Math.abs(+x.value)||0))*1.1||1;
+ return `<div class="bars">${b.bars.map(x=>`<div class="bar"><div class="nm">${md(x.label)}</div><div class="r ${x.highlight?'a':''}" title="${esc(x.label)}: ${esc(x.value)}${esc(unit||'')}"><i style="width:${Math.abs(+x.value)/m*100}%"></i>${esc(x.value)}${esc(unit||'')}</div></div>`).join('')}</div>`};
+
+let h='';
+const p=L.paper||{};
+h+=`<section class="band" id="top"><div class="in">
+<h1>${md(L.title)}</h1>
+<div class="meta">${esc(L.date)} · from <a href="${esc(p.url)}">${md(p.title)}</a>${p.venue?` · ${esc(p.venue)}${p.citations?`, cited ${esc(p.citations)} times`:''}`:p.upvotes?` · ${esc(p.upvotes)} upvotes on Hugging Face`:''}${L.minutes?` · about ${esc(L.minutes)} minutes`:''}</div>
+<p class="big">${md(L.subtitle)}</p>
+<div style="margin-top:16px">${paras(L.intro)}</div>
+${(L.tags||[]).length?`<div class="btns" style="gap:6px">${L.tags.map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div>`:''}
+</div></section>`;
+
+/* foundations: the textbook concepts under the paper, taught from the basics */
+const Fd=L.foundations||[];
+const fname=id=>{const f=Fd.find(x=>x.id===id);return f?`<a href="#f-${esc(id)}">${esc(f.name)}</a>`:`<a href="../../concepts.html#${esc(id)}">${esc(id.replace(/-/g,' '))}</a>`};
+if(Fd.length){
+ h+=sec('basics','Start here',`
+<h2>Start here: the basics behind this paper</h2>
+<p>The paper takes these ideas for granted. Each one is taught from scratch, in order, so every step only uses what came before.${Fd.some(f=>f.known)?' Dashed ones you studied in an earlier lesson: they get a quick refresher.':''}</p>
+<ol class="path">${Fd.map((f,i)=>`${i?'<li class="arr" aria-hidden="true">→</li>':''}<li><a href="#f-${esc(f.id)}" class="${f.known?'known':''}">${i+1}. ${esc(f.name)}</a></li>`).join('')}</ol>
+<p class="meta" style="margin-top:14px">Every concept is also saved in your <a href="../../concepts.html">concept library</a>.</p>`);
+ Fd.forEach((f,i)=>{
+  const head=`<p class="kicker">Basics ${i+1} of ${Fd.length}${f.known?'<span class="tag">already studied</span>':f.level?`<span class="tag">${esc(f.level)}</span>`:''}</p>`;
+  const paper=f.in_this_paper?`<div class="inpaper"><b>In this paper.</b> ${md(f.in_this_paper)}</div>`:'';
+  const pre=(f.prereqs||[]).length?`<p class="prereq">Builds on: ${f.prereqs.map(fname).join(', ')}</p>`:'';
+  h+=sec('f-'+f.id,`Basics · ${f.name}`,f.known?`${head}<h2>${md(f.name)}</h2>
+<p class="big">${md(f.recap)}</p>${viz(f)}${paper}
+${f.full?`<details class="again"><summary>Show the full explanation again</summary>${PL.body(f.full)}</details>`:''}
+<p style="margin-top:12px"><a href="../../concepts.html#${esc(f.id)}">Open in your concept library →</a></p>`
+  :`${head}<h2>${md(f.name)}</h2>${f.one_liner?`<p class="big" style="margin-bottom:16px">${md(f.one_liner)}</p>`:''}${pre}
+${PL.body(f,viz(f)+demoFor('foundation',i,f.name))}${paper}${check('f'+i,f.check)}`);
+ });
+}
+
+(L.ideas||[]).forEach((d,i)=>{
+ h+=sec('idea'+(i+1),`${i+1} · ${d.name}`,`
+${Fd.length?'<p class="kicker">The paper’s idea</p>':''}<h2>Idea ${i+1} · ${md(d.name)}${d.headline?`: ${md(d.headline)}`:''}</h2>
+${paras(d.body)}
+${d.analogy?`<div class="read" style="max-width:760px"><b>Analogy.</b> ${md(d.analogy)}</div>`:''}
+${demoFor('idea',i,d.name)}
+${check('c'+i,d.check)}`);
+});
+
+const T=L.together;
+if(T&&T.steps&&T.steps.length){
+ h+=sec('together','Putting it together',`
+<h2>Putting it together: how the paper uses these ideas</h2>
+${paras(T.summary)}
+<div class="pipe" id="pipe">${T.steps.map((s,i)=>`<button class="node" data-i="${i}"><small>Step ${i+1}${s.role?` · ${esc(s.role)}`:''}</small><b>${md(s.title)}</b>${md(s.short||'')}</button>`).join('')}</div>
+<div class="stepbox"><div class="n" id="sn">1</div><div><h3 id="stt"></h3><p id="stx" style="margin:0"></p></div>
+<div class="btns"><button id="sp">← Back</button><button id="sf">Next →</button></div></div>`);
+}
+
+const B=L.built_from;
+if(B&&((B.parts||[]).length||(B.training||[]).length)){
+ h+=sec('built','Built from',`
+<h2>What it’s built from, and how it’s trained</h2>
+${paras(B.summary)}
+${(B.parts||[]).length?`<div class="parts">${B.parts.map(x=>`<div class="card"><h3>${md(x.name)}${PL.status(x.status)}</h3><p>${md(x.what_it_is)}</p>${x.role?`<p><b>Job here:</b> ${md(x.role)}</p>`:''}</div>`).join('')}</div>`:''}
+${(B.training||[]).length?`<h3>Training, step by step</h3><ol class="steps">${B.training.map(s=>`<li><b>${md(s.title)}.</b> ${md(s.detail)}</li>`).join('')}</ol>`:''}`);
+}
+
+const I=L.insight;
+if(I){
+ h+=sec('insight','Key insight',`
+<h2>The key insight: make a prediction first</h2>
+<p><b>${md(I.question)}</b></p>
+${opts('ins',I.options)}
+<div id="insR" hidden style="margin-top:14px">
+${paras(I.reveal)}
+${I.evidence&&I.evidence.bars&&I.evidence.bars.length?`<div class="card" style="max-width:820px"><h3>${md(I.evidence.caption)}</h3>${bars(I.evidence,I.evidence.unit)}</div>`:''}
+${I.takeaway?`<p style="margin-top:14px"><b>Takeaway:</b> ${md(I.takeaway)}</p>`:''}
+</div>`);
+}
+
+const R=L.results;
+if(R&&R.bars&&R.bars.length>1){
+ h+=sec('results','Evidence',`<h2>${md(R.title)}</h2><p style="color:var(--sub);font-size:15px">${md(R.caption)}</p>${bars(R,R.unit)}`);
+}
+
+if((L.limits||[]).length){
+ h+=sec('limits','Limits',`<h2>Where the idea stops working</h2><ul>${L.limits.map(x=>`<li><b>${md(x.title)}.</b> ${md(x.text)}</li>`).join('')}</ul>`);
+}
+
+if((L.quiz||[]).length){
+ h+=sec('quiz','Quiz',`<div style="display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap"><h2 style="margin:0">Check yourself</h2><span class="score" id="score">0/${L.quiz.length}</span></div>
+${L.quiz.map((q,i)=>`<div class="q"><h3>${i+1}. ${md(q.question)}</h3>${opts('q'+i,q.options)}</div>`).join('')}
+<button id="qreset">Reset quiz</button>`);
+}
+
+if((L.glossary||[]).length){
+ h+=sec('cards','Flashcards',`<h2>Flashcards for today’s terms</h2><p>Say the meaning out loud, then tap to check.</p>
+<div class="flash" id="flash">${L.glossary.map((g,i)=>`<button class="fc" data-i="${i}" aria-expanded="false"><b>${md(g.term)}</b><span>Tap to reveal</span></button>`).join('')}</div>`);
+}
+
+/* continue in Claude: copy the lesson (or the demo's code) as text to paste into a chat */
+const here=location.href.split('#')[0].replace(/index\.html$/,'');
+const pdf=p.arxiv_id?`https://arxiv.org/pdf/${p.arxiv_id}`:'';
+h+=`<section class="band ask" id="ask"><div class="in">
+<h2>Continue in Claude</h2>
+<p>Want to ask follow-up questions, or have a better visualization built? Copy the lesson and paste it into a Claude chat, then ask away.</p>
+<div class="btns">
+<button id="cp-lesson">Copy lesson for Claude</button>
+${L.demo?'<button id="cp-demo">Copy demo code for Claude</button>':''}
+<a class="btn" href="https://claude.ai/new" target="_blank" rel="noopener">Open Claude ↗</a>
+${pdf?`<a class="btn" href="${esc(pdf)}" target="_blank" rel="noopener">Paper PDF ↗</a>`:''}
+</div>
+<p class="fb" id="cp-msg" hidden></p>
+<textarea id="cp-box" hidden readonly aria-label="Text to copy"></textarea>
+<p class="meta">Tip: for questions about details the lesson skips, also attach the paper PDF to the chat.</p>
+</div></section>`;
+h+=`<footer class="band"><div class="in"><p>Concepts taught from the full text of <a href="${esc(p.url)}">${md(p.title)}</a>${p.authors?` (${esc(p.authors)})`:''}. Written automatically by ${esc(L.model||'an AI model')}, so it can contain mistakes: check anything important against the paper. ${L.notes&&L.notes.removed_numbers?`${esc(L.notes.removed_numbers)} number(s) that couldn’t be found in the paper were removed.`:'Every chart number was found in the paper text.'}</p><p><a href="../../">← All lessons</a> · <a href="../../concepts.html">Concept library</a> · <a href="../../glossary.html">Glossary</a></p></div></footer>`;
+
+document.getElementById('main').innerHTML=h;
+document.getElementById('nav').innerHTML=`<a href="../../">← All lessons</a>`+secs.map(([id,l])=>`<a href="#${id}" data-s="${id}">${esc(l)}</a>`).join('');
+const markNav=()=>document.querySelectorAll('#nav a[data-s]').forEach(a=>a.classList.toggle('done',!!st.done[a.dataset.s]));
+const done=s=>{st.done[s]=1;save();markNav()};
+
+/* answer groups: ideas' checks, insight, quiz */
+const groups={};
+Fd.forEach((f,i)=>{if(f.check&&!f.known)groups['f'+i]={q:f.check,sec:'f-'+f.id,store:'checks'}});
+(L.ideas||[]).forEach((d,i)=>{if(d.check)groups['c'+i]={q:d.check,sec:'idea'+(i+1),store:'checks'}});
+if(I)groups.ins={q:{answer:I.answer,why:''},sec:'insight',store:'insight'};
+(L.quiz||[]).forEach((q,i)=>groups['q'+i]={q,sec:null,store:'quiz',i});
+const getA=(g,k)=>g.store==='quiz'?st.quiz[g.i]:g.store==='checks'?st.checks[k]:st.insight;
+const setA=(g,k,v)=>{if(g.store==='quiz')st.quiz[g.i]=v;else if(g.store==='checks')st.checks[k]=v;else st.insight=v};
+const show=k=>{const g=groups[k],a=getA(g,k);if(a==null)return;const box=document.querySelector(`[data-g="${k}"]`);if(!box)return;
+ box.querySelectorAll('button').forEach(b=>{const j=+b.dataset.j;b.classList.toggle('right',j===g.q.answer);b.classList.toggle('wrong',j===a&&a!==g.q.answer);b.disabled=true});
+ if(k==='ins'){document.getElementById('insR').hidden=false;return}
+ const f=box.nextElementSibling;f.hidden=false;f.innerHTML=(a===g.q.answer?'<b>Correct.</b> ':'<b>Not quite.</b> ')+md(g.q.why||'')};
+const score=()=>{if(!(L.quiz||[]).length)return;const n=L.quiz.filter((q,i)=>st.quiz[i]===q.answer).length,a=Object.keys(st.quiz).length;
+ document.getElementById('score').textContent=`${n}/${L.quiz.length}`;st.score=n;st.total=L.quiz.length;st.answered=a;save();if(a===L.quiz.length)done('quiz')};
+document.getElementById('main').addEventListener('click',e=>{const b=e.target.closest('.opts button');if(!b)return;const k=b.parentElement.dataset.g,g=groups[k];if(!g||getA(g,k)!=null)return;
+ setA(g,k,+b.dataset.j);save();show(k);if(g.sec)done(g.sec);score()});
+Object.keys(groups).forEach(show);score();
+const qr=document.getElementById('qreset');
+/* text for Claude */
+const plain=a=>(Array.isArray(a)?a:[a]).filter(Boolean).join('\n\n');
+const optsTxt=c=>c&&c.options?c.options.map((o,j)=>`  ${'ABCDEFG'[j]}. ${o}${j===c.answer?'  (correct)':''}`).join('\n'):'';
+const lessonText=()=>{const o=[];
+ o.push(`I'm studying a research paper with a lesson from my study site. Please help me understand it further: answer my follow-up questions, and when useful build interactive visualizations (as an artifact) of the concepts. Teach from the basics; I'm a beginner.`);
+ o.push(`# Paper\n${p.title}${p.authors?` (${p.authors})`:''}\narXiv: ${p.url||''}${pdf?`\nPDF: ${pdf}`:''}${p.venue?`\nVenue: ${p.venue}`:''}\nLesson page: ${here}\nLesson data (JSON): ${here}lesson.json`);
+ o.push(`# Lesson: ${L.title}\n${L.subtitle||''}\n\n${plain(L.intro)}`);
+ Fd.forEach((f,i)=>{const F=f.known&&f.full?Object.assign({},f.full,f):f,e=F.example||{};
+  o.push(`## Basics ${i+1}: ${F.name}\n${F.one_liner||F.recap||''}\n\n${plain(F.explain)}`
+   +((F.how_it_works||[]).length?`\n\nHow it works:\n${F.how_it_works.map((s,j)=>`${j+1}. ${typeof s==='string'?s:(s.step?s.step+'. ':'')+(s.detail||'')}`).join('\n')}`:'')
+   +((F.how_trained||[]).length?`\n\nHow it's trained:\n${plain(F.how_trained)}`:'')
+   +(e.setup?`\n\nWorked example: ${e.setup}\n${(e.steps||[]).map(x=>'- '+x).join('\n')}${e.result?`\nResult: ${e.result}`:''}`:'')
+   +(F.in_this_paper?`\n\nIn this paper: ${F.in_this_paper}`:''))});
+ (L.ideas||[]).forEach((d,i)=>o.push(`## The paper's idea ${i+1}: ${d.name}\n${d.headline||''}\n\n${plain(d.body)}`));
+ const T=L.together;if(T)o.push(`## How it fits together\n${T.summary||''}\n${(T.steps||[]).map((s,j)=>`${j+1}. ${s.title||''}: ${s.detail||s.short||''}`).join('\n')}`);
+ const B=L.built_from;if(B)o.push(`## What it's built from\n${B.summary||''}\n${(B.parts||[]).map(x=>`- ${x.name} (${x.status||'not stated'}): ${x.what_it_is||''} ${x.role||''}`).join('\n')}${(B.training||[]).length?`\n\nTraining:\n${B.training.map((x,j)=>`${j+1}. ${x.title}: ${x.detail}`).join('\n')}`:''}`);
+ const I=L.insight;if(I)o.push(`## Key result\n${I.question||''}\n${I.reveal||''}\n${I.takeaway||''}`);
+ if((L.limits||[]).length)o.push(`## Limits\n${L.limits.map(x=>'- '+x).join('\n')}`);
+ if((L.glossary||[]).length)o.push(`## Glossary\n${L.glossary.map(g=>`- ${g.term}: ${g.meaning}`).join('\n')}`);
+ if(L.demo)o.push(`(The lesson also has an interactive demo: ${here}${L.demo.file||'demo.html'})`);
+ o.push(`My first question:`);
+ return o.join('\n\n')};
+let demoCode=null;
+if(L.demo&&location.protocol.startsWith('http'))fetch(L.demo.file||'demo.html').then(r=>r.ok?r.text():null).then(t=>demoCode=t).catch(()=>{});
+const demoText=()=>demoCode&&`Below is an interactive HTML demo from my lesson "${L.title}" on the paper "${p.title}" (${p.url||''}). It is meant to teach: ${L.demo.caption||''}\n\nPlease improve it as an artifact: make the concept clearer and more visual, explain what each control does, and keep it working on a phone. Here is what I'd like changed:\n\n\n--- demo.html ---\n${demoCode}`;
+const msg=document.getElementById('cp-msg'),box=document.getElementById('cp-box');
+const copy=async(t,what)=>{if(!t){msg.hidden=false;msg.textContent='The demo is still loading. Try again in a second.';return}
+ try{await navigator.clipboard.writeText(t);box.hidden=true;msg.hidden=false;msg.textContent=`Copied the ${what} (${Math.round(t.length/1000)}k characters). Open Claude and paste it into a new chat, then type your question at the end.`}
+ catch(e){box.hidden=false;box.value=t;box.focus();box.select();msg.hidden=false;msg.textContent='Your browser blocked copying. The text is selected below: copy it by hand.'}};
+document.getElementById('cp-lesson').addEventListener('click',()=>copy(lessonText(),'lesson'));
+const cd=document.getElementById('cp-demo');if(cd)cd.addEventListener('click',()=>copy(demoText(),'demo code'));
+if(qr)qr.addEventListener('click',()=>{st.quiz={};delete st.done.quiz;save();markNav();document.querySelectorAll('[data-g^="q"]').forEach(box=>{box.querySelectorAll('button').forEach(b=>{b.disabled=false;b.classList.remove('right','wrong')});box.nextElementSibling.hidden=true});score()});
+
+/* step-through */
+if(T&&T.steps&&T.steps.length){let si=0;const nodes=[...document.querySelectorAll('#pipe .node')];
+ const sh=()=>{nodes.forEach((n,i)=>n.classList.toggle('on',i===si));const s=T.steps[si];
+  document.getElementById('sn').textContent=si+1;document.getElementById('stt').innerHTML=md(s.title);document.getElementById('stx').innerHTML=md(s.detail||s.short||'');
+  document.getElementById('sp').disabled=si===0;document.getElementById('sf').textContent=si===T.steps.length-1?'Start again ↺':'Next →';if(si===T.steps.length-1)done('together')};
+ nodes.forEach((n,i)=>n.addEventListener('click',()=>{si=i;sh()}));
+ document.getElementById('sp').addEventListener('click',()=>{if(si>0){si--;sh()}});
+ document.getElementById('sf').addEventListener('click',()=>{si=si===T.steps.length-1?0:si+1;sh()});sh()}
+
+/* flashcards */
+const fl=document.getElementById('flash');
+if(fl)fl.addEventListener('click',e=>{const b=e.target.closest('.fc');if(!b)return;const g=L.glossary[+b.dataset.i],o=b.classList.toggle('open');
+ b.setAttribute('aria-expanded',o);b.querySelector('span').innerHTML=o?md(g.meaning):'Tap to reveal';if(fl.querySelectorAll('.open').length===L.glossary.length)done('cards')});
+['results','limits','basics','built',...Fd.filter(f=>f.known).map(f=>'f-'+f.id)].forEach(id=>{const el=document.getElementById(id);if(el){const ob=new IntersectionObserver((en)=>{if(en[0].isIntersecting){done(id);ob.disconnect()}},{threshold:.4});ob.observe(el)}});
+/* demo frames report their height so nothing is cut off */
+addEventListener('message',e=>{const f=[...document.querySelectorAll('iframe.demo')].find(x=>x.contentWindow===e.source);
+ if(f&&e.data&&e.data.type==='demo-height'&&+e.data.h>0)f.style.height=Math.min(1600,Math.max(320,+e.data.h+4))+'px'});
+markNav();
+if(location.hash){const t=document.querySelector(location.hash);if(t)t.scrollIntoView()}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Memory Attention in Video Object Tracking</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #ffffff;
+    color: #141414;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 14px;
+    line-height: 1.4;
+    padding: 12px;
+  }
+  .container { max-width: 900px; margin: 0 auto; }
+  header { margin-bottom: 12px; }
+  h1 { font-size: 17px; font-weight: 700; margin-bottom: 4px; }
+  p.instruct { font-size: 14px; color: #444; }
+
+  .controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    background: #f8f9fa;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+  }
+  .control-group { display: flex; flex-direction: column; gap: 4px; }
+  .control-group label {
+    font-size: 13px;
+    font-weight: 600;
+    display: flex;
+    justify-content: space-between;
+  }
+  input[type="range"] { accent-color: #2f5bd3; cursor: pointer; }
+
+  .panels {
+    display: grid;
+    grid-template-columns: 1fr 1.1fr;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  @media (max-width: 650px) {
+    .controls { grid-template-columns: 1fr; }
+    .panels { grid-template-columns: 1fr; }
+  }
+
+  .card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 12px;
+  }
+  .card-title {
+    font-size: 14px;
+    font-weight: 700;
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .badge {
+    display: inline-block;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .badge-yellow { background: #ffe600; color: #141414; }
+  .badge-blue { background: #2f5bd3; color: #ffffff; }
+
+  .filmstrip {
+    display: flex;
+    gap: 6px;
+    justify-content: space-between;
+    margin-top: 6px;
+  }
+  .frame-thumb {
+    flex: 1;
+    border: 2px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 4px;
+    text-align: center;
+    position: relative;
+    background: #fff;
+    min-width: 0;
+  }
+  .frame-thumb.current { border-color: #ffe600; background: #fffde6; }
+  .frame-thumb.in-bank { border-color: #2f5bd3; background: #eef2fb; }
+  .frame-canvas {
+    width: 100%;
+    height: 48px;
+    display: block;
+    background: #fafafa;
+    border-radius: 4px;
+  }
+  .frame-lbl { font-size: 11px; font-weight: 600; margin-top: 4px; white-space: nowrap; }
+  .frame-role { font-size: 10px; font-weight: 700; }
+
+  .math-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 13px;
+    padding: 4px 0;
+    border-bottom: 1px dashed #e2e8f0;
+  }
+  .bar-wrap {
+    flex: 1;
+    height: 10px;
+    background: #e2e8f0;
+    border-radius: 5px;
+    margin: 0 8px;
+    overflow: hidden;
+  }
+  .bar-fill { height: 100%; background: #2f5bd3; border-radius: 5px; }
+
+  .meter-container { margin-top: 8px; }
+  .meter-lbl {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 3px;
+  }
+  .meter-bar {
+    height: 16px;
+    background: #e2e8f0;
+    border-radius: 8px;
+    overflow: hidden;
+    position: relative;
+  }
+  .meter-fill {
+    height: 100%;
+    background: #ffe600;
+    transition: width 0.15s ease;
+  }
+
+  .readout {
+    background: #f8f9fa;
+    border-left: 4px solid #2f5bd3;
+    padding: 10px 12px;
+    font-size: 13px;
+    border-radius: 0 6px 6px 0;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>Memory Attention: Conditioning Frames via Cross-Attention</h1>
+    <p class="instruct">Scrub video frames and change memory bank capacity to see past Keys/Values condition the current Query.</p>
+  </header>
+
+  <div class="controls">
+    <div class="control-group">
+      <label>Current Video Frame: <span id="frameVal">Frame 3 (Occluded)</span></label>
+      <input type="range" id="frameSlider" min="1" max="5" value="3" step="1">
+    </div>
+    <div class="control-group">
+      <label>Memory Bank Capacity: <span id="memVal">2 Frames</span></label>
+      <input type="range" id="memSlider" min="0" max="4" value="2" step="1">
+    </div>
+  </div>
+
+  <div class="panels">
+    <!-- Left Panel: Frames Timeline -->
+    <div class="card">
+      <div class="card-title">
+        Video Stream &amp; Memory Bank
+      </div>
+      <p style="font-size:12px; color:#555; margin-bottom:6px;">
+        Past frames store <span class="badge badge-blue">Keys &amp; Values</span>. The active frame emits <span class="badge badge-yellow">Query (Q)</span>.
+      </p>
+      <div class="filmstrip" id="filmstrip"></div>
+      <div style="margin-top:12px; font-size:12px; color:#444;">
+        Target: <b style="color:#d97706">Cat</b> moving behind an obstacle in Frame 3.
+      </div>
+    </div>
+
+    <!-- Right Panel: Cross-Attention Computation -->
+    <div class="card">
+      <div class="card-title">Cross-Attention Mechanism</div>
+      <div id="attnSection">
+        <div style="font-size:12px; color:#555; margin-bottom:6px;">
+          Weights: <b>&alpha;<sub>i</sub> = Softmax(Q &middot; K<sub>i</sub> / &radic;d)</b>
+        </div>
+        <div id="attnRows"></div>
+      </div>
+
+      <div class="meter-container">
+        <div class="meter-lbl">
+          <span>Target Tracking Confidence:</span>
+          <span id="confVal">68%</span>
+        </div>
+        <div class="meter-bar">
+          <div class="meter-fill" id="confFill" style="width: 68%;"></div>
+        </div>
+      </div>
+      <div style="display:flex; justify-content:space-between; font-size:11px; color:#666; margin-top:2px;">
+        <span>0% (Lost Object)</span>
+        <span id="breakdownText">Raw: 15% | Memory Context: +53%</span>
+        <span>100% (Locked)</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="readout" id="liveReadout">Loading explanation...</div>
+</div>
+
+<script>
+(function() {
+  const FRAME_META = [
+    { num: 1, name: "Visible", vis: 1.0, objX: 25, occ: false },
+    { num: 2, name: "Moving", vis: 0.9, objX: 45, occ: false },
+    { num: 3, name: "Behind Tree", vis: 0.15, objX: 50, occ: true },
+    { num: 4, name: "Peeking", vis: 0.65, objX: 62, occ: false },
+    { num: 5, name: "Reappeared", vis: 1.0, objX: 80, occ: false }
+  ];
+
+  const frameSlider = document.getElementById('frameSlider');
+  const memSlider = document.getElementById('memSlider');
+  const frameVal = document.getElementById('frameVal');
+  const memVal = document.getElementById('memVal');
+  const filmstrip = document.getElementById('filmstrip');
+  const attnRows = document.getElementById('attnRows');
+  const confVal = document.getElementById('confVal');
+  const confFill = document.getElementById('confFill');
+  const breakdownText = document.getElementById('breakdownText');
+  const liveReadout = document.getElementById('liveReadout');
+
+  function drawThumb(canvas, meta) {
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width = canvas.clientWidth * 2;
+    const h = canvas.height = canvas.clientHeight * 2;
+    ctx.clearRect(0, 0, w, h);
+
+    // Target object (orange circle)
+    const objX = (meta.objX / 100) * w;
+    const objY = h * 0.6;
+    ctx.beginPath();
+    ctx.arc(objX, objY, h * 0.22, 0, Math.PI * 2);
+    ctx.fillStyle = "#f59e0b";
+    ctx.fill();
+    ctx.strokeStyle = "#b45309";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Ears
+    ctx.beginPath();
+    ctx.moveTo(objX - 6, objY - 8); ctx.lineTo(objX - 3, objY - 16); ctx.lineTo(objX, objY - 8);
+    ctx.moveTo(objX, objY - 8); ctx.lineTo(objX + 3, objY - 16); ctx.lineTo(objX + 6, objY - 8);
+    ctx.fillStyle = "#f59e0b"; ctx.fill();
+
+    // Obstacle (Tree/wall on frame 3)
+    if (meta.occ) {
+      ctx.fillStyle = "#64748b";
+      ctx.fillRect(w * 0.35, h * 0.15, w * 0.35, h * 0.85);
+      ctx.fillStyle = "#334155";
+      ctx.font = `${h * 0.2}px system-ui`;
+      ctx.fillText("Tree", w * 0.4, h * 0.5);
+    }
+  }
+
+  function update() {
+    const currT = parseInt(frameSlider.value, 10);
+    const capacity = parseInt(memSlider.value, 10);
+
+    const currMeta = FRAME_META[currT - 1];
+    frameVal.textContent = `Frame ${currT} (${currMeta.name})`;
+    memVal.textContent = `${capacity} Past Frame${capacity === 1 ? '' : 's'}`;
+
+    // Determine bank frames: previous frames up to capacity
+    const bankStart = Math.max(1, currT - capacity);
+    const bankFrames = [];
+    for (let f = bankStart; f < currT; f++) {
+      bankFrames.push(FRAME_META[f - 1]);
+    }
+
+    // Build Filmstrip
+    filmstrip.innerHTML = '';
+    FRAME_META.forEach(meta => {
+      const isCurr = meta.num === currT;
+      const inBank = bankFrames.some(b => b.num === meta.num);
+
+      const div = document.createElement('div');
+      div.className = `frame-thumb ${isCurr ? 'current' : ''} ${inBank ? 'in-bank' : ''}`;
+
+      const cvs = document.createElement('canvas');
+      cvs.className = 'frame-canvas';
+      div.appendChild(cvs);
+
+      const lbl = document.createElement('div');
+      lbl.className = 'frame-lbl';
+      lbl.textContent = `F${meta.num}`;
+      div.appendChild(lbl);
+
+      const role = document.createElement('div');
+      role.className = 'frame-role';
+      if (isCurr) {
+        role.innerHTML = `<span style="color:#a16207;">Query (Q)</span>`;
+      } else if (inBank) {
+        role.innerHTML = `<span style="color:#2f5bd3;">Mem [K,V]</span>`;
+      } else {
+        role.innerHTML = `<span style="color:#94a3b8;">Unused</span>`;
+      }
+      div.appendChild(role);
+      filmstrip.appendChild(div);
+
+      drawThumb(cvs, meta);
+    });
+
+    // Cross-attention math
+    // Q is the target query from current frame. If occluded, Q is noisy/low visibility.
+    // Keys (K) represent past frame identity; Values (V) represent past target feature clarity.
+    attnRows.innerHTML = '';
+    let retrievedValue = 0;
+
+    if (bankFrames.length === 0) {
+      attnRows.innerHTML = `
+        <div style="font-size:13px; color:#64748b; padding:12px 0; text-align:center;">
+          Memory bank is empty. No historical Keys/Values to query.
+        </div>`;
+    } else {
+      // Unnormalized similarity scores S_i = Q . K_i
+      // Prioritize clear past frames that match the cat query
+      const similarities = bankFrames.map(b => (b.vis * 1.5) + (currMeta.vis * 0.5));
+      const expScores = similarities.map(s => Math.exp(s));
+      const sumExp = expScores.reduce((a, b) => a + b, 0);
+      const alpha = expScores.map(e => e / sumExp);
+
+      bankFrames.forEach((bf, idx) => {
+        const weight = alpha[idx];
+        const pct = Math.round(weight * 100);
+        retrievedValue += weight * bf.vis;
+
+        const row = document.createElement('div');
+        row.className = 'math-row';
+        row.innerHTML = `
+          <span style="font-weight:600; color:#2f5bd3; width:45px;">Mem F${bf.num}</span>
+          <div class="bar-wrap">
+            <div class="bar-fill" style="width:${pct}%;"></div>
+          </div>
+          <span style="font-family:monospace; font-size:12px; width:80px; text-align:right;">
+            &alpha; = ${weight.toFixed(2)} (${pct}%)
+          </span>
+        `;
+        attnRows.appendChild(row);
+      });
+    }
+
+    // Blend: Conditioned Feature = Current Raw + Retrieved Context
+    const rawScore = currMeta.vis * 100;
+    let finalConfidence;
+    if (bankFrames.length === 0) {
+      finalConfidence = Math.round(rawScore);
+      breakdownText.textContent = `Raw observation: ${Math.round(rawScore)}% | Memory boost: 0%`;
+    } else {
+      const memoryBoost = retrievedValue * 55;
+      finalConfidence = Math.min(99, Math.round((currMeta.vis * 45) + memoryBoost));
+      breakdownText.textContent = `Raw: ${Math.round(currMeta.vis * 45)}% + Memory Context: ${Math.round(memoryBoost)}%`;
+    }
+
+    confVal.textContent = `${finalConfidence}%`;
+    confFill.style.width = `${finalConfidence}%`;
+
+    // Dynamic Live Readout
+    if (currT === 3) {
+      if (capacity === 0) {
+        liveReadout.innerHTML = `<b>Frame 3 is occluded:</b> Without memory (Capacity = 0), current features lack target details, plunging tracking confidence to <b>${finalConfidence}%</b>.`;
+      } else {
+        liveReadout.innerHTML = `<b>Frame 3 is occluded:</b> The current Query searches past Keys, routing cross-attention weights to prior visible memories to reconstruct target features at <b>${finalConfidence}%</b> confidence.`;
+      }
+    } else if (currT === 4) {
+      if (capacity === 0) {
+        liveReadout.innerHTML = `<b>Frame 4 reappearing:</b> Only partially visible (${finalConfidence}%). Without past context, identity recovery remains shaky.`;
+      } else {
+        liveReadout.innerHTML = `<b>Frame 4 reappearing:</b> Memory attention correlates the emerging cat with past unoccluded frames, rapidly re-anchoring tracking confidence to <b>${finalConfidence}%</b>.`;
+      }
+    } else {
+      if (capacity > 0) {
+        liveReadout.innerHTML = `<b>Frame ${currT} clear:</b> High current visibility combines with historical Value features to keep tracking confidence rock-solid at <b>${finalConfidence}%</b>.`;
+      } else {
+        liveReadout.innerHTML = `<b>Frame ${currT} clear:</b> The object is visible directly, but operates entirely without historical memory conditioning.`;
+      }
+    }
+  }
+
+  frameSlider.addEventListener('input', update);
+  memSlider.addEventListener('input', update);
+  window.addEventListener('resize', update);
+  update();
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

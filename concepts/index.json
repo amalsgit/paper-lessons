@@ -76,6 +76,79 @@
   "demo_caption": "Try it: change the controls and watch each step."
  },
  {
+  "id": "cross-attention",
+  "name": "Cross-Attention",
+  "level": "core",
+  "one_liner": "An attention mechanism where queries come from one sequence while keys and values come from a separate sequence.",
+  "prereqs": [
+   "transformer-attention"
+  ],
+  "explain": [
+   "In standard **self-attention**, every query, key, and value comes from the exact same sequence. Tokens look inward at their peers within the same sentence or image. But computer vision tasks often require one stream of information to read and incorporate information from a completely different source.",
+   "**Cross-attention** decouples the query source from the key-value source. One sequence produces the **Queries** (the questions: 'What parts of the past or prompt match my current location?'), while a completely different sequence provides the **Keys** and **Values** (the context: 'Here is what was seen earlier and what each part means').",
+   "This allows a neural network to look up information across time, modalities, or user instructions. The output sequence keeps the exact shape and length of the query input, but every token is enriched with targeted insights retrieved from the external source."
+  ],
+  "how_it_works": [
+   {
+    "step": "Generate Queries from the target sequence",
+    "detail": "Pass the target features $X_A$ through a learned linear projection matrix $W_Q$ to compute queries $Q = X_A W_Q$."
+   },
+   {
+    "step": "Generate Keys and Values from the reference sequence",
+    "detail": "Pass the separate reference features $X_B$ through learned linear matrices $W_K$ and $W_V$ to compute keys $K = X_B W_K$ and values $V = X_B W_V$."
+   },
+   {
+    "step": "Compute affinity matrix",
+    "detail": "Calculate dot products between $Q$ and $K^T$, then divide by the square root of the key dimension $\\sqrt{d_k}$ to stabilize gradients."
+   },
+   {
+    "step": "Normalize with Softmax",
+    "detail": "Apply the softmax function along each row to turn raw affinity scores into probabilities that sum to 1."
+   },
+   {
+    "step": "Weight and aggregate Values",
+    "detail": "Multiply the normalized attention weights by $V$ to yield context-aware vectors matching the shape of $X_A$."
+   }
+  ],
+  "how_trained": [
+   "Cross-attention layers are trained end-to-end as part of the overall neural network. During backpropagation, error gradients flow both back into the query branch and backward through the key-value branch into the reference source.",
+   "The projection weights $W_Q$, $W_K$, and $W_V$ are updated with gradient descent so that matching query-key pairs yield high positive dot products when information retrieval improves the downstream loss (such as a segmentation or prediction error)."
+  ],
+  "example": {
+   "setup": "A current frame token $q = [1.0, 0.0]$ looks up context from two stored past memory tokens $m_1$ and $m_2$ with keys $k_1 = [1.0, 0.0]$, $k_2 = [0.0, 1.0]$ and values $v_1 = [4.0]$, $v_2 = [2.0]$ (made-up 1D/2D numbers, scaling factor omitted for simplicity).",
+   "steps": [
+    "Calculate dot products: score_1 = q · k_1 = 1*1 + 0*0 = 1.0, score_2 = q · k_2 = 1*0 + 0*1 = 0.0.",
+    "Compute softmax: exp(1.0) ≈ 2.718, exp(0.0) = 1.0. Sum = 3.718.",
+    "Attention weights: w_1 = 2.718 / 3.718 ≈ 0.73, w_2 = 1.0 / 3.718 ≈ 0.27.",
+    "Aggregate values: output = 0.73 * 4.0 + 0.27 * 2.0 = 2.92 + 0.54 = 3.46."
+   ],
+   "result": "The current token retrieves an output of 3.46, heavily weighted toward memory token 1 because their features aligned."
+  },
+  "analogy": "Imagine you are writing an essay (the Queries). You consult an encyclopedia open on your desk (the Keys and Values). You do not rewrite the encyclopedia; you use your questions to look up specific chapters and copy relevant facts directly into your essay.",
+  "check": {
+   "question": "What determines the output length (number of tokens) in a cross-attention operation?",
+   "options": [
+    "The number of tokens in the reference context sequence providing Keys and Values.",
+    "The number of tokens in the target sequence providing Queries.",
+    "The sum of both sequences combined."
+   ],
+   "answer": 1,
+   "why": "Cross-attention produces one output vector for every query token. The keys and values dictate what information is gathered, but not how many output tokens are produced."
+  },
+  "demo_pitch": "Show two rows of blocks: 'Current Frame' (3 blocks) and 'Past Memory' (4 blocks). Clicking any Current Frame block draws colored rays to the Memory blocks, with line thickness showing attention weights; dragging a memory slider changes the memory's features and shows the attention rays dynamically redirect.",
+  "first_seen": "2026-12-21-streaming-memory-networks-for-video-segmentation",
+  "lessons": [
+   {
+    "slug": "2026-12-21-streaming-memory-networks-for-video-segmentation",
+    "date": "2026-12-21",
+    "title": "Streaming Memory Networks for Video Segmentation",
+    "in_this_paper": "SAM 2 uses cross-attention inside its memory attention module: current video frame tokens act as queries to look up historical object positions and user prompts stored in a memory bank."
+   }
+  ],
+  "demo": "demos/cross-attention.html",
+  "demo_caption": "Show two rows of blocks: 'Current Frame' (3 blocks) and 'Past Memory' (4 blocks). Clicking any Current Frame block draws colored rays to the Memory blocks, with line thickness showing attention weights; dragging a memory slider changes the memory's features and shows the attention rays dynamically redirect."
+ },
+ {
   "id": "distribution-matching-distillation",
   "name": "Distribution Matching Distillation (DMD)",
   "level": "advanced",
@@ -375,6 +448,75 @@
   ],
   "demo": "demos/flow-ode-inversion.html",
   "demo_caption": "Try it: change the controls and watch each step."
+ },
+ {
+  "id": "hierarchical-vision-transformer",
+  "name": "Hierarchical Vision Transformer",
+  "level": "core",
+  "one_liner": "A visual backbone that processes image patches across multiple resolution stages, moving from fine local details to broad global semantics.",
+  "prereqs": [
+   "transformer-attention"
+  ],
+  "explain": [
+   "Standard Vision Transformers (**ViTs**) slice an image into fixed non-overlapping patches (e.g., $16 \\times 16$ pixels) and maintain the exact same spatial grid and feature dimension throughout every layer. While effective, this is computationally expensive and discards high-resolution spatial boundaries needed to outline fine edges.",
+   "A **hierarchical vision transformer** introduces stages like a traditional convolutional network. Early stages process small patches at high spatial resolution to capture intricate boundaries. Later stages progressively merge neighboring tokens, shrinking the spatial grid while expanding the feature channel depth to build high-level scene concepts.",
+   "Modern architectures like **Hiera** simplify this process by using plain dense self-attention with windowing and mask-based pretraining. This yields a multiscale pyramid of feature maps without needing complex cross-shaped windows or specialized shift operations."
+  ],
+  "how_it_works": [
+   {
+    "step": "Patch Partition",
+    "detail": "Split an image of size $H \\times W$ into small initial patches (e.g., $4 \\times 4$ pixels) and project each patch into a vector embedding."
+   },
+   {
+    "step": "Stage-wise Local/Global Attention",
+    "detail": "Apply transformer self-attention blocks within local windows or across tokens to model visual relationships at the current resolution."
+   },
+   {
+    "step": "Token Merging (Downsampling)",
+    "detail": "Group clusters of adjacent spatial tokens (e.g., $2 \\times 2$ blocks) and concatenate or project them into a single token, cutting spatial dimensions in half while doubling feature depth."
+   },
+   {
+    "step": "Expose Multiscale Features",
+    "detail": "Output intermediate feature grids from each stage (e.g., 1/4, 1/8, and 1/16 of the original resolution) for downstream decoders to use."
+   }
+  ],
+  "how_trained": [
+   "Hierarchical vision encoders are frequently pre-trained using **Masked Autoencoding (MAE)**: a large percentage (e.g., 70-80%) of the image patches are blanked out, and the model is trained to reconstruct the missing raw pixels using Mean Squared Error (MSE) loss.",
+   "Once pre-trained, the backbone weights are fine-tuned on target tasks (such as segmentation or detection). Often, lower layers undergo **layer decay**, meaning early layers receive smaller learning rates to preserve general edge features while later layers adapt to specific task requirements."
+  ],
+  "example": {
+   "setup": "An image with resolution 32x32 pixels enters a 2-stage hierarchical vision model.",
+   "steps": [
+    "Stage 1 patchification: Sliced into 4x4 pixel patches, giving (32/4) x (32/4) = 8x8 = 64 tokens with 32 channels each.",
+    "Stage 1 processing: 64 tokens pass through self-attention, preserving fine spatial details of sharp edges.",
+    "Stage 2 merging: Every 2x2 group of tokens is merged into 1 token. Spatial grid drops from 8x8 to 4x4 (16 tokens). Channels increase from 32 to 64.",
+    "Stage 2 processing: The 16 tokens pass through self-attention, capturing large semantic structures."
+   ],
+   "result": "The decoder receives two representations: high-resolution 8x8 feature maps for precise boundaries and lower-resolution 4x4 feature maps for global identity."
+  },
+  "analogy": "Inspecting a detailed painting: first you lean in 3 inches away with a magnifying glass to check brushstrokes and pencil marks, then you step back 10 feet to see the entire composition and lighting.",
+  "check": {
+   "question": "Why does a hierarchical transformer downsample token grids across stages instead of keeping a uniform grid throughout?",
+   "options": [
+    "To decrease computation in later layers while producing multiscale features that combine fine boundary details with broad semantic context.",
+    "To prevent the transformer from using any self-attention operations.",
+    "Because neural networks can only calculate loss on images whose spatial resolution is 4x4."
+   ],
+   "answer": 0,
+   "why": "Downsampling reduces the number of tokens when learning complex concepts and outputs a pyramid of spatial resolutions, allowing decoders to construct accurate high-resolution masks."
+  },
+  "demo_pitch": "Show an image decomposed into a multi-tier pyramid. Clicking on an eye in the portrait highlights a tiny 4x4 patch in Stage 1, a larger region in Stage 2, and the entire face token in Stage 3, revealing how features blend local boundaries into semantic concepts.",
+  "first_seen": "2026-12-21-streaming-memory-networks-for-video-segmentation",
+  "lessons": [
+   {
+    "slug": "2026-12-21-streaming-memory-networks-for-video-segmentation",
+    "date": "2026-12-21",
+    "title": "Streaming Memory Networks for Video Segmentation",
+    "in_this_paper": "SAM 2 uses an MAE pre-trained Hiera hierarchical encoder to extract multiscale visual features from each video frame, feeding high-resolution maps directly to the mask decoder for crisp object boundaries."
+   }
+  ],
+  "demo": "demos/hierarchical-vision-transformer.html",
+  "demo_caption": "Show an image decomposed into a multi-tier pyramid. Clicking on an eye in the portrait highlights a tiny 4x4 patch in Stage 1, a larger region in Stage 2, and the entire face token in Stage 3, revealing how features blend local boundaries into semantic concepts."
  },
  {
   "id": "knowledge-distillation",
@@ -769,6 +911,76 @@
   ]
  },
  {
+  "id": "promptable-segmentation",
+  "name": "Promptable Segmentation",
+  "level": "core",
+  "one_liner": "A segmentation framework that predicts a pixel-accurate object mask in real time given user-provided cues like clicks, bounding boxes, or rough masks.",
+  "prereqs": [
+   "transformer-attention",
+   "cross-attention"
+  ],
+  "explain": [
+   "Traditional segmentation models are trained to classify a fixed set of categories (e.g., 'car', 'person', 'dog'). If you want to segment a microscope slide or a specific obscure object, traditional models fail because the concept was never in their training label dictionary.",
+   "**Promptable segmentation** shifts the task from 'name and segment this specific class' to 'cut out whatever object is indicated by my prompt'. A **prompt** can be a foreground click, a background click, a bounding box, or a rough mask scribble.",
+   "A lightweight **mask decoder** runs cross-attention between learned output tokens and image features, conditioned on the encoded prompt tokens. Because the decoder is fast, users can add or adjust points interactively and see updated mask boundaries in milliseconds."
+  ],
+  "how_it_works": [
+   {
+    "step": "Encode image features",
+    "detail": "A heavy vision backbone processes the input image once to produce a 2D spatial feature grid."
+   },
+   {
+    "step": "Encode prompt markers",
+    "detail": "Convert point coordinates, bounding boxes, or rough masks into compact prompt embedding vectors using positional encodings and learned type embeddings (e.g., positive vs. negative click)."
+   },
+   {
+    "step": "Run two-way cross-attention",
+    "detail": "A fast mask decoder alternates between prompt-to-image attention and image-to-prompt attention to contextualize the prompt within the visual scene."
+   },
+   {
+    "step": "Generate mask via dot product",
+    "detail": "Upsample image features and compute a per-pixel dot product against the decoded mask tokens, producing a probability mask indicating whether each pixel belongs to the prompted object."
+   }
+  ],
+  "how_trained": [
+   "The model is trained on diverse image-mask pairs using simulated prompts. For each ground-truth object mask, the training pipeline randomly generates point clicks (sampling points inside and outside the mask) or bounding boxes with small random noise.",
+   "The predicted mask is evaluated against the true mask using a combined **Focal Loss** (which handles extreme foreground/background pixel imbalance) and **Dice Loss** (which measures mask overlap and boundary agreement).",
+   "An auxiliary head often predicts the **Intersection-over-Union (IoU)** score to estimate the model's confidence in its own output, trained with Mean Absolute Error (MAE) loss."
+  ],
+  "example": {
+   "setup": "A user clicks at pixel coordinates (x=10, y=20) labeled as foreground (+1) on an image of a dog.",
+   "steps": [
+    "Encode prompt: The coordinate (10, 20) is transformed into a 256-dimensional positional vector, and a learned 'positive point' vector is added.",
+    "Cross-attention: The prompt vector attends to the image feature map, locating the visual boundary of the dog containing coordinate (10, 20).",
+    "Decoder output: The decoder outputs an object representation vector v_obj = [0.8, -0.5].",
+    "Pixel classification: Pixel A inside the dog has feature f_A = [1.0, -0.5], giving dot product (0.8)(1.0) + (-0.5)(-0.5) = 1.05 (positive -> Dog).",
+    "Pixel B on the grass has feature f_B = [-1.0, 1.0], giving dot product (0.8)(-1.0) + (-0.5)(1.0) = -1.30 (negative -> Background)."
+   ],
+   "result": "The model outputs a binary mask separating the prompted dog from the grass without needing a pre-assigned category label."
+  },
+  "analogy": "Think of a smart 'magic wand' selection tool in photo editing software: instead of having to trace the entire dog by hand, you click once on its collar, and the software instantly highlights the dog's exact borders.",
+  "check": {
+   "question": "What is the primary role of the prompt encoder in promptable segmentation?",
+   "options": [
+    "To classify the image into one of 1,000 ImageNet categories.",
+    "To translate user interactions (such as point clicks or boxes) into embedding vectors that guide the mask decoder.",
+    "To compress video files into smaller MP4 formats."
+   ],
+   "answer": 1,
+   "why": "The prompt encoder converts sparse spatial inputs (clicks, boxes) into dense embedding tokens that instruct the decoder on which object to segment."
+  },
+  "demo_pitch": "Display an image with two overlapping objects. As the user clicks anywhere on the image, show green dots appearing, and watch a glowing mask boundary snap in real-time to the selected object's outline.",
+  "first_seen": "2026-12-21-streaming-memory-networks-for-video-segmentation",
+  "lessons": [
+   {
+    "slug": "2026-12-21-streaming-memory-networks-for-video-segmentation",
+    "date": "2026-12-21",
+    "title": "Streaming Memory Networks for Video Segmentation",
+    "in_this_paper": "SAM 2 extends this promptable interaction to videos: users can click or box an object on any video frame, and the model propagates that promptable decision across the entire sequence."
+   }
+  ]
+ },
+ {
   "id": "self-distillation",
   "name": "Self-Distillation",
   "level": "core",
@@ -836,6 +1048,76 @@
   ]
  },
  {
+  "id": "streaming-video-memory",
+  "name": "Streaming Video Memory Architecture",
+  "level": "advanced",
+  "one_liner": "A system that processes video frame-by-frame, maintaining a bounded memory buffer of past states and object features to track objects without loading the entire video at once.",
+  "prereqs": [
+   "cross-attention",
+   "promptable-segmentation"
+  ],
+  "explain": [
+   "Videos can contain thousands of frames. Attempting to feed an entire video sequence into a neural network simultaneously causes GPU memory to run out almost instantly, making real-time or long-video processing impossible.",
+   "A **streaming architecture** resolves this by operating sequentially: it reads one frame at a time ($t_1, t_2, t_3, \\dots$), generates the output for that frame, and stores a compact summary of the frame's features into a **memory bank**.",
+   "When processing frame $t$, the network uses cross-attention to query the memory bank. To prevent memory from growing without bound, the memory bank uses a First-In, First-Out (**FIFO**) eviction policy for recent frames while permanently retaining key prompt frames. Lightweight summary vectors, called **object pointers**, track high-level identity across time."
+  ],
+  "how_it_works": [
+   {
+    "step": "Process current frame",
+    "detail": "Pass the current video frame $I_t$ through the image encoder to obtain unconditioned visual tokens."
+   },
+   {
+    "step": "Retrieve historical context",
+    "detail": "Apply cross-attention where current frame tokens act as queries and the memory bank (past frame memories + object pointers) acts as keys and values."
+   },
+   {
+    "step": "Predict frame mask",
+    "detail": "The conditioned tokens are sent through the mask decoder to generate the object segmentation mask and an occlusion/visibility score for the current frame."
+   },
+   {
+    "step": "Encode memory and update bank",
+    "detail": "Pass the predicted mask and current frame features through a memory encoder to form a new memory entry; append it to the memory bank and discard the oldest unprompted frame if capacity is exceeded."
+   }
+  ],
+  "how_trained": [
+   "The streaming model is trained on multi-frame video clips (e.g., 8 frames) unrolled sequentially. During each training iteration, the model sequentially predicts masks frame-by-frame, writing each frame's output into memory.",
+   "Training simulates real interactive user sessions: random frames in the sequence are selected for simulated user clicks or corrective prompts, forcing the network to learn both forward propagation and backward correction.",
+   "Gradients backpropagate through the memory attention operations across all unrolled frames, updating the image encoder, memory attention, prompt decoder, and memory encoder simultaneously."
+  ],
+  "example": {
+   "setup": "A memory bank has capacity for 2 recent frames plus 1 prompt frame. A user prompts an object on Frame 0. The video plays Frame 1, 2, and 3.",
+   "steps": [
+    "Frame 0 (Prompted): Mask predicted. Memory Bank = [Mem_0 (Permanent Prompt)].",
+    "Frame 1: Reads Mem_0 via cross-attention. Predicts Mask 1. Memory Bank = [Mem_0, Mem_1].",
+    "Frame 2: Reads Mem_0 and Mem_1. Predicts Mask 2. Memory Bank = [Mem_0, Mem_1, Mem_2] (Capacity reached).",
+    "Frame 3: Reads Mem_0, Mem_1, and Mem_2. Predicts Mask 3. To store Mem_3, FIFO discards oldest non-prompt frame (Mem_1).",
+    "Updated Bank: [Mem_0 (Permanent), Mem_2, Mem_3]."
+   ],
+   "result": "Frame 3 maintains memory of the original user prompt (Mem_0) plus recent temporal movement (Mem_2, Mem_3) while memory footprint stays constant."
+  },
+  "analogy": "Imagine taking live notes during a 3-hour lecture. You keep the lecturer's opening thesis statement pinned to the top of your notepad, but for everything else, you keep only the last two pages of notes visible on your clipboard, recycling older pages as new ones are written.",
+  "check": {
+   "question": "Why does a streaming video memory architecture use a FIFO queue for unprompted past frames rather than storing all past frames indefinitely?",
+   "options": [
+    "Because older frames always have inverted RGB colors.",
+    "To keep computational and GPU memory costs fixed regardless of whether the video is 10 seconds or 2 hours long.",
+    "Because transformer cross-attention is mathematically impossible with more than 3 tokens."
+   ],
+   "answer": 1,
+   "why": "Without bounding memory via FIFO eviction, the memory bank would grow indefinitely with video length, eventually exceeding GPU VRAM and slowing down attention computations."
+  },
+  "demo_pitch": "An animation showing video frames sliding in from the right one by one. A small 'Memory Bank' tray holds up to 3 cards; watch the oldest unpinned card slide out to the trash as new frames arrive, while attention highlight beams connect the active frame to the remaining cards.",
+  "first_seen": "2026-12-21-streaming-memory-networks-for-video-segmentation",
+  "lessons": [
+   {
+    "slug": "2026-12-21-streaming-memory-networks-for-video-segmentation",
+    "date": "2026-12-21",
+    "title": "Streaming Memory Networks for Video Segmentation",
+    "in_this_paper": "This is the core engine of SAM 2: it streams through video frames in real time, maintaining a FIFO memory bank of past spatial memories and object pointers to propagate segmentations seamlessly across time."
+   }
+  ]
+ },
+ {
   "id": "transformer-attention",
   "name": "Transformer Attention",
   "level": "basic",
@@ -897,7 +1179,15 @@
     "date": "2026-12-19",
     "title": "Streaming Action-Conditioned Video World Models",
     "in_this_paper": "Used across text captions and video tokens to let the model dynamically relate different parts of the scene and action history."
+   },
+   {
+    "slug": "2026-12-21-streaming-memory-networks-for-video-segmentation",
+    "date": "2026-12-21",
+    "title": "Streaming Memory Networks for Video Segmentation",
+    "in_this_paper": "SAM 2 uses self-attention inside its frame encoder and memory attention layers so that visual tokens within an individual video frame can communicate and share spatial context."
    }
-  ]
+  ],
+  "demo": "demos/transformer-attention.html",
+  "demo_caption": "Try it: change the controls and watch each step."
  }
 ]

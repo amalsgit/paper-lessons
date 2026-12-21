@@ -398,6 +398,10 @@
      "answer": 0,
      "why": "Softmax normalizes raw dot-product scores into positive weights summing to 1 so they can be used to compute a proper weighted average of the values."
     }
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/transformer-attention.html",
+    "caption": "Try it: change the controls and watch each step."
    }
   },
   {

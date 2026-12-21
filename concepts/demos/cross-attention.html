@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cross-Attention Interactive Demo</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #ffffff;
+    color: #141414;
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 15px;
+    line-height: 1.4;
+    padding: 12px;
+    display: flex;
+    justify-content: center;
+  }
+  .container {
+    width: 100%;
+    max-width: 820px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  header h1 { font-size: 18px; font-weight: 700; }
+  header p { font-size: 14px; color: #444; }
+  .controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    background: #f7f7f9;
+    padding: 10px 14px;
+    border-radius: 8px;
+    border: 1px solid #e1e4ea;
+  }
+  @media (max-width: 600px) {
+    .controls { grid-template-columns: 1fr; }
+  }
+  .ctrl-group { display: flex; flex-direction: column; gap: 4px; }
+  .ctrl-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  input[type=range] {
+    width: 100%;
+    accent-color: #2f5bd3;
+    cursor: pointer;
+  }
+  svg {
+    width: 100%;
+    height: 270px;
+    background: #ffffff;
+    border: 1px solid #e1e4ea;
+    border-radius: 8px;
+    user-select: none;
+    touch-action: manipulation;
+  }
+  .readout {
+    font-size: 14px;
+    padding: 10px 14px;
+    background: #eef3ff;
+    border-left: 4px solid #2f5bd3;
+    border-radius: 4px;
+    min-height: 42px;
+  }
+  .token-box { cursor: pointer; }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>Cross-Attention: Reading External Sequences</h1>
+    <p>Click any Query in the Current Frame or drag the Memory slider to redirect attention.</p>
+  </header>
+
+  <div class="controls">
+    <div class="ctrl-group">
+      <div class="ctrl-label">
+        <span>Memory Block M3 Feature Angle (Key)</span>
+        <span id="m3Val">180°</span>
+      </div>
+      <input type="range" id="m3Slider" min="0" max="360" value="180">
+    </div>
+    <div class="ctrl-group">
+      <div class="ctrl-label">
+        <span>Attention Focus (1 / &radic;d&#7522; scale)</span>
+        <span id="tempVal">1.5&times;</span>
+      </div>
+      <input type="range" id="tempSlider" min="0.5" max="3.0" step="0.1" value="1.5">
+    </div>
+  </div>
+
+  <svg id="canvas"></svg>
+
+  <div class="readout" id="liveReadout">Calculating attention...</div>
+</div>
+
+<script>
+(function() {
+  const svg = document.getElementById('canvas');
+  const m3Slider = document.getElementById('m3Slider');
+  const tempSlider = document.getElementById('tempSlider');
+  const m3Val = document.getElementById('m3Val');
+  const tempVal = document.getElementById('tempVal');
+  const readout = document.getElementById('liveReadout');
+
+  let activeQ = 1; // Default to middle Query
+  const queries = [
+    { label: 'Q1 (Sky)', angle: 30 },
+    { label: 'Q2 (Tree)', angle: 110 },
+    { label: 'Q3 (Road)', angle: 220 }
+  ];
+
+  const memories = [
+    { name: 'M1', label: 'Past Sky', baseAngle: 35, val: 15 },
+    { name: 'M2', label: 'Past Tree', baseAngle: 115, val: 45 },
+    { name: 'M3', label: 'Dynamic', baseAngle: 180, val: 75 },
+    { name: 'M4', label: 'Past Road', baseAngle: 240, val: 95 }
+  ];
+
+  function computeAttention() {
+    const scale = parseFloat(tempSlider.value);
+    memories[2].baseAngle = parseInt(m3Slider.value, 10);
+    const qRad = (queries[activeQ].angle * Math.PI) / 180;
+
+    const scores = memories.map(m => {
+      const kRad = (m.baseAngle * Math.PI) / 180;
+      const dot = Math.cos(qRad - kRad); // 2D normalized dot product
+      return dot * scale;
+    });
+
+    const maxScore = Math.max(...scores);
+    const exps = scores.map(s => Math.exp(s - maxScore));
+    const sumExp = exps.reduce((a, b) => a + b, 0);
+    const weights = exps.map(e => e / sumExp);
+
+    let outputContext = 0;
+    weights.forEach((w, i) => { outputContext += w * memories[i].val; });
+
+    return { weights, scores, outputContext };
+  }
+
+  function render() {
+    const w = svg.clientWidth || 760;
+    const h = 270;
+    svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    svg.innerHTML = '';
+
+    const { weights, outputContext } = computeAttention();
+    m3Val.textContent = memories[2].baseAngle + '°';
+    tempVal.textContent = parseFloat(tempSlider.value).toFixed(1) + '×';
+
+    // X coordinates
+    const qStep = w / 3;
+    const qX = queries.map((_, i) => (i + 0.5) * qStep);
+    const mStep = w / 4;
+    const mX = memories.map((_, i) => (i + 0.5) * mStep);
+
+    const qY = 48;
+    const mY = 205;
+
+    // Section Titles
+    const t1 = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    t1.setAttribute('x', 14);
+    t1.setAttribute('y', 20);
+    t1.setAttribute('font-size', '13');
+    t1.setAttribute('font-weight', '700');
+    t1.setAttribute('fill', '#141414');
+    t1.textContent = 'SEQUENCE A: Current Frame (Queries Q)';
+    svg.appendChild(t1);
+
+    const t2 = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    t2.setAttribute('x', 14);
+    t2.setAttribute('y', 170);
+    t2.setAttribute('font-size', '13');
+    t2.setAttribute('font-weight', '700');
+    t2.setAttribute('fill', '#141414');
+    t2.textContent = 'SEQUENCE B: Past Memory (Keys K & Values V)';
+    svg.appendChild(t2);
+
+    // Draw Attention Rays first (behind blocks)
+    memories.forEach((_, j) => {
+      const weight = weights[j];
+      const strokeW = Math.max(1.2, weight * 16);
+      const strokeOp = Math.max(0.18, weight * 0.95);
+      const isTop = weight === Math.max(...weights);
+
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      const d = `M ${qX[activeQ]} ${qY + 20} C ${qX[activeQ]} 125, ${mX[j]} 125, ${mX[j]} ${mY - 26}`;
+      path.setAttribute('d', d);
+      path.setAttribute('fill', 'none');
+      path.setAttribute('stroke', isTop ? '#2f5bd3' : '#889ecf');
+      path.setAttribute('stroke-width', strokeW);
+      path.setAttribute('stroke-opacity', strokeOp);
+      svg.appendChild(path);
+
+      // Label along the ray showing percentage
+      const tx = (qX[activeQ] + mX[j]) / 2;
+      const ty = 125 + (j - 1.5) * 6;
+      if (weight > 0.08) {
+        const rayText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        rayText.setAttribute('x', tx);
+        rayText.setAttribute('y', ty);
+        rayText.setAttribute('text-anchor', 'middle');
+        rayText.setAttribute('font-size', '13');
+        rayText.setAttribute('font-weight', isTop ? '700' : '500');
+        rayText.setAttribute('fill', isTop ? '#141414' : '#555555');
+        rayText.textContent = `${Math.round(weight * 100)}%`;
+        svg.appendChild(rayText);
+      }
+    });
+
+    // Draw Queries (Top Row)
+    queries.forEach((q, i) => {
+      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      g.setAttribute('class', 'token-box');
+      g.onclick = () => { activeQ = i; render(); };
+
+      const isSelected = i === activeQ;
+      const bw = Math.min(130, qStep - 12);
+      const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      rect.setAttribute('x', qX[i] - bw / 2);
+      rect.setAttribute('y', qY - 20);
+      rect.setAttribute('width', bw);
+      rect.setAttribute('height', 40);
+      rect.setAttribute('rx', 6);
+      rect.setAttribute('fill', isSelected ? '#ffe600' : '#f0f3f8');
+      rect.setAttribute('stroke', isSelected ? '#141414' : '#ccd2e0');
+      rect.setAttribute('stroke-width', isSelected ? '2' : '1');
+      g.appendChild(rect);
+
+      const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      text.setAttribute('x', qX[i]);
+      text.setAttribute('y', qY + 4);
+      text.setAttribute('text-anchor', 'middle');
+      text.setAttribute('font-size', '13');
+      text.setAttribute('font-weight', isSelected ? '700' : '600');
+      text.setAttribute('fill', '#141414');
+      text.textContent = `${q.label} [${q.angle}°]`;
+      g.appendChild(text);
+      svg.appendChild(g);
+    });
+
+    // Draw Memory Tokens (Bottom Row)
+    memories.forEach((m, j) => {
+      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      const bw = Math.min(125, mStep - 10);
+      const isTop = weights[j] === Math.max(...weights);
+
+      const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      rect.setAttribute('x', mX[j] - bw / 2);
+      rect.setAttribute('y', mY - 26);
+      rect.setAttribute('width', bw);
+      rect.setAttribute('height', 52);
+      rect.setAttribute('rx', 6);
+      rect.setAttribute('fill', isTop ? '#eaf0ff' : '#f9fafb');
+      rect.setAttribute('stroke', isTop ? '#2f5bd3' : '#d1d5db');
+      rect.setAttribute('stroke-width', isTop ? '2' : '1');
+      g.appendChild(rect);
+
+      const nameText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      nameText.setAttribute('x', mX[j]);
+      nameText.setAttribute('y', mY - 6);
+      nameText.setAttribute('text-anchor', 'middle');
+      nameText.setAttribute('font-size', '13');
+      nameText.setAttribute('font-weight', '700');
+      nameText.setAttribute('fill', isTop ? '#2f5bd3' : '#141414');
+      nameText.textContent = `${m.name}: Key ${m.baseAngle}°`;
+      g.appendChild(nameText);
+
+      const valText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      valText.setAttribute('x', mX[j]);
+      valText.setAttribute('y', mY + 14);
+      valText.setAttribute('text-anchor', 'middle');
+      valText.setAttribute('font-size', '13');
+      valText.setAttribute('fill', '#4b5563');
+      valText.textContent = `w: ${(weights[j] * 100).toFixed(0)}% (V=${m.val})`;
+      g.appendChild(valText);
+
+      svg.appendChild(g);
+    });
+
+    // Live Readout text
+    const topIdx = weights.indexOf(Math.max(...weights));
+    const topMem = memories[topIdx];
+    const topPct = (weights[topIdx] * 100).toFixed(0);
+    readout.innerHTML = `Query <b>${queries[activeQ].label}</b> looks across to Memory and matches <b>${topMem.name} (${topMem.label})</b> most strongly (affinity weight: <b>${topPct}%</b>), retrieving an enriched context vector value of <b>${outputContext.toFixed(1)}</b>.`;
+  }
+
+  m3Slider.addEventListener('input', render);
+  tempSlider.addEventListener('input', render);
+  window.addEventListener('resize', render);
+  render();
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>
