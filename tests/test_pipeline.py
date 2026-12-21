@@ -131,8 +131,14 @@ def main():
         assert g.gemini({"gemini_models": ["main", "backup"]}, "hi") == {"ok": 1} and calls[-1] == "backup", calls
     finally:
         g.requests.post, g.time.sleep = real_post, real_sleep
+    # A model answering with a bare list (seen from the lite model) is reshaped, not a crash.
+    assert g.as_object({"a": 1}) == {"a": 1}
+    assert g.as_object([{"id": "x"}], "foundations") == {"foundations": [{"id": "x"}]}
+    assert g.as_object([{"title": "t"}]) == {"title": "t"}
+    assert g.as_object([1, 2]) is None and g.as_object("text") is None
     print("All pipeline checks passed:", out / "index.html")
 
 
 if __name__ == "__main__":
     main()
+

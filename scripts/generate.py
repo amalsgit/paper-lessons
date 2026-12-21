@@ -229,8 +229,21 @@ def models(cfg):
     return [m] if isinstance(m, str) else list(m)
 
 
-def gemini(cfg, prompt, json_mode=True, temperature=0.4):
-    """Call Gemini. If a model is busy (429/5xx), retry briefly, then move on to the next model in
+def as_object(obj, key=None):
+    """Models sometimes answer with a bare list instead of the object the prompt asked for."""
+    if isinstance(obj, dict):
+        return obj
+    if isinstance(obj, list):
+        if key:
+            return {key: obj}
+        if len(obj) == 1 and isinstance(obj[0], dict):
+            return obj[0]
+    return None
+
+
+def gemini(cfg, prompt, json_mode=True, temperature=0.4, key=None):
+    """Call Gemini. JSON answers always come back as an object: a bare list is wrapped as {key: list}
+    (or unwrapped if it holds a single object), and any other shape counts as a failed try. If a model is busy (429/5xx), retry briefly, then move on to the next model in
     config.yml's gemini_models list. After a full round, wait longer and try the whole list again."""
     key = os.environ["GEMINI_API_KEY"]
     body = {"contents": [{"role": "user", "parts": [{"text": prompt}]}],
@@ -271,10 +284,14 @@ def gemini(cfg, prompt, json_mode=True, temperature=0.4):
                     return text
                 text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
                 try:
-                    return json.loads(text)
+                    obj = as_object(json.loads(text), key)
                 except json.JSONDecodeError as e:
                     last = f"{model} returned broken JSON: {e}"
                     continue
+                if obj is None:
+                    last = f"{model} returned JSON of the wrong shape: {text[:200]}"
+                    continue
+                return obj
             log(f"{model} unavailable; trying the next model")
         wait = 60 * (rnd + 1)
         log(f"All models busy; waiting {wait}s before another round")
@@ -679,12 +696,12 @@ def main():
     found_prompt = prompts.FOUNDATIONS.format(profile=cfg["learner_profile"], field=cfg["field_name"], title=paper["title"],
                                               blocks=json.dumps(blocks, ensure_ascii=False, indent=1),
                                               known=known_concepts_text(lib))
-    F = link_known(gemini(cfg, found_prompt, temperature=0.4).get("foundations"), lib)
+    F = link_known(gemini(cfg, found_prompt, temperature=0.4, key="foundations").get("foundations"), lib)
     errors = check_foundations(F)
     if errors:
         log("Fixing foundations:", errors)
         F = link_known(gemini(cfg, prompts.FIX.format(errors="\n".join(errors), previous=json.dumps({"foundations": F}, ensure_ascii=False)),
-                              temperature=0.2).get("foundations"), lib)
+                              temperature=0.2, key="foundations").get("foundations"), lib)
         errors = check_foundations(F)
         if errors:
             raise SystemExit("Foundations still invalid: " + "; ".join(errors))
