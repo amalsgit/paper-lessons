@@ -251,7 +251,7 @@ def gemini(cfg, prompt, json_mode=True, temperature=0.4, key=None):
     if json_mode:
         body["generationConfig"]["responseMimeType"] = "application/json"
     last = None
-    for rnd in range(3):
+    for rnd in range(4):
         for model in models(cfg):
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
             for attempt in range(2):
@@ -269,6 +269,10 @@ def gemini(cfg, prompt, json_mode=True, temperature=0.4, key=None):
                         log(f"{model} busy ({r.status_code}); retrying in 15s")
                         time.sleep(15)
                     continue
+                if r.status_code in (400, 403, 404) and "model" in r.text.lower() and attempt == 0:
+                    last = f"{model} {r.status_code}: {r.text[:200]}"
+                    log(f"{model} is not available to this key ({r.status_code}); skipping it")
+                    break
                 if r.status_code != 200:
                     raise RuntimeError(f"Gemini error from {model} {r.status_code}: {r.text[:500]}")
                 data = r.json()
@@ -293,7 +297,9 @@ def gemini(cfg, prompt, json_mode=True, temperature=0.4, key=None):
                     continue
                 return obj
             log(f"{model} unavailable; trying the next model")
-        wait = 60 * (rnd + 1)
+        if rnd == 3:
+            break
+        wait = 90 * (rnd + 1)
         log(f"All models busy; waiting {wait}s before another round")
         time.sleep(wait)
     raise RuntimeError(f"Gemini kept failing: {last}")

@@ -125,10 +125,14 @@ def main():
         def json(s): return s._b
     def post(url, **k):
         m = url.split("/models/")[1].split(":")[0]; calls.append(m)
+        if m == "gone":
+            return R(404, {"error": {"message": "models/gone is not found for API version v1beta"}})
         return R(503, {}) if m == "main" else R(200, {"candidates": [{"content": {"parts": [{"text": '{"ok": 1}'}]}}]})
     g.requests.post, g.time.sleep = post, (lambda s: None)
     try:
         assert g.gemini({"gemini_models": ["main", "backup"]}, "hi") == {"ok": 1} and calls[-1] == "backup", calls
+        calls.clear()   # a retired model is skipped, not fatal
+        assert g.gemini({"gemini_models": ["gone", "backup"]}, "hi") == {"ok": 1} and calls == ["gone", "backup"], calls
     finally:
         g.requests.post, g.time.sleep = real_post, real_sleep
     # A model answering with a bare list (seen from the lite model) is reshaped, not a crash.
