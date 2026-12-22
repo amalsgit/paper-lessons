@@ -344,9 +344,23 @@ def check_lesson(L):
     return err
 
 
+def foundations_list(ans):
+    """The foundations list from a model's answer, whatever key it used; more than 7 are cut to 7
+    (they come in teaching order, so the last ones are the least basic)."""
+    F = ans.get("foundations")
+    if F is None:
+        F = next((v for v in ans.values() if isinstance(v, list) and v and all(isinstance(x, dict) for x in v)), None)
+    if isinstance(F, dict):
+        F = [dict(v, name=v.get("name", k)) if isinstance(v, dict) else v for k, v in F.items()]
+    if isinstance(F, list):
+        F = [f for f in F if isinstance(f, dict)][:7]
+    return F
+
+
 def check_foundations(F):
     if not isinstance(F, list) or not 2 <= len(F) <= 7 or not all(isinstance(f, dict) for f in F):
-        return ["need 3-7 foundations"]
+        n = len(F) if isinstance(F, list) else type(F).__name__
+        return [f"need 3-7 foundations (got {n})"]
     return [e for e in check_lesson({"foundations": F}) if e.startswith("foundations")]
 
 
@@ -832,15 +846,19 @@ def main():
     found_prompt = prompts.FOUNDATIONS.format(profile=cfg["learner_profile"], field=cfg["field_name"], title=paper["title"],
                                               blocks=json.dumps(blocks, ensure_ascii=False, indent=1),
                                               known=known_concepts_text(lib))
-    F = link_known(gemini(cfg, found_prompt, temperature=0.4, key="foundations").get("foundations"), lib)
+    def ask_foundations(prompt, temperature):
+        return link_known(foundations_list(gemini(cfg, prompt, temperature=temperature, key="foundations")), lib)
+    F = ask_foundations(found_prompt, 0.4)
     errors = check_foundations(F)
     if errors:
         log("Fixing foundations:", errors)
-        F = link_known(gemini(cfg, prompts.FIX.format(errors="\n".join(errors), previous=json.dumps({"foundations": F}, ensure_ascii=False)),
-                              temperature=0.2, key="foundations").get("foundations"), lib)
+        if isinstance(F, list) and len(F) >= 2:
+            F = ask_foundations(prompts.FIX.format(errors="\n".join(errors), previous=json.dumps({"foundations": F}, ensure_ascii=False)), 0.2)
+        else:   # nothing usable to fix: ask again from scratch
+            F = ask_foundations(found_prompt, 0.6)
         errors = check_foundations(F)
         if errors:
-            raise SystemExit("Foundations still invalid: " + "; ".join(errors))
+            raise SystemExit("Foundations still invalid: " + "; ".join(errors) + " — got: " + json.dumps(F, ensure_ascii=False)[:600])
     log("Foundations: " + ", ".join(f["name"] + (" (recap)" if f.get("known") else "") for f in F))
 
     summary = "\n".join(f"- {f['name']}: {f.get('one_liner') or f.get('recap', '')}" for f in F)

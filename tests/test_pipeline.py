@@ -150,6 +150,10 @@ def main():
         assert lib[1]["videos"] == [{"id": "old"}] and "videos_checked" not in lib[1] and Lv["videos"] == []
     finally:
         g.youtube_search, g.gemini = real_search, real_gem
+    # Foundations under another key, as a dict, or too many are still usable.
+    assert g.foundations_list({"basics": [{"name": "a"}, {"name": "b"}]}) == [{"name": "a"}, {"name": "b"}]
+    assert g.foundations_list({"foundations": {"a": {"x": 1}}}) == [{"x": 1, "name": "a"}]
+    assert len(g.foundations_list({"foundations": [{"name": str(i)} for i in range(9)]})) == 7
     print("All pipeline checks passed:", out / "index.html")
 
 

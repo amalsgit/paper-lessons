@@ -5,6 +5,7 @@ on:
     - cron: "17 1 * * *"   # every day at 01:17 UTC (06:47 in India). Change to suit you.
     - cron: "17 4 * * *"   # backup tries if Gemini was overloaded; they do nothing once
     - cron: "17 7 * * *"   # today's lesson exists
+    - cron: "17 9 * * *"   # last try after Gemini's free quota resets (midnight Pacific = 08:00 UTC)
   workflow_dispatch:         # lets you run it by hand from the Actions tab
     inputs:
       paper:
