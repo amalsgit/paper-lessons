@@ -1,0 +1,579 @@
+{
+ "title": "End-to-End Efficiency in Object Detection",
+ "subtitle": "Learn how to remove post-processing bottlenecks by aligning training objectives and streamlining model architecture.",
+ "minutes": 25,
+ "intro": [
+  "Traditional object detectors rely on a post-processing step called Non-Maximum Suppression (NMS) to filter out duplicate boxes. This step is a bottleneck because it is hard to run efficiently on specialized hardware and slows down real-time performance.",
+  "YOLOv10 introduces a way to train models that don't need NMS at all, while also redesigning the internal architecture to be faster and more accurate. By aligning how the model learns during training, we can create a streamlined system that is ready for deployment right out of the box."
+ ],
+ "tags": [
+  "computer vision",
+  "model efficiency",
+  "object detection",
+  "real-time"
+ ],
+ "ideas": [
+  {
+   "name": "Consistent Dual Assignments",
+   "headline": "Training with two heads to enable NMS-free inference",
+   "body": [
+    "In standard training, we use one-to-many assignment, where one object is assigned to many potential boxes. This is great for learning but creates many duplicates, requiring NMS to clean up. One-to-one assignment, where one object gets exactly one box, is NMS-free but often leads to poor training because the signal is too weak.",
+    "YOLOv10 uses both: a one-to-many head for rich supervision and a one-to-one head for final predictions. By using a consistent matching metric, the paper forces the one-to-one head to learn the same 'best' choices as the one-to-many head. During training, both heads work together; during inference, we discard the redundant one-to-many head entirely.",
+    "The paper uses this to ensure the model learns from the rich signal of many boxes but behaves like a precise, single-box predictor at test time."
+   ],
+   "analogy": "Like a student who uses a detailed textbook (one-to-many) to study, but is tested with a single, concise cheat sheet (one-to-one) that they have learned to perfectly match the textbook's logic.",
+   "check": {
+    "question": "If you removed the one-to-many head during training, what would likely happen to the model's performance?",
+    "options": [
+     "It would become faster during training.",
+     "It would struggle to learn because the supervision signal is too weak.",
+     "It would automatically stop producing duplicate boxes."
+    ],
+    "answer": 1,
+    "why": "One-to-one assignment provides less guidance than one-to-many; without the extra 'teacher' head, the model lacks the rich signal needed to converge effectively."
+   }
+  },
+  {
+   "name": "Rank-Guided Block Design",
+   "headline": "Removing redundant layers based on intrinsic rank",
+   "body": [
+    "Not all parts of a neural network are equally important. Some layers are highly redundant, meaning they perform calculations that don't add much new information. We can measure this using **intrinsic rank**, which looks at the effective dimensionality of a layer's output.",
+    "If a layer has a low rank, it's 'wasting' space. The paper identifies these redundant stages and replaces them with a Compact Inverted Block (CIB). This block uses depthwise convolutions to do the same work with far fewer parameters and computations.",
+    "By sorting stages by their rank, the paper adaptively replaces only the most redundant layers, keeping the model powerful where it needs to be and efficient where it can afford to be."
+   ],
+   "analogy": "Like a professional organizer who identifies which drawers in your house are mostly empty and replaces them with smaller, more efficient organizers to save floor space.",
+   "check": {
+    "question": "Why does the paper use intrinsic rank to guide the design rather than just replacing every block with a compact one?",
+    "options": [
+     "Because compact blocks are always faster to train.",
+     "Because replacing essential high-rank layers might hurt the model's ability to learn complex patterns.",
+     "Because intrinsic rank is a measure of how much memory the model uses."
+    ],
+    "answer": 1,
+    "why": "Replacing every layer would reduce complexity everywhere, potentially losing the capacity needed to capture important, high-dimensional features."
+   }
+  }
+ ],
+ "together": {
+  "summary": [
+   "YOLOv10 combines consistent dual assignments to remove the need for NMS with a holistic efficiency-driven architecture. By ensuring the one-to-one head is 'taught' by the one-to-many head, the model learns to be both accurate and ready for immediate deployment.",
+   "This is further refined by using intrinsic rank to prune redundant layers and replacing them with efficient blocks, ensuring that every part of the network contributes to the final result without unnecessary overhead."
+  ],
+  "steps": [
+   {
+    "title": "Dual Head Initialization",
+    "role": "model",
+    "short": "Attach a one-to-one head alongside the standard one-to-many head.",
+    "detail": "The model now has two ways to interpret features during training. Both heads share the same backbone and neck."
+   },
+   {
+    "title": "Dual Label Assignment",
+    "role": "data",
+    "short": "Assign ground-truth objects to multiple boxes for one head, one for other.",
+    "detail": "The one-to-many head gets multiple positive samples, while the one-to-one head gets only the single best match."
+   },
+   {
+    "title": "Consistent Metric Matching",
+    "role": "loss",
+    "short": "Align supervision using a shared mathematical metric.",
+    "detail": "This forces the one-to-one head to pick the same 'best' box that the one-to-many head prefers."
+   },
+   {
+    "title": "Rank-Guided Pruning",
+    "role": "model",
+    "short": "Identify low-rank layers and replace them with Compact Inverted Blocks.",
+    "detail": "This step reduces the computational redundancy in the backbone and neck stages."
+   },
+   {
+    "title": "Joint Optimization",
+    "role": "teacher",
+    "short": "Train both heads together to share learning signals.",
+    "detail": "The backbone learns from both heads, effectively distilling the one-to-many richness into the one-to-one head."
+   },
+   {
+    "title": "Inference Pruning",
+    "role": "output",
+    "short": "Discard the one-to-many head.",
+    "detail": "At test time, the model only uses the one-to-one head, making it NMS-free and faster."
+   }
+  ]
+ },
+ "built_from": {
+  "summary": "The system is built by modifying the YOLOv8 architecture, replacing its standard components with more efficient modules and changing the training objective to support NMS-free inference.",
+  "parts": [
+   {
+    "name": "YOLOv8",
+    "what_it_is": "A standard real-time object detection model.",
+    "role": "Baseline architecture for comparison and modification.",
+    "status": "fine-tuned"
+   }
+  ],
+  "training": [
+   {
+    "title": "Dual-Head Training",
+    "detail": "The model is trained from scratch using both one-to-one and one-to-many assignment heads simultaneously."
+   }
+  ]
+ },
+ "insight": {
+  "question": "Which part of the detection head was found to be more redundant, and how did the paper react?",
+  "options": [
+   "The regression head was redundant, so they made it smaller.",
+   "The classification head was redundant, so they made it smaller.",
+   "Both heads were equally redundant, so they removed both."
+  ],
+  "answer": 1,
+  "reveal": [
+   "The paper discovered that the classification head in YOLOv8-S is significantly more expensive (5.95G FLOPs) than the regression head (2.34G FLOPs). However, the regression head is actually more critical for performance.",
+   "Because the classification head was 'over-engineered' for its impact, they replaced it with a much lighter architecture, saving computation without hurting accuracy."
+  ],
+  "takeaway": "Always identify which part of your model is actually driving performance before optimizing for efficiency.",
+  "evidence": {
+   "caption": "Comparison of computational cost between heads in YOLOv8-S",
+   "unit": "G FLOPs",
+   "bars": [
+    {
+     "label": "Classification Head",
+     "value": 5.95,
+     "highlight": true
+    },
+    {
+     "label": "Regression Head",
+     "value": 2.34,
+     "highlight": false
+    }
+   ]
+  }
+ },
+ "results": {
+  "title": "YOLOv10 achieves faster inference with fewer parameters.",
+  "caption": "Latency reduction and parameter efficiency across variants",
+  "unit": "%",
+  "bars": [
+   {
+    "label": "YOLOv10-B Latency vs YOLOv9-C",
+    "value": 46,
+    "highlight": true
+   },
+   {
+    "label": "YOLOv10-B Parameters vs YOLOv9-C",
+    "value": 25,
+    "highlight": false
+   },
+   {
+    "label": "YOLOv10-M Parameters vs YOLOv9-M",
+    "value": 23,
+    "highlight": false
+   }
+  ]
+ },
+ "limits": [
+  {
+   "title": "Performance Gap",
+   "text": "Smaller models sometimes struggle to match the performance of NMS-based training because they lack the capacity to learn the more discriminative features required for NMS-free detection."
+  },
+  {
+   "title": "Scale Limitations",
+   "text": "Large-kernel convolutions provide no benefit for larger model scales because those models already have a sufficiently large receptive field."
+  }
+ ],
+ "quiz": [
+  {
+   "kind": "concept",
+   "question": "Why is NMS considered a bottleneck in real-time object detection?",
+   "options": [
+    "It requires too much training data.",
+    "It is a non-differentiable post-processing step that adds latency.",
+    "It prevents the model from learning object categories."
+   ],
+   "answer": 1,
+   "why": "NMS is a separate step that happens after the model's forward pass, making the whole system not truly 'end-to-end' and adding extra computation time."
+  },
+  {
+   "kind": "concept",
+   "question": "How does structural reparameterization help during training?",
+   "options": [
+    "It allows the model to use complex, high-performance structures during training that can be collapsed into simpler ones for inference.",
+    "It automatically deletes layers that are not needed.",
+    "It increases the number of parameters to make the model more accurate."
+   ],
+   "answer": 0,
+   "why": "It enables the use of complex training-time architectures (like extra branches) that provide better optimization, which are then mathematically merged into a simpler form for faster inference."
+  },
+  {
+   "kind": "apply",
+   "question": "If you were designing a new detector and found a specific layer had a very low intrinsic rank, what should you do?",
+   "options": [
+    "Keep it as is, because low rank means it's very important.",
+    "Replace it with a more compact block, as it is likely redundant.",
+    "Double the number of channels in that layer to increase its rank."
+   ],
+   "answer": 1,
+   "why": "Low intrinsic rank indicates that the layer's output is highly redundant, meaning a smaller, more efficient block could likely capture the same information."
+  },
+  {
+   "kind": "concept",
+   "question": "What is the primary purpose of the 'consistent matching metric' in YOLOv10?",
+   "options": [
+    "To make the one-to-one head learn the same preferences as the one-to-many head.",
+    "To speed up the training process by reducing the number of epochs.",
+    "To replace the need for a backbone network."
+   ],
+   "answer": 0,
+   "why": "By harmonizing the supervision signal between the two heads, the one-to-one head learns to predict the same 'best' boxes as the one-to-many head, reducing the supervision gap."
+  },
+  {
+   "kind": "result",
+   "question": "What happens to the performance gap between NMS-free and NMS-based training as the model size increases?",
+   "options": [
+    "The gap stays the same.",
+    "The gap increases.",
+    "The gap diminishes."
+   ],
+   "answer": 2,
+   "why": "Larger models have higher capacity and can extract more discriminative features, making the NMS-free training strategy just as effective as the traditional one."
+  },
+  {
+   "kind": "apply",
+   "question": "You have a model that is too slow. Based on the paper, which of these is a valid strategy to improve speed?",
+   "options": [
+    "Replace standard convolutions with depthwise separable convolutions in non-critical layers.",
+    "Increase the number of heads in the attention mechanism.",
+    "Add more layers to the classification head."
+   ],
+   "answer": 0,
+   "why": "Depthwise separable convolutions are a key way to reduce computational cost (FLOPs) while maintaining similar performance."
+  }
+ ],
+ "glossary": [
+  {
+   "term": "NMS-free",
+   "meaning": "A detection pipeline that does not require Non-Maximum Suppression to filter redundant boxes."
+  },
+  {
+   "term": "One-to-many assignment",
+   "meaning": "A training strategy where one ground-truth object is matched to multiple predicted anchors."
+  },
+  {
+   "term": "One-to-one assignment",
+   "meaning": "A training strategy where one ground-truth object is matched to exactly one predicted anchor."
+  },
+  {
+   "term": "Depthwise separable convolution",
+   "meaning": "A type of convolution that splits spatial and channel processing to reduce computational cost."
+  },
+  {
+   "term": "Intrinsic rank",
+   "meaning": "A measure of the effective dimensionality of a matrix, used here to identify redundant layers."
+  },
+  {
+   "term": "Compact Inverted Block (CIB)",
+   "meaning": "A custom efficient building block using depthwise and pointwise convolutions."
+  },
+  {
+   "term": "Supervision gap",
+   "meaning": "The difference in training objectives between the one-to-one and one-to-many heads."
+  }
+ ],
+ "foundations": [
+  {
+   "id": "convolution",
+   "name": "Convolution",
+   "level": "basic",
+   "one_liner": "A mathematical filter that slides over an image to extract local patterns like edges or textures.",
+   "prereqs": [],
+   "explain": [
+    "In image processing, an image is a grid of numbers representing pixel intensity. A **convolution** involves sliding a small grid of weights, called a **kernel** or **filter**, across the image.",
+    "At each position, the filter multiplies its weights by the overlapping pixels and sums them up to produce a single value in the output feature map. This process allows the model to detect specific visual features like horizontal lines or color gradients regardless of where they appear in the image."
+   ],
+   "how_it_works": [
+    {
+     "step": "Alignment",
+     "detail": "Place the kernel over a patch of the input image of the same size."
+    },
+    {
+     "step": "Element-wise multiplication",
+     "detail": "Multiply each weight in the kernel by the corresponding pixel value underneath it."
+    },
+    {
+     "step": "Summation",
+     "detail": "Add all those products together to get a single scalar value."
+    },
+    {
+     "step": "Sliding",
+     "detail": "Move the kernel one pixel to the right (or down) and repeat until the entire image is covered."
+    }
+   ],
+   "how_trained": [
+    "The kernel weights are the trainable parameters. During training, the model compares its output to the ground truth using a loss function.",
+    "Backpropagation calculates the gradient of the loss with respect to each weight in the kernel. The weights are then updated via gradient descent to make the filter better at detecting relevant features."
+   ],
+   "example": {
+    "setup": "A 3x3 image patch with values [1, 0, 1, 0, 1, 0, 1, 0, 1] and a 3x3 kernel of all 1s.",
+    "steps": [
+     "Multiply: (1*1) + (0*1) + (1*1) + (0*1) + (1*1) + (0*1) + (1*1) + (0*1) + (1*1)",
+     "Sum: 1 + 0 + 1 + 0 + 1 + 0 + 1 + 0 + 1 = 5"
+    ],
+    "result": "The output value 5 represents the strength of the feature detected by the kernel at that location."
+   },
+   "analogy": "Like using a magnifying glass with a specific pattern etched on it; you slide it over a document to highlight every time that specific shape appears.",
+   "demo_pitch": "An interactive grid where you can drag a 3x3 kernel over a 5x5 image. You should notice how changing the kernel weights makes it highlight different patterns like vertical lines versus horizontal lines.",
+   "in_this_paper": "Convolutions serve as the fundamental building blocks for the feature extraction layers in the backbone and the detection heads.",
+   "check": {
+    "question": "What happens to the output value if the kernel weights are all 0?",
+    "options": [
+     "The output will always be 0.",
+     "The output will be the sum of the input pixels.",
+     "The output will be the average of the input pixels."
+    ],
+    "answer": 0,
+    "why": "Since the output is a sum of products, if every weight is 0, every product is 0, resulting in a total sum of 0."
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/convolution.html",
+    "caption": "An interactive grid where you can drag a 3x3 kernel over a 5x5 image. You should notice how changing the kernel weights makes it highlight different patterns like vertical lines versus horizontal lines."
+   },
+   "videos": [
+    {
+     "id": "KuXjwB4LzSA",
+     "title": "But what is a convolution?",
+     "channel": "3Blue1Brown",
+     "length": "23:01",
+     "why": "Offers an intuitive visual explanation of convolution with clear geometric analogies and discrete examples."
+    },
+    {
+     "id": "QmcoPYUfbJ8",
+     "title": "What is convolution? This is the easiest way to understand",
+     "channel": "Discretised",
+     "length": "5:36",
+     "why": "Provides a quick, discrete worked explanation of how sliding kernels operate on grid data."
+    }
+   ]
+  },
+  {
+   "id": "label-assignment",
+   "name": "Label Assignment",
+   "level": "core",
+   "one_liner": "The process of deciding which model predictions correspond to which ground-truth objects during training.",
+   "prereqs": [
+    "convolution"
+   ],
+   "explain": [
+    "In object detection, the model outputs thousands of potential bounding boxes. **Label assignment** is the logic that determines which of these boxes are 'positive' (should match an object) and which are 'negative' (should be background).",
+    "Without this, the model wouldn't know which predictions to penalize or reward. A good assignment strategy ensures that the model learns to place boxes accurately around objects while ignoring empty space."
+   ],
+   "how_it_works": [
+    {
+     "step": "Prediction Generation",
+     "detail": "The model generates many candidate boxes across the image."
+    },
+    {
+     "step": "Matching Metric",
+     "detail": "Calculate a score (like Intersection-over-Union) between each candidate box and the ground-truth object."
+    },
+    {
+     "step": "Thresholding",
+     "detail": "Assign boxes with scores above a certain threshold as positive samples for that object."
+    }
+   ],
+   "how_trained": [
+    "Label assignment happens inside the training loop before the loss is calculated. The model's predictions are compared to the assigned labels.",
+    "The loss function encourages the model to make the 'positive' boxes match the ground truth coordinates and class, while suppressing the 'negative' boxes."
+   ],
+   "example": {
+    "setup": "One ground-truth object and two predicted boxes. Box A overlaps 80% with the object, Box B overlaps 10%.",
+    "steps": [
+     "Set threshold at 50% overlap.",
+     "Box A: 0.8 > 0.5, so assign as Positive.",
+     "Box B: 0.1 < 0.5, so assign as Negative."
+    ],
+    "result": "The model is trained to make Box A look like the object and Box B look like background."
+   },
+   "analogy": "A teacher grading a test: the teacher must decide which student answers correspond to which questions on the answer key before they can assign a score.",
+   "demo_pitch": "A canvas where you draw a ground-truth box and see many random predicted boxes. Use a slider to change the overlap threshold and watch which boxes turn green (positive) versus red (negative).",
+   "in_this_paper": "The paper uses dual label assignments (one-to-many and one-to-one) to provide rich supervision while removing the need for NMS.",
+   "check": {
+    "question": "Why is label assignment necessary?",
+    "options": [
+     "To increase the image resolution.",
+     "To define which predictions should be trained to match an object.",
+     "To speed up the inference time."
+    ],
+    "answer": 1,
+    "why": "The model needs to know which of its many outputs are correct (positive) and which are incorrect (negative) to calculate the training loss."
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/label-assignment.html",
+    "caption": "A canvas where you draw a ground-truth box and see many random predicted boxes. Use a slider to change the overlap threshold and watch which boxes turn green (positive) versus red (negative)."
+   }
+  },
+  {
+   "id": "non-maximum-suppression",
+   "name": "Non-Maximum Suppression (NMS)",
+   "level": "core",
+   "one_liner": "A post-processing technique that removes duplicate, overlapping bounding boxes for the same object.",
+   "prereqs": [
+    "label-assignment"
+   ],
+   "explain": [
+    "Object detectors often predict multiple boxes for the same object because many nearby pixels 'think' they see the same thing. **Non-Maximum Suppression (NMS)** is the standard way to clean this up.",
+    "It keeps the box with the highest confidence score and deletes all other boxes that overlap significantly with it, ensuring each object is only detected once."
+   ],
+   "how_it_works": [
+    {
+     "step": "Sort",
+     "detail": "Sort all predicted boxes by their confidence score from highest to lowest."
+    },
+    {
+     "step": "Select",
+     "detail": "Pick the top-scoring box and keep it as a final detection."
+    },
+    {
+     "step": "Filter",
+     "detail": "Compare the kept box with all remaining boxes; remove any that have a high overlap (e.g., IoU > 0.5)."
+    },
+    {
+     "step": "Repeat",
+     "detail": "Continue the process with the next highest-scoring box until no boxes remain."
+    }
+   ],
+   "how_trained": [
+    "NMS is not a neural network layer and is not trained. It is a deterministic algorithm applied only during inference to filter the model's raw output."
+   ],
+   "example": {
+    "setup": "Two boxes for one cat: Box A (score 0.9, overlap 0.8 with Box B), Box B (score 0.7).",
+    "steps": [
+     "Sort: Box A is first, Box B is second.",
+     "Keep Box A.",
+     "Compare: Overlap is 0.8, which is > 0.5 threshold.",
+     "Remove Box B."
+    ],
+    "result": "Only Box A remains, leaving one clean detection."
+   },
+   "analogy": "Like a committee voting on an issue: if multiple people propose the exact same idea, you only record the most confident proposal and ignore the rest.",
+   "demo_pitch": "A screen showing many overlapping boxes around an object. A slider controls the 'overlap threshold'—moving it shows how too-strict settings delete valid boxes and too-loose settings leave duplicates.",
+   "in_this_paper": "The paper aims to eliminate NMS entirely through its dual-assignment training strategy to achieve true end-to-end real-time detection.",
+   "check": {
+    "question": "What is the main purpose of NMS?",
+    "options": [
+     "To increase the confidence score of predictions.",
+     "To train the model to be more accurate.",
+     "To remove redundant, overlapping predictions."
+    ],
+    "answer": 2,
+    "why": "NMS is a filtering step used to ensure that a single object is not detected multiple times by the model."
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/non-maximum-suppression.html",
+    "caption": "A screen showing many overlapping boxes around an object. A slider controls the 'overlap threshold'—moving it shows how too-strict settings delete valid boxes and too-loose settings leave duplicates."
+   },
+   "videos": [
+    {
+     "id": "VAo84c1hQX8",
+     "title": "C4W3L07 Nonmax Suppression",
+     "channel": "DeepLearningAI",
+     "length": "8:02",
+     "why": "Andrew Ng clearly explains the core algorithm of Non-Max Suppression step-by-step with visual examples."
+    },
+    {
+     "id": "YDkjWEN8jNA",
+     "title": "Non Max Suppression Explained and PyTorch Implementation",
+     "channel": "Aladdin Persson",
+     "length": "13:13",
+     "why": "Breaks down the algorithm with clear intuition and follows up with a complete PyTorch implementation."
+    }
+   ]
+  },
+  {
+   "id": "structural-reparameterization",
+   "name": "Structural Reparameterization",
+   "level": "advanced",
+   "one_liner": "A technique where a complex training-time architecture is mathematically collapsed into a simpler inference-time architecture.",
+   "prereqs": [
+    "convolution"
+   ],
+   "explain": [
+    "Training a deep model is easier if it has multiple paths or parallel branches. However, these branches make the model slower during inference.",
+    "**Structural Reparameterization** uses linear algebra to merge these branches into a single, simpler layer after training. The model performs exactly the same math as before, but runs much faster because it has fewer operations to execute."
+   ],
+   "how_it_works": [
+    {
+     "step": "Training",
+     "detail": "Train a model with complex, multi-branch layers (e.g., a 3x3 conv plus a 1x1 conv in parallel)."
+    },
+    {
+     "step": "Algebraic Merging",
+     "detail": "Use the linearity of convolutions to add the weights of the parallel branches into a single equivalent kernel."
+    },
+    {
+     "step": "Inference",
+     "detail": "Replace the complex branches with the new, merged single layer."
+    }
+   ],
+   "how_trained": [
+    "The model is trained as a complex structure. Once training is complete, the weights are 'frozen' and the merging math is applied once to create the final, efficient production model."
+   ],
+   "example": {
+    "setup": "Two parallel 1x1 filters with weights [w1] and [w2].",
+    "steps": [
+     "Input x is processed as (x * w1) + (x * w2).",
+     "Factor out x: x * (w1 + w2).",
+     "Create new single filter: w_new = w1 + w2."
+    ],
+    "result": "The model now uses one filter (w_new) instead of two, saving computation."
+   },
+   "analogy": "Like a complex recipe that requires you to mix ingredients in three separate bowls before combining them; reparameterization is finding a way to dump everything into one bowl from the start without changing the final taste.",
+   "demo_pitch": "A visualization showing two parallel paths of math operations. A 'collapse' button shows the two paths disappearing and being replaced by one single path that yields the exact same numerical result.",
+   "in_this_paper": "It is used in large-kernel convolutions to improve optimization during training without adding any inference latency.",
+   "check": {
+    "question": "Why do we use structural reparameterization?",
+    "options": [
+     "To make the model easier to train.",
+     "To make the model faster during inference.",
+     "To increase the number of parameters in the model."
+    ],
+    "answer": 1,
+    "why": "It allows us to use complex, high-performing structures during training while collapsing them into efficient, fast structures for deployment."
+   }
+  }
+ ],
+ "date": "2026-12-22",
+ "slug": "2026-12-22-end-to-end-efficiency-in-object",
+ "model": "Gemini (gemini-flash-latest, gemini-3.1-flash-lite-preview, gemini-flash-lite-latest)",
+ "paper": {
+  "title": "YOLOv10: Real-Time End-to-End Object Detection",
+  "arxiv_id": "2405.14458",
+  "url": "https://arxiv.org/abs/2405.14458",
+  "upvotes": 0,
+  "venue": "NeurIPS",
+  "citations": 7327,
+  "authors": "Ao Wang et al."
+ },
+ "notes": {
+  "removed_numbers": 0,
+  "source": "full text",
+  "why_this_paper": "It offers an intuitive, foundational lesson on object detection, explaining why models generate duplicate bounding boxes, how Non-Maximum Suppression (NMS) works, and how dual label assignment elegantly removes NMS for real-time inference using simple numerical and spatial examples."
+ },
+ "demo": {
+  "where": "idea",
+  "index": 0,
+  "file": "demo.html",
+  "caption": "A slider that adjusts the 'matching metric' weight, showing how the one-to-one head's chosen box moves to align with the one-to-many head's best prediction."
+ },
+ "videos": [
+  {
+   "id": "2ZFJbeJXXDM",
+   "title": "Learn What Is Introduced in YOLOv10  | YOLOv10 Paper Explained",
+   "channel": "Code With Aarohi",
+   "length": "10:28",
+   "why": "Walks through the core innovations and architecture introduced in the YOLOv10 paper."
+  },
+  {
+   "id": "A6rHMzRvs98",
+   "title": "YOLOv10 Architecture Explained - A Complete Breakdown",
+   "channel": "Dr. Priyanto Hidayatullah",
+   "length": "19:18",
+   "why": "Provides a detailed breakdown of the YOLOv10 architecture and its end-to-end design."
+  }
+ ]
+}

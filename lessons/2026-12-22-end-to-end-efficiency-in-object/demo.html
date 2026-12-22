@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Consistent Dual Assignments Demo</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --text: #141414;
+    --accent: #ffe600;
+    --blue: #2f5bd3;
+    --gray: #e0e0e0;
+    --gray-text: #555555;
+  }
+  body {
+    margin: 0;
+    padding: 16px;
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 15px;
+    line-height: 1.4;
+  }
+  .container {
+    max-width: 600px;
+    margin: 0 auto;
+  }
+  h1 {
+    font-size: 18px;
+    margin: 0 0 4px 0;
+  }
+  .subtitle {
+    font-size: 14px;
+    color: var(--gray-text);
+    margin: 0 0 16px 0;
+  }
+  .card {
+    background: #fafafa;
+    border: 1px solid var(--gray);
+    border-radius: 8px;
+    padding: 16px;
+    margin-bottom: 12px;
+  }
+  .control-group {
+    margin-bottom: 12px;
+  }
+  label {
+    display: flex;
+    justify-content: space-between;
+    font-weight: 600;
+    margin-bottom: 6px;
+    font-size: 14px;
+  }
+  input[type=range] {
+    width: 100%;
+    cursor: pointer;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    background: #ffffff;
+    border: 1px solid var(--gray);
+    border-radius: 6px;
+  }
+  .readout {
+    margin-top: 10px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text);
+    background: #f0f4ff;
+    border-left: 4px solid var(--blue);
+    padding: 8px 12px;
+    border-radius: 0 4px 4px 0;
+  }
+  .legend {
+    display: flex;
+    gap: 16px;
+    font-size: 13px;
+    margin-top: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <h1>Consistent Dual Assignments (YOLOv10)</h1>
+  <div class="subtitle">Drag the slider to align the One-to-One head with the One-to-Many supervisor.</div>
+
+  <div class="card">
+    <div class="control-group">
+      <label for="metricWeight">
+        <span>Consistency Metric Weight ($\alpha$)</span>
+        <span id="weightVal">0.00</span>
+      </label>
+      <input type="range" id="metricWeight" min="0" max="1" step="0.05" value="0.0">
+    </div>
+
+    <canvas id="simCanvas" width="560" height="260"></canvas>
+
+    <div class="legend">
+      <div class="legend-item"><div class="dot" style="background:var(--blue);"></div> One-to-Many Head (Rich Gradients)</div>
+      <div class="legend-item"><div class="dot" style="background:#e6b800; border: 2px solid #141414;"></div> One-to-One Head (NMS-free Target)</div>
+      <div class="legend-item"><div class="dot" style="background:#ff4d4d;"></div> True Object Location</div>
+    </div>
+
+    <div class="readout" id="readoutText">
+      At weight 0.0, the One-to-One head drifts independently, causing poor training signals.
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  const canvas = document.getElementById('simCanvas');
+  const ctx = canvas.getContext('2d');
+  const slider = document.getElementById('metricWeight');
+  const weightVal = document.getElementById('weightVal');
+  const readout = document.getElementById('readoutText');
+
+  // Object & Head positions in a 2D coordinate space mapped to canvas
+  const obj = { x: 280, y: 130, label: "True Object (Cat)" };
+  
+  // One-to-Many head creates multiple guesses, best one is fixed near object
+  const manyBox = { x: 285, y: 125, label: "One-to-Many Best Box" };
+
+  function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    const alpha = parseFloat(slider.value);
+    weightVal.textContent = alpha.toFixed(2);
+
+    // Calculate One-to-One box position interpolating from random drift to ManyBox position
+    // Base unguided drift position (e.g., stuck off-center)
+    const driftX = 120;
+    const driftY = 200;
+    
+    // Interpolate based on consistency weight alpha
+    const oneX = driftX + (manyBox.x - driftX) * alpha;
+    const oneY = driftY + (manyBox.y - driftY) * alpha;
+
+    // Draw grid lines for context
+    ctx.strokeStyle = "#f0f0f0";
+    ctx.lineWidth = 1;
+    for (let x = 0; x < canvas.width; x += 40) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+    }
+    for (let y = 0; y < canvas.height; y += 40) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+    }
+
+    // Draw connection line if alpha > 0
+    if (alpha > 0.05) {
+      ctx.strokeStyle = "#ffe600";
+      ctx.setLineDash([4, 4]);
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(manyBox.x, manyBox.y);
+      ctx.lineTo(oneX, oneY);
+      ctx.stroke();
+      ctx.setLineDash([]); // reset
+    }
+
+    // Draw One-to-Many Box (Blue)
+    ctx.strokeStyle = "#2f5bd3";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(manyBox.x - 35, manyBox.y - 35, 70, 70);
+    ctx.fillStyle = "#2f5bd3";
+    ctx.font = "12px system-ui";
+    ctx.fillText("1-to-Many (Supervisor)", manyBox.x - 65, manyBox.y - 42);
+
+    // Draw One-to-One Box (Yellow / Accent)
+    ctx.strokeStyle = "#141414";
+    ctx.fillStyle = "rgba(255, 230, 0, 0.4)";
+    ctx.lineWidth = 2;
+    ctx.fillRect(oneX - 30, oneY - 30, 60, 60);
+    ctx.strokeRect(oneX - 30, oneY - 30, 60, 60);
+    ctx.fillStyle = "#141414";
+    ctx.font = "bold 12px system-ui";
+    ctx.fillText("1-to-1 (Inference Head)", oneX - 65, oneY + 48);
+
+    // Draw True Object center
+    ctx.fillStyle = "#ff4d4d";
+    ctx.beginPath();
+    ctx.arc(obj.x, obj.y, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#141414";
+    ctx.font = "12px system-ui";
+    ctx.fillText("Target", obj.x + 10, obj.y + 4);
+
+    // Update dynamic explanation text
+    if (alpha === 0) {
+      readout.textContent = "At weight 0.0, the One-to-One head receives weak/conflicting signals and wanders off target.";
+    } else if (alpha < 0.5) {
+      readout.textContent = `At weight ${alpha.toFixed(2)}, partial consistency pulls the prediction closer, but alignment is still loose.`;
+    } else if (alpha < 1.0) {
+      readout.textContent = `At weight ${alpha.toFixed(2)}, strong alignment forces the 1-to-1 head to mimic the 1-to-many optimal choice.`;
+    } else {
+      readout.textContent = "At weight 1.0, perfect consistency is achieved! The 1-to-1 head mirrors the supervisor exactly, enabling NMS-free inference.";
+    }
+  }
+
+  slider.addEventListener('input', draw);
+  draw(); // Initial render
+})();
+</script>
+
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

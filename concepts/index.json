@@ -93,6 +93,87 @@
   ]
  },
  {
+  "id": "convolution",
+  "name": "Convolution",
+  "level": "basic",
+  "one_liner": "A mathematical filter that slides over an image to extract local patterns like edges or textures.",
+  "prereqs": [],
+  "explain": [
+   "In image processing, an image is a grid of numbers representing pixel intensity. A **convolution** involves sliding a small grid of weights, called a **kernel** or **filter**, across the image.",
+   "At each position, the filter multiplies its weights by the overlapping pixels and sums them up to produce a single value in the output feature map. This process allows the model to detect specific visual features like horizontal lines or color gradients regardless of where they appear in the image."
+  ],
+  "how_it_works": [
+   {
+    "step": "Alignment",
+    "detail": "Place the kernel over a patch of the input image of the same size."
+   },
+   {
+    "step": "Element-wise multiplication",
+    "detail": "Multiply each weight in the kernel by the corresponding pixel value underneath it."
+   },
+   {
+    "step": "Summation",
+    "detail": "Add all those products together to get a single scalar value."
+   },
+   {
+    "step": "Sliding",
+    "detail": "Move the kernel one pixel to the right (or down) and repeat until the entire image is covered."
+   }
+  ],
+  "how_trained": [
+   "The kernel weights are the trainable parameters. During training, the model compares its output to the ground truth using a loss function.",
+   "Backpropagation calculates the gradient of the loss with respect to each weight in the kernel. The weights are then updated via gradient descent to make the filter better at detecting relevant features."
+  ],
+  "example": {
+   "setup": "A 3x3 image patch with values [1, 0, 1, 0, 1, 0, 1, 0, 1] and a 3x3 kernel of all 1s.",
+   "steps": [
+    "Multiply: (1*1) + (0*1) + (1*1) + (0*1) + (1*1) + (0*1) + (1*1) + (0*1) + (1*1)",
+    "Sum: 1 + 0 + 1 + 0 + 1 + 0 + 1 + 0 + 1 = 5"
+   ],
+   "result": "The output value 5 represents the strength of the feature detected by the kernel at that location."
+  },
+  "analogy": "Like using a magnifying glass with a specific pattern etched on it; you slide it over a document to highlight every time that specific shape appears.",
+  "check": {
+   "question": "What happens to the output value if the kernel weights are all 0?",
+   "options": [
+    "The output will always be 0.",
+    "The output will be the sum of the input pixels.",
+    "The output will be the average of the input pixels."
+   ],
+   "answer": 0,
+   "why": "Since the output is a sum of products, if every weight is 0, every product is 0, resulting in a total sum of 0."
+  },
+  "demo_pitch": "An interactive grid where you can drag a 3x3 kernel over a 5x5 image. You should notice how changing the kernel weights makes it highlight different patterns like vertical lines versus horizontal lines.",
+  "first_seen": "2026-12-22-end-to-end-efficiency-in-object",
+  "lessons": [
+   {
+    "slug": "2026-12-22-end-to-end-efficiency-in-object",
+    "date": "2026-12-22",
+    "title": "End-to-End Efficiency in Object Detection",
+    "in_this_paper": "Convolutions serve as the fundamental building blocks for the feature extraction layers in the backbone and the detection heads."
+   }
+  ],
+  "demo": "demos/convolution.html",
+  "demo_caption": "An interactive grid where you can drag a 3x3 kernel over a 5x5 image. You should notice how changing the kernel weights makes it highlight different patterns like vertical lines versus horizontal lines.",
+  "videos_checked": "2026-12-22",
+  "videos": [
+   {
+    "id": "KuXjwB4LzSA",
+    "title": "But what is a convolution?",
+    "channel": "3Blue1Brown",
+    "length": "23:01",
+    "why": "Offers an intuitive visual explanation of convolution with clear geometric analogies and discrete examples."
+   },
+   {
+    "id": "QmcoPYUfbJ8",
+    "title": "What is convolution? This is the easiest way to understand",
+    "channel": "Discretised",
+    "length": "5:36",
+    "why": "Provides a quick, discrete worked explanation of how sliding kernels operate on grid data."
+   }
+  ]
+ },
+ {
   "id": "cross-attention",
   "name": "Cross-Attention",
   "level": "core",
@@ -786,6 +867,70 @@
   ]
  },
  {
+  "id": "label-assignment",
+  "name": "Label Assignment",
+  "level": "core",
+  "one_liner": "The process of deciding which model predictions correspond to which ground-truth objects during training.",
+  "prereqs": [
+   "convolution"
+  ],
+  "explain": [
+   "In object detection, the model outputs thousands of potential bounding boxes. **Label assignment** is the logic that determines which of these boxes are 'positive' (should match an object) and which are 'negative' (should be background).",
+   "Without this, the model wouldn't know which predictions to penalize or reward. A good assignment strategy ensures that the model learns to place boxes accurately around objects while ignoring empty space."
+  ],
+  "how_it_works": [
+   {
+    "step": "Prediction Generation",
+    "detail": "The model generates many candidate boxes across the image."
+   },
+   {
+    "step": "Matching Metric",
+    "detail": "Calculate a score (like Intersection-over-Union) between each candidate box and the ground-truth object."
+   },
+   {
+    "step": "Thresholding",
+    "detail": "Assign boxes with scores above a certain threshold as positive samples for that object."
+   }
+  ],
+  "how_trained": [
+   "Label assignment happens inside the training loop before the loss is calculated. The model's predictions are compared to the assigned labels.",
+   "The loss function encourages the model to make the 'positive' boxes match the ground truth coordinates and class, while suppressing the 'negative' boxes."
+  ],
+  "example": {
+   "setup": "One ground-truth object and two predicted boxes. Box A overlaps 80% with the object, Box B overlaps 10%.",
+   "steps": [
+    "Set threshold at 50% overlap.",
+    "Box A: 0.8 > 0.5, so assign as Positive.",
+    "Box B: 0.1 < 0.5, so assign as Negative."
+   ],
+   "result": "The model is trained to make Box A look like the object and Box B look like background."
+  },
+  "analogy": "A teacher grading a test: the teacher must decide which student answers correspond to which questions on the answer key before they can assign a score.",
+  "check": {
+   "question": "Why is label assignment necessary?",
+   "options": [
+    "To increase the image resolution.",
+    "To define which predictions should be trained to match an object.",
+    "To speed up the inference time."
+   ],
+   "answer": 1,
+   "why": "The model needs to know which of its many outputs are correct (positive) and which are incorrect (negative) to calculate the training loss."
+  },
+  "demo_pitch": "A canvas where you draw a ground-truth box and see many random predicted boxes. Use a slider to change the overlap threshold and watch which boxes turn green (positive) versus red (negative).",
+  "first_seen": "2026-12-22-end-to-end-efficiency-in-object",
+  "lessons": [
+   {
+    "slug": "2026-12-22-end-to-end-efficiency-in-object",
+    "date": "2026-12-22",
+    "title": "End-to-End Efficiency in Object Detection",
+    "in_this_paper": "The paper uses dual label assignments (one-to-many and one-to-one) to provide rich supervision while removing the need for NMS."
+   }
+  ],
+  "demo": "demos/label-assignment.html",
+  "demo_caption": "A canvas where you draw a ground-truth box and see many random predicted boxes. Use a slider to change the overlap threshold and watch which boxes turn green (positive) versus red (negative).",
+  "videos_checked": "2026-12-22"
+ },
+ {
   "id": "latent-autoencoder",
   "name": "Latent Autoencoders",
   "level": "basic",
@@ -1034,6 +1179,90 @@
     "channel": "Kevin Wood | Robotics & AI",
     "length": "13:33",
     "why": "Breaks down modern foundation depth models like Depth Anything V2 with live visual output demonstrations."
+   }
+  ]
+ },
+ {
+  "id": "non-maximum-suppression",
+  "name": "Non-Maximum Suppression (NMS)",
+  "level": "core",
+  "one_liner": "A post-processing technique that removes duplicate, overlapping bounding boxes for the same object.",
+  "prereqs": [
+   "label-assignment"
+  ],
+  "explain": [
+   "Object detectors often predict multiple boxes for the same object because many nearby pixels 'think' they see the same thing. **Non-Maximum Suppression (NMS)** is the standard way to clean this up.",
+   "It keeps the box with the highest confidence score and deletes all other boxes that overlap significantly with it, ensuring each object is only detected once."
+  ],
+  "how_it_works": [
+   {
+    "step": "Sort",
+    "detail": "Sort all predicted boxes by their confidence score from highest to lowest."
+   },
+   {
+    "step": "Select",
+    "detail": "Pick the top-scoring box and keep it as a final detection."
+   },
+   {
+    "step": "Filter",
+    "detail": "Compare the kept box with all remaining boxes; remove any that have a high overlap (e.g., IoU > 0.5)."
+   },
+   {
+    "step": "Repeat",
+    "detail": "Continue the process with the next highest-scoring box until no boxes remain."
+   }
+  ],
+  "how_trained": [
+   "NMS is not a neural network layer and is not trained. It is a deterministic algorithm applied only during inference to filter the model's raw output."
+  ],
+  "example": {
+   "setup": "Two boxes for one cat: Box A (score 0.9, overlap 0.8 with Box B), Box B (score 0.7).",
+   "steps": [
+    "Sort: Box A is first, Box B is second.",
+    "Keep Box A.",
+    "Compare: Overlap is 0.8, which is > 0.5 threshold.",
+    "Remove Box B."
+   ],
+   "result": "Only Box A remains, leaving one clean detection."
+  },
+  "analogy": "Like a committee voting on an issue: if multiple people propose the exact same idea, you only record the most confident proposal and ignore the rest.",
+  "check": {
+   "question": "What is the main purpose of NMS?",
+   "options": [
+    "To increase the confidence score of predictions.",
+    "To train the model to be more accurate.",
+    "To remove redundant, overlapping predictions."
+   ],
+   "answer": 2,
+   "why": "NMS is a filtering step used to ensure that a single object is not detected multiple times by the model."
+  },
+  "demo_pitch": "A screen showing many overlapping boxes around an object. A slider controls the 'overlap threshold'—moving it shows how too-strict settings delete valid boxes and too-loose settings leave duplicates.",
+  "first_seen": "2026-12-22-end-to-end-efficiency-in-object",
+  "lessons": [
+   {
+    "slug": "2026-12-22-end-to-end-efficiency-in-object",
+    "date": "2026-12-22",
+    "title": "End-to-End Efficiency in Object Detection",
+    "in_this_paper": "The paper aims to eliminate NMS entirely through its dual-assignment training strategy to achieve true end-to-end real-time detection."
+   }
+  ],
+  "demo": "demos/non-maximum-suppression.html",
+  "demo_caption": "A screen showing many overlapping boxes around an object. A slider controls the 'overlap threshold'—moving it shows how too-strict settings delete valid boxes and too-loose settings leave duplicates.",
+  "videos_checked": "2026-12-22",
+  "videos": [
+   {
+    "id": "VAo84c1hQX8",
+    "title": "C4W3L07 Nonmax Suppression",
+    "channel": "DeepLearningAI",
+    "length": "8:02",
+    "why": "Andrew Ng clearly explains the core algorithm of Non-Max Suppression step-by-step with visual examples."
+   },
+   {
+    "id": "YDkjWEN8jNA",
+    "title": "Non Max Suppression Explained and PyTorch Implementation",
+    "channel": "Aladdin Persson",
+    "length": "13:13",
+    "why": "Breaks down the algorithm with clear intuition and follows up with a complete PyTorch implementation."
    }
   ]
  },
@@ -1364,6 +1593,67 @@
    }
   ],
   "videos_checked": "2026-12-21"
+ },
+ {
+  "id": "structural-reparameterization",
+  "name": "Structural Reparameterization",
+  "level": "advanced",
+  "one_liner": "A technique where a complex training-time architecture is mathematically collapsed into a simpler inference-time architecture.",
+  "prereqs": [
+   "convolution"
+  ],
+  "explain": [
+   "Training a deep model is easier if it has multiple paths or parallel branches. However, these branches make the model slower during inference.",
+   "**Structural Reparameterization** uses linear algebra to merge these branches into a single, simpler layer after training. The model performs exactly the same math as before, but runs much faster because it has fewer operations to execute."
+  ],
+  "how_it_works": [
+   {
+    "step": "Training",
+    "detail": "Train a model with complex, multi-branch layers (e.g., a 3x3 conv plus a 1x1 conv in parallel)."
+   },
+   {
+    "step": "Algebraic Merging",
+    "detail": "Use the linearity of convolutions to add the weights of the parallel branches into a single equivalent kernel."
+   },
+   {
+    "step": "Inference",
+    "detail": "Replace the complex branches with the new, merged single layer."
+   }
+  ],
+  "how_trained": [
+   "The model is trained as a complex structure. Once training is complete, the weights are 'frozen' and the merging math is applied once to create the final, efficient production model."
+  ],
+  "example": {
+   "setup": "Two parallel 1x1 filters with weights [w1] and [w2].",
+   "steps": [
+    "Input x is processed as (x * w1) + (x * w2).",
+    "Factor out x: x * (w1 + w2).",
+    "Create new single filter: w_new = w1 + w2."
+   ],
+   "result": "The model now uses one filter (w_new) instead of two, saving computation."
+  },
+  "analogy": "Like a complex recipe that requires you to mix ingredients in three separate bowls before combining them; reparameterization is finding a way to dump everything into one bowl from the start without changing the final taste.",
+  "check": {
+   "question": "Why do we use structural reparameterization?",
+   "options": [
+    "To make the model easier to train.",
+    "To make the model faster during inference.",
+    "To increase the number of parameters in the model."
+   ],
+   "answer": 1,
+   "why": "It allows us to use complex, high-performing structures during training while collapsing them into efficient, fast structures for deployment."
+  },
+  "demo_pitch": "A visualization showing two parallel paths of math operations. A 'collapse' button shows the two paths disappearing and being replaced by one single path that yields the exact same numerical result.",
+  "first_seen": "2026-12-22-end-to-end-efficiency-in-object",
+  "lessons": [
+   {
+    "slug": "2026-12-22-end-to-end-efficiency-in-object",
+    "date": "2026-12-22",
+    "title": "End-to-End Efficiency in Object Detection",
+    "in_this_paper": "It is used in large-kernel convolutions to improve optimization during training without adding any inference latency."
+   }
+  ],
+  "videos_checked": "2026-12-22"
  },
  {
   "id": "transformer-attention",

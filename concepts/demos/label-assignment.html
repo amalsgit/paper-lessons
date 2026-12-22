@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Label Assignment Demo</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --text: #141414;
+    --accent: #ffe600;
+    --blue: #2f5bd3;
+    --red: #d93838;
+    --green: #28a745;
+    --border: #cccccc;
+  }
+  body {
+    margin: 0;
+    padding: 16px;
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 15px;
+    line-height: 1.4;
+  }
+  .container {
+    max-width: 540px;
+    margin: 0 auto;
+  }
+  h1 {
+    font-size: 18px;
+    margin: 0 0 4px 0;
+  }
+  .instruction {
+    font-size: 14px;
+    color: #444;
+    margin-bottom: 12px;
+  }
+  .controls {
+    background: #f9f9f9;
+    border: 1px solid var(--border);
+    padding: 10px 12px;
+    border-radius: 6px;
+    margin-bottom: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .control-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  label {
+    font-weight: 600;
+    font-size: 14px;
+  }
+  input[type="range"] {
+    width: 60%;
+    cursor: pointer;
+  }
+  .canvas-wrap {
+    position: relative;
+    width: 100%;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+    background: #fafafa;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    touch-action: none;
+  }
+  .readout {
+    margin-top: 8px;
+    padding: 8px 10px;
+    background: #f4f6fc;
+    border-left: 4px solid var(--blue);
+    font-size: 14px;
+    border-radius: 0 4px 4px 0;
+  }
+  .legend {
+    display: flex;
+    gap: 12px;
+    margin-top: 8px;
+    font-size: 13px;
+    flex-wrap: wrap;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <h1>Label Assignment in Object Detection</h1>
+  <div class="instruction">Drag/click to move the target (Yellow). Adjust threshold to assign predictions.</div>
+
+  <div class="controls">
+    <div class="control-row">
+      <label for="threshSlider">IoU Threshold: <span id="threshVal">0.30</span></label>
+      <input type="range" id="threshSlider" min="0.05" max="0.70" step="0.05" value="0.30">
+    </div>
+  </div>
+
+  <div class="canvas-wrap">
+    <canvas id="simCanvas" width="500" height="320"></canvas>
+  </div>
+
+  <div class="legend">
+    <div class="legend-item"><div class="dot" style="background:var(--accent)"></div> Ground-Truth Target</div>
+    <div class="legend-item"><div class="dot" style="background:var(--green)"></div> Positive (Match)</div>
+    <div class="legend-item"><div class="dot" style="background:var(--red)"></div> Negative (Background)</div>
+  </div>
+
+  <div class="readout" id="readoutText">
+    Loading simulation...
+  </div>
+</div>
+
+<script>
+(function() {
+  const canvas = document.getElementById('simCanvas');
+  const ctx = canvas.getContext('2d');
+  const slider = document.getElementById('threshSlider');
+  const threshVal = document.getElementById('threshVal');
+  const readoutText = document.getElementById('readoutText');
+
+  // Simulation state
+  const gtBox = { x: 180, y: 100, w: 120, h: 120 };
+  let predictions = [];
+  let isDragging = false;
+
+  // Generate fixed random candidate boxes across the image
+  function initPredictions() {
+    predictions = [];
+    const sizes = [50, 80, 110, 140, 160];
+    // Seeded pseudo-random layout for stability
+    let cx = 60, cy = 60;
+    for (let i = 0; i < 18; i++) {
+      let w = sizes[i % sizes.length];
+      let h = sizes[(i + 2) % sizes.length];
+      let x = (cx * 37) % (canvas.width - w);
+      let y = (cy * 53) % (canvas.height - h);
+      predictions.push({ x, y, w, h });
+      cx += 75;
+      cy += 55;
+    }
+  }
+
+  // Calculate Intersection over Union (IoU)
+  function getIoU(boxA, boxB) {
+    let xA = Math.max(boxA.x, boxB.x);
+    let yA = Math.max(boxA.y, boxB.y);
+    let xB = Math.min(boxA.x + boxA.w, boxB.x + boxB.w);
+    let yB = Math.min(boxA.y + boxA.h, boxB.y + boxB.h);
+
+    let interArea = Math.max(0, xB - xA) * Math.max(0, yB - yA);
+    if (interArea === 0) return 0;
+
+    let boxAArea = boxA.w * boxA.h;
+    let boxBArea = boxB.w * boxB.h;
+
+    return interArea / (boxAArea + boxBArea - interArea);
+  }
+
+  function update() {
+    const threshold = parseFloat(slider.value);
+    threshVal.textContent = threshold.toFixed(2);
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    let positiveCount = 0;
+    let evaluated = predictions.map(pred => {
+      let iou = getIoU(gtBox, pred);
+      let isPos = iou >= threshold;
+      if (isPos) positiveCount++;
+      return { pred, iou, isPos };
+    });
+
+    // Draw predictions
+    evaluated.forEach(({ pred, iou, isPos }) => {
+      ctx.beginPath();
+      ctx.rect(pred.x, pred.y, pred.w, pred.h);
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = isPos ? 'var(--green)' : 'var(--red)';
+      ctx.fillStyle = isPos ? 'rgba(40, 167, 69, 0.12)' : 'rgba(217, 56, 56, 0.04)';
+      ctx.fill();
+      ctx.stroke();
+
+      // Show IoU score on box if it's large enough
+      if (pred.w > 45 && pred.h > 25) {
+        ctx.fillStyle = isPos ? '#155724' : '#721c24';
+        ctx.font = '11px system-ui';
+        ctx.fillText(iou.toFixed(2), pred.x + 4, pred.y + 14);
+      }
+    });
+
+    // Draw Ground-Truth Box
+    ctx.beginPath();
+    ctx.rect(gtBox.x, gtBox.y, gtBox.w, gtBox.h);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#d4be00'; // darker yellow for contrast
+    ctx.fillStyle = 'rgba(255, 230, 0, 0.2)';
+    ctx.fill();
+    ctx.stroke();
+
+    // GT Label
+    ctx.fillStyle = '#141414';
+    ctx.font = 'bold 12px system-ui';
+    ctx.fillText("Ground Truth", gtBox.x + 6, gtBox.y + 18);
+
+    // Live Readout Sentence
+    readoutText.textContent = `At threshold ${threshold.toFixed(2)}, ${positiveCount} out of ${predictions.length} candidate boxes overlap enough to be assigned as positive training targets.`;
+  }
+
+  // Interactivity: Drag ground truth box
+  function getCanvasPos(e) {
+    const rect = canvas.getBoundingClientRect();
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    return {
+      x: (clientX - rect.left) * (canvas.width / rect.width),
+      y: (clientY - rect.top) * (canvas.height / rect.height)
+    };
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    const pos = getCanvasPos(e);
+    if (pos.x >= gtBox.x && pos.x <= gtBox.x + gtBox.w &&
+        pos.y >= gtBox.y && pos.y <= gtBox.y + gtBox.h) {
+      isDragging = true;
+      canvas.setPointerCapture(e.pointerId);
+    }
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!isDragging) return;
+    const pos = getCanvasPos(e);
+    gtBox.x = Math.max(0, Math.min(canvas.width - gtBox.w, pos.x - gtBox.w / 2));
+    gtBox.y = Math.max(0, Math.min(canvas.height - gtBox.h, pos.y - gtBox.h / 2));
+    update();
+  });
+
+  canvas.addEventListener('pointerup', (e) => {
+    isDragging = false;
+    try { canvas.releasePointerCapture(e.pointerId); } catch(err) {}
+  });
+
+  slider.addEventListener('input', update);
+
+  // Initialize and run
+  initPredictions();
+  update();
+})();
+</script>
+
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

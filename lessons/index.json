@@ -400,5 +400,58 @@
       "promptable-segmentation",
       "streaming-video-memory"
     ]
+  },
+  {
+    "slug": "2026-12-22-end-to-end-efficiency-in-object",
+    "date": "2026-12-22",
+    "path": "lessons/2026-12-22-end-to-end-efficiency-in-object/",
+    "title": "End-to-End Efficiency in Object Detection",
+    "subtitle": "Learn how to remove post-processing bottlenecks by aligning training objectives and streamlining model architecture.",
+    "paper_title": "YOLOv10: Real-Time End-to-End Object Detection",
+    "arxiv_id": "2405.14458",
+    "minutes": 25,
+    "tags": [
+      "computer vision",
+      "model efficiency",
+      "object detection",
+      "real-time"
+    ],
+    "model": "Gemini (gemini-flash-latest, gemini-3.1-flash-lite-preview, gemini-flash-lite-latest)",
+    "glossary": [
+      {
+        "term": "NMS-free",
+        "meaning": "A detection pipeline that does not require Non-Maximum Suppression to filter redundant boxes."
+      },
+      {
+        "term": "One-to-many assignment",
+        "meaning": "A training strategy where one ground-truth object is matched to multiple predicted anchors."
+      },
+      {
+        "term": "One-to-one assignment",
+        "meaning": "A training strategy where one ground-truth object is matched to exactly one predicted anchor."
+      },
+      {
+        "term": "Depthwise separable convolution",
+        "meaning": "A type of convolution that splits spatial and channel processing to reduce computational cost."
+      },
+      {
+        "term": "Intrinsic rank",
+        "meaning": "A measure of the effective dimensionality of a matrix, used here to identify redundant layers."
+      },
+      {
+        "term": "Compact Inverted Block (CIB)",
+        "meaning": "A custom efficient building block using depthwise and pointwise convolutions."
+      },
+      {
+        "term": "Supervision gap",
+        "meaning": "The difference in training objectives between the one-to-one and one-to-many heads."
+      }
+    ],
+    "concepts": [
+      "convolution",
+      "label-assignment",
+      "non-maximum-suppression",
+      "structural-reparameterization"
+    ]
   }
 ]

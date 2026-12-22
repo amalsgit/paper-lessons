@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>End-to-End Efficiency in Object Detection</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/site.css">
+<link rel="stylesheet" href="../../assets/katex/katex.min.css">
+<script src="../../assets/katex/katex.min.js"></script>
+</head>
+<body>
+<nav class="top" aria-label="Lesson sections"><div class="scroll" id="nav"></div></nav>
+<main id="main"><p class="band">Loading lesson…</p></main>
+<script id="data" type="application/json">{
+ "title": "End-to-End Efficiency in Object Detection",
+ "subtitle": "Learn how to remove post-processing bottlenecks by aligning training objectives and streamlining model architecture.",
+ "minutes": 25,
+ "intro": [
+  "Traditional object detectors rely on a post-processing step called Non-Maximum Suppression (NMS) to filter out duplicate boxes. This step is a bottleneck because it is hard to run efficiently on specialized hardware and slows down real-time performance.",
+  "YOLOv10 introduces a way to train models that don't need NMS at all, while also redesigning the internal architecture to be faster and more accurate. By aligning how the model learns during training, we can create a streamlined system that is ready for deployment right out of the box."
+ ],
+ "tags": [
+  "computer vision",
+  "model efficiency",
+  "object detection",
+  "real-time"
+ ],
+ "ideas": [
+  {
+   "name": "Consistent Dual Assignments",
+   "headline": "Training with two heads to enable NMS-free inference",
+   "body": [
+    "In standard training, we use one-to-many assignment, where one object is assigned to many potential boxes. This is great for learning but creates many duplicates, requiring NMS to clean up. One-to-one assignment, where one object gets exactly one box, is NMS-free but often leads to poor training because the signal is too weak.",
+    "YOLOv10 uses both: a one-to-many head for rich supervision and a one-to-one head for final predictions. By using a consistent matching metric, the paper forces the one-to-one head to learn the same 'best' choices as the one-to-many head. During training, both heads work together; during inference, we discard the redundant one-to-many head entirely.",
+    "The paper uses this to ensure the model learns from the rich signal of many boxes but behaves like a precise, single-box predictor at test time."
+   ],
+   "analogy": "Like a student who uses a detailed textbook (one-to-many) to study, but is tested with a single, concise cheat sheet (one-to-one) that they have learned to perfectly match the textbook's logic.",
+   "check": {
+    "question": "If you removed the one-to-many head during training, what would likely happen to the model's performance?",
+    "options": [
+     "It would become faster during training.",
+     "It would struggle to learn because the supervision signal is too weak.",
+     "It would automatically stop producing duplicate boxes."
+    ],
+    "answer": 1,
+    "why": "One-to-one assignment provides less guidance than one-to-many; without the extra 'teacher' head, the model lacks the rich signal needed to converge effectively."
+   }
+  },
+  {
+   "name": "Rank-Guided Block Design",
+   "headline": "Removing redundant layers based on intrinsic rank",
+   "body": [
+    "Not all parts of a neural network are equally important. Some layers are highly redundant, meaning they perform calculations that don't add much new information. We can measure this using **intrinsic rank**, which looks at the effective dimensionality of a layer's output.",
+    "If a layer has a low rank, it's 'wasting' space. The paper identifies these redundant stages and replaces them with a Compact Inverted Block (CIB). This block uses depthwise convolutions to do the same work with far fewer parameters and computations.",
+    "By sorting stages by their rank, the paper adaptively replaces only the most redundant layers, keeping the model powerful where it needs to be and efficient where it can afford to be."
+   ],
+   "analogy": "Like a professional organizer who identifies which drawers in your house are mostly empty and replaces them with smaller, more efficient organizers to save floor space.",
+   "check": {
+    "question": "Why does the paper use intrinsic rank to guide the design rather than just replacing every block with a compact one?",
+    "options": [
+     "Because compact blocks are always faster to train.",
+     "Because replacing essential high-rank layers might hurt the model's ability to learn complex patterns.",
+     "Because intrinsic rank is a measure of how much memory the model uses."
+    ],
+    "answer": 1,
+    "why": "Replacing every layer would reduce complexity everywhere, potentially losing the capacity needed to capture important, high-dimensional features."
+   }
+  }
+ ],
+ "together": {
+  "summary": [
+   "YOLOv10 combines consistent dual assignments to remove the need for NMS with a holistic efficiency-driven architecture. By ensuring the one-to-one head is 'taught' by the one-to-many head, the model learns to be both accurate and ready for immediate deployment.",
+   "This is further refined by using intrinsic rank to prune redundant layers and replacing them with efficient blocks, ensuring that every part of the network contributes to the final result without unnecessary overhead."
+  ],
+  "steps": [
+   {
+    "title": "Dual Head Initialization",
+    "role": "model",
+    "short": "Attach a one-to-one head alongside the standard one-to-many head.",
+    "detail": "The model now has two ways to interpret features during training. Both heads share the same backbone and neck."
+   },
+   {
+    "title": "Dual Label Assignment",
+    "role": "data",
+    "short": "Assign ground-truth objects to multiple boxes for one head, one for other.",
+    "detail": "The one-to-many head gets multiple positive samples, while the one-to-one head gets only the single best match."
+   },
+   {
+    "title": "Consistent Metric Matching",
+    "role": "loss",
+    "short": "Align supervision using a shared mathematical metric.",
+    "detail": "This forces the one-to-one head to pick the same 'best' box that the one-to-many head prefers."
+   },
+   {
+    "title": "Rank-Guided Pruning",
+    "role": "model",
+    "short": "Identify low-rank layers and replace them with Compact Inverted Blocks.",
+    "detail": "This step reduces the computational redundancy in the backbone and neck stages."
+   },
+   {
+    "title": "Joint Optimization",
+    "role": "teacher",
+    "short": "Train both heads together to share learning signals.",
+    "detail": "The backbone learns from both heads, effectively distilling the one-to-many richness into the one-to-one head."
+   },
+   {
+    "title": "Inference Pruning",
+    "role": "output",
+    "short": "Discard the one-to-many head.",
+    "detail": "At test time, the model only uses the one-to-one head, making it NMS-free and faster."
+   }
+  ]
+ },
+ "built_from": {
+  "summary": "The system is built by modifying the YOLOv8 architecture, replacing its standard components with more efficient modules and changing the training objective to support NMS-free inference.",
+  "parts": [
+   {
+    "name": "YOLOv8",
+    "what_it_is": "A standard real-time object detection model.",
+    "role": "Baseline architecture for comparison and modification.",
+    "status": "fine-tuned"
+   }
+  ],
+  "training": [
+   {
+    "title": "Dual-Head Training",
+    "detail": "The model is trained from scratch using both one-to-one and one-to-many assignment heads simultaneously."
+   }
+  ]
+ },
+ "insight": {
+  "question": "Which part of the detection head was found to be more redundant, and how did the paper react?",
+  "options": [
+   "The regression head was redundant, so they made it smaller.",
+   "The classification head was redundant, so they made it smaller.",
+   "Both heads were equally redundant, so they removed both."
+  ],
+  "answer": 1,
+  "reveal": [
+   "The paper discovered that the classification head in YOLOv8-S is significantly more expensive (5.95G FLOPs) than the regression head (2.34G FLOPs). However, the regression head is actually more critical for performance.",
+   "Because the classification head was 'over-engineered' for its impact, they replaced it with a much lighter architecture, saving computation without hurting accuracy."
+  ],
+  "takeaway": "Always identify which part of your model is actually driving performance before optimizing for efficiency.",
+  "evidence": {
+   "caption": "Comparison of computational cost between heads in YOLOv8-S",
+   "unit": "G FLOPs",
+   "bars": [
+    {
+     "label": "Classification Head",
+     "value": 5.95,
+     "highlight": true
+    },
+    {
+     "label": "Regression Head",
+     "value": 2.34,
+     "highlight": false
+    }
+   ]
+  }
+ },
+ "results": {
+  "title": "YOLOv10 achieves faster inference with fewer parameters.",
+  "caption": "Latency reduction and parameter efficiency across variants",
+  "unit": "%",
+  "bars": [
+   {
+    "label": "YOLOv10-B Latency vs YOLOv9-C",
+    "value": 46,
+    "highlight": true
+   },
+   {
+    "label": "YOLOv10-B Parameters vs YOLOv9-C",
+    "value": 25,
+    "highlight": false
+   },
+   {
+    "label": "YOLOv10-M Parameters vs YOLOv9-M",
+    "value": 23,
+    "highlight": false
+   }
+  ]
+ },
+ "limits": [
+  {
+   "title": "Performance Gap",
+   "text": "Smaller models sometimes struggle to match the performance of NMS-based training because they lack the capacity to learn the more discriminative features required for NMS-free detection."
+  },
+  {
+   "title": "Scale Limitations",
+   "text": "Large-kernel convolutions provide no benefit for larger model scales because those models already have a sufficiently large receptive field."
+  }
+ ],
+ "quiz": [
+  {
+   "kind": "concept",
+   "question": "Why is NMS considered a bottleneck in real-time object detection?",
+   "options": [
+    "It requires too much training data.",
+    "It is a non-differentiable post-processing step that adds latency.",
+    "It prevents the model from learning object categories."
+   ],
+   "answer": 1,
+   "why": "NMS is a separate step that happens after the model's forward pass, making the whole system not truly 'end-to-end' and adding extra computation time."
+  },
+  {
+   "kind": "concept",
+   "question": "How does structural reparameterization help during training?",
+   "options": [
+    "It allows the model to use complex, high-performance structures during training that can be collapsed into simpler ones for inference.",
+    "It automatically deletes layers that are not needed.",
+    "It increases the number of parameters to make the model more accurate."
+   ],
+   "answer": 0,
+   "why": "It enables the use of complex training-time architectures (like extra branches) that provide better optimization, which are then mathematically merged into a simpler form for faster inference."
+  },
+  {
+   "kind": "apply",
+   "question": "If you were designing a new detector and found a specific layer had a very low intrinsic rank, what should you do?",
+   "options": [
+    "Keep it as is, because low rank means it's very important.",
+    "Replace it with a more compact block, as it is likely redundant.",
+    "Double the number of channels in that layer to increase its rank."
+   ],
+   "answer": 1,
+   "why": "Low intrinsic rank indicates that the layer's output is highly redundant, meaning a smaller, more efficient block could likely capture the same information."
+  },
+  {
+   "kind": "concept",
+   "question": "What is the primary purpose of the 'consistent matching metric' in YOLOv10?",
+   "options": [
+    "To make the one-to-one head learn the same preferences as the one-to-many head.",
+    "To speed up the training process by reducing the number of epochs.",
+    "To replace the need for a backbone network."
+   ],
+   "answer": 0,
+   "why": "By harmonizing the supervision signal between the two heads, the one-to-one head learns to predict the same 'best' boxes as the one-to-many head, reducing the supervision gap."
+  },
+  {
+   "kind": "result",
+   "question": "What happens to the performance gap between NMS-free and NMS-based training as the model size increases?",
+   "options": [
+    "The gap stays the same.",
+    "The gap increases.",
+    "The gap diminishes."
+   ],
+   "answer": 2,
+   "why": "Larger models have higher capacity and can extract more discriminative features, making the NMS-free training strategy just as effective as the traditional one."
+  },
+  {
+   "kind": "apply",
+   "question": "You have a model that is too slow. Based on the paper, which of these is a valid strategy to improve speed?",
+   "options": [
+    "Replace standard convolutions with depthwise separable convolutions in non-critical layers.",
+    "Increase the number of heads in the attention mechanism.",
+    "Add more layers to the classification head."
+   ],
+   "answer": 0,
+   "why": "Depthwise separable convolutions are a key way to reduce computational cost (FLOPs) while maintaining similar performance."
+  }
+ ],
+ "glossary": [
+  {
+   "term": "NMS-free",
+   "meaning": "A detection pipeline that does not require Non-Maximum Suppression to filter redundant boxes."
+  },
+  {
+   "term": "One-to-many assignment",
+   "meaning": "A training strategy where one ground-truth object is matched to multiple predicted anchors."
+  },
+  {
+   "term": "One-to-one assignment",
+   "meaning": "A training strategy where one ground-truth object is matched to exactly one predicted anchor."
+  },
+  {
+   "term": "Depthwise separable convolution",
+   "meaning": "A type of convolution that splits spatial and channel processing to reduce computational cost."
+  },
+  {
+   "term": "Intrinsic rank",
+   "meaning": "A measure of the effective dimensionality of a matrix, used here to identify redundant layers."
+  },
+  {
+   "term": "Compact Inverted Block (CIB)",
+   "meaning": "A custom efficient building block using depthwise and pointwise convolutions."
+  },
+  {
+   "term": "Supervision gap",
+   "meaning": "The difference in training objectives between the one-to-one and one-to-many heads."
+  }
+ ],
+ "foundations": [
+  {
+   "id": "convolution",
+   "name": "Convolution",
+   "level": "basic",
+   "one_liner": "A mathematical filter that slides over an image to extract local patterns like edges or textures.",
+   "prereqs": [],
+   "explain": [
+    "In image processing, an image is a grid of numbers representing pixel intensity. A **convolution** involves sliding a small grid of weights, called a **kernel** or **filter**, across the image.",
+    "At each position, the filter multiplies its weights by the overlapping pixels and sums them up to produce a single value in the output feature map. This process allows the model to detect specific visual features like horizontal lines or color gradients regardless of where they appear in the image."
+   ],
+   "how_it_works": [
+    {
+     "step": "Alignment",
+     "detail": "Place the kernel over a patch of the input image of the same size."
+    },
+    {
+     "step": "Element-wise multiplication",
+     "detail": "Multiply each weight in the kernel by the corresponding pixel value underneath it."
+    },
+    {
+     "step": "Summation",
+     "detail": "Add all those products together to get a single scalar value."
+    },
+    {
+     "step": "Sliding",
+     "detail": "Move the kernel one pixel to the right (or down) and repeat until the entire image is covered."
+    }
+   ],
+   "how_trained": [
+    "The kernel weights are the trainable parameters. During training, the model compares its output to the ground truth using a loss function.",
+    "Backpropagation calculates the gradient of the loss with respect to each weight in the kernel. The weights are then updated via gradient descent to make the filter better at detecting relevant features."
+   ],
+   "example": {
+    "setup": "A 3x3 image patch with values [1, 0, 1, 0, 1, 0, 1, 0, 1] and a 3x3 kernel of all 1s.",
+    "steps": [
+     "Multiply: (1*1) + (0*1) + (1*1) + (0*1) + (1*1) + (0*1) + (1*1) + (0*1) + (1*1)",
+     "Sum: 1 + 0 + 1 + 0 + 1 + 0 + 1 + 0 + 1 = 5"
+    ],
+    "result": "The output value 5 represents the strength of the feature detected by the kernel at that location."
+   },
+   "analogy": "Like using a magnifying glass with a specific pattern etched on it; you slide it over a document to highlight every time that specific shape appears.",
+   "demo_pitch": "An interactive grid where you can drag a 3x3 kernel over a 5x5 image. You should notice how changing the kernel weights makes it highlight different patterns like vertical lines versus horizontal lines.",
+   "in_this_paper": "Convolutions serve as the fundamental building blocks for the feature extraction layers in the backbone and the detection heads.",
+   "check": {
+    "question": "What happens to the output value if the kernel weights are all 0?",
+    "options": [
+     "The output will always be 0.",
+     "The output will be the sum of the input pixels.",
+     "The output will be the average of the input pixels."
+    ],
+    "answer": 0,
+    "why": "Since the output is a sum of products, if every weight is 0, every product is 0, resulting in a total sum of 0."
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/convolution.html",
+    "caption": "An interactive grid where you can drag a 3x3 kernel over a 5x5 image. You should notice how changing the kernel weights makes it highlight different patterns like vertical lines versus horizontal lines."
+   },
+   "videos": [
+    {
+     "id": "KuXjwB4LzSA",
+     "title": "But what is a convolution?",
+     "channel": "3Blue1Brown",
+     "length": "23:01",
+     "why": "Offers an intuitive visual explanation of convolution with clear geometric analogies and discrete examples."
+    },
+    {
+     "id": "QmcoPYUfbJ8",
+     "title": "What is convolution? This is the easiest way to understand",
+     "channel": "Discretised",
+     "length": "5:36",
+     "why": "Provides a quick, discrete worked explanation of how sliding kernels operate on grid data."
+    }
+   ]
+  },
+  {
+   "id": "label-assignment",
+   "name": "Label Assignment",
+   "level": "core",
+   "one_liner": "The process of deciding which model predictions correspond to which ground-truth objects during training.",
+   "prereqs": [
+    "convolution"
+   ],
+   "explain": [
+    "In object detection, the model outputs thousands of potential bounding boxes. **Label assignment** is the logic that determines which of these boxes are 'positive' (should match an object) and which are 'negative' (should be background).",
+    "Without this, the model wouldn't know which predictions to penalize or reward. A good assignment strategy ensures that the model learns to place boxes accurately around objects while ignoring empty space."
+   ],
+   "how_it_works": [
+    {
+     "step": "Prediction Generation",
+     "detail": "The model generates many candidate boxes across the image."
+    },
+    {
+     "step": "Matching Metric",
+     "detail": "Calculate a score (like Intersection-over-Union) between each candidate box and the ground-truth object."
+    },
+    {
+     "step": "Thresholding",
+     "detail": "Assign boxes with scores above a certain threshold as positive samples for that object."
+    }
+   ],
+   "how_trained": [
+    "Label assignment happens inside the training loop before the loss is calculated. The model's predictions are compared to the assigned labels.",
+    "The loss function encourages the model to make the 'positive' boxes match the ground truth coordinates and class, while suppressing the 'negative' boxes."
+   ],
+   "example": {
+    "setup": "One ground-truth object and two predicted boxes. Box A overlaps 80% with the object, Box B overlaps 10%.",
+    "steps": [
+     "Set threshold at 50% overlap.",
+     "Box A: 0.8 > 0.5, so assign as Positive.",
+     "Box B: 0.1 < 0.5, so assign as Negative."
+    ],
+    "result": "The model is trained to make Box A look like the object and Box B look like background."
+   },
+   "analogy": "A teacher grading a test: the teacher must decide which student answers correspond to which questions on the answer key before they can assign a score.",
+   "demo_pitch": "A canvas where you draw a ground-truth box and see many random predicted boxes. Use a slider to change the overlap threshold and watch which boxes turn green (positive) versus red (negative).",
+   "in_this_paper": "The paper uses dual label assignments (one-to-many and one-to-one) to provide rich supervision while removing the need for NMS.",
+   "check": {
+    "question": "Why is label assignment necessary?",
+    "options": [
+     "To increase the image resolution.",
+     "To define which predictions should be trained to match an object.",
+     "To speed up the inference time."
+    ],
+    "answer": 1,
+    "why": "The model needs to know which of its many outputs are correct (positive) and which are incorrect (negative) to calculate the training loss."
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/label-assignment.html",
+    "caption": "A canvas where you draw a ground-truth box and see many random predicted boxes. Use a slider to change the overlap threshold and watch which boxes turn green (positive) versus red (negative)."
+   }
+  },
+  {
+   "id": "non-maximum-suppression",
+   "name": "Non-Maximum Suppression (NMS)",
+   "level": "core",
+   "one_liner": "A post-processing technique that removes duplicate, overlapping bounding boxes for the same object.",
+   "prereqs": [
+    "label-assignment"
+   ],
+   "explain": [
+    "Object detectors often predict multiple boxes for the same object because many nearby pixels 'think' they see the same thing. **Non-Maximum Suppression (NMS)** is the standard way to clean this up.",
+    "It keeps the box with the highest confidence score and deletes all other boxes that overlap significantly with it, ensuring each object is only detected once."
+   ],
+   "how_it_works": [
+    {
+     "step": "Sort",
+     "detail": "Sort all predicted boxes by their confidence score from highest to lowest."
+    },
+    {
+     "step": "Select",
+     "detail": "Pick the top-scoring box and keep it as a final detection."
+    },
+    {
+     "step": "Filter",
+     "detail": "Compare the kept box with all remaining boxes; remove any that have a high overlap (e.g., IoU > 0.5)."
+    },
+    {
+     "step": "Repeat",
+     "detail": "Continue the process with the next highest-scoring box until no boxes remain."
+    }
+   ],
+   "how_trained": [
+    "NMS is not a neural network layer and is not trained. It is a deterministic algorithm applied only during inference to filter the model's raw output."
+   ],
+   "example": {
+    "setup": "Two boxes for one cat: Box A (score 0.9, overlap 0.8 with Box B), Box B (score 0.7).",
+    "steps": [
+     "Sort: Box A is first, Box B is second.",
+     "Keep Box A.",
+     "Compare: Overlap is 0.8, which is > 0.5 threshold.",
+     "Remove Box B."
+    ],
+    "result": "Only Box A remains, leaving one clean detection."
+   },
+   "analogy": "Like a committee voting on an issue: if multiple people propose the exact same idea, you only record the most confident proposal and ignore the rest.",
+   "demo_pitch": "A screen showing many overlapping boxes around an object. A slider controls the 'overlap threshold'—moving it shows how too-strict settings delete valid boxes and too-loose settings leave duplicates.",
+   "in_this_paper": "The paper aims to eliminate NMS entirely through its dual-assignment training strategy to achieve true end-to-end real-time detection.",
+   "check": {
+    "question": "What is the main purpose of NMS?",
+    "options": [
+     "To increase the confidence score of predictions.",
+     "To train the model to be more accurate.",
+     "To remove redundant, overlapping predictions."
+    ],
+    "answer": 2,
+    "why": "NMS is a filtering step used to ensure that a single object is not detected multiple times by the model."
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/non-maximum-suppression.html",
+    "caption": "A screen showing many overlapping boxes around an object. A slider controls the 'overlap threshold'—moving it shows how too-strict settings delete valid boxes and too-loose settings leave duplicates."
+   },
+   "videos": [
+    {
+     "id": "VAo84c1hQX8",
+     "title": "C4W3L07 Nonmax Suppression",
+     "channel": "DeepLearningAI",
+     "length": "8:02",
+     "why": "Andrew Ng clearly explains the core algorithm of Non-Max Suppression step-by-step with visual examples."
+    },
+    {
+     "id": "YDkjWEN8jNA",
+     "title": "Non Max Suppression Explained and PyTorch Implementation",
+     "channel": "Aladdin Persson",
+     "length": "13:13",
+     "why": "Breaks down the algorithm with clear intuition and follows up with a complete PyTorch implementation."
+    }
+   ]
+  },
+  {
+   "id": "structural-reparameterization",
+   "name": "Structural Reparameterization",
+   "level": "advanced",
+   "one_liner": "A technique where a complex training-time architecture is mathematically collapsed into a simpler inference-time architecture.",
+   "prereqs": [
+    "convolution"
+   ],
+   "explain": [
+    "Training a deep model is easier if it has multiple paths or parallel branches. However, these branches make the model slower during inference.",
+    "**Structural Reparameterization** uses linear algebra to merge these branches into a single, simpler layer after training. The model performs exactly the same math as before, but runs much faster because it has fewer operations to execute."
+   ],
+   "how_it_works": [
+    {
+     "step": "Training",
+     "detail": "Train a model with complex, multi-branch layers (e.g., a 3x3 conv plus a 1x1 conv in parallel)."
+    },
+    {
+     "step": "Algebraic Merging",
+     "detail": "Use the linearity of convolutions to add the weights of the parallel branches into a single equivalent kernel."
+    },
+    {
+     "step": "Inference",
+     "detail": "Replace the complex branches with the new, merged single layer."
+    }
+   ],
+   "how_trained": [
+    "The model is trained as a complex structure. Once training is complete, the weights are 'frozen' and the merging math is applied once to create the final, efficient production model."
+   ],
+   "example": {
+    "setup": "Two parallel 1x1 filters with weights [w1] and [w2].",
+    "steps": [
+     "Input x is processed as (x * w1) + (x * w2).",
+     "Factor out x: x * (w1 + w2).",
+     "Create new single filter: w_new = w1 + w2."
+    ],
+    "result": "The model now uses one filter (w_new) instead of two, saving computation."
+   },
+   "analogy": "Like a complex recipe that requires you to mix ingredients in three separate bowls before combining them; reparameterization is finding a way to dump everything into one bowl from the start without changing the final taste.",
+   "demo_pitch": "A visualization showing two parallel paths of math operations. A 'collapse' button shows the two paths disappearing and being replaced by one single path that yields the exact same numerical result.",
+   "in_this_paper": "It is used in large-kernel convolutions to improve optimization during training without adding any inference latency.",
+   "check": {
+    "question": "Why do we use structural reparameterization?",
+    "options": [
+     "To make the model easier to train.",
+     "To make the model faster during inference.",
+     "To increase the number of parameters in the model."
+    ],
+    "answer": 1,
+    "why": "It allows us to use complex, high-performing structures during training while collapsing them into efficient, fast structures for deployment."
+   }
+  }
+ ],
+ "date": "2026-12-22",
+ "slug": "2026-12-22-end-to-end-efficiency-in-object",
+ "model": "Gemini (gemini-flash-latest, gemini-3.1-flash-lite-preview, gemini-flash-lite-latest)",
+ "paper": {
+  "title": "YOLOv10: Real-Time End-to-End Object Detection",
+  "arxiv_id": "2405.14458",
+  "url": "https://arxiv.org/abs/2405.14458",
+  "upvotes": 0,
+  "venue": "NeurIPS",
+  "citations": 7327,
+  "authors": "Ao Wang et al."
+ },
+ "notes": {
+  "removed_numbers": 0,
+  "source": "full text",
+  "why_this_paper": "It offers an intuitive, foundational lesson on object detection, explaining why models generate duplicate bounding boxes, how Non-Maximum Suppression (NMS) works, and how dual label assignment elegantly removes NMS for real-time inference using simple numerical and spatial examples."
+ },
+ "demo": {
+  "where": "idea",
+  "index": 0,
+  "file": "demo.html",
+  "caption": "A slider that adjusts the 'matching metric' weight, showing how the one-to-one head's chosen box moves to align with the one-to-many head's best prediction."
+ },
+ "videos": [
+  {
+   "id": "2ZFJbeJXXDM",
+   "title": "Learn What Is Introduced in YOLOv10  | YOLOv10 Paper Explained",
+   "channel": "Code With Aarohi",
+   "length": "10:28",
+   "why": "Walks through the core innovations and architecture introduced in the YOLOv10 paper."
+  },
+  {
+   "id": "A6rHMzRvs98",
+   "title": "YOLOv10 Architecture Explained - A Complete Breakdown",
+   "channel": "Dr. Priyanto Hidayatullah",
+   "length": "19:18",
+   "why": "Provides a detailed breakdown of the YOLOv10 architecture and its end-to-end design."
+  }
+ ]
+}</script>
+<script src="../../assets/concept.js"></script>
+<script>
+{
+const L=JSON.parse(document.getElementById('data').textContent);
+const {esc,md,paras}=PL;
+const KEY='lesson:'+L.slug;
+let st={};try{st=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
+st.quiz=st.quiz||{};st.checks=st.checks||{};st.done=st.done||{};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+
+const secs=[];
+let nsec=0;
+const sec=(id,label,html)=>{secs.push([id,label]);return `<section class="band${++nsec%2?' alt':''}" id="${id}"><div class="in">${html}</div></section>`};
+const demoFor=(where,i,name)=>{const D=L.demo;if(!D||(D.where||'idea')!==where||(D.index??D.idea)!==i)return '';
+ return `<figure style="margin:18px 0 0"><iframe class="demo" src="${esc(D.file||'demo.html')}" title="Interactive demo: ${esc(name)}" sandbox="allow-scripts" loading="lazy"></iframe><figcaption class="meta" style="margin:6px 0 0">${md(D.caption||'Try it: an interactive demo written for this lesson.')}</figcaption></figure>`};
+const viz=(f)=>{const D=f.concept_demo;if(!D)return '';
+ return `<figure style="margin:18px 0 0"><p class="kicker" style="margin:0 0 6px">Visualize it</p><iframe class="demo" src="${esc(D.file)}" title="Interactive visualization: ${esc(f.name)}" sandbox="allow-scripts" loading="lazy"></iframe><figcaption class="meta" style="margin:6px 0 0">${md(D.caption||'Try it: change the controls and watch each step.')}</figcaption></figure>`};
+const check=(k,c)=>c?`<div style="margin-top:22px"><h3>Quick check: ${md(c.question)}</h3>${opts(k,c.options)}</div>`:'';
+const opts=(name,o)=>`<div class="opts" data-g="${name}">${o.map((t,j)=>`<button data-j="${j}">${md(t)}</button>`).join('')}</div><p class="fb" hidden></p>`;
+const bars=(b,unit)=>{const m=Math.max(...b.bars.map(x=>Math.abs(+x.value)||0))*1.1||1;
+ return `<div class="bars">${b.bars.map(x=>`<div class="bar"><div class="nm">${md(x.label)}</div><div class="r ${x.highlight?'a':''}" title="${esc(x.label)}: ${esc(x.value)}${esc(unit||'')}"><i style="width:${Math.abs(+x.value)/m*100}%"></i>${esc(x.value)}${esc(unit||'')}</div></div>`).join('')}</div>`};
+
+let h='';
+const p=L.paper||{};
+h+=`<section class="band" id="top"><div class="in">
+<h1>${md(L.title)}</h1>
+<div class="meta">${esc(L.date)} · from <a href="${esc(p.url)}">${md(p.title)}</a>${p.venue?` · ${esc(p.venue)}${p.citations?`, cited ${esc(p.citations)} times`:''}`:p.upvotes?` · ${esc(p.upvotes)} upvotes on Hugging Face`:''}${L.minutes?` · about ${esc(L.minutes)} minutes`:''}</div>
+<p class="big">${md(L.subtitle)}</p>
+<div style="margin-top:16px">${paras(L.intro)}</div>
+${(L.tags||[]).length?`<div class="btns" style="gap:6px">${L.tags.map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div>`:''}
+</div></section>`;
+
+/* foundations: the textbook concepts under the paper, taught from the basics */
+const Fd=L.foundations||[];
+const fname=id=>{const f=Fd.find(x=>x.id===id);return f?`<a href="#f-${esc(id)}">${esc(f.name)}</a>`:`<a href="../../concepts.html#${esc(id)}">${esc(id.replace(/-/g,' '))}</a>`};
+if(Fd.length){
+ h+=sec('basics','Start here',`
+<h2>Start here: the basics behind this paper</h2>
+<p>The paper takes these ideas for granted. Each one is taught from scratch, in order, so every step only uses what came before.${Fd.some(f=>f.known)?' Dashed ones you studied in an earlier lesson: they get a quick refresher.':''}</p>
+<ol class="path">${Fd.map((f,i)=>`${i?'<li class="arr" aria-hidden="true">→</li>':''}<li><a href="#f-${esc(f.id)}" class="${f.known?'known':''}">${i+1}. ${esc(f.name)}</a></li>`).join('')}</ol>
+<p class="meta" style="margin-top:14px">Every concept is also saved in your <a href="../../concepts.html">concept library</a>.</p>`);
+ Fd.forEach((f,i)=>{
+  const head=`<p class="kicker">Basics ${i+1} of ${Fd.length}${f.known?'<span class="tag">already studied</span>':f.level?`<span class="tag">${esc(f.level)}</span>`:''}</p>`;
+  const paper=f.in_this_paper?`<div class="inpaper"><b>In this paper.</b> ${md(f.in_this_paper)}</div>`:'';
+  const pre=(f.prereqs||[]).length?`<p class="prereq">Builds on: ${f.prereqs.map(fname).join(', ')}</p>`:'';
+  h+=sec('f-'+f.id,`Basics · ${f.name}`,f.known?`${head}<h2>${md(f.name)}</h2>
+<p class="big">${md(f.recap)}</p>${viz(f)}${paper}${PL.videos(f.videos,f.name+' explained')}
+${f.full?`<details class="again"><summary>Show the full explanation again</summary>${PL.body(f.full)}</details>`:''}
+<p style="margin-top:12px"><a href="../../concepts.html#${esc(f.id)}">Open in your concept library →</a></p>`
+  :`${head}<h2>${md(f.name)}</h2>${f.one_liner?`<p class="big" style="margin-bottom:16px">${md(f.one_liner)}</p>`:''}${pre}
+${PL.body(f,viz(f)+demoFor('foundation',i,f.name))}${paper}${PL.videos(f.videos,f.name+' explained')}${check('f'+i,f.check)}`);
+ });
+}
+
+(L.ideas||[]).forEach((d,i)=>{
+ h+=sec('idea'+(i+1),`${i+1} · ${d.name}`,`
+${Fd.length?'<p class="kicker">The paper’s idea</p>':''}<h2>Idea ${i+1} · ${md(d.name)}${d.headline?`: ${md(d.headline)}`:''}</h2>
+${paras(d.body)}
+${d.analogy?`<div class="read" style="max-width:760px"><b>Analogy.</b> ${md(d.analogy)}</div>`:''}
+${demoFor('idea',i,d.name)}
+${check('c'+i,d.check)}`);
+});
+
+const T=L.together;
+if(T&&T.steps&&T.steps.length){
+ h+=sec('together','Putting it together',`
+<h2>Putting it together: how the paper uses these ideas</h2>
+${paras(T.summary)}
+<div class="pipe" id="pipe">${T.steps.map((s,i)=>`<button class="node" data-i="${i}"><small>Step ${i+1}${s.role?` · ${esc(s.role)}`:''}</small><b>${md(s.title)}</b>${md(s.short||'')}</button>`).join('')}</div>
+<div class="stepbox"><div class="n" id="sn">1</div><div><h3 id="stt"></h3><p id="stx" style="margin:0"></p></div>
+<div class="btns"><button id="sp">← Back</button><button id="sf">Next →</button></div></div>`);
+}
+
+const B=L.built_from;
+if(B&&((B.parts||[]).length||(B.training||[]).length)){
+ h+=sec('built','Built from',`
+<h2>What it’s built from, and how it’s trained</h2>
+${paras(B.summary)}
+${(B.parts||[]).length?`<div class="parts">${B.parts.map(x=>`<div class="card"><h3>${md(x.name)}${PL.status(x.status)}</h3><p>${md(x.what_it_is)}</p>${x.role?`<p><b>Job here:</b> ${md(x.role)}</p>`:''}</div>`).join('')}</div>`:''}
+${(B.training||[]).length?`<h3>Training, step by step</h3><ol class="steps">${B.training.map(s=>`<li><b>${md(s.title)}.</b> ${md(s.detail)}</li>`).join('')}</ol>`:''}`);
+}
+
+const I=L.insight;
+if(I){
+ h+=sec('insight','Key insight',`
+<h2>The key insight: make a prediction first</h2>
+<p><b>${md(I.question)}</b></p>
+${opts('ins',I.options)}
+<div id="insR" hidden style="margin-top:14px">
+${paras(I.reveal)}
+${I.evidence&&I.evidence.bars&&I.evidence.bars.length?`<div class="card" style="max-width:820px"><h3>${md(I.evidence.caption)}</h3>${bars(I.evidence,I.evidence.unit)}</div>`:''}
+${I.takeaway?`<p style="margin-top:14px"><b>Takeaway:</b> ${md(I.takeaway)}</p>`:''}
+</div>`);
+}
+
+const R=L.results;
+if(R&&R.bars&&R.bars.length>1){
+ h+=sec('results','Evidence',`<h2>${md(R.title)}</h2><p style="color:var(--sub);font-size:15px">${md(R.caption)}</p>${bars(R,R.unit)}`);
+}
+
+if((L.limits||[]).length){
+ h+=sec('limits','Limits',`<h2>Where the idea stops working</h2><ul>${L.limits.map(x=>`<li><b>${md(x.title)}.</b> ${md(x.text)}</li>`).join('')}</ul>`);
+}
+
+if((L.videos||[]).length){
+ h+=sec('watch','Watch',`<h2>Watch the paper explained</h2><p>Talks and walkthroughs of this paper, for after you know the basics.</p>${PL.videos(L.videos,'','Videos about this paper')}`);
+}
+
+if((L.quiz||[]).length){
+ h+=sec('quiz','Quiz',`<div style="display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap"><h2 style="margin:0">Check yourself</h2><span class="score" id="score">0/${L.quiz.length}</span></div>
+${L.quiz.map((q,i)=>`<div class="q"><h3>${i+1}. ${md(q.question)}</h3>${opts('q'+i,q.options)}</div>`).join('')}
+<button id="qreset">Reset quiz</button>`);
+}
+
+if((L.glossary||[]).length){
+ h+=sec('cards','Flashcards',`<h2>Flashcards for today’s terms</h2><p>Say the meaning out loud, then tap to check.</p>
+<div class="flash" id="flash">${L.glossary.map((g,i)=>`<button class="fc" data-i="${i}" aria-expanded="false"><b>${md(g.term)}</b><span>Tap to reveal</span></button>`).join('')}</div>`);
+}
+
+/* continue in Claude: copy the lesson (or the demo's code) as text to paste into a chat */
+const here=location.href.split('#')[0].replace(/index\.html$/,'');
+const pdf=p.arxiv_id?`https://arxiv.org/pdf/${p.arxiv_id}`:'';
+h+=`<section class="band ask" id="ask"><div class="in">
+<h2>Continue in Claude</h2>
+<p>Want to ask follow-up questions, or have a better visualization built? Copy the lesson and paste it into a Claude chat, then ask away.</p>
+<div class="btns">
+<button id="cp-lesson">Copy lesson for Claude</button>
+${L.demo?'<button id="cp-demo">Copy demo code for Claude</button>':''}
+<a class="btn" href="https://claude.ai/new" target="_blank" rel="noopener">Open Claude ↗</a>
+${pdf?`<a class="btn" href="${esc(pdf)}" target="_blank" rel="noopener">Paper PDF ↗</a>`:''}
+</div>
+<p class="fb" id="cp-msg" hidden></p>
+<textarea id="cp-box" hidden readonly aria-label="Text to copy"></textarea>
+<p class="meta">Tip: for questions about details the lesson skips, also attach the paper PDF to the chat.</p>
+</div></section>`;
+h+=`<footer class="band"><div class="in"><p>Concepts taught from the full text of <a href="${esc(p.url)}">${md(p.title)}</a>${p.authors?` (${esc(p.authors)})`:''}. Written automatically by ${esc(L.model||'an AI model')}, so it can contain mistakes: check anything important against the paper. ${L.notes&&L.notes.removed_numbers?`${esc(L.notes.removed_numbers)} number(s) that couldn’t be found in the paper were removed.`:'Every chart number was found in the paper text.'}</p><p><a href="../../">← All lessons</a> · <a href="../../concepts.html">Concept library</a> · <a href="../../glossary.html">Glossary</a></p></div></footer>`;
+
+document.getElementById('main').innerHTML=h;
+document.getElementById('nav').innerHTML=`<a href="../../">← All lessons</a>`+secs.map(([id,l])=>`<a href="#${id}" data-s="${id}">${esc(l)}</a>`).join('');
+const markNav=()=>document.querySelectorAll('#nav a[data-s]').forEach(a=>a.classList.toggle('done',!!st.done[a.dataset.s]));
+const done=s=>{st.done[s]=1;save();markNav()};
+
+/* answer groups: ideas' checks, insight, quiz */
+const groups={};
+Fd.forEach((f,i)=>{if(f.check&&!f.known)groups['f'+i]={q:f.check,sec:'f-'+f.id,store:'checks'}});
+(L.ideas||[]).forEach((d,i)=>{if(d.check)groups['c'+i]={q:d.check,sec:'idea'+(i+1),store:'checks'}});
+if(I)groups.ins={q:{answer:I.answer,why:''},sec:'insight',store:'insight'};
+(L.quiz||[]).forEach((q,i)=>groups['q'+i]={q,sec:null,store:'quiz',i});
+const getA=(g,k)=>g.store==='quiz'?st.quiz[g.i]:g.store==='checks'?st.checks[k]:st.insight;
+const setA=(g,k,v)=>{if(g.store==='quiz')st.quiz[g.i]=v;else if(g.store==='checks')st.checks[k]=v;else st.insight=v};
+const show=k=>{const g=groups[k],a=getA(g,k);if(a==null)return;const box=document.querySelector(`[data-g="${k}"]`);if(!box)return;
+ box.querySelectorAll('button').forEach(b=>{const j=+b.dataset.j;b.classList.toggle('right',j===g.q.answer);b.classList.toggle('wrong',j===a&&a!==g.q.answer);b.disabled=true});
+ if(k==='ins'){document.getElementById('insR').hidden=false;return}
+ const f=box.nextElementSibling;f.hidden=false;f.innerHTML=(a===g.q.answer?'<b>Correct.</b> ':'<b>Not quite.</b> ')+md(g.q.why||'')};
+const score=()=>{if(!(L.quiz||[]).length)return;const n=L.quiz.filter((q,i)=>st.quiz[i]===q.answer).length,a=Object.keys(st.quiz).length;
+ document.getElementById('score').textContent=`${n}/${L.quiz.length}`;st.score=n;st.total=L.quiz.length;st.answered=a;save();if(a===L.quiz.length)done('quiz')};
+document.getElementById('main').addEventListener('click',e=>{const b=e.target.closest('.opts button');if(!b)return;const k=b.parentElement.dataset.g,g=groups[k];if(!g||getA(g,k)!=null)return;
+ setA(g,k,+b.dataset.j);save();show(k);if(g.sec)done(g.sec);score()});
+Object.keys(groups).forEach(show);score();
+const qr=document.getElementById('qreset');
+/* text for Claude */
+const plain=a=>(Array.isArray(a)?a:[a]).filter(Boolean).join('\n\n');
+const optsTxt=c=>c&&c.options?c.options.map((o,j)=>`  ${'ABCDEFG'[j]}. ${o}${j===c.answer?'  (correct)':''}`).join('\n'):'';
+const lessonText=()=>{const o=[];
+ o.push(`I'm studying a research paper with a lesson from my study site. Please help me understand it further: answer my follow-up questions, and when useful build interactive visualizations (as an artifact) of the concepts. Teach from the basics; I'm a beginner.`);
+ o.push(`# Paper\n${p.title}${p.authors?` (${p.authors})`:''}\narXiv: ${p.url||''}${pdf?`\nPDF: ${pdf}`:''}${p.venue?`\nVenue: ${p.venue}`:''}\nLesson page: ${here}\nLesson data (JSON): ${here}lesson.json`);
+ o.push(`# Lesson: ${L.title}\n${L.subtitle||''}\n\n${plain(L.intro)}`);
+ Fd.forEach((f,i)=>{const F=f.known&&f.full?Object.assign({},f.full,f):f,e=F.example||{};
+  o.push(`## Basics ${i+1}: ${F.name}\n${F.one_liner||F.recap||''}\n\n${plain(F.explain)}`
+   +((F.how_it_works||[]).length?`\n\nHow it works:\n${F.how_it_works.map((s,j)=>`${j+1}. ${typeof s==='string'?s:(s.step?s.step+'. ':'')+(s.detail||'')}`).join('\n')}`:'')
+   +((F.how_trained||[]).length?`\n\nHow it's trained:\n${plain(F.how_trained)}`:'')
+   +(e.setup?`\n\nWorked example: ${e.setup}\n${(e.steps||[]).map(x=>'- '+x).join('\n')}${e.result?`\nResult: ${e.result}`:''}`:'')
+   +(F.in_this_paper?`\n\nIn this paper: ${F.in_this_paper}`:''))});
+ (L.ideas||[]).forEach((d,i)=>o.push(`## The paper's idea ${i+1}: ${d.name}\n${d.headline||''}\n\n${plain(d.body)}`));
+ const T=L.together;if(T)o.push(`## How it fits together\n${T.summary||''}\n${(T.steps||[]).map((s,j)=>`${j+1}. ${s.title||''}: ${s.detail||s.short||''}`).join('\n')}`);
+ const B=L.built_from;if(B)o.push(`## What it's built from\n${B.summary||''}\n${(B.parts||[]).map(x=>`- ${x.name} (${x.status||'not stated'}): ${x.what_it_is||''} ${x.role||''}`).join('\n')}${(B.training||[]).length?`\n\nTraining:\n${B.training.map((x,j)=>`${j+1}. ${x.title}: ${x.detail}`).join('\n')}`:''}`);
+ const I=L.insight;if(I)o.push(`## Key result\n${I.question||''}\n${I.reveal||''}\n${I.takeaway||''}`);
+ if((L.limits||[]).length)o.push(`## Limits\n${L.limits.map(x=>'- '+x).join('\n')}`);
+ if((L.glossary||[]).length)o.push(`## Glossary\n${L.glossary.map(g=>`- ${g.term}: ${g.meaning}`).join('\n')}`);
+ if(L.demo)o.push(`(The lesson also has an interactive demo: ${here}${L.demo.file||'demo.html'})`);
+ o.push(`My first question:`);
+ return o.join('\n\n')};
+let demoCode=null;
+if(L.demo&&location.protocol.startsWith('http'))fetch(L.demo.file||'demo.html').then(r=>r.ok?r.text():null).then(t=>demoCode=t).catch(()=>{});
+const demoText=()=>demoCode&&`Below is an interactive HTML demo from my lesson "${L.title}" on the paper "${p.title}" (${p.url||''}). It is meant to teach: ${L.demo.caption||''}\n\nPlease improve it as an artifact: make the concept clearer and more visual, explain what each control does, and keep it working on a phone. Here is what I'd like changed:\n\n\n--- demo.html ---\n${demoCode}`;
+const msg=document.getElementById('cp-msg'),box=document.getElementById('cp-box');
+const copy=async(t,what)=>{if(!t){msg.hidden=false;msg.textContent='The demo is still loading. Try again in a second.';return}
+ try{await navigator.clipboard.writeText(t);box.hidden=true;msg.hidden=false;msg.textContent=`Copied the ${what} (${Math.round(t.length/1000)}k characters). Open Claude and paste it into a new chat, then type your question at the end.`}
+ catch(e){box.hidden=false;box.value=t;box.focus();box.select();msg.hidden=false;msg.textContent='Your browser blocked copying. The text is selected below: copy it by hand.'}};
+document.getElementById('cp-lesson').addEventListener('click',()=>copy(lessonText(),'lesson'));
+const cd=document.getElementById('cp-demo');if(cd)cd.addEventListener('click',()=>copy(demoText(),'demo code'));
+if(qr)qr.addEventListener('click',()=>{st.quiz={};delete st.done.quiz;save();markNav();document.querySelectorAll('[data-g^="q"]').forEach(box=>{box.querySelectorAll('button').forEach(b=>{b.disabled=false;b.classList.remove('right','wrong')});box.nextElementSibling.hidden=true});score()});
+
+/* step-through */
+if(T&&T.steps&&T.steps.length){let si=0;const nodes=[...document.querySelectorAll('#pipe .node')];
+ const sh=()=>{nodes.forEach((n,i)=>n.classList.toggle('on',i===si));const s=T.steps[si];
+  document.getElementById('sn').textContent=si+1;document.getElementById('stt').innerHTML=md(s.title);document.getElementById('stx').innerHTML=md(s.detail||s.short||'');
+  document.getElementById('sp').disabled=si===0;document.getElementById('sf').textContent=si===T.steps.length-1?'Start again ↺':'Next →';if(si===T.steps.length-1)done('together')};
+ nodes.forEach((n,i)=>n.addEventListener('click',()=>{si=i;sh()}));
+ document.getElementById('sp').addEventListener('click',()=>{if(si>0){si--;sh()}});
+ document.getElementById('sf').addEventListener('click',()=>{si=si===T.steps.length-1?0:si+1;sh()});sh()}
+
+/* flashcards */
+const fl=document.getElementById('flash');
+if(fl)fl.addEventListener('click',e=>{const b=e.target.closest('.fc');if(!b)return;const g=L.glossary[+b.dataset.i],o=b.classList.toggle('open');
+ b.setAttribute('aria-expanded',o);b.querySelector('span').innerHTML=o?md(g.meaning):'Tap to reveal';if(fl.querySelectorAll('.open').length===L.glossary.length)done('cards')});
+['results','limits','basics','built',...Fd.filter(f=>f.known).map(f=>'f-'+f.id)].forEach(id=>{const el=document.getElementById(id);if(el){const ob=new IntersectionObserver((en)=>{if(en[0].isIntersecting){done(id);ob.disconnect()}},{threshold:.4});ob.observe(el)}});
+/* demo frames report their height so nothing is cut off */
+addEventListener('message',e=>{const f=[...document.querySelectorAll('iframe.demo')].find(x=>x.contentWindow===e.source);
+ if(f&&e.data&&e.data.type==='demo-height'&&+e.data.h>0)f.style.height=Math.min(1600,Math.max(320,+e.data.h+4))+'px'});
+markNav();
+if(location.hash){const t=document.querySelector(location.hash);if(t)t.scrollIntoView()}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Convolution Filter Demo</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --text: #141414;
+    --accent: #ffe600;
+    --blue: #2f5bd3;
+    --gray: #eef0f4;
+    --border: #d0d5dd;
+  }
+  body {
+    margin: 0;
+    padding: 16px;
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 15px;
+    line-height: 1.4;
+  }
+  .container {
+    max-width: 580px;
+    margin: 0 auto;
+  }
+  h1 {
+    font-size: 18px;
+    margin: 0 0 4px 0;
+  }
+  p.instruction {
+    margin: 0 0 16px 0;
+    color: #4b5563;
+    font-size: 14px;
+  }
+  .main-layout {
+    display: flex;
+    flex-direction: row;
+    gap: 16px;
+    align-items: flex-start;
+  }
+  .controls-panel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .visual-panel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+  @media (max-width: 600px) {
+    .main-layout {
+      flex-direction: column;
+    }
+  }
+  .card {
+    background: var(--gray);
+    padding: 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+  }
+  .card h3 {
+    margin: 0 0 8px 0;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .kernel-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+    max-width: 150px;
+  }
+  .kernel-grid input {
+    width: 100%;
+    text-align: center;
+    font-size: 14px;
+    padding: 4px 0;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+  }
+  .btn-row {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+  }
+  button {
+    background: var(--blue);
+    color: white;
+    border: none;
+    padding: 6px 10px;
+    border-radius: 4px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  button:hover {
+    opacity: 0.9;
+  }
+  button.secondary {
+    background: #e5e7eb;
+    color: var(--text);
+  }
+  canvas {
+    display: block;
+    background: white;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    max-width: 100%;
+    height: auto;
+  }
+  .readout {
+    font-size: 14px;
+    font-weight: 500;
+    background: #fdf8c7;
+    padding: 8px 12px;
+    border-radius: 6px;
+    border-left: 4px solid #facc15;
+    margin-top: 4px;
+  }
+  .math-box {
+    font-family: monospace;
+    font-size: 13px;
+    background: white;
+    padding: 6px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <h1>Interactive Convolution Filter</h1>
+  <p class="instruction">Click cells in the 5x5 image to draw, then move the 3x3 yellow kernel to see how it calculates output values.</p>
+
+  <div class="main-layout">
+    <div class="controls-panel">
+      <div class="card">
+        <h3>1. Kernel Weights (Filter)</h3>
+        <p style="font-size:12px; margin:0 0 6px 0; color:#555">Presets:</p>
+        <div class="btn-row" style="margin-top:0; margin-bottom:8px;">
+          <button class="secondary" onclick="setPreset('edge')">Edge Detector</button>
+          <button class="secondary" onclick="setPreset('identity')">Identity</button>
+        </div>
+        <div class="kernel-grid" id="kernelInputs">
+          <!-- Generated via JS -->
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>2. Kernel Position</h3>
+        <div class="btn-row">
+          <button onclick="moveKernel(-1, 0)">← Left</button>
+          <button onclick="moveKernel(1, 0)">Right →</button>
+          <button onclick="moveKernel(0, -1)">↑ Up</button>
+          <button onclick="moveKernel(0, 1)">↓ Down</button>
+        </div>
+        <p style="font-size:12px; margin:8px 0 0 0; color:#555">Tip: You can also click directly on the image grid.</p>
+      </div>
+
+      <div class="card">
+        <h3>Calculation Breakdown</h3>
+        <div class="math-box" id="mathBreakdown">Sum = (1*1) + ...</div>
+      </div>
+    </div>
+
+    <div class="visual-panel">
+      <div class="card" style="width:100%; box-sizing:border-box; display:flex; flex-direction:column; align-items:center;">
+        <h3>Input Image (5×5) & Output (3×3)</h3>
+        <canvas id="simCanvas" width="240" height="240"></canvas>
+      </div>
+      
+      <div class="readout" id="liveReadout">
+        Loading explanation...
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  const imgSize = 5;
+  const kSize = 3;
+  
+  // Initial 5x5 image representing a vertical line in the middle
+  let image = [
+    [0, 0, 1, 0, 0],
+    [0, 0, 1, 0, 0],
+    [0, 0, 1, 0, 0],
+    [0, 0, 1, 0, 0],
+    [0, 0, 1, 0, 0]
+  ];
+
+  // Initial kernel (Vertical edge detector)
+  let kernel = [
+    [-1, 0, 1],
+    [-1, 0, 1],
+    [-1, 0, 1]
+  ];
+
+  let kRow = 1;
+  let kCol = 1;
+
+  const canvas = document.getElementById('simCanvas');
+  const ctx = canvas.getContext('2d');
+
+  // Build kernel UI inputs
+  const kernelContainer = document.getElementById('kernelInputs');
+  function buildKernelUI() {
+    kernelContainer.innerHTML = '';
+    for (let r = 0; r < kSize; r++) {
+      for (let c = 0; c < kSize; c++) {
+        const input = document.createElement('input');
+        input.type = 'number';
+        input.value = kernel[r][c];
+        input.dataset.r = r;
+        input.dataset.c = c;
+        input.oninput = (e) => {
+          kernel[r][c] = parseFloat(e.target.value) || 0;
+          draw();
+        };
+        kernelContainer.appendChild(input);
+      }
+    }
+  }
+
+  window.setPreset = function(type) {
+    if (type === 'edge') {
+      kernel = [
+        [-1, 0, 1],
+        [-1, 0, 1],
+        [-1, 0, 1]
+      ];
+    } else if (type === 'identity') {
+      kernel = [
+        [0, 0, 0],
+        [0, 1, 0],
+        [0, 0, 0]
+      ];
+    }
+    buildKernelUI();
+    draw();
+  };
+
+  window.moveKernel = function(dr, dc) {
+    kCol = Math.max(0, Math.min(imgSize - kSize, kCol + dc));
+    kRow = Math.max(0, Math.min(imgSize - kSize, kRow + dr));
+    draw();
+  };
+
+  // Canvas click to toggle image pixels or move kernel
+  canvas.addEventListener('click', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    
+    // Left side is Image (0 to 120 approx), Right side is Output (130 to 240 approx)
+    if (x < 120 && y < 120) {
+      const c = Math.floor(x / (120 / imgSize));
+      const r = Math.floor(y / (120 / imgSize));
+      if (r >= 0 && r < imgSize && c >= 0 && c < imgSize) {
+        image[r][c] = image[r][c] === 0 ? 1 : 0;
+        draw();
+      }
+    } else {
+      // Click on image can also set top-left of kernel
+      const c = Math.floor(x / (120 / imgSize));
+      const r = Math.floor(y / (120 / imgSize));
+      if (r >= 0 && r <= imgSize - kSize && c >= 0 && c <= imgSize - kSize) {
+        kRow = r;
+        kCol = c;
+        draw();
+      }
+    }
+  });
+
+  function computeOutput() {
+    let outSize = imgSize - kSize + 1;
+    let out = Array(outSize).fill(0).map(() => Array(outSize).fill(0));
+    for (let r = 0; r < outSize; r++) {
+      for (let c = 0; c < outSize; c++) {
+        let sum = 0;
+        for (let kr = 0; kr < kSize; kr++) {
+          for (let kc = 0; kc < kSize; kc++) {
+            sum += image[r + kr][c + kc] * kernel[kr][kc];
+          }
+        }
+        out[r][c] = sum;
+      }
+    }
+    return out;
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    const cellSize = 22;
+    const imgStartX = 10;
+    const imgStartY = 25;
+
+    // 1. Draw Input Image Grid
+    ctx.fillStyle = varColor('--text');
+    ctx.font = '12px system-ui';
+    ctx.fillText("Input Image (5×5) - Click to toggle", imgStartX, 15);
+
+    for (let r = 0; r < imgSize; r++) {
+      for (let c = 0; c < imgSize; c++) {
+        let x = imgStartX + c * cellSize;
+        let y = imgStartY + r * cellSize;
+        
+        ctx.fillStyle = image[r][c] === 1 ? '#cbd5e1' : '#f8fafc';
+        ctx.fillRect(x, y, cellSize, cellSize);
+        ctx.strokeStyle = '#94a3b8';
+        ctx.strokeRect(x, y, cellSize, cellSize);
+
+        ctx.fillStyle = '#0f172a';
+        ctx.font = '11px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(image[r][c], x + cellSize/2, y + cellSize/2);
+      }
+    }
+
+    // Highlight Kernel Region on Input Image
+    ctx.strokeStyle = '#eab308'; // yellow/accent highlight
+    ctx.lineWidth = 3;
+    ctx.strokeRect(
+      imgStartX + kCol * cellSize - 1,
+      imgStartY + kRow * cellSize - 1,
+      kSize * cellSize + 2,
+      kSize * cellSize + 2
+    );
+    ctx.lineWidth = 1;
+
+    // 2. Draw Output Feature Map Grid
+    const outSize = imgSize - kSize + 1;
+    const outStartX = 150;
+    const outStartY = 25;
+    const outCellSize = 28;
+
+    ctx.fillStyle = '#0f172a';
+    ctx.textAlign = 'left';
+    ctx.fillText("Output Map (3×3)", outStartX, 15);
+
+    let featureMap = computeOutput();
+    let currentActiveOutR = kRow;
+    let currentActiveOutC = kCol;
+
+    for (let r = 0; r < outSize; r++) {
+      for (let c = 0; c < outSize; c++) {
+        let x = outStartX + c * outCellSize;
+        let y = outStartY + r * outCellSize;
+
+        // Highlight active computed cell
+        if (r === currentActiveOutR && c === currentActiveOutC) {
+          ctx.fillStyle = '#fef08a'; // light yellow highlight
+        } else {
+          ctx.fillStyle = '#eff6ff'; // light blue tint
+        }
+        ctx.fillRect(x, y, outCellSize, outCellSize);
+        
+        ctx.strokeStyle = (r === currentActiveOutR && c === currentActiveOutC) ? '#ca8a04' : '#93c5fd';
+        ctx.lineWidth = (r === currentActiveOutR && c === currentActiveOutC) ? 2 : 1;
+        ctx.strokeRect(x, y, outCellSize, outCellSize);
+        ctx.lineWidth = 1;
+
+        ctx.fillStyle = '#1e3a8a';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(featureMap[r][c], x + outCellSize/2, y + outCellSize/2);
+      }
+    }
+
+    // 3. Calculation & Readout update
+    updateMathAndReadout(currentActiveOutR, currentActiveOutC, featureMap[currentActiveOutR][currentActiveOutC]);
+  }
+
+  function updateMathAndReadout(r, c, currentVal) {
+    let mathStr = "";
+    let terms = [];
+    for (let kr = 0; kr < kSize; kr++) {
+      for (let kc = 0; kc < kSize; kc++) {
+        let pVal = image[r + kr][c + kc];
+        let kVal = kernel[kr][kc];
+        terms.push(`(${pVal}×${kVal})`);
+      }
+    }
+    mathStr = terms.join(" + \n") + `\n= ${currentVal}`;
+    document.getElementById('mathBreakdown').innerText = mathStr;
+
+    let readoutText = `At position (${c}, ${r}), the 3×3 kernel overlaps image pixels, multiplies them element-wise by the weights, and sums them to produce output value <strong>${currentVal}</strong>.`;
+    document.getElementById('liveReadout').innerHTML = readoutText;
+  }
+
+  function varColor(name) {
+    return getComputedStyle(document.documentElement).getPropertyValue(name);
+  }
+
+  // Initial setup
+  buildKernelUI();
+  draw();
+
+})();
+</script>
+
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>
