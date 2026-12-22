@@ -224,9 +224,37 @@ def full_text(paper, max_chars):
 USED_MODELS = []  # every model that actually answered, for the lesson footer
 
 
+_EXTRA_MODELS = None
+
+
+def available_flash_models():
+    """Flash text models this key can use, newest first, as extra fallbacks when the configured ones are
+    overloaded (each model has its own capacity). Listing models does not use the generation quota."""
+    global _EXTRA_MODELS
+    if _EXTRA_MODELS is None:
+        _EXTRA_MODELS = []
+        try:
+            r = requests.get("https://generativelanguage.googleapis.com/v1beta/models", params={"pageSize": 200},
+                             headers={"x-goog-api-key": os.environ.get("GEMINI_API_KEY", "")}, timeout=30)
+            r.raise_for_status()
+            names = [m["name"].split("/", 1)[-1] for m in r.json().get("models", [])
+                     if "generateContent" in m.get("supportedGenerationMethods", [])]
+            skip = re.compile(r"image|tts|audio|live|embed|thinking|exp|robotics|computer|8b|-00\d")
+            ok = [n for n in names if "flash" in n and not skip.search(n)]
+            ver = lambda n: [float(x) for x in re.findall(r"\d+(?:\.\d+)?", n)[:1]] or [0.0]
+            _EXTRA_MODELS = sorted(ok, key=lambda n: (ver(n), "lite" not in n), reverse=True)
+            log("Other Gemini models available as fallbacks: " + (", ".join(_EXTRA_MODELS) or "none"))
+        except Exception as e:
+            log("Could not list Gemini models:", e)
+    return _EXTRA_MODELS
+
+
 def models(cfg):
     m = cfg.get("gemini_models") or [cfg.get("gemini_model", "gemini-flash-latest")]
-    return [m] if isinstance(m, str) else list(m)
+    m = [m] if isinstance(m, str) else list(m)
+    if cfg.get("auto_fallback_models", True) and os.environ.get("GEMINI_API_KEY") not in (None, "", "test"):
+        m += [x for x in available_flash_models() if x not in m]
+    return m
 
 
 def as_object(obj, key=None):
