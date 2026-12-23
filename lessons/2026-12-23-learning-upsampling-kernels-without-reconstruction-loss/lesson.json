@@ -1,0 +1,820 @@
+{
+ "title": "Learning Upsampling Kernels Without Reconstruction Loss",
+ "subtitle": "Understand how supervising attention weights directly with semantic affinities makes neural networks see the big picture",
+ "minutes": 20,
+ "intro": [
+  "When we shrink an image to pass it through a neural network, we lose fine spatial details. Feature upsampling tries to recover those details by combining coarse low-resolution features into a sharp high-resolution grid, but traditional training methods often make networks rely on lazy shortcuts like raw color matching instead of true understanding.",
+  "This paper introduces Reconstruction without Reconstruction loss, a clever training framework that discards standard pixel-matching objectives entirely. Instead, it teaches a model how to aggregate features by directly matching its attention weights (scores dictating feature focus) to oracle kernels (ideal weighting recipes) derived from cross-resolution feature affinities (similarity scores between coarse and fine visual features)."
+ ],
+ "tags": [
+  "attention",
+  "computer vision",
+  "knowledge distillation",
+  "representation learning"
+ ],
+ "ideas": [
+  {
+   "name": "Spatial Aggregation Kernel",
+   "headline": "A set of dynamic weights deciding which low-resolution values build each high-resolution pixel",
+   "body": [
+    "Imagine you are painting a high-resolution image using a low-resolution blueprint as your reference. For every pixel you want to create on your canvas, you need a recipe that tells you how much to borrow from nearby points on the blueprint. This recipe is a **spatial aggregation kernel**, which is simply a table of attention weights that sums to one.",
+    "In traditional computer vision models, these weights are learned indirectly by comparing the final upsampled image to a ground-truth image and penalizing pixel errors. Because many different weight combinations can produce a superficially similar pixel color, the network gets lazy. It might just copy the color of the closest neighboring pixel or match raw color values without understanding what the object actually is.",
+    "The paper treats this aggregation kernel as the central learning target rather than an afterthought. Instead of guessing weights and checking if the final image looks right, the model is trained to directly predict the exact weight distribution that captures semantic relationships between coarse and fine views."
+   ],
+   "analogy": "Like a master chef blending spices where the exact proportion of each ingredient matters more than the final color of the soup.",
+   "check": {
+    "question": "Why do traditional models using output-level reconstruction loss struggle with fine details?",
+    "options": [
+     "They run out of memory when processing high-resolution grids",
+     "Many different weight distributions can yield similar output pixels, leaving the kernel underconstrained",
+     "They cannot use transformer attention mechanisms"
+    ],
+    "answer": 1,
+    "why": "When multiple weighting strategies produce a similar output pixel, the reconstruction loss provides weak guidance, causing the model to default to lazy shortcuts like spatial proximity."
+   }
+  },
+  {
+   "name": "Oracle Kernel Supervision",
+   "headline": "Using privileged high-resolution feature affinities as a direct training target",
+   "body": [
+    "Suppose you are taking a test where you cannot see the answers, but your teacher provides an answer key during practice sessions. During training, the system uses a powerful **vision foundation model** (a large neural network pre-trained to provide rich image features) to compute feature affinities between a high-resolution image view and a low-resolution view. These cosine similarities form an **oracle kernel**, representing the ideal semantic recipe for combining features.",
+    "Once this target kernel is built, the student model uses **transformer attention** with **rotary positional encoding** to predict its own kernel from the raw RGB image alone. It then compares its predicted probability distribution against the oracle kernel using **Kullback-Leibler divergence**. This is a form of **knowledge distillation** where the student mimics the relational preferences of a larger model.",
+    "Crucially, the paper's method requires no reconstruction loss whatsoever. The oracle kernel is used exclusively during training to guide the kernel predictor, and is discarded at inference time so the model can upsample features from arbitrary foundation models."
+   ],
+   "analogy": "Like practicing a musical piece by listening to a virtuoso recording, matching your phrasing directly to the expert's interpretation rather than guessing based on sheet music alone.",
+   "check": {
+    "question": "What is the primary role of the oracle kernel during model deployment at inference time?",
+    "options": [
+     "It guides the final pixel color reconstruction",
+     "It is not needed at inference time, as the trained predictor generates the kernel from RGB alone",
+     "It computes the pixel-wise mean squared error"
+    ],
+    "answer": 1,
+    "why": "The oracle kernel relies on high-resolution features that are unavailable at test time; it serves purely as a supervision target during training."
+   }
+  }
+ ],
+ "together": {
+  "summary": [
+   "The paper combines transformer attention mechanisms with knowledge distillation to train a universal feature upsampler. By treating the spatial aggregation kernel as the main learning target and supervising it with oracle kernels using Kullback-Leibler divergence, the model learns semantic coherence without any reconstruction loss."
+  ],
+  "steps": [
+   {
+    "title": "Input Processing",
+    "role": "data",
+    "short": "Take paired high- and low-resolution RGB images.",
+    "detail": "Pass the high-resolution RGB image into the kernel predictor while keeping low-resolution features ready as values."
+   },
+   {
+    "title": "Query & Key Gen",
+    "role": "model",
+    "short": "Generate queries and keys for attention.",
+    "detail": "The predictor produces query vectors on the high-resolution grid and key vectors on the low-resolution grid."
+   },
+   {
+    "title": "Rotary Encoding",
+    "role": "model",
+    "short": "Apply rotary positional encoding.",
+    "detail": "Inject spatial position information into the query and key vectors before computing compatibility scores."
+   },
+   {
+    "title": "Kernel Prediction",
+    "role": "model",
+    "short": "Compute scaled dot-product attention scores.",
+    "detail": "Apply softmax over the attention scores to obtain the predicted spatial aggregation kernel."
+   },
+   {
+    "title": "Oracle Target",
+    "role": "teacher",
+    "short": "Build oracle kernel from foundation model features.",
+    "detail": "Compute cosine similarities between high- and low-resolution features from a vision foundation model, normalized with a temperature parameter (a factor controlling target distribution smoothness)."
+   },
+   {
+    "title": "Kernel Supervision",
+    "role": "loss",
+    "short": "Minimize Kullback-Leibler divergence.",
+    "detail": "Train the kernel predictor by matching the predicted kernel to the stop-gradient oracle kernel (a fixed target whose weights do not update during training) without reconstruction loss."
+   },
+   {
+    "title": "Value Aggregation",
+    "role": "output",
+    "short": "Combine low-resolution features into high-resolution outputs.",
+    "detail": "At inference time, combine arbitrary foundation model features using the predicted kernel to yield high-resolution representations."
+   }
+  ]
+ },
+ "built_from": {
+  "summary": "The system builds upon existing vision foundation models and the PixelUp architecture, modifying the training objective to use direct kernel-level relation supervision.",
+  "parts": [
+   {
+    "name": "DINOv3-L",
+    "what_it_is": "A large-scale vision foundation model used as a relation source.",
+    "role": "Provides HR-LR feature pairs to construct oracle kernels during training.",
+    "status": "frozen"
+   },
+   {
+    "name": "PixelUp",
+    "what_it_is": "A base architecture for universal feature upsampling.",
+    "role": "Provides the network backbone for the kernel predictor.",
+    "status": "fine-tuned"
+   },
+   {
+    "name": "DINOv3-B",
+    "what_it_is": "A vision foundation model belonging to the training family.",
+    "role": "Evaluated as a seen backbone for dense prediction tasks.",
+    "status": "not stated"
+   }
+  ],
+  "training": [
+   {
+    "title": "Kernel-Level Training",
+    "detail": "Trained on SA-1B/COCO image datasets for 50K iterations using forward KL divergence to match predicted kernels to oracle targets."
+   }
+  ]
+ },
+ "insight": {
+  "question": "What happens to the performance of an un-trained oracle kernel built from a single vision foundation model when applied directly to other foundation models?",
+  "options": [
+   "It completely collapses because different models use incompatible feature spaces",
+   "It outperforms prior state-of-the-art learned feature upsamplers even without any training",
+   "It performs identically to bilinear interpolation"
+  ],
+  "answer": 1,
+  "reveal": [
+   "It is surprising that an oracle kernel derived from one specific foundation model can be applied directly to the feature spaces of entirely different models without any training, yet still surpass complex trained upsamplers.",
+   "This reveals that cross-resolution feature affinity captures a universal semantic relationship that transcends individual model feature spaces."
+  ],
+  "takeaway": "Cross-resolution feature relations encode a robust universal aggregation rule that transfers effectively across diverse vision foundation models.",
+  "evidence": {
+   "caption": "PASCAL VOC semantic segmentation mIoU comparing baseline methods and oracle kernels",
+   "unit": "%",
+   "bars": [
+    {
+     "label": "Bilinear",
+     "value": 86.95,
+     "highlight": false
+    },
+    {
+     "label": "RwR",
+     "value": 88.8,
+     "highlight": true
+    }
+   ]
+  }
+ },
+ "results": {
+  "title": "RwR outperforms prior universal upsamplers across diverse vision foundation models and downstream tasks.",
+  "caption": "PASCAL VOC semantic segmentation mIoU, higher is better",
+  "unit": "%",
+  "bars": [
+   {
+    "label": "Bilinear",
+    "value": 71.66,
+    "highlight": false
+   },
+   {
+    "label": "AnyUp",
+    "value": 75.08,
+    "highlight": false
+   },
+   {
+    "label": "NAF",
+    "value": 74.77,
+    "highlight": false
+   },
+   {
+    "label": "PixelUp",
+    "value": 75.79,
+    "highlight": false
+   },
+   {
+    "label": "RwR",
+    "value": 80.59,
+    "highlight": true
+   }
+  ]
+ },
+ "limits": [
+  {
+   "title": "Training Data Requirements",
+   "text": "Requires high-resolution and low-resolution image pairs with known feature relations during the training phase."
+  },
+  {
+   "title": "Relation Source Dependency",
+   "text": "Relies on a reference vision foundation model to generate the initial oracle supervisory signal."
+  }
+ ],
+ "quiz": [
+  {
+   "kind": "concept",
+   "question": "Why does supervising the aggregation kernel directly with an oracle target prevent low-level shortcuts like RGB appearance matching?",
+   "options": [
+    "Because it forces the network to process images at a fixed 896-pixel resolution",
+    "Because the oracle kernel guides attention based on semantic coherence rather than raw color similarity or physical proximity",
+    "Because it completely eliminates transformer attention layers"
+   ],
+   "answer": 1,
+   "why": "Direct relation supervision teaches the network to aggregate features from semantically related regions across the image rather than relying on lazy local color cues."
+  },
+  {
+   "kind": "apply",
+   "question": "If you wanted to train a feature upsampler for a new medical imaging domain without ground-truth high-resolution segmentation masks, how could you apply the concept of this paper?",
+   "options": [
+    "Train the model using standard mean squared error reconstruction loss on low-resolution blurry images",
+    "Remove all attention mechanisms and replace them with fixed linear filters",
+    "Use feature affinities from a pretrained medical vision model as an oracle kernel to supervise the upsampler via KL divergence"
+   ],
+   "answer": 2,
+   "why": "The paper's core insight is that cross-resolution affinities from a foundation model can serve as direct training targets via KL divergence without needing reconstruction loss."
+  },
+  {
+   "kind": "result",
+   "question": "What was a key finding regarding the performance of RwR on unseen vision foundation models compared to seen ones?",
+   "options": [
+    "RwR showed substantially larger performance gains on unseen foundation models compared to seen ones",
+    "RwR failed entirely on unseen vision foundation models",
+    "RwR performed identically across all model families"
+   ],
+   "answer": 0,
+   "why": "RwR demonstrates robust generalization, yielding particularly strong improvements when applied to foundation models outside its training family."
+  },
+  {
+   "kind": "apply",
+   "question": "Suppose you are designing an autonomous vehicle perception system that needs high-resolution feature maps from a lightweight onboard network. How could you apply kernel supervision during training?",
+   "options": [
+    "Stream all raw camera video directly to a remote server for real-time processing",
+    "Use feature affinities from a large off-line vision foundation model as an oracle target to supervise the onboard network's predicted attention weights",
+    "Train the onboard network to predict raw pixel values using standard pixel-wise reconstruction loss"
+   ],
+   "answer": 1,
+   "why": "By supervising the lightweight network's attention weights with oracle kernels from a large foundation model during training, the network learns rich spatial feature aggregation for onboard use without needing the large model at runtime."
+  },
+  {
+   "kind": "concept",
+   "question": "How does Kullback-Leibler divergence function as a loss objective when training the kernel predictor?",
+   "options": [
+    "It measures the difference between the probability distribution of the predicted kernel and the oracle kernel",
+    "It calculates the exact pixel color difference between input and output images",
+    "It counts the number of attention heads in the transformer"
+   ],
+   "answer": 0,
+   "why": "KL divergence measures how one probability distribution differs from a reference distribution, making it ideal for matching predicted attention weights to oracle distributions."
+  },
+  {
+   "kind": "concept",
+   "question": "What is the primary function of rotary positional encoding in this architecture?",
+   "options": [
+    "To rotate the image by 90 degrees for data augmentation",
+    "To compress feature channels to save memory",
+    "To inject spatial positions into query and key vectors before computing compatibility scores"
+   ],
+   "answer": 2,
+   "why": "Rotary positional encoding rotates vectors in multi-dimensional space to encode spatial and sequential positions into neural representations."
+  },
+  {
+   "kind": "concept",
+   "question": "Why is a hierarchical vision transformer well-suited for processing visual data across multiple resolution stages?",
+   "options": [
+    "It processes image patches across multiple resolution stages, moving from fine local details to broad global semantics",
+    "It only processes raw text alongside images",
+    "It avoids dividing images into grids of patches"
+   ],
+   "answer": 0,
+   "why": "Hierarchical vision transformers adapt transformer architectures to vision by handling patches across multiple resolution scales."
+  }
+ ],
+ "glossary": [
+  {
+   "term": "Universal Feature Upsampler",
+   "meaning": "A single trained model that recovers high-resolution features from arbitrary vision foundation models."
+  },
+  {
+   "term": "Oracle Kernel",
+   "meaning": "A target aggregation kernel computed directly from privileged feature affinity between high-resolution and low-resolution views."
+  },
+  {
+   "term": "Spatial Aggregation Kernel",
+   "meaning": "A set of weights determining how low-resolution feature values are combined to form each high-resolution output pixel."
+  },
+  {
+   "term": "Vision Foundation Model (VFM)",
+   "meaning": "A large-scale pretrained neural network that provides transferable visual representations for diverse downstream tasks."
+  },
+  {
+   "term": "Proximity Shortcut",
+   "meaning": "The tendency of an underconstrained kernel to assign weights primarily to nearby spatial candidates based on physical distance."
+  },
+  {
+   "term": "RGB Appearance Shortcut",
+   "meaning": "The tendency of a model to rely on raw color similarity instead of semantic coherence when allocating attention weights."
+  },
+  {
+   "term": "Transformer Attention",
+   "meaning": "A mechanism allowing a neural network to dynamically weigh input sequence parts by computing compatibility scores between queries and keys."
+  },
+  {
+   "term": "Kullback-Leibler (KL) Divergence",
+   "meaning": "A mathematical measure of how one probability distribution differs from a second reference distribution."
+  }
+ ],
+ "foundations": [
+  {
+   "id": "transformer-attention",
+   "name": "Transformer Attention",
+   "known": true,
+   "recap": "Transformer attention is a mechanism that lets a neural network dynamically weigh which parts of an input sequence to focus on when processing data. It computes compatibility scores between query vectors and key vectors to produce a weighted sum of value vectors.",
+   "in_this_paper": "The paper uses attention to compute spatial aggregation weights between high-resolution queries and low-resolution keys when predicting upsampling kernels.",
+   "full": {
+    "id": "transformer-attention",
+    "name": "Transformer Attention",
+    "level": "basic",
+    "one_liner": "A mechanism that lets a neural network dynamically weigh which parts of an input to focus on when processing data.",
+    "prereqs": [],
+    "explain": [
+     "When you read a sentence or look at a video frame, certain words or regions matter more than others depending on context. Traditional neural networks (computer models inspired by biological brains that learn patterns from data) process inputs with fixed weights, but **Transformer Attention** lets the model compute relationships between all elements simultaneously.",
+     "It works by comparing every element (like a patch of an image or a word in a sentence) against every other element using **queries**, **keys**, and **values**. Think of a query as a question, a key as an index tag, and a value as the actual content. By taking the dot product (a mathematical way to measure how aligned two vectors are) of queries and keys, the model calculates a **compatibility score** that determines how much focus or 'attention' one element should place on another."
+    ],
+    "how_it_works": [
+     {
+      "step": "Compute Similarity",
+      "detail": "Multiply the query vector of an element by the key vectors of all elements to get raw matching scores."
+     },
+     {
+      "step": "Apply Softmax",
+      "detail": "Pass the scores through a softmax function to turn them into positive weights that sum to 1."
+     },
+     {
+      "step": "Weighted Sum",
+      "detail": "Multiply these attention weights by the value vectors and sum them up to produce the final contextualized output."
+     }
+    ],
+    "how_trained": [
+     "Attention mechanisms do not learn in isolation; they are embedded inside a larger neural network called a **Transformer**. The network is trained end-to-end using gradient descent (an optimization method that incrementally adjusts model parameters to reduce errors) to minimize a loss function (a mathematical formula measuring the gap between predicted and true answers), such as predicting the next token (a basic chunk of data, like a word piece or image patch) in text or the next frame in video.",
+     "During training, the weights of the query, key, and value projection matrices (grids of learned mathematical weights that transform data) are updated continuously based on how well the computed attention helps the model make accurate predictions."
+    ],
+    "example": {
+     "setup": "Imagine an attention mechanism with a query for the word 'it' and two keys representing 'dog' and 'ball', with key vectors [1, 0] and [0, 1]. The query vector is [1, 0].",
+     "steps": [
+      "Calculate dot products (scores): query dot key_dog = (1*1 + 0*0) = 1. Query dot key_ball = (1*0 + 0*1) = 0.",
+      "Apply exponential and softmax to scores: weight for dog = e^1 / (e^1 + e^0) roughly 0.73; weight for ball = e^0 / (e^1 + e^0) roughly 0.27.",
+      "Assume value vectors are V_dog = [5, 5] and V_ball = [1, 1].",
+      "Compute weighted sum: 0.73 * [5, 5] + 0.27 * [1, 1] = [3.65 + 0.27, 3.65 + 0.27] = [3.92, 3.92]."
+     ],
+     "result": "The output vector [3.92, 3.92] heavily blends the value of 'dog' because 'it' attended more to 'dog' than 'ball'."
+    },
+    "analogy": "Like sitting at a crowded dinner party and instantly tuning your focus to the person speaking across the table while turning down the volume of everyone else.",
+    "check": {
+     "question": "What is the primary purpose of the softmax step in attention?",
+     "options": [
+      "To convert raw matching scores into probability-like weights that sum to 1",
+      "To increase the dimensionality of the key vectors",
+      "To update the model's loss function directly"
+     ],
+     "answer": 0,
+     "why": "Softmax normalizes raw dot-product scores into positive weights summing to 1 so they can be used to compute a proper weighted average of the values."
+    },
+    "demo": "demos/transformer-attention.html",
+    "demo_caption": "Try it: change the controls and watch each step.",
+    "videos": [
+     {
+      "id": "eMlx5fFNoYc",
+      "title": "Attention in transformers, step-by-step | Deep Learning Chapter 6",
+      "channel": "3Blue1Brown",
+      "length": "26:10",
+      "why": "Unsurpassed geometric and visual explanation of query, key, and value vectors and dot-product attention mechanics."
+     },
+     {
+      "id": "RNF0FvRjGZk",
+      "title": "I Visualised Attention in Transformers",
+      "channel": "Gal Lahat",
+      "length": "13:01",
+      "why": "Visualizes the flow of attention weights dynamically to build deep mechanical intuition for how tokens update one another."
+     }
+    ],
+    "videos_checked": "2026-12-21"
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/transformer-attention.html",
+    "caption": "Try it: change the controls and watch each step."
+   },
+   "videos": [
+    {
+     "id": "eMlx5fFNoYc",
+     "title": "Attention in transformers, step-by-step | Deep Learning Chapter 6",
+     "channel": "3Blue1Brown",
+     "length": "26:10",
+     "why": "Unsurpassed geometric and visual explanation of query, key, and value vectors and dot-product attention mechanics."
+    },
+    {
+     "id": "RNF0FvRjGZk",
+     "title": "I Visualised Attention in Transformers",
+     "channel": "Gal Lahat",
+     "length": "13:01",
+     "why": "Visualizes the flow of attention weights dynamically to build deep mechanical intuition for how tokens update one another."
+    }
+   ]
+  },
+  {
+   "id": "hierarchical-vision-transformer",
+   "name": "Hierarchical Vision Transformer",
+   "known": true,
+   "recap": "A visual backbone (a core feature-extracting network) that processes image patches across multiple resolution stages, moving from fine local details to broad global semantics. It adapts transformer architectures to computer vision by splitting images into grids of patches.",
+   "in_this_paper": "Serves as the underlying architecture family for vision foundation models whose features are upsampled.",
+   "full": {
+    "id": "hierarchical-vision-transformer",
+    "name": "Hierarchical Vision Transformer",
+    "level": "core",
+    "one_liner": "A visual backbone that processes image patches across multiple resolution stages, moving from fine local details to broad global semantics.",
+    "prereqs": [
+     "transformer-attention"
+    ],
+    "explain": [
+     "Standard Vision Transformers (**ViTs**) slice an image into fixed non-overlapping patches (e.g., $16 \\times 16$ pixels) and maintain the exact same spatial grid and feature dimension throughout every layer. While effective, this is computationally expensive and discards high-resolution spatial boundaries needed to outline fine edges.",
+     "A **hierarchical vision transformer** introduces stages like a traditional convolutional network. Early stages process small patches at high spatial resolution to capture intricate boundaries. Later stages progressively merge neighboring tokens, shrinking the spatial grid while expanding the feature channel depth to build high-level scene concepts.",
+     "Modern architectures like **Hiera** simplify this process by using plain dense self-attention with windowing and mask-based pretraining. This yields a multiscale pyramid of feature maps without needing complex cross-shaped windows or specialized shift operations."
+    ],
+    "how_it_works": [
+     {
+      "step": "Patch Partition",
+      "detail": "Split an image of size $H \\times W$ into small initial patches (e.g., $4 \\times 4$ pixels) and project each patch into a vector embedding."
+     },
+     {
+      "step": "Stage-wise Local/Global Attention",
+      "detail": "Apply transformer self-attention blocks within local windows or across tokens to model visual relationships at the current resolution."
+     },
+     {
+      "step": "Token Merging (Downsampling)",
+      "detail": "Group clusters of adjacent spatial tokens (e.g., $2 \\times 2$ blocks) and concatenate or project them into a single token, cutting spatial dimensions in half while doubling feature depth."
+     },
+     {
+      "step": "Expose Multiscale Features",
+      "detail": "Output intermediate feature grids from each stage (e.g., 1/4, 1/8, and 1/16 of the original resolution) for downstream decoders to use."
+     }
+    ],
+    "how_trained": [
+     "Hierarchical vision encoders are frequently pre-trained using **Masked Autoencoding (MAE)**: a large percentage (e.g., 70-80%) of the image patches are blanked out, and the model is trained to reconstruct the missing raw pixels using Mean Squared Error (MSE) loss.",
+     "Once pre-trained, the backbone weights are fine-tuned on target tasks (such as segmentation or detection). Often, lower layers undergo **layer decay**, meaning early layers receive smaller learning rates to preserve general edge features while later layers adapt to specific task requirements."
+    ],
+    "example": {
+     "setup": "An image with resolution 32x32 pixels enters a 2-stage hierarchical vision model.",
+     "steps": [
+      "Stage 1 patchification: Sliced into 4x4 pixel patches, giving (32/4) x (32/4) = 8x8 = 64 tokens with 32 channels each.",
+      "Stage 1 processing: 64 tokens pass through self-attention, preserving fine spatial details of sharp edges.",
+      "Stage 2 merging: Every 2x2 group of tokens is merged into 1 token. Spatial grid drops from 8x8 to 4x4 (16 tokens). Channels increase from 32 to 64.",
+      "Stage 2 processing: The 16 tokens pass through self-attention, capturing large semantic structures."
+     ],
+     "result": "The decoder receives two representations: high-resolution 8x8 feature maps for precise boundaries and lower-resolution 4x4 feature maps for global identity."
+    },
+    "analogy": "Inspecting a detailed painting: first you lean in 3 inches away with a magnifying glass to check brushstrokes and pencil marks, then you step back 10 feet to see the entire composition and lighting.",
+    "check": {
+     "question": "Why does a hierarchical transformer downsample token grids across stages instead of keeping a uniform grid throughout?",
+     "options": [
+      "To decrease computation in later layers while producing multiscale features that combine fine boundary details with broad semantic context.",
+      "To prevent the transformer from using any self-attention operations.",
+      "Because neural networks can only calculate loss on images whose spatial resolution is 4x4."
+     ],
+     "answer": 0,
+     "why": "Downsampling reduces the number of tokens when learning complex concepts and outputs a pyramid of spatial resolutions, allowing decoders to construct accurate high-resolution masks."
+    },
+    "demo_pitch": "Show an image decomposed into a multi-tier pyramid. Clicking on an eye in the portrait highlights a tiny 4x4 patch in Stage 1, a larger region in Stage 2, and the entire face token in Stage 3, revealing how features blend local boundaries into semantic concepts.",
+    "demo": "demos/hierarchical-vision-transformer.html",
+    "demo_caption": "Show an image decomposed into a multi-tier pyramid. Clicking on an eye in the portrait highlights a tiny 4x4 patch in Stage 1, a larger region in Stage 2, and the entire face token in Stage 3, revealing how features blend local boundaries into semantic concepts.",
+    "videos": [
+     {
+      "id": "tFYxJZBAbE8",
+      "title": "Swin Transformer: Hierarchical Vision Transformer using Shifted Windows (paper illustrated)",
+      "channel": "AI Bites",
+      "length": "12:06",
+      "why": "Uses clear visual diagrams to show how hierarchical windowing merges patches across stages from fine to coarse resolution."
+     },
+     {
+      "id": "Pnr1RAz2rpI",
+      "title": "Deep Learning Foundations by Soheil Feizi : Hierarchical Vision Transformers",
+      "channel": "Soheil Feizi",
+      "length": "34:52",
+      "why": "A university lecture covering the architectural design principles of hierarchical vision backbones."
+     }
+    ],
+    "videos_checked": "2026-12-21"
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/hierarchical-vision-transformer.html",
+    "caption": "Show an image decomposed into a multi-tier pyramid. Clicking on an eye in the portrait highlights a tiny 4x4 patch in Stage 1, a larger region in Stage 2, and the entire face token in Stage 3, revealing how features blend local boundaries into semantic concepts."
+   },
+   "videos": [
+    {
+     "id": "tFYxJZBAbE8",
+     "title": "Swin Transformer: Hierarchical Vision Transformer using Shifted Windows (paper illustrated)",
+     "channel": "AI Bites",
+     "length": "12:06",
+     "why": "Uses clear visual diagrams to show how hierarchical windowing merges patches across stages from fine to coarse resolution."
+    },
+    {
+     "id": "Pnr1RAz2rpI",
+     "title": "Deep Learning Foundations by Soheil Feizi : Hierarchical Vision Transformers",
+     "channel": "Soheil Feizi",
+     "length": "34:52",
+     "why": "A university lecture covering the architectural design principles of hierarchical vision backbones."
+    }
+   ]
+  },
+  {
+   "id": "knowledge-distillation",
+   "name": "Knowledge Distillation",
+   "known": true,
+   "recap": "A training framework where a compact student model learns to mimic a larger, more powerful teacher model. Instead of just learning from hard ground-truth labels, the student matches the soft probability outputs or feature representations of the teacher.",
+   "in_this_paper": "Provides the conceptual foundation for matching predicted cross-resolution relations to an oracle target without traditional pixel reconstruction loss.",
+   "full": {
+    "id": "knowledge-distillation",
+    "name": "Knowledge Distillation",
+    "level": "core",
+    "one_liner": "A training framework where a compact student model learns to mimic a larger, more powerful teacher model.",
+    "prereqs": [
+     "kl-divergence"
+    ],
+    "explain": [
+     "Large models achieve high accuracy but are too slow and memory-heavy for real-time applications, while small models are fast but less accurate. **Knowledge Distillation** bridges this gap by training a small 'student' model not just on raw ground-truth labels, but on the rich probability outputs of a pre-trained 'teacher' model.",
+     "Instead of a label just saying 'this image is a dog (1.0)', the teacher model outputs a nuanced probability distribution: 'this image is 85% dog, 14% cat, and 1% car'. This extra information—often called **soft targets**—teaches the student the underlying relationships between classes, leading to significantly better performance than training on hard labels alone."
+    ],
+    "how_it_works": [
+     {
+      "step": "Generate Teacher Outputs",
+      "detail": "Pass training data through the frozen teacher model to obtain soft probability distributions."
+     },
+     {
+      "step": "Generate Student Outputs",
+      "detail": "Pass the same training data through the student model to get its predictions."
+     },
+     {
+      "step": "Compute Distillation Loss",
+      "detail": "Use KL divergence to measure the difference between the teacher's soft targets and the student's predictions."
+     }
+    ],
+    "how_trained": [
+     "The teacher model's weights are completely frozen and act as a fixed oracle. The student model's weights are updated using gradient descent.",
+     "The total loss function is often a combination of standard classification loss (matching hard ground-truth labels) and distillation loss (matching the teacher's soft probabilities), balanced by a hyperparameter weight."
+    ],
+    "example": {
+     "setup": "A teacher model outputs probabilities [0.9, 0.1] for classes A and B. A student model outputs [0.6, 0.4].",
+     "steps": [
+      "Feed identical input data into both the frozen teacher and trainable student.",
+      "Compute the student's prediction error against the hard label (Class A = 1).",
+      "Compute the KL divergence loss between the teacher's [0.9, 0.1] and the student's [0.6, 0.4].",
+      "Combine both losses and backpropagate gradients to update only the student model's weights."
+     ],
+     "result": "The student adjusts its internal parameters to shift its output probabilities closer to the teacher's nuanced distribution."
+    },
+    "analogy": "Like an experienced master craftsman mentoring an apprentice, passing down subtle insights and intuition rather than just handing them the final product rulebook.",
+    "check": {
+     "question": "What is the primary role of the teacher model during knowledge distillation?",
+     "options": [
+      "To provide soft probability targets that guide the student model during training",
+      "To update its own weights based on the student's feedback",
+      "To generate hard ground-truth labels from scratch"
+     ],
+     "answer": 0,
+     "why": "The teacher is typically frozen and acts as a guiding oracle, providing rich probability distributions for the student to mimic."
+    },
+    "demo": "demos/knowledge-distillation.html",
+    "demo_caption": "Try it: change the controls and watch each step.",
+    "videos": [
+     {
+      "id": "jrJKRYAdh7I",
+      "title": "Knowledge Distillation: How LLMs train each other",
+      "channel": "Julia Turc",
+      "length": "16:04",
+      "why": "Clearly illustrates soft targets, temperature scaling, and cross-entropy distillation losses with intuitive examples."
+     },
+     {
+      "id": "BUCSTKQOzcM",
+      "title": "Knowledge Distillation in Neural Networks - Explained!",
+      "channel": "CodeEmporium",
+      "length": "13:25",
+      "why": "Breaks down Hinton's original distillation framework with concrete equations and loss term comparisons."
+     }
+    ],
+    "videos_checked": "2026-12-21"
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/knowledge-distillation.html",
+    "caption": "Try it: change the controls and watch each step."
+   },
+   "videos": [
+    {
+     "id": "jrJKRYAdh7I",
+     "title": "Knowledge Distillation: How LLMs train each other",
+     "channel": "Julia Turc",
+     "length": "16:04",
+     "why": "Clearly illustrates soft targets, temperature scaling, and cross-entropy distillation losses with intuitive examples."
+    },
+    {
+     "id": "BUCSTKQOzcM",
+     "title": "Knowledge Distillation in Neural Networks - Explained!",
+     "channel": "CodeEmporium",
+     "length": "13:25",
+     "why": "Breaks down Hinton's original distillation framework with concrete equations and loss term comparisons."
+    }
+   ]
+  },
+  {
+   "id": "kl-divergence",
+   "name": "Kullback-Leibler (KL) Divergence",
+   "known": true,
+   "recap": "A mathematical measure of how one probability distribution differs from a second, reference distribution. It calculates the information lost when approximating one distribution with another.",
+   "in_this_paper": "Used as the training objective loss function to match the predicted kernel distribution to the stop-gradient oracle kernel.",
+   "full": {
+    "id": "kl-divergence",
+    "name": "Kullback-Leibler (KL) Divergence",
+    "level": "basic",
+    "one_liner": "A mathematical measure of how one probability distribution differs from a second, reference distribution.",
+    "prereqs": [],
+    "explain": [
+     "In machine learning, models often output probability distributions—for instance, the probability that the next word is 'cat', 'dog', or 'car'. **Kullback-Leibler (KL) Divergence** is a tool that tells us how much information is lost if we use a student model's predicted distribution to approximate a teacher model's target distribution.",
+     "Unlike standard distance metrics, KL divergence is **asymmetric**. This means measuring the divergence from distribution P to Q is not the same as from Q to P. In advanced training setups, choosing the direction of asymmetry—such as **reverse KL divergence**—forces the student to seek out the main modes (the most likely choices) of the teacher's distribution rather than spreading itself too thin."
+    ],
+    "how_it_works": [
+     {
+      "step": "Take Log Ratios",
+      "detail": "For each possible outcome, calculate the logarithm of the ratio between the reference probability and the approximation probability."
+     },
+     {
+      "step": "Weight by Reference",
+      "detail": "Multiply each log ratio by the true probability from the reference distribution."
+     },
+     {
+      "step": "Sum Results",
+      "detail": "Sum these values across all possible outcomes to get a single score representing the penalty or divergence."
+     }
+    ],
+    "how_trained": [
+     "KL divergence itself is a loss function component rather than a trainable model. It sits at the output layer during training, comparing the student model's output probabilities against the teacher model's output probabilities.",
+     "The gradients derived from this divergence are pushed backward through the student network using backpropagation (an algorithm that calculates prediction errors backward through a network to update its weights), updating the student's weights to make its predictions match the teacher's."
+    ],
+    "example": {
+     "setup": "Reference distribution P assigns probabilities [0.8, 0.2] to two classes. Approximation distribution Q assigns [0.5, 0.5].",
+     "steps": [
+      "Compute log ratios: log(0.8 / 0.5) = log(1.6) roughly 0.47; log(0.2 / 0.5) = log(0.4) roughly -0.92.",
+      "Multiply by P: 0.8 * 0.47 = 0.376; 0.2 * (-0.92) = -0.184.",
+      "Sum the weighted terms: 0.376 + (-0.184) = 0.192.",
+      "The KL divergence score is 0.192, representing the penalty for Q's mismatch from P."
+     ],
+     "result": "A non-zero divergence score indicates that Q does not perfectly match P."
+    },
+    "analogy": "Like measuring how surprised an expert (reference distribution) would be if they read a novice's simplified textbook (approximation distribution).",
+    "check": {
+     "question": "Why is KL divergence asymmetric?",
+     "options": [
+      "Because it measures probability differences from the perspective of a specific reference distribution, changing which distribution is the reference changes the resulting score",
+      "Because it only works with negative numbers",
+      "Because it requires equal vector lengths"
+     ],
+     "answer": 0,
+     "why": "KL divergence measures how much information is lost when approximating a true reference distribution P with Q, making the choice of reference fundamental to the directional calculation."
+    },
+    "demo": "demos/kl-divergence.html",
+    "demo_caption": "Try it: change the controls and watch each step.",
+    "videos": [
+     {
+      "id": "q0AkK8aYbLY",
+      "title": "The KL Divergence : Data Science Basics",
+      "channel": "ritvikmath",
+      "length": "18:14",
+      "why": "Builds the KL divergence formula step-by-step using worked discrete numerical examples and intuitive analogies."
+     },
+     {
+      "id": "tXE23653JrU",
+      "title": "Fantastic KL Divergence and How to (Actually) Compute It",
+      "channel": "Jia-Bin Huang",
+      "length": "11:46",
+      "why": "Explains the mathematical meaning of forward vs. reverse KL divergence and how to compute it in code."
+     }
+    ],
+    "videos_checked": "2026-12-21"
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/kl-divergence.html",
+    "caption": "Try it: change the controls and watch each step."
+   },
+   "videos": [
+    {
+     "id": "q0AkK8aYbLY",
+     "title": "The KL Divergence : Data Science Basics",
+     "channel": "ritvikmath",
+     "length": "18:14",
+     "why": "Builds the KL divergence formula step-by-step using worked discrete numerical examples and intuitive analogies."
+    },
+    {
+     "id": "tXE23653JrU",
+     "title": "Fantastic KL Divergence and How to (Actually) Compute It",
+     "channel": "Jia-Bin Huang",
+     "length": "11:46",
+     "why": "Explains the mathematical meaning of forward vs. reverse KL divergence and how to compute it in code."
+    }
+   ]
+  },
+  {
+   "id": "rotary-positional-encoding",
+   "name": "Rotary Positional Encoding",
+   "level": "core",
+   "one_liner": "A technique that injects spatial or sequential positions into neural vectors by rotating them in a multi-dimensional space.",
+   "prereqs": [
+    "transformer-attention"
+   ],
+   "explain": [
+    "Standard **transformer attention** looks at pairs of vectors—called **queries** and **keys**—and computes their dot product to see how much they match. However, dot products only check the content of the vectors, completely ignoring where those items are located in an image or a sentence. If an object moves from the top-left to the bottom-right, its content vector might look identical.",
+    "To fix this, we need **positional encoding**, which stamps location information onto the query and key vectors before they are compared. **Rotary Positional Encoding (RoPE)** does this by rotating the query and key vectors in a 2D plane by an angle proportional to their spatial coordinates ($x$ and $y$).",
+    "Why rotation? When you compute the dot product of two rotated vectors, the resulting score depends naturally on the *relative distance* between their positions rather than their absolute coordinates. This makes the attention mechanism translation-invariant and exceptionally good at handling spatial grids like images."
+   ],
+   "how_it_works": [
+    {
+     "step": "Extract 2D Coordinates",
+     "detail": "Identify the spatial $(x, y)$ grid coordinates for each query and key vector."
+    },
+    {
+     "step": "Compute Rotation Angle",
+     "detail": "Multiply the coordinate by a frequency value to get an angle $\\theta = x \\cdot \\omega$."
+    },
+    {
+     "step": "Apply Rotation Matrix",
+     "detail": "Multiply each 2D chunk of the query or key vector by a 2D rotation matrix containing $\\cos(\\theta)$ and $\\sin(\\theta)$."
+    },
+    {
+     "step": "Compute Attention Score",
+     "detail": "Take the dot product of the rotated query and rotated key vectors to obtain the position-aware similarity score."
+    }
+   ],
+   "how_trained": [
+    "Rotary Positional Encoding itself has **no learnable parameters**; it is a fixed mathematical transformation applied on the fly. Therefore, it is not trained directly by an optimizer.",
+    "Instead, the neural network layers that produce the query and key vectors learn to cooperate with the rotated representations during standard end-to-end training of the model."
+   ],
+   "example": {
+    "setup": "Suppose we have a 2D coordinate $x = 1$ and a base frequency $\\omega = \\pi/2$. We want to rotate a 2D vector $v = [1, 0]$ representing a feature.",
+    "steps": [
+     "Calculate the rotation angle: $\\theta = x \\cdot \\omega = 1 \\cdot (\\pi / 2) = \\pi / 2$ radians (90 degrees).",
+     "Recall the 2D rotation matrix for 90 degrees: $\\begin{pmatrix} \\cos(\\pi/2) & -sin(\\pi/2) \\\\ \\sin(\\pi/2) & \\cos(\\pi/2) \\end{pmatrix} = \\begin{pmatrix} 0 & -1 \\\\ 1 & 0 \\end{pmatrix}$.",
+     "Multiply the rotation matrix by our vector $v = \\begin{pmatrix} 1 \\\\ 0 \\end{pmatrix}$.",
+     "Calculate the new rotated vector: $\\begin{pmatrix} 0(1) - 1(0) \\\\ 1(1) + 0(0) \\end{pmatrix} = \\begin{pmatrix} 0 \\\\ 1 \\end{pmatrix}$.",
+     "The vector $[1, 0]$ has been successfully rotated to $[0, 1]$ based on its spatial position $x=1$."
+    ],
+    "result": "The vector's orientation now encodes its spatial position, ensuring subsequent dot products capture relative location."
+   },
+   "analogy": "Imagine two people holding flashlights in the dark. Instead of just shining their lights blindly, they attach spinning color filters whose speed depends on how far apart they are standing, so they can tell their relative distance by the color blend they see.",
+   "demo_pitch": "An interactive 2D grid where clicking different cells shows a vector rotating by different angles. A slider lets the learner change the frequency parameter, updating the rotation matrix and showing how distance affects dot-product similarity.",
+   "in_this_paper": "Applied to query and key vectors to encode spatial positions before computing similarity scores.",
+   "check": {
+    "question": "What is the primary purpose of Rotary Positional Encoding (RoPE) in attention mechanisms?",
+    "options": [
+     "To compress large image files into smaller JPEG formats before feeding them to the network",
+     "To encode spatial positions into query and key vectors so attention scores account for relative locations",
+     "To replace the cross-entropy loss function during model training"
+    ],
+    "answer": 1,
+    "why": "RoPE rotates query and key vectors based on their spatial coordinates, ensuring that their dot-product similarity reflects their relative positions in the grid."
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/rotary-positional-encoding.html",
+    "caption": "An interactive 2D grid where clicking different cells shows a vector rotating by different angles. A slider lets the learner change the frequency parameter, updating the rotation matrix and showing how distance affects dot-product similarity."
+   },
+   "videos": [
+    {
+     "id": "SMBkImDWOyQ",
+     "title": "How Rotary Position Embedding Supercharges Modern LLMs [RoPE]",
+     "channel": "Jia-Bin Huang",
+     "length": "13:39",
+     "why": "Helps you understand how rotary position embeddings work intuitively through clear visualizations."
+    },
+    {
+     "id": "GQPOtyITy54",
+     "title": "RoPE (Rotary positional embeddings) explained: The positional workhorse of modern LLMs",
+     "channel": "DeepLearning Hero",
+     "length": "14:06",
+     "why": "Breaks down the mathematical building blocks of RoPE step by step from the basics."
+    }
+   ]
+  }
+ ],
+ "date": "2026-12-23",
+ "slug": "2026-12-23-learning-upsampling-kernels-without-reconstruction-loss",
+ "model": "Gemini (gemini-flash-lite-latest, gemini-3.5-flash-lite, gemini-3.6-flash)",
+ "paper": {
+  "title": "RwR: Reconstructing High-Resolution Features without Reconstruction Loss",
+  "arxiv_id": "2612.36271",
+  "url": "https://arxiv.org/abs/2612.36271",
+  "upvotes": 25,
+  "venue": null,
+  "citations": null,
+  "authors": "MinKyu Lee et al."
+ },
+ "notes": {
+  "removed_numbers": 0,
+  "source": "full text",
+  "why_this_paper": "RwR teaches how feature upsampling, kernels, and semantic feature affinity work without reconstruction loss, offering transferable core concepts for vision foundations."
+ },
+ "demo": {
+  "where": "idea",
+  "index": 0,
+  "file": "demo.html",
+  "caption": "An interactive canvas where users adjust kernel weight distributions to see how paying attention to distant, semantically similar pixels preserves object boundaries better than local color smoothing."
+ },
+ "videos": []
+}

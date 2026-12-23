@@ -690,7 +690,11 @@
      "length": "13:15",
      "why": "Prof. Sasha Rush explains how iterative self-distillation works dynamically within on-policy generation."
     }
-   ]
+   ],
+   "concept_demo": {
+    "file": "../../concepts/demos/self-distillation.html",
+    "caption": "Try it: change the controls and watch each step."
+   }
   },
   {
    "id": "on-policy-training",

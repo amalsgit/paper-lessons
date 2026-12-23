@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Promptable Segmentation Demo</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --text: #141414;
+    --accent: #ffe600;
+    --blue: #2f5bd3;
+    --green: #10b981;
+    --red: #ef4444;
+    --gray: #e5e7eb;
+    --gray-dark: #6b7280;
+  }
+  body {
+    margin: 0;
+    padding: 16px;
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 15px;
+    line-height: 1.4;
+  }
+  .container {
+    max-width: 600px;
+    margin: 0 auto;
+  }
+  h1 {
+    font-size: 20px;
+    margin: 0 0 4px 0;
+  }
+  .subtitle {
+    color: var(--gray-dark);
+    font-size: 14px;
+    margin-bottom: 16px;
+  }
+  .card {
+    border: 1px solid var(--gray);
+    border-radius: 8px;
+    padding: 12px;
+    margin-bottom: 12px;
+    background: #fafafa;
+  }
+  .controls {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+  }
+  button {
+    background: var(--text);
+    color: white;
+    border: none;
+    padding: 6px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 14px;
+  }
+  button:hover { background: #333; }
+  .mode-btn.active {
+    background: var(--blue);
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 6px;
+    background: #0f172a;
+    cursor: crosshair;
+  }
+  .readout {
+    margin-top: 8px;
+    padding: 8px 12px;
+    background: #eef2ff;
+    border-left: 4px solid var(--blue);
+    font-size: 14px;
+    border-radius: 0 4px 4px 0;
+  }
+  .legend {
+    display: flex;
+    gap: 16px;
+    font-size: 13px;
+    margin-top: 8px;
+    color: var(--gray-dark);
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .legend-item { display: flex; align-items: center; gap: 4px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <h1>Promptable Segmentation</h1>
+  <div class="subtitle">Click objects to prompt the decoder. Switch click type to add background suppression.</div>
+
+  <div class="card">
+    <div class="controls">
+      <span style="font-weight: 600; font-size: 14px;">Prompt Type:</span>
+      <button id="btnFg" class="mode-btn active" onclick="setMode('fg')">● Foreground Click</button>
+      <button id="btnBg" class="mode-btn" onclick="setMode('bg')">✖ Background Click</button>
+      <button onclick="clearPoints()" style="margin-left:auto; background:var(--red);">Reset Cues</button>
+    </div>
+
+    <canvas id="simCanvas" width="560" height="300"></canvas>
+
+    <div class="legend">
+      <div class="legend-item"><span class="dot" style="background:var(--green)"></span> Foreground (+1)</div>
+      <div class="legend-item"><span class="dot" style="background:var(--red)"></span> Background (-1)</div>
+      <div class="legend-item"><span class="dot" style="background:var(--accent)"></span> Feature Mask Match</div>
+    </div>
+  </div>
+
+  <div class="readout" id="liveReadout">
+    Model ready. Click on either the Blue Triangle or Orange Circle to generate a real-time pixel mask.
+  </div>
+</div>
+
+<script>
+(function() {
+  const canvas = document.getElementById('simCanvas');
+  const ctx = canvas.getContext('2d');
+  const readout = document.getElementById('liveReadout');
+
+  let currentMode = 'fg'; // 'fg' or 'bg'
+  let points = []; // {x, y, type: 1 or -1}
+
+  // Define two synthetic objects in normalized coordinates (0 to 1)
+  const objects = [
+    {
+      name: "Blue Triangle",
+      type: 'poly',
+      // Triangle vertices
+      pts: [{x: 0.25, y: 0.2}, {x: 0.1, y: 0.8}, {x: 0.4, y: 0.8}],
+      contains(px, py) {
+        // Point in triangle algorithm using barycentric coordinates
+        const [p0, p1, p2] = this.pts;
+        const A = 0.5 * (-p1.y * p2.x + p0.y * (-p1.x + p2.x) + p0.x * (p1.y - p2.y) + p1.x * p2.y);
+        const sign = A < 0 ? -1 : 1;
+        const s = (p0.y * p2.x - p0.x * p2.y + (p2.y - p0.y) * px + (p0.x - p2.x) * py) * sign;
+        const t = (p0.x * p1.y - p0.y * p1.x + (p0.y - p1.y) * px + (p1.x - p0.x) * py) * sign;
+        return s > 0 && t > 0 && (s + t) < 2 * A * sign;
+      }
+    },
+    {
+      name: "Orange Circle",
+      type: 'circle',
+      cx: 0.72, cy: 0.5, r: 0.22,
+      contains(px, py) {
+        const dx = px - this.cx;
+        const dy = py - this.cy;
+        return (dx*dx + dy*dy) <= (this.r * this.r);
+      }
+    }
+  ];
+
+  window.setMode = function(mode) {
+    currentMode = mode;
+    document.getElementById('btnFg').classList.toggle('active', mode === 'fg');
+    document.getElementById('btnBg').classList.toggle('active', mode === 'bg');
+  };
+
+  window.clearPoints = function() {
+    points = [];
+    updateAndDraw();
+    readout.innerHTML = "All prompt cues cleared. The feature decoder output collapses to zero state.";
+  };
+
+  canvas.addEventListener('click', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    // Scale click to canvas internal coordinates (560x300)
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    const x = (e.clientX - rect.left) * scaleX;
+    const y = (e.clientY - rect.top) * scaleY;
+
+    // Convert to normalized 0-1 coordinates
+    const nx = x / canvas.width;
+    const ny = y / canvas.height;
+
+    const type = currentMode === 'fg' ? 1 : -1;
+    points.push({ x: nx, y: ny, type: type });
+
+    updateAndDraw();
+  });
+
+  function updateAndDraw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // 1. Draw Background Scene & Objects
+    drawScene();
+
+    // 2. Compute Promptable Segmentation Decoder Simulation
+    let activeObject = null;
+    let confidence = 0;
+
+    if (points.length > 0) {
+      // Find which object is closest/targeted by foreground points
+      let fgPoints = points.filter(p => p.type === 1);
+      let bgPoints = points.filter(p => p.type === -1);
+
+      if (fgPoints.length > 0) {
+        // Check last foreground point
+        const lastFg = fgPoints[fgPoints.length - 1];
+        for (let obj of objects) {
+          if (obj.contains(lastFg.x, lastFg.y)) {
+            activeObject = obj;
+            break;
+          }
+        }
+      }
+
+      // If we found a target object, check if background points cancel it out
+      if (activeObject) {
+        let suppressed = false;
+        for (let bg of bgPoints) {
+          if (activeObject.contains(bg.x, bg.y)) {
+            suppressed = true;
+            break;
+          }
+        }
+        if (suppressed) {
+          activeObject = null;
+          confidence = 0;
+        } else {
+          confidence = Math.min(99.4, 85.0 + (fgPoints.length * 4.2) - (bgPoints.length * 2.0));
+        }
+      }
+    }
+
+    // 3. Render Pixel-Accurate Mask (Simulated via Dot-Product Match)
+    if (activeObject) {
+      renderMask(activeObject);
+    }
+
+    // 4. Draw Prompt Markers (Points)
+    drawPoints();
+
+    // 5. Update Live Readout Text
+    updateReadout(activeObject, confidence);
+  }
+
+  function drawScene() {
+    // Draw grid lines to represent image feature space grid (16x16 spatial features)
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 1;
+    const stepX = canvas.width / 16;
+    const stepY = canvas.height / 16;
+    for(let i=0; i<=16; i++) {
+      ctx.beginPath(); ctx.moveTo(i*stepX, 0); ctx.lineTo(i*stepX, canvas.height); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, i*stepY); ctx.lineTo(canvas.width, i*stepY); ctx.stroke();
+    }
+
+    // Draw Blue Triangle
+    ctx.fillStyle = '#1d4ed8';
+    ctx.beginPath();
+    const t0 = objects[0].pts[0], t1 = objects[0].pts[1], t2 = objects[0].pts[2];
+    ctx.moveTo(t0.x * canvas.width, t0.y * canvas.height);
+    ctx.lineTo(t1.x * canvas.width, t1.y * canvas.height);
+    ctx.lineTo(t2.x * canvas.width, t2.y * canvas.height);
+    ctx.closePath();
+    ctx.fill();
+
+    // Draw Orange Circle
+    ctx.fillStyle = '#c2410c';
+    ctx.beginPath();
+    const c = objects[1];
+    ctx.arc(c.cx * canvas.width, c.cy * canvas.height, c.r * canvas.width, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Object Labels
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '12px system-ui';
+    ctx.fillText("Object A (Unlabeled Class)", 35, 45);
+    ctx.fillText("Object B (Unlabeled Class)", 340, 60);
+  }
+
+  function renderMask(obj) {
+    ctx.save();
+    // Glowing mask overlay boundary matching cross-attention dot product
+    ctx.strokeStyle = '#ffe600';
+    ctx.lineWidth = 3;
+    ctx.shadowColor = '#ffe600';
+    ctx.shadowBlur = 12;
+
+    if (obj.type === 'poly') {
+      ctx.beginPath();
+      const t0 = obj.pts[0], t1 = obj.pts[1], t2 = obj.pts[2];
+      ctx.moveTo(t0.x * canvas.width, t0.y * canvas.height);
+      ctx.lineTo(t1.x * canvas.width, t1.y * canvas.height);
+      ctx.lineTo(t2.x * canvas.width, t2.y * canvas.height);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(255, 230, 0, 0.25)';
+      ctx.fill();
+      ctx.stroke();
+    } else if (obj.type === 'circle') {
+      ctx.beginPath();
+      ctx.arc(obj.cx * canvas.width, obj.cy * canvas.height, obj.r * canvas.width, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 230, 0, 0.25)';
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawPoints() {
+    points.forEach(p => {
+      ctx.beginPath();
+      ctx.arc(p.x * canvas.width, p.y * canvas.height, 6, 0, Math.PI * 2);
+      ctx.fillStyle = p.type === 1 ? '#10b981' : '#ef4444';
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    });
+  }
+
+  function updateReadout(activeObject, confidence) {
+    if (points.length === 0) {
+      readout.innerHTML = "No prompt tokens encoded. Click anywhere on an object to generate spatial mask tokens.";
+      return;
+    }
+
+    if (!activeObject) {
+      readout.innerHTML = `Encoded ${points.length} prompt token(s). Background cue or off-object click applied: Decoder mask probability < 12% (No object matched).`;
+    } else {
+      readout.innerHTML = `Cross-attention matched <b>${activeObject.name}</b> with <b>${confidence.toFixed(1)}%</b> pixel confidence using ${points.length} prompt embedding(s). Mask generated in <b>4ms</b>.`;
+    }
+  }
+
+  // Initial render
+  updateAndDraw();
+})();
+</script>
+
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

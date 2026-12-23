@@ -691,7 +691,11 @@
      "length": "13:02",
      "why": "Explains the underlying training objective, positional prompt representations, and ambiguity-handling mechanisms of SAM."
     }
-   ]
+   ],
+   "concept_demo": {
+    "file": "../../concepts/demos/promptable-segmentation.html",
+    "caption": "Display an image with two overlapping objects. As the user clicks anywhere on the image, show green dots appearing, and watch a glowing mask boundary snap in real-time to the selected object's outline."
+   }
   },
   {
    "id": "streaming-video-memory",

@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Self-Distillation Demo</title>
+<style>
+  body {
+    font-family: system-ui, -apple-system, sans-serif;
+    background: #ffffff;
+    color: #141414;
+    margin: 0;
+    padding: 16px;
+    display: flex;
+    justify-content: center;
+  }
+  .container {
+    width: 100%;
+    max-width: 600px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  h1 {
+    font-size: 18px;
+    margin: 0 0 4px 0;
+  }
+  .subtitle {
+    font-size: 14px;
+    color: #444;
+    margin: 0 0 4px 0;
+  }
+  .card {
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    padding: 16px;
+    background: #fafafa;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .control-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .control-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  input[type=range] {
+    width: 100%;
+    cursor: pointer;
+  }
+  .diagram {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .diagram-row {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  @media(min-width: 600px) {
+    .diagram-row {
+      flex-direction: row;
+    }
+  }
+  .panel {
+    background: #ffffff;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    position: relative;
+    flex: 1;
+  }
+  .panel-title {
+    font-size: 14px;
+    font-weight: 700;
+    margin-bottom: 8px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    align-self: flex-start;
+  }
+  svg {
+    width: 100%;
+    height: auto;
+    max-height: 150px;
+  }
+  .readout {
+    font-size: 14px;
+    line-height: 1.4;
+    background: #fff;
+    border-left: 4px solid #2f5bd3;
+    padding: 10px 14px;
+    border-radius: 0 6px 6px 0;
+    border-top: 1px solid #ddd;
+    border-right: 1px solid #ddd;
+    border-bottom: 1px solid #ddd;
+  }
+  .legend {
+    display: flex;
+    gap: 16px;
+    font-size: 14px;
+    justify-content: center;
+    margin-bottom: 2px;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 500;
+  }
+  .dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <div>
+    <h1>Self-Distillation Mechanism</h1>
+    <div class="subtitle">Try dragging the slider to change the raw input noise and watch the student align with the teacher.</div>
+  </div>
+
+  <div class="card">
+    <div class="control-group">
+      <div class="control-row">
+        <label for="noiseSlider">Raw Input Noise Level</label>
+        <span id="noiseVal">0.40</span>
+      </div>
+      <input type="range" id="noiseSlider" min="0" max="1" step="0.05" value="0.4">
+    </div>
+
+    <div class="legend">
+      <div class="legend-item"><div class="dot" style="background:#ffe600; border:1px solid #b3a000;"></div> Teacher (Privileged View)</div>
+      <div class="legend-item"><div class="dot" style="background:#2f5bd3;"></div> Student (Raw View)</div>
+    </div>
+
+    <div class="diagram">
+      <div class="diagram-row">
+        <div class="panel">
+          <div class="panel-title" style="color:#998200">1. Teacher View (Clean)</div>
+          <svg id="teacherSvg" viewBox="0 0 200 110" width="200" height="110"></svg>
+        </div>
+        <div class="panel">
+          <div class="panel-title" style="color:#2f5bd3">2. Student View (Noisy)</div>
+          <svg id="studentSvg" viewBox="0 0 200 110" width="200" height="110"></svg>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title" style="color:#141414">3. Distribution Alignment & Loss</div>
+        <svg id="lossSvg" viewBox="0 0 420 100" width="420" height="100"></svg>
+      </div>
+    </div>
+
+    <div class="readout" id="readoutText">
+      Loading explanation...
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  const noiseSlider = document.getElementById('noiseSlider');
+  const noiseVal = document.getElementById('noiseVal');
+  const teacherSvg = document.getElementById('teacherSvg');
+  const studentSvg = document.getElementById('studentSvg');
+  const lossSvg = document.getElementById('lossSvg');
+  const readoutText = document.getElementById('readoutText');
+
+  const trueDist = [0.1, 0.7, 0.2];
+
+  function update() {
+    const noise = parseFloat(noiseSlider.value);
+    noiseVal.textContent = noise.toFixed(2);
+
+    const teacherProbs = [0.05, 0.85, 0.10];
+    
+    let s1 = trueDist[0] + (Math.random() - 0.5) * 0.15 * noise;
+    let s2 = trueDist[1] - noise * 0.35 + (Math.random() - 0.5) * 0.05;
+    let s3 = 1.0 - s1 - s2;
+    const sum = s1 + s2 + s3;
+    const studentProbs = [Math.max(0.02, s1/sum), Math.max(0.02, s2/sum), Math.max(0.02, s3/sum)];
+    const sum2 = studentProbs[0] + studentProbs[1] + studentProbs[2];
+    const normStudent = [studentProbs[0]/sum2, studentProbs[1]/sum2, studentProbs[2]/sum2];
+    
+    let divergence = 0;
+    for(let i=0; i<3; i++) {
+      divergence += Math.pow(teacherProbs[i] - normStudent[i], 2);
+    }
+    const klLoss = (divergence * 3.2).toFixed(3);
+
+    teacherSvg.innerHTML = renderBarChart(teacherProbs, '#ffe600', '#b3a000');
+    studentSvg.innerHTML = renderBarChart(normStudent, '#2f5bd3', '#1a357d');
+    lossSvg.innerHTML = renderLossChart(teacherProbs, normStudent, klLoss);
+
+    if (noise < 0.2) {
+      readoutText.textContent = `At very low noise (${noise.toFixed(2)}), the student's raw input is nearly as clear as the teacher's privileged view, resulting in minimal divergence (Loss: ${klLoss}).`;
+    } else if (noise < 0.6) {
+      readoutText.textContent = `With moderate noise (${noise.toFixed(2)}), the student's output distorts; self-distillation penalizes this divergence (Loss: ${klLoss}), forcing the student to bootstrap from the teacher's sharper insight.`;
+    } else {
+      readoutText.textContent = `At high noise (${noise.toFixed(2)}), the raw input heavily degrades the student's view, creating a large distribution gap (Loss: ${klLoss}) that requires strong self-distillation pressure to bridge.`;
+    }
+  }
+
+  function renderBarChart(probs, color, borderCol) {
+    let svg = '';
+    const maxH = 60;
+    const labels = ['Class A', 'Class B', 'Class C'];
+    
+    svg += `<line x1="15" y1="85" x2="185" y2="85" stroke="#ccc" stroke-width="1.5" />`;
+
+    probs.forEach((p, i) => {
+      const x = 25 + i * 55;
+      const h = p * maxH * 1.1;
+      const y = 85 - h;
+      
+      svg += `<rect x="${x}" y="${y}" width="36" height="${h}" fill="${color}" stroke="${borderCol}" stroke-width="1" rx="3"/>`;
+      svg += `<text x="${x + 18}" y="${y - 6}" font-size="13" font-weight="600" text-anchor="middle" fill="#141414">${p.toFixed(2)}</text>`;
+      svg += `<text x="${x + 18}" y="100" font-size="13" font-weight="500" text-anchor="middle" fill="#333">${labels[i]}</text>`;
+    });
+
+    return svg;
+  }
+
+  function renderLossChart(tProbs, sProbs, lossVal) {
+    let svg = '';
+    
+    svg += `<text x="15" y="20" font-size="13" font-weight="600" fill="#141414">Minimizing divergence between Teacher and Student outputs</text>`;
+    
+    const startX = 30;
+    const width = 360;
+    
+    svg += `<line x1="${startX}" y1="75" x2="${startX + width}" y2="75" stroke="#ccc" stroke-width="1.5"/>`;
+    
+    tProbs.forEach((tp, i) => {
+      const sp = sProbs[i];
+      const cx = startX + 60 + i * 120;
+      
+      svg += `<circle cx="${cx - 14}" cy="75" r="${tp * 30}" fill="#ffe600" stroke="#b3a000" stroke-width="1.5" opacity="0.9"/>`;
+      svg += `<circle cx="${cx + 14}" cy="75" r="${sp * 30}" fill="#2f5bd3" stroke="#1a357d" stroke-width="1.5" opacity="0.7"/>`;
+      
+      svg += `<text x="${cx}" y="45" font-size="13" font-weight="700" text-anchor="middle" fill="#141414">Class ${['A','B','C'][i]}</text>`;
+      svg += `<text x="${cx}" y="95" font-size="12" font-weight="500" text-anchor="middle" fill="#444">T:${tp.toFixed(2)} | S:${sp.toFixed(2)}</text>`;
+    });
+
+    svg += `<rect x="295" y="10" width="110" height="28" rx="4" fill="#2f5bd3" />`;
+    svg += `<text x="350" y="29" font-size="13" font-weight="bold" fill="#ffffff" text-anchor="middle">Loss: ${lossVal}</text>`;
+
+    return svg;
+  }
+
+  noiseSlider.addEventListener('input', update);
+  update();
+})();
+</script>
+
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

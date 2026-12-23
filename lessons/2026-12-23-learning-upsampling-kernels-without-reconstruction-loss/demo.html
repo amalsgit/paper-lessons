@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Spatial Aggregation Kernel Demo</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --text: #141414;
+    --accent: #ffe600;
+    --blue: #2f5bd3;
+    --gray: #e5e5e5;
+  }
+  body {
+    margin: 0;
+    padding: 16px;
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 15px;
+    line-height: 1.4;
+  }
+  .container {
+    max-width: 600px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  h1 {
+    font-size: 18px;
+    margin: 0 0 2px 0;
+  }
+  p.instruction {
+    margin: 0;
+    color: #444;
+    font-size: 14px;
+  }
+  .panel {
+    background: #fdfdfd;
+    border: 1px solid var(--gray);
+    border-radius: 6px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+    box-sizing: border-box;
+  }
+  canvas {
+    width: 100%;
+    height: auto;
+    background: #fafafa;
+    border: 1px solid var(--gray);
+    border-radius: 4px;
+    display: block;
+  }
+  .control-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .control-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 14px;
+  }
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--blue);
+    cursor: pointer;
+  }
+  .readout {
+    background: #f4f6fc;
+    border-left: 3px solid var(--blue);
+    padding: 8px 10px;
+    font-size: 14px;
+    border-radius: 0 4px 4px 0;
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <div>
+    <h1>Spatial Aggregation Kernel</h1>
+    <p class="instruction">Drag the slider to shift weights from local neighbors to semantically correct distant pixels.</p>
+  </div>
+
+  <div class="panel">
+    <canvas id="simCanvas" width="560" height="220"></canvas>
+    
+    <div class="control-group">
+      <div class="control-row">
+        <label for="weightSlider"><strong>Kernel Focus (Semantic vs Local):</strong></label>
+        <span id="sliderVal">0% (Local Blur)</span>
+      </div>
+      <input type="range" id="weightSlider" min="0" max="100" value="0">
+    </div>
+
+    <div class="readout" id="readoutText">
+      Weights focus purely on adjacent background pixels, blurring the object edge.
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  const canvas = document.getElementById('simCanvas');
+  const ctx = canvas.getContext('2d');
+  const slider = document.getElementById('weightSlider');
+  const sliderVal = document.getElementById('sliderVal');
+  const readoutText = document.getElementById('readoutText');
+
+  function draw(val) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // Layout coordinates
+    const startX = 50;
+    const blueprintY = 60;
+    const targetY = 170;
+    const spacing = 70;
+
+    // Blueprint Nodes (Low-Res)
+    // Node 0: background (left), Node 1: Edge/Object, Node 2: Object core (right)
+    const nodes = [
+      { id: 'P0', x: startX, label: 'BG A', color: '#cccccc', semantic: 0.1 },
+      { id: 'P1', x: startX + spacing * 2, label: 'Edge', color: '#2f5bd3', semantic: 1.0 },
+      { id: 'P2', x: startX + spacing * 4, label: 'Core', color: '#141414', semantic: 0.8 },
+      { id: 'P3', x: startX + spacing * 6, label: 'BG B', color: '#cccccc', semantic: 0.1 }
+    ];
+
+    // Target High-Res Pixel to paint
+    const targetX = startX + spacing * 2.5; // right on the boundary
+
+    // Calculate dynamic kernel weights based on slider (0 = local bias, 100 = semantic attention)
+    // At val=0, P1 (closest spatial) gets highest weight. At val=100, P2 (semantically similar) shares high weight.
+    const t = val / 100;
+    
+    let rawWeights = nodes.map((node, i) => {
+      let spatialDist = Math.abs(node.x - targetX);
+      let localScore = Math.max(0, 1 - spatialDist / 120);
+      let semanticScore = node.semantic;
+      
+      // Blend local spatial proximity with semantic similarity
+      let combined = (1 - t) * localScore + t * semanticScore;
+      return Math.max(0.01, combined);
+    });
+
+    // Normalize weights to sum to 1.00
+    let sum = rawWeights.reduce((a, b) => a + b, 0);
+    let weights = rawWeights.map(w => w / sum);
+
+    // Draw Blueprint Nodes
+    ctx.font = '13px system-ui';
+    ctx.textAlign = 'center';
+    
+    nodes.forEach((node, i) => {
+      // Draw node circle
+      ctx.beginPath();
+      ctx.arc(node.x, blueprintY, 16, 0, Math.PI * 2);
+      ctx.fillStyle = node.color;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#141414';
+      ctx.stroke();
+
+      // Label & Value
+      ctx.fillStyle = '#141414';
+      ctx.fillText(node.label, node.x, blueprintY - 22);
+      ctx.font = '11px monospace';
+      ctx.fillText(`w=${weights[i].toFixed(2)}`, node.x, blueprintY + 30);
+      ctx.font = '13px system-ui';
+    });
+
+    // Draw Target Pixel
+    ctx.beginPath();
+    ctx.arc(targetX, targetY, 20, 0, Math.PI * 2);
+    // Interpolate color based on weighted sum
+    ctx.fillStyle = t > 0.5 ? '#2f5bd3' : '#7a8ec9';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#141414';
+    ctx.stroke();
+
+    ctx.fillStyle = '#141414';
+    ctx.font = 'bold 13px system-ui';
+    ctx.fillText('High-Res Target Pixel', targetX, targetY - 28);
+    ctx.font = '12px system-ui';
+    ctx.fillText('Aggregated Output', targetX, targetY + 34);
+
+    // Draw Kernel Connection Lines with thickness proportional to weights
+    nodes.forEach((node, i) => {
+      ctx.beginPath();
+      ctx.moveTo(node.x, blueprintY + 16);
+      ctx.lineTo(targetX, targetY - 20);
+      ctx.lineWidth = Math.max(1, weights[i] * 12);
+      ctx.strokeStyle = i === 1 ? '#2f5bd3' : (i === 2 && t > 0.5 ? '#ffe600' : 'rgba(0,0,0,0.15)');
+      ctx.stroke();
+    });
+
+    // Update Text Readouts
+    sliderVal.textContent = `${val}% (Semantic Focus)`;
+    if (val < 30) {
+      readoutText.textContent = `Weights rely on local neighbors (w=${weights[1].toFixed(2)}), bleeding background colors and blurring the object boundary.`;
+    } else if (val < 70) {
+      readoutText.textContent = `Intermediate weights balance physical distance and semantic affinity, sharpening the edge transition.`;
+    } else {
+      readoutText.textContent = `Semantic aggregation kernel successfully assigns high attention to connected object features (w=${weights[2].toFixed(2)}), preserving crisp boundaries.`;
+    }
+  }
+
+  slider.addEventListener('input', (e) => {
+    draw(parseInt(e.target.value));
+  });
+
+  // Initial draw
+  draw(0);
+})();
+</script>
+
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rotary Positional Encoding (RoPE) Demo</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --text: #141414;
+    --accent: #ffe600;
+    --blue: #2f5bd3;
+    --gray: #e5e5e5;
+    --gray-text: #555555;
+  }
+  body {
+    margin: 0;
+    padding: 16px;
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 15px;
+    line-height: 1.4;
+    display: flex;
+    justify-content: center;
+  }
+  .container {
+    width: 100%;
+    max-width: 600px;
+  }
+  h1 {
+    font-size: 18px;
+    margin: 0 0 4px 0;
+  }
+  .instructions {
+    color: var(--gray-text);
+    font-size: 14px;
+    margin-bottom: 12px;
+  }
+  .card {
+    border: 1px solid var(--gray);
+    border-radius: 8px;
+    padding: 12px;
+    margin-bottom: 12px;
+    background: #fafafa;
+  }
+  .controls {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .control-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 14px;
+  }
+  input[type="range"] {
+    width: 60%;
+    cursor: pointer;
+  }
+  .grid-container {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: flex-start;
+  }
+  @media (max-width: 500px) {
+    .grid-container {
+      flex-direction: column;
+      align-items: center;
+    }
+  }
+  .canvas-box {
+    text-align: center;
+  }
+  .canvas-box label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+  canvas {
+    border: 1px solid var(--gray);
+    border-radius: 6px;
+    background: #ffffff;
+    display: block;
+  }
+  .readout {
+    margin-top: 8px;
+    padding: 8px 12px;
+    background: #fff;
+    border-left: 4px solid var(--blue);
+    font-size: 14px;
+    border-radius: 0 4px 4px 0;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+  }
+  .math-box {
+    font-family: monospace;
+    font-size: 13px;
+    background: #fff;
+    padding: 6px 8px;
+    border-radius: 4px;
+    border: 1px solid var(--gray);
+    margin-top: 6px;
+    text-align: left;
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <h1>Rotary Positional Encoding (RoPE)</h1>
+  <div class="instructions">Click grid cells to move Query (Blue) and Key (Yellow), then adjust frequency to see how rotation encodes distance into dot-product similarity.</div>
+
+  <div class="card">
+    <div class="controls">
+      <div class="control-row">
+        <label for="freqRange">Frequency ($\omega$): <span id="freqVal">0.50</span></label>
+        <input type="range" id="freqRange" min="0.1" max="2.0" step="0.1" value="0.5">
+      </div>
+    </div>
+  </div>
+
+  <div class="grid-container">
+    <div class="canvas-box">
+      <label>1. Spatial Grid (Click to move Q & K)</label>
+      <canvas id="gridCanvas" width="260" height="260"></canvas>
+    </div>
+    <div class="canvas-box">
+      <label>2. Vector Rotation in 2D Plane</label>
+      <canvas id="rotCanvas" width="260" height="260"></canvas>
+    </div>
+  </div>
+
+  <div class="readout" id="liveReadout">
+    Initializing RoPE simulation...
+  </div>
+</div>
+
+<script>
+(function() {
+  // State variables
+  let qPos = { x: 1, y: 1 };
+  let kPos = { x: 3, y: 2 };
+  let omega = 0.5;
+
+  // Base vectors (content vectors before rotation)
+  const baseQ = { x: 0.8, y: 0.2 };
+  const baseK = { x: 0.7, y: 0.5 };
+
+  const gridCanvas = document.getElementById('gridCanvas');
+  const gCtx = gridCanvas.getContext('2d');
+  const rotCanvas = document.getElementById('rotCanvas');
+  const rCtx = rotCanvas.getContext('2d');
+  const freqRange = document.getElementById('freqRange');
+  const freqVal = document.getElementById('freqVal');
+  const liveReadout = document.getElementById('liveReadout');
+
+  function update() {
+    omega = parseFloat(freqRange.value);
+    freqVal.textContent = omega.toFixed(2);
+
+    drawGrid();
+    drawRotation();
+    updateReadout();
+  }
+
+  // 1. Draw 4x4 Spatial Grid
+  function drawGrid() {
+    const w = gridCanvas.width;
+    const h = gridCanvas.height;
+    gCtx.clearRect(0, 0, w, h);
+
+    const cols = 4;
+    const rows = 4;
+    const cellW = w / cols;
+    const cellH = h / rows;
+
+    // Draw cells
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        gCtx.strokeStyle = '#e0e0e0';
+        gCtx.lineWidth = 1;
+        gCtx.strokeRect(c * cellW, r * cellH, cellW, cellH);
+
+        // Coordinates label inside cell
+        gCtx.fillStyle = '#b0b0b0';
+        gCtx.font = '11px system-ui';
+        gCtx.fillText(`(${c},${r})`, c * cellW + 6, r * cellH + 16);
+      }
+    }
+
+    // Draw Q marker
+    drawMarker(gCtx, qPos.x, c => (c + 0.5) * cellW, r => (r + 0.5) * cellH, '#2f5bd3', 'Q');
+    // Draw K marker
+    drawMarker(gCtx, kPos.x, c => (c + 0.5) * cellW, r => (r + 0.5) * cellH, '#d9a700', 'K');
+  }
+
+  function drawMarker(ctx, xVal, getX, getY, color, label) {
+    // For simplicity in 1D/2D grid mapping, let's use xPos as column and yPos as row directly
+    const cx = getX(qPos.x === (label==='Q'?qPos.x:kPos.x) && label==='Q' ? qPos.x : (label==='K'?kPos.x:qPos.x)); // wait let's be clean
+    const pos = label === 'Q' ? qPos : kPos;
+    const px = (pos.x + 0.5) * (ctx.canvas.width / 4);
+    const py = (pos.y + 0.5) * (ctx.canvas.height / 4);
+
+    ctx.beginPath();
+    ctx.arc(px, py, 18, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 13px system-ui';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, px, py);
+  }
+
+  // Handle grid clicks to move Q or K alternately or nearest
+  gridCanvas.addEventListener('click', (e) => {
+    const rect = gridCanvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    const cellW = gridCanvas.width / 4;
+    const cellH = gridCanvas.height / 4;
+    const clickedX = Math.floor(x / cellW);
+    const clickedY = Math.floor(y / cellH);
+
+    // Move Q if closer to Q, else K
+    const distQ = Math.abs(clickedX - qPos.x) + Math.abs(clickedY - qPos.y);
+    const distK = Math.abs(clickedX - kPos.x) + Math.abs(clickedY - kPos.y);
+
+    if (distQ <= distK) {
+      qPos = { x: clickedX, y: clickedY };
+    } else {
+      kPos = { x: clickedX, y: clickedY };
+    }
+    update();
+  });
+
+  // 2. Draw Vector Rotation
+  function drawRotation() {
+    const w = rotCanvas.width;
+    const h = rotCanvas.height;
+    rCtx.clearRect(0, 0, w, h);
+
+    const cx = w / 2;
+    const cy = h / 2;
+    const scale = 80; // Vector length scaling
+
+    // Draw axes
+    rCtx.strokeStyle = '#d0d0d0';
+    rCtx.lineWidth = 1;
+    rCtx.beginPath();
+    rCtx.moveTo(0, cy); rCtx.lineTo(w, cy);
+    rCtx.moveTo(cx, 0); rCtx.lineTo(cx, h);
+    rCtx.stroke();
+
+    // Compute angles: theta = position * frequency
+    // Using x coordinate for rotation angle demonstration
+    const thetaQ = qPos.x * omega;
+    const thetaK = kPos.x * omega;
+
+    // Apply rotation matrix:
+    // x' = x*cos(theta) - y*sin(theta)
+    // y' = x*sin(theta) + y*cos(theta)
+    const rotQ = {
+      x: baseQ.x * Math.cos(thetaQ) - baseQ.y * Math.sin(thetaQ),
+      y: baseQ.x * Math.sin(thetaQ) + baseQ.y * Math.cos(thetaQ)
+    };
+
+    const rotK = {
+      x: baseK.x * Math.cos(thetaK) - baseK.y * Math.sin(thetaK),
+      y: baseK.x * Math.sin(thetaK) + baseK.y * Math.cos(thetaK)
+    };
+
+    // Draw base unrotated vectors faintly
+    drawVector(rCtx, cx, cy, baseQ.x * scale, -baseQ.y * scale, '#9bb0ff', 1, true);
+    drawVector(rCtx, cx, cy, baseK.x * scale, -baseK.y * scale, '#ffe680', 1, true);
+
+    // Draw rotated vectors
+    drawVector(rCtx, cx, cy, rotQ.x * scale, -rotQ.y * scale, '#2f5bd3', 2, false);
+    drawVector(rCtx, cx, cy, rotK.x * scale, -rotK.y * scale, '#c69900', 2, false);
+
+    // Draw arc for thetaQ
+    rCtx.strokeStyle = '#2f5bd3';
+    rCtx.lineWidth = 1.5;
+    rCtx.beginPath();
+    rCtx.arc(cx, cy, 35, 0, -thetaQ, thetaQ > 0);
+    rCtx.stroke();
+  }
+
+  function drawVector(ctx, ox, oy, vx, vy, color, width, dashed) {
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = width;
+    if (dashed) ctx.setLineDash([3, 3]);
+    else ctx.setLineDash([]);
+
+    ctx.beginPath();
+    ctx.moveTo(ox, oy);
+    ctx.lineTo(ox + vx, oy + vy);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Arrowhead
+    const angle = Math.atan2(vy, vx);
+    ctx.beginPath();
+    ctx.moveTo(ox + vx, oy + vy);
+    ctx.lineTo(ox + vx - 8 * Math.cos(angle - Math.PI / 6), oy + vy - 8 * Math.sin(angle - Math.PI / 6));
+    ctx.lineTo(ox + vx - 8 * Math.cos(angle + Math.PI / 6), oy + vy - 8 * Math.sin(angle + Math.PI / 6));
+    ctx.lineTo(ox + vx, oy + vy);
+    ctx.fill();
+  }
+
+  function updateReadout() {
+    const thetaQ = qPos.x * omega;
+    const thetaK = kPos.x * omega;
+
+    const rotQ = {
+      x: baseQ.x * Math.cos(thetaQ) - baseQ.y * Math.sin(thetaQ),
+      y: baseQ.x * Math.sin(thetaQ) + baseQ.y * Math.cos(thetaQ)
+    };
+    const rotK = {
+      x: baseK.x * Math.cos(thetaK) - baseK.y * Math.sin(thetaK),
+      y: baseK.x * Math.sin(thetaK) + baseK.y * Math.cos(thetaK)
+    };
+
+    // Dot product of rotated vectors
+    const dotProduct = (rotQ.x * rotK.x + rotQ.y * rotK.y).toFixed(3);
+    const distance = Math.abs(qPos.x - kPos.x);
+
+    liveReadout.innerHTML = `
+      <div><strong>State Readout:</strong> Q at x=${qPos.x} (θ=${thetaQ.toFixed(2)} rad), K at x=${kPos.x} (θ=${thetaK.toFixed(2)} rad).</div>
+      <div class="math-box">Dot Product Similarity Score = <strong>${dotProduct}</strong> (Distance between X coords: ${distance})</div>
+    `;
+  }
+
+  freqRange.addEventListener('input', update);
+  
+  // Initial draw
+  update();
+
+})();
+</script>
+
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

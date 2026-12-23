@@ -680,6 +680,12 @@
     "date": "2026-12-21",
     "title": "Streaming Memory Networks for Video Segmentation",
     "in_this_paper": "SAM 2 uses an MAE pre-trained Hiera hierarchical encoder to extract multiscale visual features from each video frame, feeding high-resolution maps directly to the mask decoder for crisp object boundaries."
+   },
+   {
+    "slug": "2026-12-23-learning-upsampling-kernels-without-reconstruction-loss",
+    "date": "2026-12-23",
+    "title": "Learning Upsampling Kernels Without Reconstruction Loss",
+    "in_this_paper": "Serves as the underlying architecture family for vision foundation models whose features are upsampled."
    }
   ],
   "demo": "demos/hierarchical-vision-transformer.html",
@@ -766,6 +772,12 @@
     "date": "2026-12-19",
     "title": "Streaming Action-Conditioned Video World Models",
     "in_this_paper": "Used to compress a large, slow block-causal video teacher model into a fast 4-step generator."
+   },
+   {
+    "slug": "2026-12-23-learning-upsampling-kernels-without-reconstruction-loss",
+    "date": "2026-12-23",
+    "title": "Learning Upsampling Kernels Without Reconstruction Loss",
+    "in_this_paper": "Provides the conceptual foundation for matching predicted cross-resolution relations to an oracle target without traditional pixel reconstruction loss."
    }
   ],
   "demo": "demos/knowledge-distillation.html",
@@ -844,6 +856,12 @@
     "date": "2026-12-18",
     "title": "Harmonizing Past and Present in Streaming Video",
     "in_this_paper": "Mode-seeking reverse KL divergence is minimized to align the student's predictive distribution with the frozen teacher's target distribution."
+   },
+   {
+    "slug": "2026-12-23-learning-upsampling-kernels-without-reconstruction-loss",
+    "date": "2026-12-23",
+    "title": "Learning Upsampling Kernels Without Reconstruction Loss",
+    "in_this_paper": "Used as the training objective loss function to match the predicted kernel distribution to the stop-gradient oracle kernel."
    }
   ],
   "demo": "demos/kl-divergence.html",
@@ -1437,6 +1455,95 @@
     "length": "13:02",
     "why": "Explains the underlying training objective, positional prompt representations, and ambiguity-handling mechanisms of SAM."
    }
+  ],
+  "demo": "demos/promptable-segmentation.html",
+  "demo_caption": "Display an image with two overlapping objects. As the user clicks anywhere on the image, show green dots appearing, and watch a glowing mask boundary snap in real-time to the selected object's outline."
+ },
+ {
+  "id": "rotary-positional-encoding",
+  "name": "Rotary Positional Encoding",
+  "level": "core",
+  "one_liner": "A technique that injects spatial or sequential positions into neural vectors by rotating them in a multi-dimensional space.",
+  "prereqs": [
+   "transformer-attention"
+  ],
+  "explain": [
+   "Standard **transformer attention** looks at pairs of vectors—called **queries** and **keys**—and computes their dot product to see how much they match. However, dot products only check the content of the vectors, completely ignoring where those items are located in an image or a sentence. If an object moves from the top-left to the bottom-right, its content vector might look identical.",
+   "To fix this, we need **positional encoding**, which stamps location information onto the query and key vectors before they are compared. **Rotary Positional Encoding (RoPE)** does this by rotating the query and key vectors in a 2D plane by an angle proportional to their spatial coordinates ($x$ and $y$).",
+   "Why rotation? When you compute the dot product of two rotated vectors, the resulting score depends naturally on the *relative distance* between their positions rather than their absolute coordinates. This makes the attention mechanism translation-invariant and exceptionally good at handling spatial grids like images."
+  ],
+  "how_it_works": [
+   {
+    "step": "Extract 2D Coordinates",
+    "detail": "Identify the spatial $(x, y)$ grid coordinates for each query and key vector."
+   },
+   {
+    "step": "Compute Rotation Angle",
+    "detail": "Multiply the coordinate by a frequency value to get an angle $\\theta = x \\cdot \\omega$."
+   },
+   {
+    "step": "Apply Rotation Matrix",
+    "detail": "Multiply each 2D chunk of the query or key vector by a 2D rotation matrix containing $\\cos(\\theta)$ and $\\sin(\\theta)$."
+   },
+   {
+    "step": "Compute Attention Score",
+    "detail": "Take the dot product of the rotated query and rotated key vectors to obtain the position-aware similarity score."
+   }
+  ],
+  "how_trained": [
+   "Rotary Positional Encoding itself has **no learnable parameters**; it is a fixed mathematical transformation applied on the fly. Therefore, it is not trained directly by an optimizer.",
+   "Instead, the neural network layers that produce the query and key vectors learn to cooperate with the rotated representations during standard end-to-end training of the model."
+  ],
+  "example": {
+   "setup": "Suppose we have a 2D coordinate $x = 1$ and a base frequency $\\omega = \\pi/2$. We want to rotate a 2D vector $v = [1, 0]$ representing a feature.",
+   "steps": [
+    "Calculate the rotation angle: $\\theta = x \\cdot \\omega = 1 \\cdot (\\pi / 2) = \\pi / 2$ radians (90 degrees).",
+    "Recall the 2D rotation matrix for 90 degrees: $\\begin{pmatrix} \\cos(\\pi/2) & -sin(\\pi/2) \\\\ \\sin(\\pi/2) & \\cos(\\pi/2) \\end{pmatrix} = \\begin{pmatrix} 0 & -1 \\\\ 1 & 0 \\end{pmatrix}$.",
+    "Multiply the rotation matrix by our vector $v = \\begin{pmatrix} 1 \\\\ 0 \\end{pmatrix}$.",
+    "Calculate the new rotated vector: $\\begin{pmatrix} 0(1) - 1(0) \\\\ 1(1) + 0(0) \\end{pmatrix} = \\begin{pmatrix} 0 \\\\ 1 \\end{pmatrix}$.",
+    "The vector $[1, 0]$ has been successfully rotated to $[0, 1]$ based on its spatial position $x=1$."
+   ],
+   "result": "The vector's orientation now encodes its spatial position, ensuring subsequent dot products capture relative location."
+  },
+  "analogy": "Imagine two people holding flashlights in the dark. Instead of just shining their lights blindly, they attach spinning color filters whose speed depends on how far apart they are standing, so they can tell their relative distance by the color blend they see.",
+  "check": {
+   "question": "What is the primary purpose of Rotary Positional Encoding (RoPE) in attention mechanisms?",
+   "options": [
+    "To compress large image files into smaller JPEG formats before feeding them to the network",
+    "To encode spatial positions into query and key vectors so attention scores account for relative locations",
+    "To replace the cross-entropy loss function during model training"
+   ],
+   "answer": 1,
+   "why": "RoPE rotates query and key vectors based on their spatial coordinates, ensuring that their dot-product similarity reflects their relative positions in the grid."
+  },
+  "demo_pitch": "An interactive 2D grid where clicking different cells shows a vector rotating by different angles. A slider lets the learner change the frequency parameter, updating the rotation matrix and showing how distance affects dot-product similarity.",
+  "first_seen": "2026-12-23-learning-upsampling-kernels-without-reconstruction-loss",
+  "lessons": [
+   {
+    "slug": "2026-12-23-learning-upsampling-kernels-without-reconstruction-loss",
+    "date": "2026-12-23",
+    "title": "Learning Upsampling Kernels Without Reconstruction Loss",
+    "in_this_paper": "Applied to query and key vectors to encode spatial positions before computing similarity scores."
+   }
+  ],
+  "demo": "demos/rotary-positional-encoding.html",
+  "demo_caption": "An interactive 2D grid where clicking different cells shows a vector rotating by different angles. A slider lets the learner change the frequency parameter, updating the rotation matrix and showing how distance affects dot-product similarity.",
+  "videos_checked": "2026-12-23",
+  "videos": [
+   {
+    "id": "SMBkImDWOyQ",
+    "title": "How Rotary Position Embedding Supercharges Modern LLMs [RoPE]",
+    "channel": "Jia-Bin Huang",
+    "length": "13:39",
+    "why": "Helps you understand how rotary position embeddings work intuitively through clear visualizations."
+   },
+   {
+    "id": "GQPOtyITy54",
+    "title": "RoPE (Rotary positional embeddings) explained: The positional workhorse of modern LLMs",
+    "channel": "DeepLearning Hero",
+    "length": "14:06",
+    "why": "Breaks down the mathematical building blocks of RoPE step by step from the basics."
+   }
   ]
  },
  {
@@ -1521,7 +1628,9 @@
     "length": "13:15",
     "why": "Prof. Sasha Rush explains how iterative self-distillation works dynamically within on-policy generation."
    }
-  ]
+  ],
+  "demo": "demos/self-distillation.html",
+  "demo_caption": "Try it: change the controls and watch each step."
  },
  {
   "id": "streaming-video-memory",
@@ -1723,6 +1832,12 @@
     "date": "2026-12-21",
     "title": "Streaming Memory Networks for Video Segmentation",
     "in_this_paper": "SAM 2 uses self-attention inside its frame encoder and memory attention layers so that visual tokens within an individual video frame can communicate and share spatial context."
+   },
+   {
+    "slug": "2026-12-23-learning-upsampling-kernels-without-reconstruction-loss",
+    "date": "2026-12-23",
+    "title": "Learning Upsampling Kernels Without Reconstruction Loss",
+    "in_this_paper": "The paper uses attention to compute spatial aggregation weights between high-resolution queries and low-resolution keys when predicting upsampling kernels."
    }
   ],
   "demo": "demos/transformer-attention.html",

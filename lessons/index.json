@@ -453,5 +453,63 @@
       "non-maximum-suppression",
       "structural-reparameterization"
     ]
+  },
+  {
+    "slug": "2026-12-23-learning-upsampling-kernels-without-reconstruction-loss",
+    "date": "2026-12-23",
+    "path": "lessons/2026-12-23-learning-upsampling-kernels-without-reconstruction-loss/",
+    "title": "Learning Upsampling Kernels Without Reconstruction Loss",
+    "subtitle": "Understand how supervising attention weights directly with semantic affinities makes neural networks see the big picture",
+    "paper_title": "RwR: Reconstructing High-Resolution Features without Reconstruction Loss",
+    "arxiv_id": "2612.36271",
+    "minutes": 20,
+    "tags": [
+      "attention",
+      "computer vision",
+      "knowledge distillation",
+      "representation learning"
+    ],
+    "model": "Gemini (gemini-flash-lite-latest, gemini-3.5-flash-lite, gemini-3.6-flash)",
+    "glossary": [
+      {
+        "term": "Universal Feature Upsampler",
+        "meaning": "A single trained model that recovers high-resolution features from arbitrary vision foundation models."
+      },
+      {
+        "term": "Oracle Kernel",
+        "meaning": "A target aggregation kernel computed directly from privileged feature affinity between high-resolution and low-resolution views."
+      },
+      {
+        "term": "Spatial Aggregation Kernel",
+        "meaning": "A set of weights determining how low-resolution feature values are combined to form each high-resolution output pixel."
+      },
+      {
+        "term": "Vision Foundation Model (VFM)",
+        "meaning": "A large-scale pretrained neural network that provides transferable visual representations for diverse downstream tasks."
+      },
+      {
+        "term": "Proximity Shortcut",
+        "meaning": "The tendency of an underconstrained kernel to assign weights primarily to nearby spatial candidates based on physical distance."
+      },
+      {
+        "term": "RGB Appearance Shortcut",
+        "meaning": "The tendency of a model to rely on raw color similarity instead of semantic coherence when allocating attention weights."
+      },
+      {
+        "term": "Transformer Attention",
+        "meaning": "A mechanism allowing a neural network to dynamically weigh input sequence parts by computing compatibility scores between queries and keys."
+      },
+      {
+        "term": "Kullback-Leibler (KL) Divergence",
+        "meaning": "A mathematical measure of how one probability distribution differs from a second reference distribution."
+      }
+    ],
+    "concepts": [
+      "transformer-attention",
+      "hierarchical-vision-transformer",
+      "knowledge-distillation",
+      "kl-divergence",
+      "rotary-positional-encoding"
+    ]
   }
 ]
