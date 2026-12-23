@@ -53,11 +53,22 @@ def hf_trending(limit=100):
 
 
 def arxiv_query(params):
-    for attempt in range(3):
-        r = requests.get("https://export.arxiv.org/api/query", params=params, headers=UA, timeout=60)
-        if r.status_code == 200:
+    for attempt in range(6):
+        try:
+            r = requests.get("https://export.arxiv.org/api/query", params=params, headers=UA, timeout=60)
+        except requests.RequestException as e:
+            if attempt == 5:
+                raise
+            log("arXiv connection problem; retrying:", e)
+            time.sleep(15 * (attempt + 1))
+            continue
+        if r.status_code == 200 or attempt == 5:
             break
-        time.sleep(5 * (attempt + 1))
+        # 429 (rate limited) or 5xx: arXiv asks clients to back off; honour Retry-After if given
+        wait = r.headers.get("Retry-After", "")
+        wait = int(wait) if wait.isdigit() else 15 * (attempt + 1)
+        log(f"arXiv answered {r.status_code}; retrying in {wait}s")
+        time.sleep(min(wait, 120))
     r.raise_for_status()
     out = {}
     for e in ET.fromstring(r.content).findall("a:entry", NS):
@@ -129,7 +140,11 @@ def venue_candidates(cfg, done_ids):
             log(f"Semantic Scholar failed for {v}:", e)
         time.sleep(1)
     found = [p for l in lists for p in l]
-    meta = arxiv_meta(list(dict.fromkeys(p["id"] for p in found))) if found else {}
+    try:
+        meta = arxiv_meta(list(dict.fromkeys(p["id"] for p in found))) if found else {}
+    except Exception as e:  # venue papers are extras: carry on with the trending ones
+        log("arXiv details for venue papers failed:", e)
+        meta = {}
     cats = set(cfg["arxiv_categories"])
     lists = [[dict(meta[p["id"]], upvotes=0, venue=p["venue"], citations=p["citations"]) for p in l
               if p["id"] in meta and cats & set(meta[p["id"]]["categories"])] for l in lists]
