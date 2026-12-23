@@ -69,7 +69,7 @@ def main():
     # concept visualizations: today's concepts first, saved in the library, attached when rendering (Gemini faked)
     real_root, real_build = g.ROOT, g.build_demo
     g.ROOT = pathlib.Path(tempfile.mkdtemp())
-    def fake_build(cfg, name, headline, body, pitch, path):
+    def fake_build(cfg, name, headline, body, pitch, path, **k):
         path.parent.mkdir(parents=True, exist_ok=True); path.write_text("<!DOCTYPE html><p>viz</p>"); return name != "Broken"
     g.build_demo = fake_build
     try:
@@ -83,6 +83,15 @@ def main():
         g.render(VL, vout, vlib)
         assert VL["foundations"][0]["concept_demo"]["file"] == "../../concepts/demos/c.html", VL
         assert "concept_demo" not in VL["foundations"][1]
+        # Rich style: an older simple visualization is remade; if the remake fails, the old one is kept.
+        rich = {"demo": True, "demo_style": "rich"}
+        old_b = g.ROOT / "concepts" / "demos" / "b.html"
+        old_b.write_text("old")
+        olds = [{"id": "a2", "name": "A2", "explain": ["x"], "demo": "demos/a.html"},
+                {"id": "b", "name": "Broken", "explain": ["x"], "demo": "demos/b.html"},
+                {"id": "r", "name": "R", "explain": ["x"], "demo": "demos/c.html", "demo_style": "rich"}]
+        assert g.concept_demos(rich, olds, limit=5) == ["a2"]
+        assert olds[0]["demo_style"] == "rich" and old_b.read_text() == "old" and olds[1]["demo"] == "demos/b.html"
     finally:
         g.ROOT, g.build_demo = real_root, real_build
 
@@ -135,6 +144,30 @@ def main():
         assert g.gemini({"gemini_models": ["gone", "backup"]}, "hi") == {"ok": 1} and calls == ["gone", "backup"], calls
     finally:
         g.requests.post, g.time.sleep = real_post, real_sleep
+    # The Claude backend: the CLI's JSON envelope is unwrapped, fenced or chatty JSON is parsed,
+    # and an error answer is retried.
+    answers, seen = [{"is_error": True, "result": "overloaded"},
+                     {"is_error": False, "result": 'Here it is:\n```json\n{"ok": 2}\n```',
+                      "modelUsage": {"claude-sonnet-x": {}}}], []
+    real_run = g.subprocess.run
+    class P:
+        def __init__(s, out): s.stdout, s.stderr, s.returncode = out, "", 0
+    def run(cmd, **k):
+        seen.append(cmd)
+        return P(json.dumps(answers.pop(0)))
+    g.subprocess.run, g.time.sleep = run, (lambda s: None)
+    os.environ["LESSON_LLM"] = "claude"
+    try:
+        cfg = {"claude_model": "opus"}
+        assert g.gemini(cfg, "hi") == {"ok": 2}, answers
+        assert seen[-1][:4] == ["claude", "-p", "--model", "opus"] and "--tools" in seen[-1]
+        assert g.model_label(cfg).startswith("Claude (") and "claude-sonnet-x" in g.model_label(cfg)
+        assert g.has_llm(cfg)
+    finally:
+        g.subprocess.run, g.time.sleep = real_run, real_sleep
+        del os.environ["LESSON_LLM"]
+        g.USED_MODELS.clear()
+    assert g.parse_json_answer('{"a": [1]} trailing words', None) == {"a": [1]}
     # A model answering with a bare list (seen from the lite model) is reshaped, not a crash.
     assert g.as_object({"a": 1}) == {"a": 1}
     assert g.as_object([{"id": "x"}], "foundations") == {"foundations": [{"id": "x"}]}

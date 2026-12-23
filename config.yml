@@ -35,6 +35,15 @@ venues: [CVPR, ICCV, ECCV, NeurIPS, ICLR, WACV, TPAMI]
 venue_years: 3       # only papers from the last N years (this year included)
 venue_candidates: 6  # how many venue papers join the pool (taking turns between venues)
 
+# Which model writes the lessons:
+#   gemini = the Gemini API (GitHub Actions, needs the GEMINI_API_KEY secret)
+#   claude = Claude, through the logged-in `claude` CLI (the scheduled Claude Code run; no API key)
+# The scheduled Claude run sets LESSON_LLM=claude, which wins over this line, so the GitHub Actions
+# backup runs keep using Gemini.
+llm: gemini
+# Claude model for the Claude run: sonnet (lighter on your plan's usage limits) or opus (best quality).
+claude_model: sonnet
+
 # Gemini models, tried in order. If one is overloaded, the next is used.
 # "-latest" names always point at Google's current versions.
 # Check https://ai.google.dev/gemini-api/docs/models for names and free-tier limits.
@@ -52,6 +61,17 @@ auto_fallback_models: true
 #     first, then older concepts that still lack one). Each costs 1-3 Gemini requests.
 demo: true
 concept_demos: 3
+# How elaborate the visualizations are:
+#   rich   = a guided step-through of the mechanism (Back/Next stages), real numbers computed on a tiny
+#            example, things to drag, animation, a with/without comparison and a predict-then-reveal
+#            challenge. The default when Claude writes them.
+#   simple = one small drawing with 1-3 sliders (the default for Gemini).
+# demo_style: rich
+# Claude model for the visualizations (the most creative part): opus or sonnet.
+claude_demo_model: opus
+# Each Claude run also remakes up to this many older simple visualizations in the rich style,
+# until every concept has one. 0 = only new concepts get rich ones.
+upgrade_demos: 2
 
 # Longest paper text sent to the AI (characters). The references section is always cut.
 max_paper_chars: 150000

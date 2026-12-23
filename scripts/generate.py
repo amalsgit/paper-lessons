@@ -15,6 +15,8 @@
 
 Usage:
   python scripts/generate.py                 # the daily run (needs GEMINI_API_KEY)
+  LESSON_LLM=claude python scripts/generate.py   # the same run, written by Claude through the
+                                                 # logged-in `claude` CLI (no API key needed)
   python scripts/generate.py --dry-run       # only show which paper would be picked
   python scripts/generate.py --render tests/sample_lesson.json --out /tmp/x   # render a saved lesson JSON
 """
@@ -188,7 +190,7 @@ def source_label(p):
 def pick(cfg, cands):
     if not cands:
         return None, "no candidates"
-    if cfg.get("selection") != "educational" or len(cands) == 1 or not os.environ.get("GEMINI_API_KEY"):
+    if cfg.get("selection") != "educational" or len(cands) == 1 or not has_llm(cfg):
         return cands[0], "most upvoted"
     top = cands
     listing = "\n\n".join(f"[{p['id']}] {p['title']} ({source_label(p)})\n{p['abstract'][:1200]}" for p in top)
@@ -284,10 +286,92 @@ def as_object(obj, key=None):
     return None
 
 
+def backend(cfg):
+    """Which model writes the lesson: "gemini" (the API, needs GEMINI_API_KEY) or "claude" (the logged-in
+    `claude` CLI, used by the scheduled Claude run). The LESSON_LLM environment variable wins over config.yml."""
+    return (os.environ.get("LESSON_LLM") or cfg.get("llm") or "gemini").strip().lower()
+
+
+def has_llm(cfg):
+    return backend(cfg) == "claude" or bool(os.environ.get("GEMINI_API_KEY"))
+
+
+CLAUDE_SYSTEM = ("You write study material for a learner. Follow the user's instructions exactly. "
+                 "When asked for JSON, answer with only the JSON value: no code fences, no text before or after it.")
+
+
+def parse_json_answer(text, key):
+    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
+    try:
+        return as_object(json.loads(text), key)
+    except json.JSONDecodeError:
+        start = min([i for i in (text.find("{"), text.find("[")) if i >= 0], default=-1)
+        if start < 0:
+            return None
+        try:
+            return as_object(json.JSONDecoder().raw_decode(text[start:])[0], key)
+        except json.JSONDecodeError:
+            return None
+
+
+def claude(cfg, prompt, json_mode=True, key=None):
+    """Call Claude through the `claude` CLI in headless mode, with no tools and no project settings, so it only
+    answers the prompt. Uses whatever login the CLI has (a Claude plan in the scheduled session)."""
+    model = cfg.get("claude_model") or "sonnet"
+    cmd = ["claude", "-p", "--model", model, "--tools", "", "--system-prompt", CLAUDE_SYSTEM,
+           "--no-session-persistence", "--strict-mcp-config", "--setting-sources", "", "--output-format", "json"]
+    if cfg.get("claude_fallback_model"):
+        cmd += ["--fallback-model", cfg["claude_fallback_model"]]
+    if json_mode:
+        prompt += "\n\nAnswer with only the JSON value."
+    last = None
+    for attempt in range(4):
+        try:
+            r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=1800,
+                               cwd=os.environ.get("TMPDIR", "/tmp"))
+        except subprocess.TimeoutExpired:
+            last = "timed out"
+            log("Claude timed out; retrying")
+            continue
+        try:
+            data = json.loads(r.stdout)
+        except json.JSONDecodeError:
+            last = f"exit {r.returncode}: {(r.stderr or r.stdout)[:300]}"
+            log(f"Claude call failed ({last}); retrying in {30 * (attempt + 1)}s")
+            time.sleep(30 * (attempt + 1))
+            continue
+        if data.get("is_error"):
+            last = str(data.get("result"))[:300]
+            log(f"Claude returned an error ({last}); retrying in {60 * (attempt + 1)}s")
+            time.sleep(60 * (attempt + 1))
+            continue
+        for m in data.get("modelUsage") or {model: 1}:
+            if m not in USED_MODELS:
+                USED_MODELS.append(m)
+        text = data.get("result") or ""
+        if not json_mode:
+            return text
+        obj = parse_json_answer(text, key)
+        if obj is not None:
+            return obj
+        last = f"broken or wrongly shaped JSON: {text[:200]}"
+        log("Claude returned " + last + "; asking again")
+    raise RuntimeError(f"Claude kept failing: {last}")
+
+
+def model_label(cfg):
+    if backend(cfg) == "claude":
+        return "Claude (" + ", ".join(USED_MODELS or [cfg.get("claude_model") or "sonnet"]) + ")"
+    return "Gemini (" + ", ".join(USED_MODELS or models(cfg)) + ")"
+
+
 def gemini(cfg, prompt, json_mode=True, temperature=0.4, key=None):
-    """Call Gemini. JSON answers always come back as an object: a bare list is wrapped as {key: list}
+    """Ask the configured model (see backend()). With Claude this goes to claude(); the rest is the Gemini API.
+    Call Gemini. JSON answers always come back as an object: a bare list is wrapped as {key: list}
     (or unwrapped if it holds a single object), and any other shape counts as a failed try. If a model is busy (429/5xx), retry briefly, then move on to the next model in
     config.yml's gemini_models list. After a full round, wait longer and try the whole list again."""
+    if backend(cfg) == "claude":
+        return claude(cfg, prompt, json_mode=json_mode, key=key)
     key = os.environ["GEMINI_API_KEY"]
     body = {"contents": [{"role": "user", "parts": [{"text": prompt}]}],
             "generationConfig": {"temperature": temperature}}
@@ -612,9 +696,29 @@ def concept_body(item):
     return (item.get("explain") or []) + steps
 
 
-def build_demo(cfg, name, headline, body, pitch, path):
-    """Ask Gemini for an interactive demo and keep it only if it works in a real browser."""
-    prompt = prompts.DEMO.format(name=name, headline=headline, body=" ".join(body), pitch=pitch, level=cfg["level"])
+def demo_style(cfg):
+    """"rich" = the elaborate guided visualizations (the default when Claude writes them), "simple" = the short ones."""
+    return (cfg.get("demo_style") or ("rich" if backend(cfg) == "claude" else "simple")).lower()
+
+
+def as_text(v):
+    if isinstance(v, dict):
+        return " ".join(f"{k}: {as_text(x)}" for k, x in v.items())
+    if isinstance(v, list):
+        return " ".join(as_text(x) for x in v)
+    return str(v or "")
+
+
+def build_demo(cfg, name, headline, body, pitch, path, example=None, analogy=None):
+    """Ask the model for an interactive demo and keep it only if it works in a real browser."""
+    if demo_style(cfg) == "rich":
+        prompt = prompts.DEMO_RICH.format(name=name, headline=headline, body=as_text(body), pitch=pitch,
+                                          level=cfg["level"], example=as_text(example) or "(none given)",
+                                          analogy=as_text(analogy) or "(none given)")
+        if backend(cfg) == "claude" and cfg.get("claude_demo_model"):
+            cfg = {**cfg, "claude_model": cfg["claude_demo_model"]}
+    else:
+        prompt = prompts.DEMO.format(name=name, headline=headline, body=" ".join(body), pitch=pitch, level=cfg["level"])
     path.parent.mkdir(parents=True, exist_ok=True)
     small_text_only = lambda ps: ps and all("smaller than 11px" in x for x in ps)
     for attempt in range(3):
@@ -623,7 +727,8 @@ def build_demo(cfg, name, headline, body, pitch, path):
         except Exception as e:
             log(f"Demo generation failed ({name}):", e)
             return False
-        code = re.sub(r"^```(?:html)?\s*|\s*```$", "", code.strip())
+        m = re.search(r"```(?:html)?\s*(<!DOCTYPE.*?)```", code, re.S | re.I)
+        code = m.group(1) if m else re.sub(r"^```(?:html)?\s*|\s*```$", "", code.strip())
         if not code.lstrip().lower().startswith("<!doctype html"):
             code = "<!DOCTYPE html>\n" + code
         path.write_text(add_height_reporter(code))
@@ -636,7 +741,7 @@ def build_demo(cfg, name, headline, body, pitch, path):
             log("Keeping the demo: it works, only some labels are small on phones.")
             return True
         prompt += "\n\nYour previous version had these problems; fix them:\n- " + "\n- ".join(problems) + \
-                  "\n\nPrevious version:\n" + code[:20000]
+                  "\n\nPrevious version:\n" + code[:60000]
     path.unlink(missing_ok=True)
     log(f"Demo for {name} dropped.")
     return False
@@ -651,7 +756,8 @@ def make_demo(cfg, L, out_dir):
     if not isinstance(i, int) or not 0 <= i < len(L["ideas"]):
         i = 0
     item = L["ideas"][i]
-    if build_demo(cfg, item["name"], item.get("headline", ""), concept_body(item), di.get("pitch", ""), out_dir / "demo.html"):
+    if build_demo(cfg, item["name"], item.get("headline", ""), concept_body(item), di.get("pitch", ""), out_dir / "demo.html",
+                  example=item.get("example") or item.get("worked_example"), analogy=item.get("analogy")):
         return {"where": "idea", "index": i, "file": "demo.html", "caption": di.get("pitch") or "Try it."}
     log("The lesson is published without an idea demo.")
     return None
@@ -659,6 +765,11 @@ def make_demo(cfg, L, out_dir):
 
 GENERIC_PITCH = ("The single most illuminating interactive visualization of this concept: show its mechanism "
                  "step by step on a tiny example, and let the learner change the input and watch every step update.")
+
+
+def needs_upgrade(cfg, c):
+    """With rich visualizations on, an older simple one is remade (upgrade_demos per run, see config.yml)."""
+    return demo_style(cfg) == "rich" and c.get("demo_style") != "rich"
 
 
 def concept_demos(cfg, lib, first=(), limit=3):
@@ -670,15 +781,21 @@ def concept_demos(cfg, lib, first=(), limit=3):
     for c in order:
         if len(made) >= limit or tries >= limit + 2:   # don't spend the day's quota on demos that keep failing
             break
-        if c.get("demo") and (ROOT / "concepts" / c["demo"]).exists():
+        if c.get("demo") and (ROOT / "concepts" / c["demo"]).exists() and not needs_upgrade(cfg, c):
             continue
         if not c.get("explain"):
             continue
         rel, tries = f"demos/{c['id']}.html", tries + 1
+        target = ROOT / "concepts" / rel
+        old = target.read_bytes() if target.exists() else None
         if build_demo(cfg, c["name"], c.get("one_liner", ""), concept_body(c), c.get("demo_pitch") or GENERIC_PITCH,
-                      ROOT / "concepts" / rel):
+                      target, example=c.get("example"), analogy=c.get("analogy")):
             c["demo"], c["demo_caption"] = rel, c.get("demo_pitch") or "Try it: change the controls and watch each step."
+            c["demo_style"] = demo_style(cfg)
             made.append(c["id"])
+        elif old is not None:   # the new one failed its checks: keep the old visualization
+            target.write_bytes(old)
+            c["demo"], c["demo_style"] = rel, c.get("demo_style") or "simple"
     return made
 
 
@@ -946,7 +1063,7 @@ def main():
     L.update({
         "date": today,
         "slug": f"{today}-{slugify(L['title'])}",
-        "model": "Gemini (" + ", ".join(USED_MODELS or models(cfg)) + ")",
+        "model": model_label(cfg),
         "paper": {"title": paper["title"], "arxiv_id": paper["id"], "url": f"https://arxiv.org/abs/{paper['id']}",
                   "upvotes": paper["upvotes"], "venue": paper.get("venue"), "citations": paper.get("citations"),
                   "authors": (authors[0] + " et al.") if len(authors) > 2 else " and ".join(authors)},
@@ -968,6 +1085,9 @@ def main():
     log(f"Concept library: {new} new concept(s), {len(lib)} in total.")
     ids = [f["id"] for f in L.get("foundations") or []]
     made = concept_demos(cfg, lib, first=ids, limit=cfg.get("concept_demos", 3))
+    if demo_style(cfg) == "rich" and cfg.get("upgrade_demos", 0):   # remake a few older simple ones each day
+        made += concept_demos(cfg, [c for c in lib if c.get("demo") and needs_upgrade(cfg, c)],
+                              limit=cfg["upgrade_demos"])
     got = find_videos(cfg, lib, L, first=ids)
     log(f"Videos: {got} concept(s), {len(L.get('videos') or [])} about the paper.")
     save_library(lib)

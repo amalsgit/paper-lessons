@@ -33,7 +33,23 @@ everything you've learned from the basics up, and a growing glossary.
 
 Costs nothing within Gemini's free tier and GitHub's free plan for public repositories.
 
-## One-time setup (about 10 minutes)
+## Written by Claude (the default daily run)
+
+A scheduled Claude Code task runs every morning at about 00:41 UTC (06:11 in India). It runs
+`scripts/claude_daily.sh` in a cloud session, which makes the lesson with **Claude** through the
+session's logged-in `claude` CLI (your Claude plan's usage, no API key), commits it to `main` and
+pushes. The push re-publishes the site. The Gemini workflow below still runs later in the morning as a
+backup and does nothing once the day's lesson exists.
+
+- Models: `claude_model` (the lesson text) and `claude_demo_model` (the visualizations) in `config.yml`.
+- Visualizations: with Claude they are **rich**: a guided step-through of the mechanism, real numbers
+  computed on a tiny example, things to drag, animation, a with/without comparison and a
+  predict-then-reveal challenge (`demo_style`, prompt `DEMO_RICH` in `scripts/prompts.py`). Each run
+  also remakes `upgrade_demos` older simple visualizations in the rich style.
+- To run it by hand: `scripts/claude_daily.sh` (extra arguments go to `generate.py`, for example
+  `--paper 2412.01234 --replace`).
+
+## One-time setup for the Gemini backup (about 10 minutes)
 
 1. **Get a Gemini API key** at https://aistudio.google.com/apikey (free).
 2. **Add it to this repository:** Settings → Secrets and variables → Actions → New repository secret.
@@ -42,8 +58,8 @@ Costs nothing within Gemini's free tier and GitHub's free plan for public reposi
 4. **Run it once by hand:** Actions tab → *Daily lesson* → *Run workflow*. After a few minutes your
    site is at `https://<your-username>.github.io/paper-lessons/`.
 
-After that it runs every day at 01:17 UTC. If Gemini is overloaded, it tries again at 04:17 and
-07:17 UTC (those runs do nothing once the day's lesson exists). A failed run publishes nothing,
+After that it runs at 04:17, 07:17 and 09:17 UTC as a backup to the Claude run (each does nothing once
+the day's lesson exists). A failed run publishes nothing,
 and GitHub emails you about it.
 
 ## Changing things
@@ -70,7 +86,8 @@ lessons/index.json       list of lessons (the home page and glossary read this)
 lessons/<date>-<name>/   one lesson: index.html, lesson.json, optional demo.html
 template/lesson.html     the page every generated lesson uses
 assets/concept.js        how a concept is drawn (shared by lessons and the library)
-scripts/generate.py      the daily pipeline
+scripts/generate.py      the daily pipeline (Gemini or Claude)
+scripts/claude_daily.sh  the scheduled Claude run: make the lesson, commit, push
 scripts/prompts.py       the instructions given to Gemini
 scripts/check_pages.cjs  opens pages in a headless browser and reports errors
 tests/                   offline test of the pipeline (no API key needed)

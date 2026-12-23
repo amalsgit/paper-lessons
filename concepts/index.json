@@ -90,7 +90,8 @@
     "length": "1:11:17",
     "why": "A thorough CMU graduate lecture explaining the theoretical foundations of distillation, consistency models, and flow maps."
    }
-  ]
+  ],
+  "demo_style": "rich"
  },
  {
   "id": "convolution",
@@ -1858,6 +1859,7 @@
     "length": "13:01",
     "why": "Visualizes the flow of attention weights dynamically to build deep mechanical intuition for how tokens update one another."
    }
-  ]
+  ],
+  "demo_style": "rich"
  }
 ]

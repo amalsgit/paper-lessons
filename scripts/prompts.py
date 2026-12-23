@@ -112,7 +112,7 @@ Return JSON:
     "how_trained": ["1-3 short paragraphs"],
     "example": {{"setup": "the toy situation", "steps": ["each line one calculation or move"], "result": "what it shows"}},
     "analogy": "one vivid everyday analogy",
-    "demo_pitch": "1-2 sentences: the interactive visualization that would make this concept click: what is drawn, what the learner changes (sliders/buttons), and what they should notice",
+    "demo_pitch": "1-2 sentences: the interactive visualization that would make this concept click: the tiny example it runs, what is drawn, what the learner drags or changes, and the moment they should notice",
     "in_this_paper": "...",
     "check": {{"question": "...", "options": ["...", "...", "..."], "answer": 0, "why": "1-2 sentences"}}}}
 ]}}
@@ -167,7 +167,7 @@ Return JSON with exactly this shape:
      "analogy": "one vivid everyday analogy",
      "check": {{"question": "...", "options": ["...", "...", "..."], "answer": 0, "why": "1-2 sentences"}}}}
  ],
- "demo_idea": {{"where": "idea", "index": 0, "pitch": "one sentence: a small interactive demo (sliders/buttons + a live drawing) that would make this idea of the paper click"}},
+ "demo_idea": {{"where": "idea", "index": 0, "pitch": "1-2 sentences: the interactive visualization that would make this idea of the paper click: the tiny example it runs, what the learner drags or changes, and the moment they should notice"}},
  "together": {{
    "summary": ["1-2 paragraphs: how the paper combines the ideas, naming them"],
    "steps": [{{"title": "short", "role": "data | student | teacher | model | loss | output", "short": "max 12 words", "detail": "2-3 sentences"}}]
@@ -236,6 +236,62 @@ Requirements:
 - Start with a short title and one line saying what to try. Label every element on screen (arrows,
   boxes, axes, colours); show the actual numbers the concept computes where they fit, so the
   learner can see each step of the mechanism change, not only the final result.
+Return only the HTML file."""
+
+DEMO_RICH = """You are a creative explainer, in the spirit of the best interactive essays (Distill.pub,
+Bartosz Ciechanowski, 3Blue1Brown, Red Blob Games). Build ONE rich, interactive visualization that makes
+this concept genuinely click for a learner seeing it for the first time.
+
+Concept: {name} — {headline}
+Explanation: {body}
+Worked example from the lesson: {example}
+Analogy from the lesson: {analogy}
+Visualization idea (a starting point; improve on it): {pitch}
+Learner level: {level}
+
+First, think about what is HARD to understand about this concept and what picture would dissolve that
+difficulty. Then build it. What makes it great:
+
+1. A guided tour. Split the mechanism into 3-6 stages, with "Back" / "Next" buttons (and a stage
+   indicator such as "Step 2 of 5"). Each stage adds or highlights one part of the picture and has a
+   2-3 sentence caption saying what is happening now and why it matters. The last stage shows the whole
+   mechanism working together, with all controls live.
+2. A real, tiny computation. Run the concept's actual math on a small concrete example (a few tokens,
+   a 5x5 image, a handful of 2-D points, a tiny network) in JavaScript, and show the real intermediate
+   numbers: matrices as coloured grids with values, vectors as arrows, distributions as bars, losses as
+   a live curve. Nothing faked: when the learner changes an input, every number downstream recomputes.
+3. Direct manipulation. Besides sliders, let the learner drag things (points, a query vector, a
+   decision boundary, pixel values) or click to edit, with the drawing reacting instantly. Show a hover or
+   tap readout of the exact value under the pointer where it helps.
+4. Motion with meaning. Animate the process (requestAnimationFrame) where the concept is a process:
+   information flowing, an iteration converging, noise being removed, a teacher pulling a student.
+   Provide "Play" / "Pause" and a speed or step control. Ease transitions between stages.
+5. Compare and contrast. Where it helps, show a side-by-side "with vs without" (for example with and
+   without the trick, before and after training, two settings of the key knob), so the learner sees
+   what the concept buys.
+6. Predict, then reveal. Include one small challenge: ask the learner to guess what will happen
+   (for example "what happens to the weights if you double the temperature?"), with buttons for 2-3
+   answers; after a pick, animate the true outcome and explain it in one sentence.
+7. A live explanation line under the drawing that always says, in plain words with the current
+   numbers, what the learner is seeing right now.
+
+Technical requirements (it is machine-checked; a failing visualization is thrown away):
+- A single complete HTML file starting with <!DOCTYPE html>. Inline CSS and JS only. No external
+  scripts, fonts, images, libraries or network requests of any kind. Wrap the script in an IIFE.
+- Draw with <canvas> (scaled by devicePixelRatio so it is crisp) and/or inline <svg>.
+- It is shown in a frame 340-1200px wide that grows to fit its content. Size drawings to the width and
+  redraw on resize; never overflow horizontally. Aim for 500-900px tall on a laptop.
+- PHONES (width under 600px): stack panels vertically, full width. Never shrink a whole diagram to fit:
+  every label must stay at least 13px tall on screen. Pointer events must work for touch too.
+- Every button and slider must work from any state and in any order (they are clicked automatically
+  during testing), without errors in the console.
+- Look: white background #ffffff, text #141414, accent #ffe600 (yellow) for the key element of each stage,
+  blue #2f5bd3 for a second series, #e4572e for errors or the "without" case, soft greys for structure;
+  font-family system-ui; font sizes 14-17px; generous spacing; rounded panels. Label every element on
+  screen: axes, arrows, boxes, colours, units.
+- Faithful to the concept. Simplify, but never teach something false. If the concept is not physical,
+  invent a clear abstract picture.
+- Up to about 700 lines. Start with a short title and one line saying what to try first.
 Return only the HTML file."""
 
 REVIEW = """You are a careful editor checking a lesson for a learner before it is published.

@@ -1,338 +1,459 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Consistency Distillation Demo</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Consistency Distillation</title>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    font-family: system-ui, -apple-system, sans-serif;
-    background: #ffffff;
-    color: #141414;
-    padding: 16px;
-    display: flex;
-    justify-content: center;
-  }
-  .container {
-    width: 100%;
-    max-width: 820px;
-  }
-  h1 { font-size: 19px; font-weight: 700; margin-bottom: 4px; }
-  .prompt { font-size: 14px; color: #555; margin-bottom: 12px; }
-  canvas {
-    width: 100%;
-    height: 280px;
-    display: block;
-    border: 1px solid #e0e0e0;
-    border-radius: 8px;
-    background: #fafafa;
-  }
-  .controls {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-    margin-top: 12px;
-  }
-  @media (max-width: 600px) {
-    .controls { grid-template-columns: 1fr; }
-    canvas { height: 250px; }
-  }
-  .control-group {
-    background: #f4f4f5;
-    padding: 10px 14px;
-    border-radius: 6px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .control-label {
-    display: flex;
-    justify-content: space-between;
-    font-size: 14px;
-    font-weight: 600;
-  }
-  input[type="range"] {
-    width: 100%;
-    accent-color: #2f5bd3;
-    cursor: pointer;
-  }
-  .btn-group { display: flex; gap: 6px; }
-  .btn {
-    flex: 1;
-    padding: 6px 10px;
-    border: 1px solid #ccc;
-    background: #fff;
-    border-radius: 4px;
-    font-size: 14px;
-    font-weight: 500;
-    cursor: pointer;
-  }
-  .btn.active {
-    background: #141414;
-    color: #fff;
-    border-color: #141414;
-  }
-  .readout {
-    margin-top: 10px;
-    padding: 10px 14px;
-    border-left: 4px solid #ffe600;
-    background: #fffbe6;
-    font-size: 14px;
-    line-height: 1.4;
-  }
-  .legend {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 16px;
-    font-size: 13px;
-    margin-top: 8px;
-    color: #333;
-  }
-  .legend-item { display: flex; align-items: center; gap: 6px; }
-  .legend-dot { width: 12px; height: 12px; border-radius: 50%; }
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#141414;font:16px/1.5 system-ui,sans-serif}
+.wrap{max-width:1160px;margin:0 auto;padding:16px}
+h1{font-size:24px;line-height:1.2;margin:0 0 4px}
+.sub{margin:0 0 12px;color:#444}
+.nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.nav b{flex:1;min-width:120px;text-align:center}
+.cap{background:#fffbd1;border-left:5px solid #ffe600;border-radius:10px;padding:10px 14px;margin:10px 0 12px;min-height:76px}
+.cap strong{display:block}
+button{font:600 15px system-ui,sans-serif;color:#141414;background:#fff;border:1.5px solid #bbb;border-radius:10px;padding:8px 14px;min-height:40px;cursor:pointer}
+button:hover{border-color:#141414}
+button:disabled{opacity:.4;cursor:default}
+button.key{background:#ffe600;border-color:#141414}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+.grid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:14px}
+.panel{border:1px solid #ddd;border-radius:14px;padding:12px;min-width:0}
+canvas{display:block;width:100%}
+#main{cursor:crosshair}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px;margin-top:6px}
+.legend i{display:inline-block;width:18px;height:8px;border-radius:3px;margin-right:6px;vertical-align:middle;border:1px solid #777}
+.hover{font-size:14px;color:#555;min-height:42px;margin-top:4px}
+.card{background:#f5f5f5;border-radius:10px;padding:8px 12px;margin-top:8px;font-size:15px;transition:opacity .3s}
+.card:first-child{margin-top:0}
+.card.key{background:#fff7a8}
+.card.dim{opacity:.25}
+.card b{font-variant-numeric:tabular-nums}
+.card small{font-size:14px;color:#555;display:block}
+table{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:5px 6px;border-bottom:1px solid #e3e3e3}
+th{font-size:14px;color:#555;font-weight:600}
+tr.on td{background:#fff7a8}
+.live{background:#f2f5fd;border-radius:12px;padding:10px 14px;margin:12px 0;min-height:70px}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.ctl label{font-size:14px;flex:1 1 200px;max-width:300px}
+.ctl input{display:block;width:100%;height:28px;accent-color:#2f5bd3;margin:0}
+.quiz{border:1px solid #ddd;border-radius:14px;padding:12px;margin:12px 0}
+.quiz p{margin:0 0 8px}
+.quiz .ctl{gap:8px}
+.good{background:#dff3df}.bad{background:#fde3dc}
+.off{display:none!important}
+@media(max-width:759px){.grid{grid-template-columns:minmax(0,1fr)}.wrap{padding:12px}.ctl label{max-width:none}}
 </style>
 </head>
 <body>
-<div class="container">
-  <h1>Consistency Distillation: 1-Step Jump vs. Multi-Step Diffusion</h1>
-  <div class="prompt">Drag the noise slider to see how the Student model maps any intermediate point directly to the clean target.</div>
-
-  <canvas id="cv"></canvas>
-
-  <div class="legend">
-    <div class="legend-item">
-      <span class="legend-dot" style="background:#2f5bd3;"></span>
-      <span><b>Teacher (Multi-step ODE)</b>: sequential micro-steps</span>
-    </div>
-    <div class="legend-item">
-      <span class="legend-dot" style="background:#ffe600; border: 1.5px solid #141414;"></span>
-      <span><b>Student (Consistency Model)</b>: direct 1-step prediction</span>
-    </div>
-  </div>
-
-  <div class="controls">
-    <div class="control-group">
-      <div class="control-label">
-        <span>Current Noise Level (Time <span style="font-style:italic">t</span>):</span>
-        <span id="t-val">0.70</span>
-      </div>
-      <input type="range" id="t-slider" min="0.05" max="1.0" step="0.05" value="0.70">
-    </div>
-    <div class="control-group">
-      <div class="control-label"><span>Target Data Trajectory:</span></div>
-      <div class="btn-group">
-        <button class="btn active" data-traj="0">Target A (y = 0.2)</button>
-        <button class="btn" data-traj="1">Target B (y = 0.5)</button>
-        <button class="btn" data-traj="2">Target C (y = 0.8)</button>
-      </div>
-    </div>
-  </div>
-
-  <div class="readout" id="explanation">Loading explanation...</div>
+<div class="wrap">
+<h1>Consistency Distillation: learn to skip the walk</h1>
+<p class="sub">Try first: drag the yellow dot up or down and watch where the teacher's path takes it.</p>
+<div class="nav"><button id="back">Back</button><b id="ind"></b><button id="next" class="key">Next</button></div>
+<div class="cap" id="cap" aria-live="polite"></div>
+<div class="quiz off" id="quiz">
+<p><strong>Your guess:</strong> we let the teacher take just 1 giant step from pure noise. Where will the samples land?</p>
+<div class="ctl"><button data-q="0">On the clusters at 2 and 10</button><button data-q="1">All bunched near 6</button><button data-q="2">Spread out like the noise</button></div>
+<p id="qa" style="margin:10px 0 0"></p>
 </div>
-
+<div class="grid">
+<div class="panel"><canvas id="main" aria-label="Plot of value against generation time, with a draggable noisy point"></canvas>
+<div class="legend" id="legend"></div><div class="hover" id="hover"></div></div>
+<div class="panel"><canvas id="side"></canvas><div id="cards"></div></div>
+</div>
+<div class="live" id="live"></div>
+<div class="ctl">
+<button id="play" class="key" data-s="1 2 3 5 6">Play</button>
+<button id="train" class="key" data-s="4 6">Train</button>
+<button id="once" data-s="3">Train 1 step</button>
+<button id="many" data-s="3">Train 25 steps</button>
+<button id="reset" data-s="4 6">Reset student</button>
+<button id="brk" data-s="2">Show an untrained student</button>
+<label data-s="2"><span id="lcp"></span><input id="cp" type="range" min="0" max="1" step="0.01" value="0"></label>
+<label data-s="6"><span id="lk"></span><input id="k" type="range" min="1" max="8" step="1" value="1"></label>
+<label data-s="1 2 3 4 6"><span id="lx"></span><input id="sx" type="range" min="0" max="11" step="0.1" value="6"></label>
+<label data-s="1 2 3 4 6"><span id="lt"></span><input id="st" type="range" min="0" max="0.95" step="0.025" value="0"></label>
+<label data-s="4 6"><span id="le"></span><input id="ema" type="range" min="0" max="0.99" step="0.01" value="0.95"></label>
+<label data-s="1 2 3 4 5 6"><span id="ls"></span><input id="speed" type="range" min="0.25" max="3" step="0.25" value="1"></label>
+</div>
+</div>
 <script>
-(function() {
-  const canvas = document.getElementById('cv');
-  const ctx = canvas.getContext('2d');
-  const tSlider = document.getElementById('t-slider');
-  const tVal = document.getElementById('t-val');
-  const explanation = document.getElementById('explanation');
-  const btns = document.querySelectorAll('.btn');
-
-  let state = {
-    t: parseFloat(tSlider.value),
-    trajIdx: 0
-  };
-
-  // Trajectories define (noise_start_y, target_clean_y, curvature)
-  const trajectories = [
-    { name: 'A', y0: 0.20, y1: 0.85, curve: -0.35 },
-    { name: 'B', y0: 0.50, y1: 0.30, curve:  0.40 },
-    { name: 'C', y0: 0.80, y1: 0.15, curve: -0.45 }
-  ];
-
-  function getPoint(traj, t) {
-    // t=1 is noise (left), t=0 is data (right)
-    const y = traj.y0 + (traj.y1 - traj.y0) * t + traj.curve * Math.sin(Math.PI * t);
-    return { t: t, y: y };
-  }
-
-  function resize() {
-    const dpr = window.devicePixelRatio || 1;
-    const rect = canvas.getBoundingClientRect();
-    canvas.width = rect.width * dpr;
-    canvas.height = rect.height * dpr;
-    ctx.scale(dpr, dpr);
-    draw();
-  }
-
-  function toScreen(t, y, w, h) {
-    const padL = 70, padR = 80, padT = 30, padB = 40;
-    // t: 1.0 (left) -> 0.0 (right)
-    const sx = padL + (1.0 - t) * (w - padL - padR);
-    const sy = padT + (1.0 - y) * (h - padT - padB);
-    return { x: sx, y: sy };
-  }
-
-  function draw() {
-    const w = canvas.getBoundingClientRect().width;
-    const h = canvas.getBoundingClientRect().height;
-    ctx.clearRect(0, 0, w, h);
-
-    // Axes & background bounds
-    const pNoise = toScreen(1.0, 0.5, w, h);
-    const pData  = toScreen(0.0, 0.5, w, h);
-
-    ctx.strokeStyle = '#e5e7eb';
-    ctx.lineWidth = 1;
-    ctx.setLineDash([4, 4]);
-    ctx.beginPath();
-    ctx.moveTo(pNoise.x, 20); ctx.lineTo(pNoise.x, h - 25);
-    ctx.moveTo(pData.x, 20); ctx.lineTo(pData.x, h - 25);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // Column labels
-    ctx.fillStyle = '#666';
-    ctx.font = '13px system-ui';
-    ctx.textAlign = 'center';
-    ctx.fillText('Pure Noise (t = 1.0)', pNoise.x, h - 10);
-    ctx.fillText('Clean Data (t = 0.0)', pData.x, h - 10);
-
-    // Background trajectories (inactive)
-    trajectories.forEach((traj, idx) => {
-      const active = idx === state.trajIdx;
-      ctx.beginPath();
-      ctx.lineWidth = active ? 2.5 : 1;
-      ctx.strokeStyle = active ? 'rgba(47, 91, 211, 0.4)' : '#e0e0e0';
-
-      for (let s = 0; s <= 40; s++) {
-        const stepT = 1.0 - (s / 40);
-        const pt = getPoint(traj, stepT);
-        const scr = toScreen(pt.t, pt.y, w, h);
-        if (s === 0) ctx.moveTo(scr.x, scr.y);
-        else ctx.lineTo(scr.x, scr.y);
-      }
-      ctx.stroke();
-    });
-
-    const curTraj = trajectories[state.trajIdx];
-    const totalTeacherSteps = 20;
-    const remainingSteps = Math.round(state.t * totalTeacherSteps);
-
-    // Draw Teacher sequential discrete steps from current state.t down to 0
-    ctx.strokeStyle = '#2f5bd3';
-    ctx.fillStyle = '#2f5bd3';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    for (let i = remainingSteps; i >= 0; i--) {
-      const stepT = (i / totalTeacherSteps);
-      const pt = getPoint(curTraj, stepT);
-      const scr = toScreen(pt.t, pt.y, w, h);
-      if (i === remainingSteps) ctx.moveTo(scr.x, scr.y);
-      else ctx.lineTo(scr.x, scr.y);
+(function(){
+"use strict";
+var $=function(id){return document.getElementById(id);};
+var YEL="#ffe600",BLUE="#2f5bd3",RED="#e4572e",INK="#141414",GREY="#8a8a8a";
+/* ---------- random numbers (seeded, so runs are repeatable) ---------- */
+function rng(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+var R=rng(7);
+function gauss(r){return Math.sqrt(-2*Math.log(1-r()))*Math.cos(6.283185307*r());}
+/* ---------- teacher: exact flow-matching velocity, noise N(5,2) to two clusters ---------- */
+var NM=5,SN=2,SD=0.5,MA=2,MB=10,N=40,HOP=4;
+function vel(x,t){
+  var a=1-t,V=a*a*SN*SN+t*t*SD*SD,m1=a*NM+t*MA,m2=a*NM+t*MB;
+  var d=((x-m1)*(x-m1)-(x-m2)*(x-m2))/(2*V),r=1/(1+Math.exp(-d)),c=(t*SD*SD-a*SN*SN)/V;
+  return (1-r)*(MA-NM+c*(x-m1))+r*(MB-NM+c*(x-m2));
+}
+function walk(x,t,maxSteps){
+  var i=Math.round(t*N),p=[[i/N,x]],n=0;
+  while(i<N&&(maxSteps===undefined||n<maxSteps)){x+=vel(x,i/N)/N;i++;n++;p.push([i/N,x]);}
+  return p;
+}
+function endOf(p){return p[p.length-1][1];}
+function coarse(x,t,K){var h=(1-t)/K,p=[[t,x]];for(var i=0;i<K;i++){x+=h*vel(x,t+i*h);p.push([t+(i+1)*h,x]);}return p;}
+function dens(x){var c=0.5/(SD*2.5066);return c*(Math.exp(-(x-MA)*(x-MA)/(2*SD*SD))+Math.exp(-(x-MB)*(x-MB)/(2*SD*SD)));}
+/* ---------- student: small neural net, 2 inputs, two hidden layers of 32 ---------- */
+var H=32,o1=2*H,o2=3*H,o3=3*H+H*H,o4=o3+H,o5=o4+H,NP=o5+1,SC=6;
+var h1=new Float64Array(H),h2=new Float64Array(H),d1=new Float64Array(H);
+function initNet(){
+  var r=rng(21),p=new Float64Array(NP),i;
+  for(i=0;i<o1;i++)p[i]=gauss(r)*1.5;
+  for(i=o1;i<o2;i++)p[i]=(r()*2-1)*1.5;
+  for(i=o2;i<o3;i++)p[i]=gauss(r)/Math.sqrt(H);
+  for(i=o3;i<o4;i++)p[i]=(r()*2-1)*0.5;
+  for(i=o4;i<o5;i++)p[i]=gauss(r)*0.01;
+  return p;
+}
+function f(p,x,t){ /* x + (1-t)*net: at t=1 the answer is x itself */
+  var a=(x-5.5)/3,b=(t-0.5)*2,i,j,s,o=p[o5];
+  for(i=0;i<H;i++)h1[i]=Math.tanh(p[2*i]*a+p[2*i+1]*b+p[o1+i]);
+  for(j=0;j<H;j++){s=p[o3+j];for(i=0;i<H;i++)s+=p[o2+j*H+i]*h1[i];h2[j]=Math.tanh(s);o+=p[o4+j]*h2[j];}
+  return x+(1-t)*SC*o;
+}
+var fresh=initNet(),S,T,mo,ve,it,curve,smooth,warm,TX=[],i0;
+var G=new Float64Array(NP);
+function resetNet(){S=fresh.slice();T=fresh.slice();mo=new Float64Array(NP);ve=new Float64Array(NP);it=0;curve=[];smooth=null;warm=false;R=rng(7);}
+var tr=rng(99),Z=[],EPS=[];
+for(i0=0;i0<240;i0++){Z.push(NM+SN*gauss(tr));var e=[];for(var j0=0;j0<8;j0++)e.push(NM+SN*gauss(tr));EPS.push(e);}
+for(i0=0;i0<40;i0++)TX.push([Z[i0],endOf(walk(Z[i0],0))]);
+function testErr(){var s=0;TX.forEach(function(q){s+=Math.abs(f(S,q[0],0)-q[1]);});return s/TX.length;}
+function trainStep(focus){
+  var B=64,b,i,j,L=0;G.fill(0);
+  for(b=0;b<B;b++){
+    var t,x;
+    if(focus&&b<16){t=focus.t;x=focus.x;}
+    else{t=Math.floor(R()*N)/N;x=(1-t)*(NM+SN*gauss(R))+t*((R()<0.5?MA:MB)+SD*gauss(R));}
+    var w=walk(x,t,HOP),q=w[w.length-1],y=f(T,q[1],q[0]),out=f(S,x,t),er=out-y;
+    L+=er*er/B;
+    var g=2*er/B*(1-t)*SC,a=(x-5.5)/3,c=(t-0.5)*2;
+    G[o5]+=g;d1.fill(0);
+    for(j=0;j<H;j++){
+      G[o4+j]+=g*h2[j];
+      var d=g*S[o4+j]*(1-h2[j]*h2[j]);G[o3+j]+=d;
+      for(i=0;i<H;i++){G[o2+j*H+i]+=d*h1[i];d1[i]+=d*S[o2+j*H+i];}
     }
-    ctx.stroke();
-
-    // Teacher step dots
-    for (let i = remainingSteps; i >= 0; i--) {
-      const stepT = (i / totalTeacherSteps);
-      const scr = toScreen(stepT, getPoint(curTraj, stepT).y, w, h);
-      ctx.beginPath();
-      ctx.arc(scr.x, scr.y, (i === remainingSteps || i === 0) ? 4.5 : 2.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Current State Point xt
-    const curPt = getPoint(curTraj, state.t);
-    const curScr = toScreen(curPt.t, curPt.y, w, h);
-
-    // Target Point x0
-    const targetPt = getPoint(curTraj, 0.0);
-    const targetScr = toScreen(0.0, targetPt.y, w, h);
-
-    // STUDENT CONSISTENCY JUMP (Bold yellow vector directly to clean target)
-    ctx.save();
-    ctx.strokeStyle = '#141414';
-    ctx.lineWidth = 6;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(curScr.x, curScr.y);
-    ctx.lineTo(targetScr.x, targetScr.y);
-    ctx.stroke();
-
-    ctx.strokeStyle = '#ffe600';
-    ctx.lineWidth = 3.5;
-    ctx.beginPath();
-    ctx.moveTo(curScr.x, curScr.y);
-    ctx.lineTo(targetScr.x, targetScr.y);
-    ctx.stroke();
-
-    // Draw Arrowhead on Student Jump
-    const angle = Math.atan2(targetScr.y - curScr.y, targetScr.x - curScr.x);
-    const arrowLen = 14;
-    ctx.fillStyle = '#ffe600';
-    ctx.strokeStyle = '#141414';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(targetScr.x, targetScr.y);
-    ctx.lineTo(targetScr.x - arrowLen * Math.cos(angle - Math.PI / 6), targetScr.y - arrowLen * Math.sin(angle - Math.PI / 6));
-    ctx.lineTo(targetScr.x - arrowLen * Math.cos(angle + Math.PI / 6), targetScr.y - arrowLen * Math.sin(angle + Math.PI / 6));
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-
-    // Point xt label
-    ctx.fillStyle = '#141414';
-    ctx.beginPath();
-    ctx.arc(curScr.x, curScr.y, 6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#ffe600';
-    ctx.beginPath();
-    ctx.arc(curScr.x, curScr.y, 3.5, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#141414';
-    ctx.font = 'bold 13px system-ui';
-    ctx.textAlign = 'right';
-    ctx.fillText(`x(t) [t=${state.t.toFixed(2)}]`, curScr.x - 10, curScr.y - 8);
-
-    // Destination x0 label
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#141414';
-    ctx.fillText(`Target x₀ (${curPt.y.toFixed(2)})`, targetScr.x + 10, targetScr.y + 4);
-
-    // Step Comparison Annotation
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#2f5bd3';
-    ctx.fillText(`Teacher: ${remainingSteps} steps left`, curScr.x + 10, curScr.y + 18);
-    ctx.fillStyle = '#141414';
-    ctx.fillText(`Student: 1 jump directly to x₀!`, curScr.x + 10, curScr.y + 34);
-
-    // Update Live Explanation Text
-    explanation.innerHTML = `At noise level <b>t = ${state.t.toFixed(2)}</b>, the standard model requires <b>${remainingSteps} sequential teacher evaluations</b> along the curve. The Consistency Student enforces that $f(x_t, t) = x_0$, jumping to clean target <b>${curTraj.name}</b> in <b>exactly 1 forward step</b>.`;
+    for(i=0;i<H;i++){var u=d1[i]*(1-h1[i]*h1[i]);G[2*i]+=u*a;G[2*i+1]+=u*c;G[o1+i]+=u;}
   }
-
-  tSlider.addEventListener('input', (e) => {
-    state.t = parseFloat(e.target.value);
-    tVal.textContent = state.t.toFixed(2);
-    draw();
-  });
-
-  btns.forEach(btn => {
-    btn.addEventListener('click', () => {
-      btns.forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      state.trajIdx = parseInt(btn.dataset.traj, 10);
-      draw();
-    });
-  });
-
-  window.addEventListener('resize', resize);
-  resize();
+  it++;
+  var lr=Math.max(0.001,0.006*Math.pow(0.999,it)),k1=1-Math.pow(0.9,it),k2=1-Math.pow(0.999,it),m=ui.ema;
+  for(i=0;i<NP;i++){
+    mo[i]=0.9*mo[i]+0.1*G[i];ve[i]=0.999*ve[i]+0.001*G[i]*G[i];
+    S[i]-=lr*(mo[i]/k1)/(Math.sqrt(ve[i]/k2)+1e-8);
+    T[i]=m*T[i]+(1-m)*S[i];
+  }
+  smooth=smooth===null?L:0.9*smooth+0.1*L;
+  if(it%10===0||it===1)curve.push([it,smooth,testErr()]);
+}
+function studentRun(x,t,K,eps){ /* jump, add fresh noise back, jump again */
+  var p=[[t,x]],y=x;
+  for(var k=0;k<K;k++){
+    var tk=t+(1-t)*k/K;y=f(S,x,tk);p.push([1,y]);
+    if(k<K-1){var tn=t+(1-t)*(k+1)/K;x=(1-tn)*eps[k]+tn*y;p.push([tn,x]);}
+  }
+  return p;
+}
+/* ---------- state ---------- */
+var ui={ema:0.95,speed:1,k:1,cp:0,brk:false};
+var stage=1,pt={x:6,t:0},prog=0,playing=false,training=false,goal=0,fade=1,dirty=true,pick=-1,note="",hov=null;
+var DUR={1:6,2:5,3:5,5:2.2,6:4};
+var calm=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+resetNet();
+var CAP=[0,
+["The slow way: walk the whole path","The teacher turns noise (left) into clean data (right). At each tiny step it runs its network once to ask “which way now?”, then moves a little. The result is good, but it takes 40 network calls from pure noise, too slow for something like a real-time robot."],
+["The key idea: one path, one destination","Pick any checkpoint on this path. The place it finally ends up is the same, so a perfect shortcut model must give the same answer from all of them. That is the consistency property."],
+["One training step","The teacher makes one short hop along the path. From there a slow-moving copy of the student, the target network, guesses the endpoint. The student must make the same guess from the earlier, noisier point; the squared gap is the loss."],
+["Repeat, and the arrows agree","The student starts out knowing nothing, so its arrows scatter. Near the clean end the right answer is almost “stay put”, so targets are good there first, and that knowledge spreads back toward the noise. Press Train and watch the arrows gather."],
+["Why not just make the teacher take big steps?","It sounds easier: skip the training and let the teacher leap. Make a guess below, then watch 40 real samples do it."],
+["Everything together","Teacher and student now get the same small number of network calls. Compare where 240 samples land, then change the calls, the starting point or the training. With extra calls, the student jumps, adds some fresh noise back, and jumps again to refine."]];
+/* ---------- drawing helpers ---------- */
+function fit(c,h){
+  var w=Math.max(200,c.clientWidth),d=window.devicePixelRatio||1;
+  if(c.width!==Math.round(w*d)||c.height!==Math.round(h*d)){c.width=Math.round(w*d);c.height=Math.round(h*d);c.style.height=h+"px";}
+  var g=c.getContext("2d");g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);g.globalAlpha=1;g.setLineDash([]);return{g:g,w:w,h:h};
+}
+function txt(g,s,x,y,col,al,bold){g.font=(bold?"600 ":"")+"14px system-ui,sans-serif";g.fillStyle=col||INK;g.textAlign=al||"left";g.textBaseline="middle";g.fillText(s,x,y);}
+function fm(n,d){d=d===undefined?1:d;var s=n.toFixed(d);return Number(s)===0?(0).toFixed(d):s;}
+var M={};
+function X(t){return M.l+t*(M.w-M.l-M.r);}
+function Y(x){return M.t+(13-x)/14*(M.h-M.t-M.b);}
+function line(g,pts,col,w,dash){
+  g.beginPath();pts.forEach(function(p,i){if(i)g.lineTo(X(p[0]),Y(p[1]));else g.moveTo(X(p[0]),Y(p[1]));});
+  g.setLineDash(dash||[]);g.strokeStyle=col;g.lineWidth=w;g.lineJoin="round";g.stroke();g.setLineDash([]);
+}
+function part(p,fr){ /* the first fraction of a polyline */
+  var n=p.length-1,s=Math.max(0,Math.min(1,fr))*n,i=Math.floor(s),q=p.slice(0,i+1);
+  if(i<n){var u=s-i;q.push([p[i][0]+(p[i+1][0]-p[i][0])*u,p[i][1]+(p[i+1][1]-p[i][1])*u]);}
+  return q;
+}
+function arrow(g,a,b,col,w,fr){
+  var q=part([a,b],fr===undefined?1:fr),e=q[q.length-1],x0=X(a[0]),y0=Y(a[1]),x1=X(e[0]),y1=Y(e[1]);
+  if(Math.hypot(x1-x0,y1-y0)<3)return;
+  var an=Math.atan2(y1-y0,x1-x0),s=6+w;
+  function go(c,lw,ex){g.strokeStyle=g.fillStyle=c;g.lineWidth=lw;g.beginPath();g.moveTo(x0,y0);g.lineTo(x1-Math.cos(an)*s*0.7,y1-Math.sin(an)*s*0.7);g.stroke();
+    g.beginPath();g.moveTo(x1,y1);g.lineTo(x1-s*Math.cos(an-0.45),y1-s*Math.sin(an-0.45));g.lineTo(x1-s*Math.cos(an+0.45),y1-s*Math.sin(an+0.45));g.closePath();g.fill();if(ex){g.lineWidth=2.5;g.stroke();}}
+  if(col===YEL)go(INK,w+2.5,true);
+  go(col,w,false);
+}
+function dot(g,t,x,r,col){g.beginPath();g.arc(X(t),Y(x),r,0,7);g.fillStyle=col;g.fill();g.strokeStyle=INK;g.lineWidth=1.5;g.stroke();}
+function endLabels(g,list){
+  list=list.map(function(q){return{y:Y(q[0]),s:M.small?fm(q[0]):q[1]+" "+fm(q[0]),c:q[2]};}).sort(function(a,b){return a.y-b.y;});
+  for(var i=1;i<list.length;i++)if(list[i].y-list[i-1].y<18)list[i].y=list[i-1].y+18;
+  list.forEach(function(q){txt(g,q.s,X(1)+11,q.y,q.c,"left",true);});
+}
+var BG=[];[0.5,1.7,2.8,3.7,4.5,4.9,5.1,5.5,6.3,7.2,8.3,9.5].forEach(function(z){BG.push(walk(z,0));});
+function base(g){
+  var x,k;
+  g.strokeStyle="#ececec";g.lineWidth=1;
+  for(x=0;x<=12;x+=2){g.beginPath();g.moveTo(X(0),Y(x));g.lineTo(X(1),Y(x));g.stroke();txt(g,String(x),X(0)-10,Y(x),"#555","right");}
+  for(k=0;k<=4;k++)if(!M.small||k%2===0)txt(g,String(k/4),X(k/4),M.h-M.b+14,"#555","center");
+  txt(g,"time t (0 = noise, 1 = clean)",(X(0)+X(1))/2,M.h-10,"#555","center");
+  txt(g,"value x",4,12,"#555");txt(g,"clean data",M.w-2,12,"#555","right");
+  g.fillStyle="#e6e6e6";g.beginPath();g.moveTo(X(1),Y(-1));for(x=-1;x<=13;x+=0.1)g.lineTo(X(1)+dens(x)*100,Y(x));g.lineTo(X(1),Y(13));g.fill();
+  g.fillStyle="#f1f1f1";g.beginPath();g.moveTo(X(0),Y(-1));for(x=-1;x<=13;x+=0.1)g.lineTo(X(0)+Math.exp(-(x-NM)*(x-NM)/(2*SN*SN))*34,Y(x));g.lineTo(X(0),Y(13));g.fill();
+  BG.forEach(function(p){line(g,p,"#d6d6d6",1.2);});
+  g.strokeStyle="#999";g.lineWidth=1.5;[0,1].forEach(function(t){g.beginPath();g.moveTo(X(t),Y(-1));g.lineTo(X(t),Y(13));g.stroke();});
+}
+function checkpoints(p){return[0,0.2,0.4,0.6,0.8].map(function(u){return p[Math.round(u*(p.length-1))];}).filter(function(q,i,a){return a.indexOf(q)===i;});}
+function calc(){ /* the numbers of one training example */
+  var w=walk(pt.x,pt.t,HOP),q=w[w.length-1],y=f(T,q[1],q[0]),s=f(S,pt.x,pt.t);
+  return{w:w,q:q,y:y,s:s,L:(s-y)*(s-y)};
+}
+function drawMain(){
+  var cw=$("main").clientWidth,small=cw<520,c=fit($("main"),small?360:430),g=c.g;
+  M={w:c.w,h:c.h,l:34,r:small?54:106,t:26,b:46,small:small};
+  base(g);g.globalAlpha=fade;
+  var p=walk(pt.x,pt.t),E=endOf(p),q,i,cps;
+  if(stage===1){
+    line(g,p,"#aaa",1.5,[4,4]);q=part(p,prog);line(g,q,INK,3);
+    p.forEach(function(a,k){if(k<=prog*(p.length-1)+1e-6){g.beginPath();g.arc(X(a[0]),Y(a[1]),2.6,0,7);g.fillStyle=INK;g.fill();}});
+    dot(g,pt.t,pt.x,9,YEL);if(prog>0){i=q[q.length-1];dot(g,i[0],i[1],7,"#fff");}
+    if(prog>=1)endLabels(g,[[E,"teacher",INK]]);
+  }else if(stage===2){
+    line(g,p,INK,3);cps=checkpoints(p);
+    cps.forEach(function(a){
+      if(ui.brk)arrow(g,a,[1,f(fresh,a[1],a[0])],RED,2);else{g.globalAlpha=fade*0.55;arrow(g,a,[1,E],BLUE,1.5);g.globalAlpha=fade;}
+      dot(g,a[0],a[1],4.5,"#fff");});
+    q=cpAt(p);arrow(g,q,[1,ui.brk?f(fresh,q[1],q[0]):E],ui.brk?RED:YEL,3.5);
+    dot(g,pt.t,pt.x,9,YEL);dot(g,q[0],q[1],7,YEL);dot(g,1,E,6,INK);
+    endLabels(g,ui.brk?[[E,"teacher",INK],[f(fresh,q[1],q[0]),"guess",RED]]:[[E,"endpoint",INK]]);
+  }else if(stage===3){
+    var k=calc(),lab=[];
+    line(g,p,"#aaa",1.5,[4,4]);
+    line(g,part(k.w,prog),INK,4);
+    if(prog>=1)dot(g,k.q[0],k.q[1],6,"#fff");
+    if(prog>1)arrow(g,k.q,[1,k.y],YEL,3.5,prog-1);
+    if(prog>2)arrow(g,[pt.t,pt.x],[1,k.s],BLUE,3.5,prog-2);
+    if(prog>=2)lab.push([k.y,"target",INK]);
+    if(prog>=3){lab.push([k.s,"student",BLUE]);g.globalAlpha=fade*Math.min(1,prog-3);g.strokeStyle=RED;g.lineWidth=6;g.beginPath();g.moveTo(X(1)+4,Y(k.y));g.lineTo(X(1)+4,Y(k.s));g.stroke();g.globalAlpha=fade;}
+    dot(g,pt.t,pt.x,9,YEL);endLabels(g,lab);
+  }else if(stage===4){
+    line(g,p,INK,2);cps=checkpoints(p);
+    cps.forEach(function(a){arrow(g,a,[1,f(S,a[1],a[0])],BLUE,2.5);dot(g,a[0],a[1],5,"#fff");});
+    dot(g,pt.t,pt.x,9,YEL);dot(g,1,E,6,YEL);
+    endLabels(g,[[E,"teacher",INK],[f(S,pt.x,pt.t),"student",BLUE]]);
+  }else if(stage===5){
+    TX.forEach(function(a){var r=coarse(a[0],0,1);if(pick>=0){g.globalAlpha=fade*0.6;line(g,part(r,prog),RED,1.5);g.globalAlpha=fade;}
+      i=pick>=0?part(r,prog):[r[0]];i=i[i.length-1];dot(g,i[0],i[1],4,pick>=0?RED:YEL);});
+    if(pick>=0&&prog>=1)endLabels(g,[[6,"all at",RED]]);
+  }else{
+    var a=coarse(pt.x,pt.t,ui.k),b=studentRun(pt.x,pt.t,ui.k,EPS[0]);
+    line(g,p,"#aaa",1.5,[4,4]);line(g,part(a,prog),RED,3);
+    var n=b.length-1,s=prog*n;
+    for(i=0;i<n&&s>i;i++){var u=Math.min(1,s-i);if(i%2)line(g,part([b[i],b[i+1]],u),GREY,1.5,[3,4]);else arrow(g,b[i],b[i+1],BLUE,3,u);}
+    dot(g,pt.t,pt.x,9,YEL);
+    if(prog>=1)endLabels(g,[[endOf(a),"teacher",RED],[endOf(b),"student",BLUE]]);
+  }
+  g.globalAlpha=1;
+  if(hov&&stage!==5){g.strokeStyle="#777";g.lineWidth=1;g.beginPath();g.arc(X(hov.t),Y(hov.x),5,0,7);g.stroke();}
+}
+function cpAt(p){return p[Math.min(p.length-2,Math.round(ui.cp*(p.length-2)))];}
+function onCluster(v){var n=0;v.forEach(function(x){if(Math.abs(x-MA)<1.5||Math.abs(x-MB)<1.5)n++;});return Math.round(100*n/v.length);}
+function hist(g,x,y,w,h,vals,col,title){
+  var b=[],i,mx=1,n=vals.length||240;for(i=0;i<28;i++)b.push(0);
+  vals.forEach(function(v){b[Math.max(0,Math.min(27,Math.floor((v+1)*2)))]++;});
+  mx=Math.max(n*0.25,Math.max.apply(null,b));
+  txt(g,title,x,y+8,col,"left",true);
+  var top=y+24,bh=h-46,bw=w/28;
+  g.fillStyle=col;b.forEach(function(k,j){g.fillRect(x+j*bw+0.5,top+bh-k/mx*bh,Math.max(1,bw-1),k/mx*bh);});
+  g.strokeStyle=INK;g.lineWidth=1.5;g.beginPath();
+  for(i=0;i<=140;i++){var v=-1+i/10,yy=top+bh-dens(v)*0.5*n/mx*bh;if(i)g.lineTo(x+(v+1)/14*w,yy);else g.moveTo(x,yy);}g.stroke();
+  [2,6,10].forEach(function(v){txt(g,String(v),x+(v+1)/14*w,top+bh+12,"#555","center");});
+}
+function card(h,cls){return'<div class="card '+(cls||"")+'">'+h+"</div>";}
+var live="";
+function drawSide(){
+  var sc=$("side"),cards="",c,g,i,p=walk(pt.x,pt.t),E=endOf(p);
+  sc.classList.toggle("off",stage===2||stage===3);
+  if(stage===1){
+    c=fit(sc,176);g=c.g;var n=p.length-1,done=Math.floor(prog*n+1e-6),cell=Math.min(34,(c.w-4)/10);
+    txt(g,"Network calls: "+done+" of "+n,0,10,INK,"left",true);
+    for(i=0;i<n;i++){g.fillStyle=i<done?YEL:"#eee";g.strokeStyle=i<done?INK:"#ccc";g.lineWidth=1;g.fillRect(2+(i%10)*cell,28+Math.floor(i/10)*cell,cell-5,cell-5);g.strokeRect(2+(i%10)*cell,28+Math.floor(i/10)*cell,cell-5,cell-5);}
+    var a=p[Math.min(done,n-1)],vv=vel(a[1],a[0]);
+    cards=card("<small>This step's arithmetic at t = "+fm(a[0],3)+"</small><b>new x = x + step × velocity</b><br><b>"+fm(a[1]+vv/N,2)+" = "+fm(a[1],2)+" + 0.025 × ("+fm(vv,2)+")</b>","key")+card("Each square is one full run of the teacher's network.");
+    live=prog>=1?"The teacher started at "+fm(pt.x)+" and arrived at "+fm(E)+". That single answer cost "+n+" network calls.":"The teacher has used "+done+" of "+n+" calls. It is now at x = "+fm(a[1],2)+", heading for one of the clusters near 2 or 10.";
+  }else if(stage===2){
+    var q=cpAt(p),rows=checkpoints(p).map(function(a){return[a,ui.brk?f(fresh,a[1],a[0]):endOf(walk(a[1],a[0]))];}),my=ui.brk?f(fresh,q[1],q[0]):endOf(walk(q[1],q[0]));
+    cards="<table><tr><th>time t</th><th>value there</th><th>"+(ui.brk?"untrained guess":"endpoint")+"</th></tr>"+rows.map(function(r){return"<tr><td>"+fm(r[0][0],2)+"</td><td>"+fm(r[0][1],2)+"</td><td>"+fm(r[1],2)+"</td></tr>";}).join("")+'<tr class="on"><td>'+fm(q[0],2)+"</td><td>"+fm(q[1],2)+"</td><td>"+fm(my,2)+"</td></tr></table>"+card("The yellow row is the checkpoint you are moving. "+(ui.brk?"The last column disagrees with itself, so the rule is broken.":"The last column never changes."));
+    live=ui.brk?"The untrained student guesses "+fm(my)+" from this checkpoint, but the path really ends at "+fm(E)+". Its guesses change from checkpoint to checkpoint.":"From the checkpoint at t = "+fm(q[0],2)+" (x = "+fm(q[1])+"), the path ends at "+fm(my)+", the same endpoint as every other checkpoint on it.";
+  }else if(stage===3){
+    var k=calc();
+    cards=card("1. Noisy point<br><b>x = "+fm(pt.x,2)+" at t = "+fm(pt.t,2)+"</b>")+
+      card("2. Teacher hops ahead<br><b>x = "+fm(k.q[1],2)+" at t = "+fm(k.q[0],2)+"</b>",prog<1?"dim":"")+
+      card("3. Target network guesses from there<br><b>target = "+fm(k.y,2)+"</b>",prog<2?"dim":"key")+
+      card("4. Student guesses from the noisy point<br><b>student = "+fm(k.s,2)+"</b>",prog<3?"dim":"")+
+      card("5. Loss = (student − target)²<br><b>("+fm(k.s,2)+" − "+fm(k.y,2)+")² = "+fm(k.L,3)+"</b><small>Lesson example: (9.0 − 9.8)² = 0.64</small>",prog<4?"dim":"");
+    live=note||("The student says "+fm(k.s,2)+" and the target says "+fm(k.y,2)+", so the loss is "+fm(k.L,3)+". This student has had "+it+" training steps; the teacher's full walk would end at "+fm(E,2)+".");
+  }else if(stage===4){
+    c=fit(sc,230);g=c.g;var L=34,Tt=48,Bt=200,w=c.w-L-8;
+    txt(g,"Distance from teacher's endpoint",0,9,BLUE,"left",true);txt(g,"Consistency loss",0,28,RED,"left",true);
+    var mx=1,last=Math.max(200,it);curve.forEach(function(q){mx=Math.max(mx,q[1],q[2]);});mx=Math.ceil(mx);
+    g.strokeStyle="#aaa";g.lineWidth=1;g.beginPath();g.moveTo(L,Tt);g.lineTo(L,Bt);g.lineTo(L+w,Bt);g.stroke();
+    txt(g,String(mx),L-6,Tt+4,"#555","right");txt(g,"0",L-6,Bt,"#555","right");
+    txt(g,"training steps",L+w/2,Bt+18,"#555","center");txt(g,String(last),L+w,Bt+18,"#555","right");
+    [[2,BLUE],[1,RED]].forEach(function(z){g.beginPath();curve.forEach(function(q,j){var xx=L+q[0]/last*w,yy=Bt-q[z[0]]/mx*(Bt-Tt);if(j)g.lineTo(xx,yy);else g.moveTo(xx,yy);});g.strokeStyle=z[1];g.lineWidth=2.5;g.stroke();});
+    if(!curve.length)txt(g,"Press Train to draw the curves",L+w/2,120,"#555","center");
+    var s=f(S,pt.x,pt.t),y=f(T,pt.x,pt.t),er=testErr();
+    cards=card("From the yellow dot (x = "+fm(pt.x)+"):<br>Student: <b>"+fm(s,2)+"</b><br>Target network (slow copy): <b>"+fm(y,2)+"</b><br>Teacher's endpoint: <b>"+fm(E,2)+"</b>","key")+
+      card("EMA update after every step:<br><b>target = "+fm(ui.ema,2)+" × target + "+fm(1-ui.ema,2)+" × student</b>")+
+      card("<small>The loss can be small early on because the target is untrained too. The blue curve is the real test.</small>");
+    live="After "+it+" training steps, one jump from pure noise misses the teacher's endpoint by "+fm(er,2)+" on average. "+(it<50?"The arrows still point to different places.":er>0.8?"The arrows are starting to agree.":"Most arrows now meet; starts near the split between clusters stay hardest.");
+  }else if(stage===5){
+    c=fit(sc,230);var vals=pick>=0&&prog>=1?Z.map(function(z){return endOf(coarse(z,0,1));}):[];
+    hist(c.g,2,0,c.w-4,220,vals,RED,"Teacher, 1 step");
+    if(!vals.length)txt(c.g,pick<0?"?":"landing…",c.w/2,100,INK,"center",true);
+    cards=card("The black outline is where real clean data lives: clusters around 2 and 10.")+card("<b>1 step from noise z:</b><br>z + 1 × velocity(z)"+(vals.length?"<br><b>"+fm(Z[0],2)+" + ("+fm(vel(Z[0],0),2)+") = "+fm(vals[0],2)+"</b>":""),"key");
+    live=pick<0?"40 noisy samples are waiting on the left. Pick an answer to release them.":prog<1?"Each sample follows the teacher's first direction all the way, with no chance to correct course.":"Every sample landed at 6.0, where there is no data: "+onCluster(vals)+"% are on a cluster.";
+  }else{
+    c=fit(sc,320);
+    var A=Z.map(function(z){return endOf(coarse(z,0,ui.k));}),D=Z.map(function(z,j){return endOf(studentRun(z,0,ui.k,EPS[j]));}),pa=onCluster(A),pb=onCluster(D),cs=ui.k+(ui.k>1?" calls":" call");
+    hist(c.g,2,0,c.w-4,158,A,RED,"Teacher, "+cs);hist(c.g,2,162,c.w-4,158,D,BLUE,"Student, "+cs);
+    cards=card("Samples on a cluster:<br>Teacher <b>"+pa+"%</b> · Student <b>"+pb+"%</b>","key")+card("<small>Black outline: real data. Student has had "+it+" training steps"+(smooth===null?"":"; loss "+fm(smooth,3))+".</small>");
+    live="With "+cs+" each, "+pa+"% of the teacher's samples and "+pb+"% of the student's land on a real cluster. "+(it<300?"The student is barely trained, so let training run.":ui.k===1?"One call is enough for the student to pick a side.":"Fresh noise between jumps can send a sample to the other cluster, which is still a valid answer.");
+  }
+  $("cards").innerHTML=cards;$("live").textContent=live;
+}
+var LEG=[0,[[YEL,"noisy start (drag it)"],[INK,"teacher's walk"],["#d6d6d6","other teacher paths"]],
+[[YEL,"start and chosen checkpoint"],[INK,"teacher's path"],[BLUE,"shortcuts that agree"],[RED,"untrained guesses"]],
+[[INK,"teacher's hop"],[YEL,"target network's jump"],[BLUE,"student's jump"],[RED,"gap (loss)"]],
+[[YEL,"start and true endpoint"],[INK,"teacher's path"],[BLUE,"student's one-jump guesses"]],
+[[YEL,"noise samples"],[RED,"teacher's single giant step"],["#d6d6d6","true teacher paths"]],
+[[YEL,"start (drag it)"],[RED,"teacher, few big steps"],[BLUE,"student's jumps"],[GREY,"dashed: full walk, or noise added back"]]];
+function labels(){
+  $("lx").textContent="Noisy value x: "+fm(pt.x);$("lt").textContent="Time t: "+fm(pt.t,3);
+  $("lcp").textContent="Move checkpoint along the path";$("lk").textContent="Network calls allowed: "+ui.k;
+  $("le").textContent="EMA decay (higher = slower target): "+fm(ui.ema,2);$("ls").textContent="Speed: "+ui.speed+"×";
+  $("sx").value=pt.x;$("st").value=pt.t;$("cp").value=ui.cp;
+  var end=stage===3?4:1;
+  $("play").textContent=playing?"Pause":(prog>=end?"Replay":"Play");
+  $("train").textContent=training?"Pause training":"Train";
+  $("brk").textContent=ui.brk?"Show the consistent answers":"Show an untrained student";
+  $("play").classList.toggle("off",stage===4||(stage===5&&pick<0));
+  if(hov&&stage!==5)$("hover").textContent="Under pointer: t = "+fm(hov.t,2)+", x = "+fm(hov.x)+". Teacher's walk ends at "+fm(endOf(walk(hov.x,hov.t)))+(stage>2?"; student jumps to "+fm(f(S,hov.x,hov.t)):"")+".";
+  else $("hover").textContent=stage===5?"":"Point at or tap the plot to read exact values.";
+}
+function draw(){labels();drawMain();drawSide();}
+/* ---------- stages ---------- */
+function setStage(n){
+  stage=Math.max(1,Math.min(6,n));fade=calm?1:0;note="";playing=false;training=false;hov=null;
+  if(stage===1||stage===2||stage===4)pt.t=0;
+  if(stage===3){pt.x=6;pt.t=0.4;if(it<300){resetNet();while(it<300)trainStep();warm=true;}}
+  if(stage===4&&warm)resetNet();
+  if(stage===5){pick=-1;$("qa").textContent="";quizMarks();}
+  if(stage===2)ui.cp=0;
+  prog=calm?(stage===3?4:1):0;
+  if(!calm&&stage!==4&&stage!==5)playing=true;
+  if(stage===6&&it<300){training=true;goal=it+2500;}
+  $("ind").textContent="Step "+stage+" of 6";
+  $("cap").innerHTML="<strong>"+CAP[stage][0]+"</strong>"+CAP[stage][1];
+  $("back").disabled=stage===1;$("next").disabled=stage===6;
+  $("quiz").classList.toggle("off",stage!==5);
+  document.querySelectorAll("[data-s]").forEach(function(e){e.classList.toggle("off",e.getAttribute("data-s").split(" ").indexOf(String(stage))<0);});
+  $("legend").innerHTML=LEG[stage].map(function(q){return'<span><i style="background:'+q[0]+'"></i>'+q[1]+"</span>";}).join("");
+  dirty=true;
+}
+function quizMarks(){document.querySelectorAll("[data-q]").forEach(function(b){var k=+b.getAttribute("data-q");b.className=pick<0?"":k===1?"good":k===pick?"bad":"";});}
+$("back").onclick=function(){setStage(stage-1);};
+$("next").onclick=function(){setStage(stage+1);};
+$("play").onclick=function(){
+  if(stage===4||(stage===5&&pick<0))return;
+  if(playing)playing=false;else{if(prog>=(stage===3?4:1))prog=0;note="";playing=true;}
+  dirty=true;
+};
+$("train").onclick=function(){training=!training;goal=it+2500;dirty=true;};
+$("reset").onclick=function(){resetNet();training=false;dirty=true;};
+function trainHere(n){
+  playing=false;prog=4;var a=calc();for(var i=0;i<n;i++)trainStep(pt);var b=calc();
+  note="After "+n+" more training step"+(n>1?"s":"")+", the student's guess moved from "+fm(a.s,2)+" to "+fm(b.s,2)+". The target drifted from "+fm(a.y,2)+" to "+fm(b.y,2)+" through EMA, and this point's loss went from "+fm(a.L,3)+" to "+fm(b.L,3)+".";
+  dirty=true;
+}
+$("once").onclick=function(){trainHere(1);};
+$("many").onclick=function(){trainHere(25);};
+$("brk").onclick=function(){ui.brk=!ui.brk;dirty=true;};
+$("cp").oninput=function(){ui.cp=+this.value;playing=false;dirty=true;};
+$("k").oninput=function(){ui.k=+this.value;prog=1;playing=false;dirty=true;};
+$("ema").oninput=function(){ui.ema=+this.value;dirty=true;};
+$("speed").oninput=function(){ui.speed=+this.value;dirty=true;};
+$("sx").oninput=function(){moveTo(+this.value,pt.t);};
+$("st").oninput=function(){moveTo(pt.x,+this.value);};
+document.querySelectorAll("[data-q]").forEach(function(b){b.onclick=function(){
+  pick=+b.getAttribute("data-q");quizMarks();prog=calm?1:0;playing=!calm;
+  $("qa").textContent=(pick===1?"Right. ":"Not quite: they all bunch near 6. ")+"From pure noise, the teacher's direction points at the average of all possible answers, (2 + 10) / 2 = 6, so one giant step gives a blend that is not real data.";
+  dirty=true;};});
+function moveTo(x,t){
+  pt.x=Math.round(Math.max(0,Math.min(11,x))*10)/10;pt.t=Math.round(Math.max(0,Math.min(0.95,t))*N)/N;
+  note="";if(stage!==2){playing=false;prog=stage===3?4:1;}
+  dirty=true;
+}
+/* ---------- pointer ---------- */
+var mc=$("main"),drag=false;
+function pos(e){var r=mc.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+  return{px:x,py:y,t:(x-M.l)/(M.w-M.l-M.r),x:13-(y-M.t)/(M.h-M.t-M.b)*14};}
+function near(q){return Math.hypot(q.px-X(pt.t),q.py-Y(pt.x))<36;}
+function setHov(q){hov=q.t>=0&&q.t<=1&&q.x>=-1&&q.x<=13?{t:Math.round(Math.min(0.975,q.t)*N)/N,x:q.x}:null;dirty=true;}
+mc.addEventListener("touchstart",function(e){if(stage!==5&&e.touches.length===1&&near(pos(e.touches[0]))&&e.cancelable)e.preventDefault();},{passive:false});
+mc.addEventListener("pointerdown",function(e){
+  if(stage===5)return;var q=pos(e);setHov(q);
+  if(e.pointerType==="touch"&&!near(q))return;
+  drag=true;try{mc.setPointerCapture(e.pointerId);}catch(err){}
+  moveTo(q.x,q.t);
+});
+mc.addEventListener("pointermove",function(e){if(stage===5)return;var q=pos(e);setHov(q);if(drag)moveTo(q.x,q.t);});
+["pointerup","pointercancel"].forEach(function(n){mc.addEventListener(n,function(){drag=false;});});
+mc.addEventListener("pointerleave",function(){if(!drag){hov=null;dirty=true;}});
+window.addEventListener("resize",function(){dirty=true;});
+/* ---------- animation loop ---------- */
+var before=0;
+function frame(now){
+  var dt=Math.min(0.05,Math.max(0,(now-before)/1000));before=now;
+  if(fade<1){fade=Math.min(1,fade+dt*2.5);dirty=true;}
+  if(playing){
+    var end=stage===3?4:1;prog=Math.min(end,prog+dt*ui.speed*end/(DUR[stage]||4));
+    if(stage===2)ui.cp=prog;
+    if(prog>=end)playing=false;
+    dirty=true;
+  }
+  if(training){
+    var n=Math.max(1,Math.round(6*ui.speed));while(n-->0)trainStep();
+    if(it>=goal)training=false;
+    dirty=true;
+  }
+  if(dirty){dirty=false;draw();}
+  requestAnimationFrame(frame);
+}
+setStage(1);draw();
+requestAnimationFrame(frame);
 })();
 </script>
 <script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');

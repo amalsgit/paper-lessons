@@ -1,219 +1,501 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Transformer Attention Demo</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Transformer Attention, step by step</title>
 <style>
-  body {
-    background-color: #ffffff;
-    color: #141414;
-    font-family: system-ui, -apple-system, sans-serif;
-    margin: 0;
-    padding: 16px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-  }
-  .container {
-    width: 100%;
-    max-width: 650px;
-    box-sizing: border-box;
-  }
-  h1 {
-    font-size: 18px;
-    margin: 0 0 4px 0;
-  }
-  p.subtitle {
-    font-size: 14px;
-    color: #555;
-    margin: 0 0 16px 0;
-  }
-  .controls {
-    background: #f8f9fa;
-    padding: 12px;
-    border-radius: 8px;
-    margin-bottom: 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    border: 1px solid #e1e4e8;
-  }
-  .control-row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-  label {
-    font-size: 14px;
-    font-weight: 500;
-    min-width: 90px;
-  }
-  input[type=range] {
-    flex: 1;
-    cursor: pointer;
-    height: 6px;
-  }
-  .val-badge {
-    font-size: 14px;
-    font-family: monospace;
-    background: #e9ecef;
-    padding: 2px 6px;
-    border-radius: 4px;
-    min-width: 38px;
-    text-align: center;
-  }
-  svg {
-    width: 100%;
-    height: auto;
-    display: block;
-    background: #fafbfc;
-    border: 1px solid #e1e4e8;
-    border-radius: 8px;
-  }
-  .readout {
-    margin-top: 12px;
-    padding: 10px 14px;
-    background: #eef2ff;
-    border-left: 4px solid #2f5bd3;
-    font-size: 14px;
-    line-height: 1.4;
-    border-radius: 0 6px 6px 0;
-  }
+*{box-sizing:border-box}
+body{margin:0;background:#ffffff;color:#141414;font:15px/1.45 system-ui,sans-serif}
+#root{max-width:1200px;margin:0 auto;padding:16px}
+h1{font-size:24px;line-height:1.2;margin:0 0 4px}
+h2{font-size:16px;margin:0 0 6px}
+p{margin:0}
+.try{margin-bottom:12px;color:#444}
+.top{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+.card{border:1.5px solid #dfe1e6;border-radius:14px;padding:14px;background:#fff;min-width:0}
+.card.on{border-color:#141414;box-shadow:0 0 0 4px #ffe600}
+.panels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.nav b{margin:0 4px}
+.dots{display:flex;gap:5px}
+.dots i{width:18px;height:6px;border-radius:3px;background:#dfe1e6}
+.dots i.f{background:#ffe600;outline:1px solid #141414}
+button{font:inherit;font-size:14px;color:#141414;background:#fff;border:1.5px solid #b9bdc6;border-radius:9px;padding:8px 13px;cursor:pointer;touch-action:manipulation}
+button:hover{border-color:#141414}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+button.pri,button.sel{background:#ffe600;border-color:#141414}
+button.bad{border-color:#e4572e;background:#fdeae5}
+#cap{min-height:88px}
+svg{display:block;width:100%;user-select:none;-webkit-user-select:none}
+svg text{font-family:system-ui,sans-serif}
+.h{cursor:grab}
+.small{font-size:14px;color:#555}
+.wait{color:#777;border:1.5px dashed #d3d6dc;border-radius:10px;padding:40px 16px;text-align:center}
+.vecs{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;font-size:14px}
+.vec{display:flex;align-items:center;gap:4px}
+.cell{border:1px solid #c9ccd3;border-radius:5px;padding:2px 5px;font-variant-numeric:tabular-nums}
+label{display:block;font-size:14px;margin-top:8px}
+input[type=range]{width:100%;accent-color:#2f5bd3;margin:4px 0;height:22px}
+.blk{padding:10px 0;border-top:1px solid #e8eaee;animation:in .5s ease}
+.blk:first-of-type{border-top:0;padding-top:0}
+.blk.new{background:#fffbd1;margin:0 -8px;padding:10px 8px;border-radius:8px}
+@keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.row{display:grid;grid-template-columns:38px 1fr 52px;gap:8px;align-items:center;margin-top:6px;font-variant-numeric:tabular-nums}
+.row b:last-child{text-align:right}
+.track{position:relative;height:16px;background:#f1f2f5;border-radius:4px}
+.track i{position:absolute;top:0;bottom:0;border-radius:3px}
+.track s{position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:#777}
+.calc{font-size:14px;color:#555;font-variant-numeric:tabular-nums;padding-left:46px}
+.stack{display:flex;height:30px;border-radius:7px;overflow:hidden;margin:6px 0;color:#fff;font-size:14px;font-weight:600}
+.stack span{overflow:hidden;white-space:nowrap;line-height:30px;text-align:center}
+.ctl{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-top:16px}
+.ctl label{margin:0;display:flex;align-items:center;gap:8px}
+.ctl input{width:110px}
+#live{margin-top:12px;background:#f5f6f8;border-left:6px solid #ffe600;border-radius:8px;padding:12px 14px;font-size:16px}
+#last{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px;animation:in .5s ease}
+.opts{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+[hidden]{display:none!important}
+@media(max-width:899px){.panels{grid-template-columns:repeat(2,minmax(0,1fr))}#pC{grid-column:1/-1}}
+@media(max-width:699px){.top,.panels,#last{grid-template-columns:minmax(0,1fr)}.panels .card.off{display:none}.panels .card.first{order:-1}#cap{min-height:0}}
+@media(prefers-reduced-motion:reduce){.blk,#last{animation:none}}
 </style>
 </head>
 <body>
+<div id="root">
+<h1>Transformer attention: who should “it” listen to?</h1>
+<p class="try">Try first: change the last word of the sentence, or drag the yellow query arrow, and watch the focus shift.</p>
 
-<div class="container">
-  <h1>Transformer Attention</h1>
-  <p class="subtitle">Drag the sliders to change the <strong>Query (Q)</strong> vector and watch how attention shifts.</p>
-
-  <div class="controls">
-    <div class="control-row">
-      <label>Query X:</label>
-      <input type="range" id="q1" min="-2" max="2" step="0.1" value="1.5">
-      <span class="val-badge" id="q1-val">1.5</span>
+<div class="top">
+  <div class="card">
+    <div class="nav">
+      <button id="back">Back</button><button id="next" class="pri">Next</button>
+      <b id="ind"></b><span class="dots" id="dots"></span>
     </div>
-    <div class="control-row">
-      <label>Query Y:</label>
-      <input type="range" id="q2" min="-2" max="2" step="0.1" value="1.0">
-      <span class="val-badge" id="q2-val">1.0</span>
-    </div>
+    <h2 id="capT"></h2>
+    <p id="cap"></p>
   </div>
-
-  <!-- Responsive SVG with viewBox 320x560 for vertical stacking on mobile -->
-  <svg id="canvas-svg" viewBox="0 0 320 560" xmlns="http://www.w3.org/2000/svg">
-    <!-- Dynamic SVG rendered via JS -->
-  </svg>
-
-  <div class="readout" id="readout-text">
-    Loading explanation...
+  <div class="card">
+    <svg id="strip" role="img" aria-label="Sentence with links from the word it to dog and ball"></svg>
+    <div class="nav" style="margin:8px 0 0">
+      <span>“it” was…</span>
+      <button id="tired">tired</button><button id="round">round</button>
+    </div>
   </div>
 </div>
 
+<div class="panels">
+  <div class="card" id="pA">
+    <h2>A. Query meets keys</h2>
+    <svg id="plane" role="img" aria-label="Plane with draggable query and key arrows"></svg>
+    <p class="small" id="hover"></p>
+    <div class="vecs" id="vecs"></div>
+    <label>Query direction: <b id="angV"></b><input type="range" id="ang" min="-180" max="180" step="1" value="0"></label>
+    <label>Query length: <b id="lenV"></b><input type="range" id="len" min="0" max="2.4" step="0.05" value="1"></label>
+  </div>
+  <div class="card" id="pB">
+    <h2>B. Scores become weights</h2>
+    <div id="math"></div>
+  </div>
+  <div class="card" id="pC">
+    <h2>C. Blend the values</h2>
+    <div id="cWait" class="wait">The blended output appears in step 4.</div>
+    <div id="cBody">
+      <svg id="vals" role="img" aria-label="Plane with draggable value points and the output"></svg>
+      <div id="sum"></div>
+    </div>
+  </div>
+</div>
+
+<p id="live"></p>
+
+<div class="ctl">
+  <button id="play">Play: spin the query</button>
+  <label>Speed <input type="range" id="speed" min="0.3" max="3" step="0.1" value="1"><b id="spV"></b></label>
+  <button id="reset">Reset numbers</button>
+</div>
+
+<div id="last">
+  <div class="card">
+    <h2>With attention vs without</h2>
+    <div id="cmp"></div>
+  </div>
+  <div class="card">
+    <h2>Predict, then reveal</h2>
+    <p>Start from query [1, 0], where dog gets 73%. If the query becomes <b>twice as long</b>, [2, 0], what happens to dog’s weight?</p>
+    <div class="opts" id="opts">
+      <button data-o="0">Stays at 73%</button>
+      <button data-o="1">Rises to about 88%</button>
+      <button data-o="2">Jumps to 100%</button>
+    </div>
+    <p id="ans">Pick an answer to run the experiment.</p>
+  </div>
+</div>
+</div>
+
 <script>
-(function() {
-  const q1Input = document.getElementById('q1');
-  const q2Input = document.getElementById('q2');
-  const q1Val = document.getElementById('q1-val');
-  const q2Val = document.getElementById('q2-val');
-  const svg = document.getElementById('canvas-svg');
-  const readout = document.getElementById('readout-text');
+(function(){
+"use strict";
+var $=function(id){return document.getElementById(id);};
+var DOG="#2f5bd3",BALL="#0f7f74",YEL="#ffe600",INK="#141414",RED="#e4572e";
+var calm=window.matchMedia&&window.matchMedia("(prefers-reduced-motion:reduce)").matches;
+var DEF={q:[1,0],kd:[1,0],kb:[0,1],vd:[5,5],vb:[1,1]};
+function copy(o){var r={};Object.keys(o).forEach(function(k){r[k]=o[k].slice();});return r;}
+var S=copy(DEF),stage=1,word="tired",angle=0,playing=false,tw=null,drag=null,geoA=null,geoC=null,links=[];
 
-  const keys = [
-    { id: 0, label: "Token 1: 'The'", k: [1.2, 0.4], v: [0.2, 0.8] },
-    { id: 1, label: "Token 2: 'cat'",  k: [0.5, 1.5], v: [0.9, 0.1] },
-    { id: 2, label: "Token 3: 'sat'",  k: [-0.8, 1.1], v: [0.5, 0.5] }
-  ];
+var STEPS=[
+ ["Meet the query and the keys","The word “it” is ambiguous, so it sends out a query: a question written as an arrow. Dog and ball each hold up a key, an arrow that works like an index tag. A key that points the same way as the query is a good match."],
+ ["Score each match","The dot product multiplies matching parts of query and key, then adds them up. The dashed lines show how far the query reaches along each key. Aligned arrows score high, perpendicular arrows score 0 and opposite arrows score below 0."],
+ ["Turn scores into weights","Softmax raises e to each score, which makes every number positive, then divides by the total. The results are shares of attention that always add to 100%. The background tint in panel A shows which word would win for a query pointing there."],
+ ["Blend the values","Each word also carries a value: the content it can pass on. The output for “it” is a weighted sum of these values, so it sits closest to the word with the most attention. Drag the value points and notice that the weights do not change."],
+ ["The whole mechanism, live","Query, scores, weights and blend all recompute whenever you change something. In a real transformer every word sends a query at the same time, and the arrows come from learned numbers; here we set them by hand. Compare it with fixed weights below, then try the prediction."]
+];
 
-  function update() {
-    const qx = parseFloat(q1Input.value);
-    const qy = parseFloat(q2Input.value);
-    q1Val.textContent = qx.toFixed(1);
-    q2Val.textContent = qy.toFixed(1);
+/* ---------- the actual attention maths ---------- */
+function dot(a,b){return a[0]*b[0]+a[1]*b[1];}
+function mag(a){return Math.hypot(a[0],a[1]);}
+function weights(q){
+  var sd=dot(q,S.kd),sb=dot(q,S.kb),ed=Math.exp(sd),eb=Math.exp(sb),t=ed+eb;
+  return {sd:sd,sb:sb,ed:ed,eb:eb,t:t,wd:ed/t,wb:eb/t};
+}
+function compute(){
+  var r=weights(S.q);
+  r.out=[0,1].map(function(i){return r.wd*S.vd[i]+r.wb*S.vb[i];});
+  r.avg=[0,1].map(function(i){return (S.vd[i]+S.vb[i])/2;});
+  return r;
+}
+function f(x,d){
+  if(d===undefined)d=2;
+  var s=x.toFixed(d);
+  return Number(s)===0?(0).toFixed(d):s.replace("-","−");
+}
+function fe(x){return x>=1000?Math.round(x).toLocaleString("en-US"):x<0.01?x.toPrecision(2):x.toFixed(2);}
+function pc(w){return Math.round(w*100)+"%";}
+function v(a,d){return "["+f(a[0],d)+", "+f(a[1],d)+"]";}
 
-    // Step 1: Dot Products (Similarity Scores: Q · K)
-    const scores = keys.map(item => (qx * item.k[0]) + (qy * item.k[1]));
+/* ---------- svg helpers ---------- */
+function line(x1,y1,x2,y2,c,w,extra){return '<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="'+c+'" stroke-width="'+w+'" '+(extra||"")+'/>';}
+function text(x,y,s,o){o=o||{};return '<text x="'+x+'" y="'+y+'" font-size="'+(o.s||14)+'" fill="'+(o.c||INK)+'" text-anchor="'+(o.a||"start")+'" font-weight="'+(o.w||400)+'"'+(o.halo?' stroke="#fff" stroke-width="4" paint-order="stroke"':'')+'>'+s+'</text>';}
+function arrow(x1,y1,x2,y2,c,w,h,outline){
+  var L=Math.hypot(x2-x1,y2-y1);
+  if(L<3)return '<circle cx="'+x2+'" cy="'+y2+'" r="'+(h/2)+'" fill="'+c+'" stroke="'+(outline||c)+'"/>';
+  var ux=(x2-x1)/L,uy=(y2-y1)/L,hh=Math.min(h,L),bx=x2-ux*hh,by=y2-uy*hh,k=hh*0.5;
+  var pts=x2+","+y2+" "+(bx-uy*k)+","+(by+ux*k)+" "+(bx+uy*k)+","+(by-ux*k);
+  var s="";
+  if(outline)s+=line(x1,y1,bx,by,outline,w+3);
+  s+='<polygon points="'+pts+'" fill="'+c+'" stroke="'+(outline||c)+'" stroke-width="1.5" stroke-linejoin="round"/>';
+  return s+line(x1,y1,bx,by,c,w);
+}
+function clamp(x,a,b){return Math.max(a,Math.min(b,x));}
+function size(svg,h){
+  var w=Math.max(200,Math.round(svg.getBoundingClientRect().width||300));
+  svg.setAttribute("viewBox","0 0 "+w+" "+h);svg.style.height=h+"px";
+  return w;
+}
 
-    // Step 2: Softmax
-    const expScores = scores.map(s => Math.exp(s));
-    const sumExp = expScores.reduce((a, b) => a + b, 0);
-    const weights = expScores.map(e => e / sumExp);
-
-    // Step 3: Weighted Sum of Values
-    let outX = 0, outY = 0;
-    for(let i=0; i<3; i++) {
-      outX += weights[i] * keys[i].v[0];
-      outY += weights[i] * keys[i].v[1];
-    }
-
-    let maxIdx = 0;
-    if(weights[1] > weights[maxIdx]) maxIdx = 1;
-    if(weights[2] > weights[maxIdx]) maxIdx = 2;
-
-    // Build vertical stacked SVG layout (width=320 ensures all text >= 13px at any scale)
-    let html = `
-      <style>
-        text { font-family: system-ui, sans-serif; font-size: 13px; fill: #141414; }
-        .section-title { font-weight: bold; font-size: 14px; fill: #2f5bd3; }
-        .box { rx: 6; ry: 6; stroke-width: 1.5; }
-      </style>
-
-      <!-- Step 1: Query Panel -->
-      <rect x="15" y="15" width="290" height="110" fill="#fff" stroke="#e1e4e8" class="box"/>
-      <text x="30" y="38" class="section-title">1. Query Vector (Q)</text>
-      <circle cx="70" cy="78" r="26" fill="#ffe600" stroke="#d4be00" stroke-width="2"/>
-      <text x="70" y="74" text-anchor="middle" font-weight="bold" font-size="12px">Query</text>
-      <text x="70" y="90" text-anchor="middle" font-family="monospace" font-size="11px">(${qx.toFixed(1)}, ${qy.toFixed(1)})</text>
-      <text x="115" y="65" font-size="13px">Question vector looking</text>
-      <text x="115" y="85" font-size="13px">for relevant tokens.</text>
-
-      <!-- Step 2: Similarity & Attention Weights Panel -->
-      <rect x="15" y="135" width="290" height="235" fill="#fff" stroke="#e1e4e8" class="box"/>
-      <text x="30" y="158" class="section-title">2. Similarity (Q·K) & Softmax Weights</text>
-    `;
-
-    keys.forEach((item, i) => {
-      const yPos = 172 + (i * 64);
-      const wPct = (weights[i] * 100).toFixed(0);
-      const highlight = (i === maxIdx);
-      const boxColor = highlight ? "#ffe600" : "#ffffff";
-      const strokeColor = highlight ? "#d4be00" : "#ccc";
-
-      html += `
-        <rect x="25" y="${yPos}" width="270" height="54" fill="${boxColor}" stroke="${strokeColor}" class="box"/>
-        <text x="35" y="${yPos + 20}" font-weight="600" font-size="13px">${item.label}</text>
-        <text x="35" y="${yPos + 39}" font-size="12px" fill="#555">Key: (${item.k[0]}, ${item.k[1]})</text>
-        <text x="195" y="${yPos + 22}" font-family="monospace" font-size="12px">Score: ${scores[i].toFixed(1)}</text>
-        <text x="195" y="${yPos + 40}" font-family="monospace" font-weight="bold" font-size="13px">Attn: ${wPct}%</text>
-      `;
+/* ---------- sentence strip ---------- */
+var mctx=document.createElement("canvas").getContext("2d");
+function drawStrip(r){
+  var svg=$("strip"),H=164,W=size(svg,H),fs=W<420?15:18,out="",pos={};
+  mctx.font="600 "+fs+"px system-ui,sans-serif";
+  function row(words,y){
+    var gap=6,ws=words.map(function(t){return mctx.measureText(t).width+((t==="dog"||t==="ball"||t==="it")?22:4);});
+    var x=(W-ws.reduce(function(a,b){return a+b;},0)-gap*(words.length-1))/2,s="";
+    words.forEach(function(t,i){
+      var c=t==="dog"?DOG:t==="ball"?BALL:t==="it"?YEL:null,m=x+ws[i]/2;
+      if(c){pos[t]=m;s+='<rect x="'+x+'" y="'+(y-16)+'" width="'+ws[i]+'" height="32" rx="8" fill="'+c+'"'+(t==="it"?' stroke="#141414" stroke-width="1.5"':'')+'/>';}
+      s+=text(m,y+fs*0.35,t,{a:"middle",s:fs,w:c?600:400,c:c&&t!=="it"?"#fff":INK});
+      x+=ws[i]+gap;
     });
-
-    // Step 3: Weighted Output Panel
-    html += `
-      <rect x="15" y="380" width="290" height="165" fill="#fff" stroke="#e1e4e8" class="box"/>
-      <text x="30" y="403" class="section-title">3. Contextual Output (Weighted Sum)</text>
-      <circle cx="70" cy="460" r="26" fill="#2f5bd3" stroke="#1d3fa8" stroke-width="2"/>
-      <text x="70" y="456" text-anchor="middle" fill="#fff" font-weight="bold" font-size="12px">Output</text>
-      <text x="70" y="472" text-anchor="middle" fill="#fff" font-family="monospace" font-size="11px">(${outX.toFixed(2)}, ${outY.toFixed(2)})</text>
-      <text x="115" y="445" font-size="13px">Blended value vectors</text>
-      <text x="115" y="465" font-size="13px">proportional to their</text>
-      <text x="115" y="485" font-size="13px">attention weights.</text>
-    `;
-
-    svg.innerHTML = html;
-
-    const activeTokenName = keys[maxIdx].label;
-    readout.innerHTML = `With Query at <strong>(${qx.toFixed(1)}, ${qy.toFixed(1)})</strong>, the model places the highest attention weight (<strong>${(weights[maxIdx]*100).toFixed(0)}%</strong>) on <strong>${activeTokenName}</strong> because its Key vector matches the Query best.`;
+    return s;
   }
+  var top=row(["The","dog","dropped","the","ball"],22),bot=row(["because","it","was",word],140);
+  links=[["dog",DOG,r.wd,r.sd],["ball",BALL,r.wb,r.sb]].map(function(a){
+    return {x1:pos[a[0]],y1:40,x2:pos.it,y2:122,c:a[1],w:a[2],s:a[3]};
+  });
+  links.forEach(function(l){
+    out+=stage<3?line(l.x1,l.y1,l.x2,l.y2,"#a5a9b2",2,'stroke-dasharray="5 5"')
+      :line(l.x1,l.y1,l.x2,l.y2,l.c,1+13*l.w,'stroke-opacity=".35" stroke-linecap="round"');
+  });
+  out+='<g id="dotsG"></g>';
+  links.forEach(function(l){
+    var t=stage===1?"match?":stage===2?"score "+f(l.s):pc(l.w);
+    var x=l.x1+(l.x2-l.x1)*0.4,y=l.y1+(l.y2-l.y1)*0.4;
+    out+=text(x,y+5,t,{a:"middle",w:600,c:l.c,halo:true,s:14});
+  });
+  svg.innerHTML=out+top+bot;
+}
+function drawFlow(now){
+  var g=$("dotsG");if(!g)return;
+  if(stage<4){return;}
+  var s="";
+  links.forEach(function(l){
+    if(l.w<0.02)return;
+    for(var i=0;i<4;i++){
+      var p=((calm?0:now/2200)+i/4)%1;
+      s+='<circle cx="'+(l.x1+(l.x2-l.x1)*p)+'" cy="'+(l.y1+(l.y2-l.y1)*p)+'" r="'+(1.5+5*l.w)+'" fill="'+l.c+'"/>';
+    }
+  });
+  g.innerHTML=s;
+}
 
-  q1Input.addEventListener('input', update);
-  q2Input.addEventListener('input', update);
+/* ---------- panel A: query and key plane ---------- */
+function drawPlane(){
+  var svg=$("plane"),H=290,W=size(svg,H),u=H/2/2.6,cx=W/2,cy=H/2,s="",i,j;
+  geoA={W:W,H:H,u:u,cx:cx,cy:cy};
+  function X(a){return cx+a[0]*u;}function Y(a){return cy-a[1]*u;}
+  s+='<rect x="0" y="0" width="'+W+'" height="'+H+'" rx="10" fill="#fafbfc"/>';
+  if(stage>=3){
+    var n=14,cw=W/n,ch=H/n;
+    for(i=0;i<n;i++)for(j=0;j<n;j++){
+      var w=weights([((i+0.5)*cw-cx)/u,(cy-(j+0.5)*ch)/u]).wd;
+      s+='<rect x="'+i*cw+'" y="'+j*ch+'" width="'+(cw+0.3)+'" height="'+(ch+0.3)+'" fill="'+(w>0.5?DOG:BALL)+'" fill-opacity="'+(0.24*Math.abs(2*w-1)).toFixed(3)+'"/>';
+    }
+  }
+  for(i=-2;i<=2;i++){
+    s+=line(cx+i*u,0,cx+i*u,H,i?"#e6e8ec":"#a5a9b2",1)+line(0,cy-i*u,W,cy-i*u,i?"#e6e8ec":"#a5a9b2",1);
+    if(i){s+=text(cx+i*u,H-6,f(i,0),{a:"middle",s:13,c:"#666"});s+=text(5,cy-i*u+4,f(i,0),{s:13,c:"#666"});}
+  }
+  s+=text(W-6,cy-6,"part 1",{a:"end",s:13,c:"#666"})+text(cx+6,14,"part 2",{s:13,c:"#666"});
+  function label(p,side,t,c){
+    var L=mag(p)||1,ux=p[0]/L,uy=-p[1]/L,px=-uy*side,py=ux*side;
+    if(mag(p)<0.02){px=0;py=side;}
+    var a=px>0.4?"start":px<-0.4?"end":"middle",x=X(p)+px*18,y=Y(p)+py*22+5;
+    x=a==="start"?clamp(x,4,W-68):a==="end"?clamp(x,68,W-4):clamp(x,36,W-36);
+    return text(x,clamp(y,14,H-6),t,{a:a,w:600,c:c,halo:true});
+  }
+  [["kd",DOG],["kb",BALL]].forEach(function(k){
+    var p=S[k[0]];
+    if(stage>=2&&mag(p)>0.05){
+      var t=dot(S.q,p)/dot(p,p),ft=[p[0]*t,p[1]*t];
+      s+=line(cx,cy,X(ft),Y(ft),k[1],2,'stroke-dasharray="3 4"');
+      s+=line(X(S.q),Y(S.q),X(ft),Y(ft),"#555",1.5,'stroke-dasharray="5 4"');
+      s+='<circle cx="'+X(ft)+'" cy="'+Y(ft)+'" r="4" fill="'+k[1]+'"/>';
+    }
+    s+=arrow(cx,cy,X(p),Y(p),k[1],9,26);
+  });
+  s+=arrow(cx,cy,X(S.q),Y(S.q),YEL,4,15,INK);
+  s+=label(S.kd,1,"key: dog",DOG)+label(S.kb,1,"key: ball",BALL)+label(S.q,-1,"query: it",INK);
+  [["kd",27],["kb",27],["q",18]].forEach(function(h){
+    s+='<circle class="h" data-h="'+h[0]+'" cx="'+X(S[h[0]])+'" cy="'+Y(S[h[0]])+'" r="'+h[1]+'" fill="#fff" fill-opacity="0"/>';
+  });
+  svg.innerHTML=s;
+  function vec(n,a,c){
+    return '<span class="vec"><b style="color:'+c+'">'+n+'</b>'+a.map(function(x){
+      return '<span class="cell" style="background:'+(x>=0?"rgba(255,230,0,":"rgba(228,87,46,")+Math.min(0.75,Math.abs(x)*0.4).toFixed(2)+')">'+f(x)+'</span>';}).join("")+'</span>';
+  }
+  $("vecs").innerHTML=vec("query",S.q,INK)+vec("dog key",S.kd,DOG)+vec("ball key",S.kb,BALL);
+}
 
-  update();
+/* ---------- panel B: scores, softmax ---------- */
+function stack(wd,wb,c1,c2){
+  return '<div class="stack"><span style="width:'+wd*100+'%;background:'+c1+'">'+(wd>0.24?"dog "+pc(wd):"")+'</span><span style="width:'+wb*100+'%;background:'+c2+'">'+(wb>0.24?"ball "+pc(wb):"")+'</span></div>';
+}
+var mathStage=0;
+function drawMath(r){
+  if(mathStage!==stage){
+    mathStage=stage;
+    $("math").innerHTML=stage<2?'<div class="wait">Match scores appear in step 2.</div>':
+      '<div class="blk'+(stage===2?" new":"")+'" id="m1"></div>'+(stage>=3?'<div class="blk'+(stage===3?" new":"")+'" id="m2"></div><div class="blk'+(stage===3?" new":"")+'" id="m3"></div>':'<div class="wait">Softmax weights appear in step 3.</div>');
+  }
+  if(stage<2)return;
+  var m=Math.max(2,Math.abs(r.sd),Math.abs(r.sb));
+  function row(n,k,x,c){
+    var w=Math.abs(x)/m*50;
+    return '<div class="row"><b style="color:'+c+'">'+n+'</b><div class="track"><i style="background:'+c+';width:'+w+'%;left:'+(x<0?50-w:50)+'%"></i><s></s></div><b>'+f(x)+'</b></div><div class="calc">'+f(S.q[0])+'×'+f(k[0])+' + '+f(S.q[1])+'×'+f(k[1])+'</div>';
+  }
+  $("m1").innerHTML='<b>1. Score = query · key</b>'+row("dog",S.kd,r.sd,DOG)+row("ball",S.kb,r.sb,BALL)+'<div class="calc">Centre line = 0</div>';
+  if(stage<3)return;
+  $("m2").innerHTML='<b>2. Raise e to each score</b><div style="margin-top:4px"><span style="color:'+DOG+'">dog: e<sup>'+f(r.sd)+'</sup> = <b>'+fe(r.ed)+'</b></span><br><span style="color:'+BALL+'">ball: e<sup>'+f(r.sb)+'</sup> = <b>'+fe(r.eb)+'</b></span><br>total = <b>'+fe(r.t)+'</b></div>';
+  $("m3").innerHTML='<b>3. Divide by the total = weights</b>'+stack(r.wd,r.wb,DOG,BALL)+'<div class="small"><span style="color:'+DOG+'">dog '+fe(r.ed)+' ÷ '+fe(r.t)+' = '+f(r.wd)+'</span><br><span style="color:'+BALL+'">ball '+fe(r.eb)+' ÷ '+fe(r.t)+' = '+f(r.wb)+'</span></div>';
+}
+
+/* ---------- panel C: values ---------- */
+function drawVals(r){
+  $("cWait").hidden=stage>=4;$("cBody").hidden=stage<4;
+  if(stage<4)return;
+  var svg=$("vals"),H=290,W=size(svg,H),l=34,b=36,t=24,side=Math.min(W-l-20,H-b-t),u=side/6,x0=Math.max(l,(W-side)/2),y0=H-b,s="",i;
+  geoC={u:u,x0:x0,y0:y0};
+  function X(a){return x0+a[0]*u;}function Y(a){return y0-a[1]*u;}
+  s+='<rect x="'+x0+'" y="'+(y0-side)+'" width="'+side+'" height="'+side+'" fill="#fafbfc"/>';
+  for(i=0;i<=6;i++){
+    s+=line(x0+i*u,y0,x0+i*u,y0-side,i?"#e6e8ec":"#a5a9b2",1)+line(x0,y0-i*u,x0+side,y0-i*u,i?"#e6e8ec":"#a5a9b2",1);
+    if(i%2===0)s+=text(x0+i*u,y0+16,i,{a:"middle",s:13,c:"#666"})+text(x0-8,y0-i*u+4,i,{a:"end",s:13,c:"#666"});
+  }
+  s+=text(x0+side/2,H-4,"value part 1",{a:"middle",s:13,c:"#666"})+text(x0-8,13,"value part 2",{s:13,c:"#666"});
+  s+=line(X(r.out),Y(r.out),X(S.vd),Y(S.vd),DOG,1+9*r.wd,'stroke-opacity=".45"')+line(X(r.out),Y(r.out),X(S.vb),Y(S.vb),BALL,1+9*r.wb,'stroke-opacity=".45"');
+  function pt(p,n,c){
+    var right=p[0]>4.6;
+    return '<circle cx="'+X(p)+'" cy="'+Y(p)+'" r="9" fill="'+c+'"/>'+text(X(p)+(right?-13:13),Y(p)-8,n,{a:right?"end":"start",w:600,c:c,halo:true});
+  }
+  s+=pt(S.vd,"value: dog",DOG)+pt(S.vb,"value: ball",BALL);
+  if(stage===5){
+    var le=r.avg[0]<1.8;
+    s+='<circle cx="'+X(r.avg)+'" cy="'+Y(r.avg)+'" r="7" fill="#fff" stroke="'+RED+'" stroke-width="3"/>'+text(X(r.avg)+(le?13:-13),Y(r.avg)-(le?8:-5),"fixed 50/50",{a:le?"start":"end",c:"#c43f19",w:600,halo:true});
+  }
+  var fl=r.out[0]>4.7;
+  s+='<circle cx="'+X(r.out)+'" cy="'+Y(r.out)+'" r="10" fill="'+YEL+'" stroke="#141414" stroke-width="2"/>'+text(X(r.out)+(fl?-14:14),Y(r.out)+19,"output",{a:fl?"end":"start",w:700,halo:true});
+  [["vd",S.vd],["vb",S.vb]].forEach(function(h){s+='<circle class="h" data-h="'+h[0]+'" cx="'+X(h[1])+'" cy="'+Y(h[1])+'" r="22" fill="#fff" fill-opacity="0"/>';});
+  svg.innerHTML=s;
+  $("sum").innerHTML='<p style="margin-top:8px"><b>Weighted sum</b></p><p><span style="color:'+DOG+'">'+f(r.wd)+' × '+v(S.vd,1)+'</span><br>+ <span style="color:'+BALL+'">'+f(r.wb)+' × '+v(S.vb,1)+'</span><br>= <b style="background:#ffe600;padding:2px 6px;border-radius:5px">'+v(r.out)+'</b></p><p class="small" style="margin-top:6px">Drag the blue or green point to change what a word says.</p>';
+}
+
+/* ---------- words ---------- */
+function degrees(a,b){
+  if(mag(a)<0.01||mag(b)<0.01)return null;
+  return Math.round(Math.acos(clamp(dot(a,b)/mag(a)/mag(b),-1,1))*180/Math.PI);
+}
+function liveText(r){
+  var tie=Math.abs(r.wd-r.wb)<0.01,win=r.wd>r.wb?"dog":"ball",lose=win==="dog"?"ball":"dog",hi=Math.max(r.wd,r.wb);
+  if(stage===1){
+    var a=degrees(S.q,S.kd),b=degrees(S.q,S.kb);
+    if(a===null||b===null)return "One of the arrows has zero length, so it has no direction to compare. Make it longer to give it a direction.";
+    return "The query for “it” is "+v(S.q)+". It is "+a+"° away from the dog key and "+b+"° away from the ball key"+(a===b?", so neither is better aligned.":", so it lines up better with "+(a<b?"dog":"ball")+".");
+  }
+  if(stage===2)return "Dog scores "+f(r.sd)+" and ball scores "+f(r.sb)+(tie?", so the match is about even.":", so "+win+" is the better match for “it”.");
+  if(stage===3)return tie?"The scores are about equal, so “it” splits its attention evenly between dog and ball.":"“it” puts "+pc(hi)+" of its attention on "+win+" and "+pc(1-hi)+" on "+lose+". The two weights add to 100%.";
+  return tie?"Attention is split evenly, so the output "+v(r.out)+" is the plain average of the two values.":"“it” gives "+pc(hi)+" of its attention to "+win+", so its output "+v(r.out)+" is pulled towards "+win+"’s value "+v(win==="dog"?S.vd:S.vb,1)+".";
+}
+function hoverDefault(){$("hover").textContent=stage>=3?"Tint: blue = dog wins, green = ball wins. Drag any arrow tip.":"Drag any arrow tip. If two tips overlap, move the query first.";}
+
+/* ---------- render ---------- */
+function render(){
+  var r=compute();
+  drawStrip(r);drawPlane();drawMath(r);drawVals(r);
+  $("live").textContent=liveText(r);
+  if(mag(S.q)>0.01&&!playing)angle=Math.atan2(S.q[1],S.q[0])*180/Math.PI;
+  var an=Math.round(angle);
+  $("ang").value=an;$("angV").textContent=f(an,0)+"°";
+  $("len").value=mag(S.q);$("lenV").textContent=f(mag(S.q));
+  $("tired").className=word==="tired"?"sel":"";$("round").className=word==="round"?"sel":"";
+  if(stage===5)$("cmp").innerHTML='<p><b>With attention:</b> weights depend on the query</p>'+stack(r.wd,r.wb,DOG,BALL)+'<p class="small">Output '+v(r.out)+'</p><p style="margin-top:10px"><b style="color:#c43f19">Without:</b> fixed weights, whatever the sentence says</p>'+stack(0.5,0.5,"#c43f19","#a8361a")+'<p class="small">Output '+v(r.avg)+'. Switch between “tired” and “round”: only the attention bar reacts.</p>';
+}
+function setStage(n){
+  stage=clamp(n,1,5);
+  $("back").disabled=stage===1;$("next").disabled=stage===5;
+  $("ind").textContent="Step "+stage+" of 5";
+  $("dots").innerHTML=STEPS.map(function(_,i){return '<i class="'+(i<stage?"f":"")+'"></i>';}).join("");
+  $("capT").textContent=STEPS[stage-1][0];$("cap").textContent=STEPS[stage-1][1];
+  $("pA").className="card"+(stage===1?" on first":"");
+  $("pB").className="card"+(stage<2?" off":stage<4?" on first":"");
+  $("pC").className="card"+(stage<4?" off":stage===4?" on first":"");
+  $("last").hidden=stage<5;
+  hoverDefault();render();
+}
+
+/* ---------- motion ---------- */
+function setPlay(p){playing=p;$("play").textContent=p?"Pause":"Play: spin the query";$("play").className=p?"sel":"";}
+function halt(){
+  setPlay(false);
+  if(tw){var d=tw.done;tw=null;if(d)d();}
+}
+function tween(to,ms,done){
+  halt();
+  tw={from:copy(S),to:to,t0:performance.now(),ms:calm?1:ms,done:done};
+}
+var lastT=performance.now();
+function frame(now){
+  var dt=Math.min(0.05,Math.max(0,(now-lastT)/1000));lastT=now;
+  if(tw){
+    var p=clamp((now-tw.t0)/tw.ms,0,1),e=p<0.5?2*p*p:1-Math.pow(-2*p+2,2)/2;
+    Object.keys(tw.to).forEach(function(k){
+      S[k]=[0,1].map(function(i){return p===1?tw.to[k][i]:tw.from[k][i]+(tw.to[k][i]-tw.from[k][i])*e;});
+    });
+    if(p===1){var d=tw.done;tw=null;if(d)d();}
+    render();
+  }else if(playing){
+    angle+=40*Number($("speed").value)*dt;
+    if(angle>180)angle-=360;
+    var L=mag(S.q),a=angle*Math.PI/180;
+    S.q=[L*Math.cos(a),L*Math.sin(a)];
+    render();
+  }
+  drawFlow(now);
+  requestAnimationFrame(frame);
+}
+
+/* ---------- dragging ---------- */
+function local(svg,e){var b=svg.getBoundingClientRect();return [e.clientX-b.left,e.clientY-b.top];}
+function toA(p){return [(p[0]-geoA.cx)/geoA.u,(geoA.cy-p[1])/geoA.u];}
+function snap(x){return Math.round(x*20)/20;}
+function hook(svg){
+  svg.addEventListener("touchstart",function(e){
+    if(e.target.getAttribute&&e.target.getAttribute("data-h"))e.preventDefault();
+  },{passive:false});
+  svg.addEventListener("pointerdown",function(e){
+    var h=e.target.getAttribute&&e.target.getAttribute("data-h");
+    if(!h)return;
+    halt();drag=h;
+    try{svg.setPointerCapture(e.pointerId);}catch(err){}
+    e.preventDefault();
+  });
+  svg.addEventListener("pointermove",function(e){
+    var p=local(svg,e);
+    if(drag){
+      if(svg.id==="plane"&&geoA){
+        var a=toA(p),L=mag(a),k=L>2.4?2.4/L:1;
+        S[drag]=[snap(a[0]*k),snap(a[1]*k)];
+      }else if(svg.id==="vals"&&geoC){
+        S[drag]=[clamp(Math.round((p[0]-geoC.x0)/geoC.u*10)/10,0,6),clamp(Math.round((geoC.y0-p[1])/geoC.u*10)/10,0,6)];
+      }
+      render();
+    }
+    if(svg.id==="plane"&&geoA){
+      var q=toA(p),w=weights(q);
+      $("hover").textContent=stage>=3?"A query at "+v(q,1)+" would give dog "+pc(w.wd)+", ball "+pc(w.wb)+".":"Pointer at "+v(q,1)+".";
+    }
+  });
+  ["pointerup","pointercancel","lostpointercapture"].forEach(function(n){svg.addEventListener(n,function(){drag=null;});});
+  if(svg.id==="plane")svg.addEventListener("pointerleave",function(){if(!drag)hoverDefault();});
+}
+hook($("plane"));hook($("vals"));
+
+/* ---------- controls ---------- */
+$("back").onclick=function(){setStage(stage-1);};
+$("next").onclick=function(){setStage(stage+1);};
+$("tired").onclick=function(){word="tired";tween({q:[1,0]},800);};
+$("round").onclick=function(){word="round";tween({q:[0,1]},800);};
+function polar(){
+  halt();
+  var a=Number($("ang").value),L=Number($("len").value);
+  angle=a;S.q=[L*Math.cos(a*Math.PI/180),L*Math.sin(a*Math.PI/180)];
+  render();
+}
+$("ang").oninput=polar;$("len").oninput=polar;
+$("speed").oninput=function(){$("spV").textContent=Number(this.value).toFixed(1)+"×";};
+$("play").onclick=function(){
+  var was=playing;halt();
+  if(!was){if(mag(S.q)<0.2)S.q=[1,0];setPlay(true);}
+};
+function clearQuiz(){
+  Array.prototype.forEach.call($("opts").children,function(b){b.className="";});
+  $("ans").textContent="Pick an answer to run the experiment.";
+}
+$("reset").onclick=function(){word="tired";tween(copy(DEF),700);clearQuiz();};
+Array.prototype.forEach.call($("opts").children,function(b){
+  b.onclick=function(){
+    halt();clearQuiz();
+    var pick=Number(b.getAttribute("data-o"));
+    b.className="sel";word="tired";S=copy(DEF);render();
+    $("ans").textContent="Watch the weights as the query grows…";
+    tween({q:[2,0]},1800,function(){
+      $("opts").children[1].className="sel";
+      if(pick!==1)b.className="bad";
+      $("ans").textContent=(pick===1?"Correct. ":"Not quite: it rises to about 88%. ")+"The scores go from 1 and 0 to 2 and 0, and e² ÷ (e² + 1) ≈ 0.88, so a longer query sharpens the focus, but softmax never gives ball exactly zero.";
+    });
+  };
+});
+var lastW=0;
+window.addEventListener("resize",function(){
+  var w=$("root").clientWidth;
+  if(w!==lastW){lastW=w;render();}
+});
+$("speed").oninput();
+setStage(1);
+requestAnimationFrame(frame);
 })();
 </script>
-
 <script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
 addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
 </html>
