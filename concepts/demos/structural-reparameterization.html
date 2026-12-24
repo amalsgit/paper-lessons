@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Structural Reparameterization</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#141414;font:16px/1.5 system-ui,sans-serif}
+#app{max-width:1040px;margin:0 auto;padding:14px 12px 20px}
+h1{font-size:23px;line-height:1.25;margin:0 0 4px}
+.sub{margin:0 0 12px;color:#444}
+.nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.nav b{font-size:15px}
+.dots{display:flex;gap:6px;flex:1;min-width:90px}
+.dots i{height:8px;flex:1;max-width:44px;border-radius:4px;background:#e3e4e8}
+.dots i.on{background:#ffe600;box-shadow:inset 0 0 0 1px #b9a800}
+button{font:600 15px system-ui,sans-serif;color:#141414;background:#f2f3f5;border:1px solid #c9ccd3;border-radius:10px;padding:8px 14px;min-height:40px;cursor:pointer}
+button:hover{background:#e8eaee}
+button:disabled{opacity:.45;cursor:default}
+button.key{background:#ffe600;border-color:#b9a800}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+.cap{background:#f6f7f9;border-radius:14px;padding:12px 14px;margin:12px 0}
+.cap h2{font-size:17px;margin:0 0 2px}
+.cap p{margin:0}
+.stagebox{border:1px solid #e1e3e8;border-radius:14px;padding:8px 0;overflow:hidden}
+canvas{display:block;width:100%;touch-action:pan-y}
+#read{min-height:24px;font-size:14px;color:#555;padding:4px 14px 0}
+#live{border-left:5px solid #ffe600;background:#fffdea;border-radius:0 12px 12px 0;padding:10px 14px;margin:12px 0}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin:10px 0}
+.ctl label{display:flex;align-items:center;gap:8px;font-size:15px}
+input[type=range]{accent-color:#2f5bd3;width:120px;height:28px}
+input[type=checkbox]{width:20px;height:20px;accent-color:#e4572e}
+.hide{display:none!important}
+#quiz{border:1px solid #e1e3e8;border-radius:14px;padding:12px 14px;margin:12px 0}
+#quiz p{margin:0 0 8px}
+#quiz .ctl{margin:0}
+button.right{background:#dff3e4;border-color:#2c8a4b}
+button.wrong{background:#fbe3dc;border-color:#e4572e}
+#cost{border:1px solid #e1e3e8;border-radius:14px;padding:12px 14px;margin:12px 0;font-size:15px}
+#cost h3{font-size:15px;margin:0 0 6px}
+.row{display:grid;grid-template-columns:210px 1fr 1fr;gap:4px 14px;align-items:center;margin:5px 0}
+.bar{display:flex;align-items:center;gap:8px}
+.bar i{display:block;height:14px;border-radius:4px}
+.t i{background:#2f5bd3}.d i{background:#ffe600;box-shadow:inset 0 0 0 1px #b9a800}
+#cost p{margin:8px 0 0;font-size:14px;color:#444}
+@media(max-width:599px){.row{grid-template-columns:1fr 1fr}.row>:first-child{grid-column:1/-1}h1{font-size:20px}}
+</style>
+</head>
+<body>
+<div id="app">
+<h1>Structural reparameterization: train with branches, run with one layer</h1>
+<p class="sub">Try this first: press <b>Collapse</b> and watch whether the total area changes.</p>
+<div class="nav">
+  <button id="back">Back</button><button id="next" class="key">Next</button>
+  <b id="ind"></b><div class="dots" id="dots" aria-hidden="true"></div>
+</div>
+<div class="cap"><h2 id="ct"></h2><p id="cp"></p></div>
+
+<div id="quiz" class="hide">
+  <p><b>Predict:</b> put a ReLU (it turns negative numbers into 0) inside each branch, before the sum. If we still add the kernels together, will the merged layer match?</p>
+  <div class="ctl">
+    <button data-g="0">Yes, still identical</button>
+    <button data-g="1">No, some outputs can differ</button>
+    <button data-g="2">The merged kernel becomes all zeros</button>
+  </div>
+</div>
+
+<div class="stagebox"><canvas id="cv" role="img" aria-label="Diagram of parallel branches being merged into one kernel. The current numbers are described in the text below."></canvas>
+<div id="read"></div></div>
+<div id="live" aria-live="off"></div>
+
+<div class="ctl" id="c0">
+  <button id="col0" class="key">Collapse</button>
+  <label>x <input type="range" id="sx" min="1" max="5" step="1" value="4"><b id="vx">4</b></label>
+  <label>w₁ <input type="range" id="s1" min="1" max="5" step="1" value="2"><b id="v1">2</b></label>
+  <label>w₂ <input type="range" id="s2" min="1" max="5" step="1" value="3"><b id="v2">3</b></label>
+</div>
+<div class="ctl" id="cPad"><button id="pad" class="key">Pad with zeros</button></div>
+<div class="ctl" id="cMerge">
+  <button id="mbtn" class="key">Collapse branches</button>
+  <label>Merge by hand <input type="range" id="ms" min="0" max="100" value="0"><b id="mv">0%</b></label>
+</div>
+<div class="ctl" id="cSweep">
+  <button id="play">Play</button><button id="step">Step</button>
+  <label>Speed <input type="range" id="speed" min="0.5" max="3" step="0.5" value="1"><b id="sv">1×</b></label>
+  <button id="rand">Random numbers</button><button id="reset">Reset numbers</button>
+</div>
+<div class="ctl" id="cAll">
+  <button id="skip">Turn the 1×1 into a skip (weight 1)</button>
+  <label><input type="checkbox" id="relu"> ReLU inside each branch (breaks the trick)</label>
+</div>
+<div id="cost" class="hide"></div>
+</div>
+<script>
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+const cv=$('cv'),ctx=cv.getContext('2d');
+const BLUE=[47,91,211],TEAL=[20,150,135],GREY=[95,100,115],YEL=[255,230,0],RED='#e4572e',INK='#141414';
+const copy=m=>m.map(r=>r.slice());
+const IMG0=[[1,2,0,3,1],[0,6,7,2,1],[2,8,9,3,0],[1,3,4,5,2],[0,1,2,1,3]];
+const KA0=[[1,0,-1],[2,1,-2],[1,0,-1]];
+const reduced=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const S={stage:0,x:4,w1:2,w2:3,img:copy(IMG0),kA:copy(KA0),kB:2,pos:4,sweep:false,play:false,
+  guess:null,relu:false,speed:1,gT:0,pT:0,mT:0};
+const cur={g:0,p:0,m:0,s0:1,wr:1,wc:1,els:null};
+let W=0,H=0,L=null,hits=[],hover=null,drag=null,raf=0,last=0,acc=0,flow=0,R=null;
+
+const STAGES=[
+ ['Start tiny: one input, two weights','Two parallel filters each multiply the same input x, and the results are added. Draw each product as a rectangle: x tall, one weight wide. Both are equally tall, so they can be pushed together into one rectangle with weight w₁ + w₂.'],
+ ['The training-time layer: two parallel branches','Now the input is a 5×5 image. A 3×3 kernel and a 1×1 kernel both slide over it, and their outputs are added. Extra branches like these can make a network easier to train, but each one is another pass over the image.'],
+ ['The obstacle: the kernels have different sizes','You cannot add a 1×1 grid to a 3×3 grid cell by cell. But a 1×1 kernel looks only at the centre pixel, so it is the same as a 3×3 kernel whose other eight weights are 0. Pad it and check that its output does not change.'],
+ ['Collapse: add the kernels, not the outputs','Both kernels now read the same window, so each pixel is multiplied by two weights and added. As in step 1, that equals multiplying once by the sum of the weights. It is like using one mixing bowl instead of several: same taste, less washing up.'],
+ ['When does the trick stop working?','Merging relies on every branch being linear: only multiplying and adding. Make a prediction below, then watch both versions run on the same image.'],
+ ['The whole picture: train wide, run slim','The upper network is what you train; the lower one is what you ship. Change any pixel or weight and both recompute separately, yet they agree. The merge happens once, after training, because the extra branches are there to help the training itself.']
+];
+
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+function ease(t){return t*t*(3-2*t);}
+function lerp(a,b,t){return a+(b-a)*t;}
+function fmt(v){return v<0?'−'+Math.abs(v):String(v);}
+function par(v){return v<0?'('+fmt(v)+')':fmt(v);}
+function rgba(c,a){return 'rgba('+c[0]+','+c[1]+','+c[2]+','+a+')';}
+function reluOn(){return S.stage===4||(S.stage===5&&S.relu);}
+function compareStage(){return S.stage>=4;}
+
+/* ---------- the real computation ---------- */
+function slide(k){
+  const o=[];
+  for(let r=0;r<3;r++){o.push([]);for(let c=0;c<3;c++){let s=0;
+    for(let i=0;i<3;i++)for(let j=0;j<3;j++)s+=S.img[r+i][c+j]*k[i][j];
+    o[r].push(s);}}
+  return o;
+}
+function compute(){
+  const pad=[[0,0,0],[0,S.kB,0],[0,0,0]];
+  const kM=S.kA.map((r,i)=>r.map((v,j)=>v+pad[i][j]));
+  const rawA=slide(S.kA),rawB=[0,1,2].map(r=>[0,1,2].map(c=>S.img[r+1][c+1]*S.kB+0));
+  const padB=slide(pad),rawM=slide(kM),f=reluOn()?v=>Math.max(0,v):v=>v;
+  const A=rawA.map(r=>r.map(f)),B=rawB.map(r=>r.map(f)),M=rawM.map(r=>r.map(f));
+  const sum=A.map((r,i)=>r.map((v,j)=>v+B[i][j]));
+  const bad=sum.map((r,i)=>r.map((v,j)=>v!==M[i][j]));
+  let nBad=0;bad.forEach(r=>r.forEach(b=>{if(b)nBad++;}));
+  R={pad,kM,rawA,rawB,padB,rawM,A,B,M,sum,bad,nBad};
+}
+
+/* ---------- layout ---------- */
+function layout(){
+  const n=W<600,m=S.stage===3?ease(cur.m):0,comp=compareStage(),o={n};
+  let c,xi,yi,xk,xo,xf,yA,yB,yJ,yM;
+  if(n){
+    c=clamp(Math.floor((W-92)/6),26,34);
+    const x0=(W-(92+6*c))/2;
+    xk=x0+26;xo=xk+3*c+40;xf=xo;o.busL=x0+6;o.busR=xo+3*c+20;
+    xi=(W-5*c)/2;yi=30;
+    const P=3*c+48;yA=yi+5*c+42;yB=yA+P;yJ=yB+P;yM=yJ+P;
+    o.H=(comp?yM:yJ)+3*c+14;
+  }else{
+    c=Math.min(38,Math.floor((W-144)/14));
+    const gap=Math.min(90,(W-24-14*c)/3),x0=(W-14*c-3*gap)/2,P=3*c+48;
+    xi=x0;xk=x0+5*c+gap;xo=xk+3*c+gap;xf=xo+3*c+gap;
+    yA=34;yB=yA+P;yJ=yA+P/2;yM=yB+P;yi=yJ-c;
+    o.H=(comp?yM:yB)+3*c+16;
+  }
+  o.c=c;
+  const on=S.stage===0?0:1;
+  const fk=on*(1-clamp((m-.75)/.25,0,1)),fo=on*(1-clamp(m*2,0,1));
+  o.els={
+    inp:{x:xi,y:yi,a:on},
+    kA:{x:xk,y:lerp(yA,yJ,m),a:fk},kB:{x:xk,y:lerp(yB,yJ,m),a:fk},
+    oA:{x:xo,y:yA,a:fo},oB:{x:xo,y:yB,a:fo},
+    sum:{x:xf,y:yJ,a:on},
+    kM:{x:xk,y:comp?yM:yJ,a:comp?1:on*clamp((m-.65)/.35,0,1)},
+    oM:{x:xf,y:comp?yM:yJ,a:comp?1:0}
+  };
+  if(S.stage===0){
+    o.u=clamp(Math.floor((W-124)/10),14,38);
+    o.H=5*o.u+118;
+  }
+  return o;
+}
+function sizeCanvas(){
+  const dpr=window.devicePixelRatio||1,h=Math.round(L.H);
+  const pw=Math.round(W*dpr),ph=Math.round(h*dpr);
+  if(cv.width!==pw||cv.height!==ph){cv.width=pw;cv.height=ph;cv.style.height=h+'px';}
+  H=h;ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+
+/* ---------- drawing helpers ---------- */
+function text(s,x,y,o){
+  o=o||{};
+  ctx.font=(o.w||500)+' '+(o.s||14)+'px system-ui,sans-serif';
+  ctx.textAlign=o.al||'center';ctx.textBaseline='middle';
+  if(o.halo){ctx.lineWidth=5;ctx.lineJoin='round';ctx.strokeStyle='#fff';ctx.strokeText(s,x,y);}
+  ctx.fillStyle=o.c||INK;ctx.fillText(s,x,y);
+}
+function line(pts,a,head){
+  if(a<.02)return;
+  ctx.save();ctx.globalAlpha=a;ctx.strokeStyle='#8a8f9b';ctx.fillStyle='#8a8f9b';ctx.lineWidth=2;
+  if(S.play){ctx.setLineDash([7,5]);ctx.lineDashOffset=-flow;}
+  ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.stroke();
+  ctx.setLineDash([]);
+  if(head!==false){
+    const e=pts[pts.length-1],q=pts[pts.length-2],t=Math.atan2(e[1]-q[1],e[0]-q[0]);
+    ctx.beginPath();ctx.moveTo(e[0],e[1]);
+    ctx.lineTo(e[0]-9*Math.cos(t-.45),e[1]-9*Math.sin(t-.45));
+    ctx.lineTo(e[0]-9*Math.cos(t+.45),e[1]-9*Math.sin(t+.45));ctx.fill();
+  }
+  ctx.restore();
+}
+function cell(x,y,c,v,col,max,o){
+  ctx.fillStyle='#fff';ctx.fillRect(x,y,c,c);
+  if(o.pending){ctx.fillStyle='#f4f5f7';}
+  else if(o.bad){ctx.fillStyle='rgba(228,87,46,.35)';}
+  else if(o.hi){ctx.fillStyle='#ffe600';}
+  else ctx.fillStyle=rgba(col,v===0?.04:.1+.45*Math.min(1,Math.abs(v)/max));
+  ctx.fillRect(x,y,c,c);
+  ctx.strokeStyle='#b9bdc7';ctx.lineWidth=1;ctx.strokeRect(x+.5,y+.5,c-1,c-1);
+  if(o.hi){ctx.strokeStyle=INK;ctx.lineWidth=2;ctx.strokeRect(x+1.5,y+1.5,c-3,c-3);}
+  const s=o.pending?(o.q?'?':'·'):fmt(v);
+  text(s,x+c/2,y+c/2+1,{s:s.length>3?13:15,w:600,c:o.pending?'#8a8f9b':INK});
+}
+function grid(name,e,vals,col,max,o){
+  if(e.a<.02)return;
+  o=o||{};const c=L.c;
+  ctx.save();ctx.globalAlpha=e.a;
+  vals.forEach((row,r)=>row.forEach((v,k)=>{
+    const idx=r*3+k,out=!!o.out;
+    const pending=out&&(o.q||(S.sweep&&idx>S.pos));
+    cell(e.x+k*c,e.y+r*c,c,v,col,max,{hi:out&&idx===S.pos&&!pending,pending,q:o.q,bad:o.bad&&o.bad[r][k]&&!pending});
+    if(e.a>.5)hits.push({x:e.x+k*c,y:e.y+r*c,w:c,h:c,name,r,k,pending});
+  }));
+  ctx.restore();
+}
+function title(e,s,cols){
+  if(e.a<.02)return;
+  ctx.save();ctx.globalAlpha=e.a;text(s,e.x+cols*L.c/2,e.y-13,{s:14,w:600,halo:true});ctx.restore();
+}
+function maxAbs(m){let q=1;m.forEach(r=>r.forEach(v=>{q=Math.max(q,Math.abs(v));}));return q;}
+
+/* ---------- scene 1: area picture ---------- */
+function drawArea(a){
+  if(a<.02)return;
+  const u=L.u||clamp(Math.floor((W-124)/10),14,38),g=ease(cur.g),gap=52*(1-g);
+  const tw=(S.w1+S.w2)*u+gap,x1=(W-tw-50)/2+50,x2=x1+S.w1*u+gap,base=44+5*u,h=S.x*u,y=base-h;
+  ctx.save();ctx.globalAlpha=a;
+  const block=(x,w,col,name)=>{
+    for(let i=0;i<w;i++)for(let j=0;j<S.x;j++){
+      const px=x+i*u,py=y+j*u;
+      ctx.fillStyle=rgba(col,.38);ctx.fillRect(px,py,u,u);
+      if(g>0){ctx.fillStyle=rgba(YEL,g);ctx.fillRect(px,py,u,u);}
+      ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.strokeRect(px,py,u,u);
+    }
+    ctx.strokeStyle=rgba(col,1-g*.8);ctx.lineWidth=2;ctx.strokeRect(x,y,w*u,h);
+    ctx.fillStyle='#fff';ctx.strokeStyle=INK;ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.arc(x+w*u,y+h/2,6,0,7);ctx.fill();ctx.stroke();
+    if(S.stage===0)hits.push({x:x-4,y,w:w*u+12,h,name});
+  };
+  block(x1,S.w1,BLUE,'w1');block(x2,S.w2,TEAL,'w2');
+  text('x = '+S.x,x1-10,y+h/2,{al:'right',w:600});
+  const m1=x1+S.w1*u/2,m2=x2+S.w2*u/2,mid=(x1+x2+S.w2*u)/2;
+  const f=a*clamp(1-g*2.5,0,1),f2=a*clamp(g*2.5-1.5,0,1);
+  ctx.globalAlpha=f;
+  text('w₁ = '+S.w1,m1,y-15,{w:600});text('w₂ = '+S.w2,m2,y-15,{w:600});
+  text(S.x+'×'+S.w1+' = '+S.x*S.w1,m1,base+18);text(S.x+'×'+S.w2+' = '+S.x*S.w2,m2,base+18);
+  text('+',(x1+S.w1*u+x2)/2,y+h/2,{s:20,w:700});
+  ctx.globalAlpha=f2;
+  text('w_new = '+S.w1+' + '+S.w2+' = '+(S.w1+S.w2),mid,y-15,{w:700});
+  text(S.x+'×'+(S.w1+S.w2)+' = '+S.x*(S.w1+S.w2),mid,base+18);
+  ctx.globalAlpha=a;
+  text('Total area = output = '+(S.x*S.w1+S.x*S.w2),W/2,base+50,{s:16,w:700});
+  ctx.restore();
+}
+
+/* ---------- scenes 2-6: convolution ---------- */
+function drawConv(){
+  const E=cur.els,c=L.c,h=1.5*c,p=ease(cur.p),relu=reluOn(),comp=compareStage();
+  const hide=S.stage===4&&S.guess===null;
+  if(E.inp.a<.02)return;
+  const {inp,kA,kB,oA,oB,sum,kM,oM}=E,bx=kB.x+c*(1-p),br=kB.x+2*c+c*p;
+  /* arrows */
+  if(L.n){
+    const from=(k,x)=>line([[inp.x-3,inp.y+2.5*c],[L.busL,inp.y+2.5*c],[L.busL,k.y+h],[x-4,k.y+h]],k.a);
+    from(kA,kA.x);from(kB,bx);from(kM,kM.x);
+    [oA,oB].forEach(o=>line([[o.x+3*c+3,o.y+h],[L.busR,o.y+h],[L.busR,sum.y+h-9]],o.a,false));
+    line([[L.busR-8,sum.y+h],[sum.x+3*c+3,sum.y+h]],oA.a);
+    plus(L.busR,sum.y+h,oA.a);
+  }else{
+    const s=[inp.x+5*c+4,inp.y+2.5*c];
+    line([s,[kA.x-5,kA.y+h]],kA.a);line([s,[bx-5,kB.y+h]],kB.a);
+    if(comp)line([[inp.x+2.5*c,inp.y+5*c+4],[inp.x+2.5*c,kM.y+h],[kM.x-5,kM.y+h]],kM.a);
+    else line([s,[kM.x-5,kM.y+h]],kM.a);
+    [oA,oB].forEach(o=>line([[o.x+3*c+4,o.y+h],[sum.x-17,sum.y+h]],o.a,false));
+    plus(sum.x-15,sum.y+h,oA.a);
+  }
+  line([[kA.x+3*c+4,kA.y+h],[oA.x-5,oA.y+h]],Math.min(kA.a,oA.a));
+  line([[br+4,kB.y+h],[oB.x-5,oB.y+h]],Math.min(kB.a,oB.a));
+  const tgt=comp?oM:sum;
+  line([[kM.x+3*c+4,kM.y+h],[tgt.x-5,tgt.y+h]],kM.a);
+  if(!L.n&&kM.a>.5){ctx.save();ctx.globalAlpha=kM.a;
+    text('one pass, no branch',oA.x+h,kM.y+h-30,{c:'#555'});text('outputs to store',oA.x+h,kM.y+h-13,{c:'#555'});ctx.restore();}
+  /* grids */
+  grid('inp',inp,S.img,GREY,9);
+  const wx=inp.x+cur.wc*c,wy=inp.y+cur.wr*c;
+  ctx.save();ctx.globalAlpha=inp.a;
+  ctx.strokeStyle=INK;ctx.lineWidth=6;ctx.strokeRect(wx,wy,3*c,3*c);
+  ctx.strokeStyle='#ffe600';ctx.lineWidth=3.5;ctx.strokeRect(wx,wy,3*c,3*c);
+  ctx.strokeStyle=rgba(TEAL,1);ctx.lineWidth=3;ctx.strokeRect(wx+c+3,wy+c+3,c-6,c-6);ctx.restore();
+  grid('kA',kA,S.kA,BLUE,4);
+  if(kB.a>.02){
+    ctx.save();
+    for(let r=0;r<3;r++)for(let k=0;k<3;k++){
+      const mid=r===1&&k===1,a=mid?kB.a:kB.a*p;if(a<.02)continue;
+      const off=mid?0:(1-p)*c*.5,x=kB.x+k*c+(k-1)*off,y=kB.y+r*c+(r-1)*off;
+      ctx.globalAlpha=a;cell(x,y,c,mid?S.kB:0,TEAL,4,{});
+      if(a>.5)hits.push({x,y,w:c,h:c,name:mid?'kB':'zero',r,k});
+    }
+    ctx.restore();
+  }
+  grid('kM',kM,R.kM,YEL,4);
+  grid('oA',oA,R.A,BLUE,maxAbs(R.A),{out:true});
+  grid('oB',oB,R.B,TEAL,maxAbs(R.B),{out:true});
+  const useM=S.stage===3&&cur.m>.6,sv=useM?R.M:R.sum;
+  grid('sum',sum,sv,GREY,maxAbs(sv),{out:true,q:hide,bad:comp?R.bad:null});
+  grid('oM',oM,R.M,YEL,maxAbs(R.M),{out:true,q:hide,bad:R.bad});
+  /* titles */
+  title(inp,'Input image (5×5)',5);
+  title(kA,'3×3 kernel',3);
+  const e2={x:kB.x,y:kB.y+c*(1-p),a:kB.a};
+  if(!(S.stage===3&&cur.m>.35))title(e2,p>.5?'1×1 padded to 3×3':'1×1 kernel',3);
+  title(kM,'Merged kernel',3);
+  title(oA,relu?'3×3 after ReLU':'3×3 branch output',3);
+  title(oB,relu?'1×1 after ReLU':'1×1 branch output',3);
+  title(sum,useM?'Merged output':comp?'Sum of branches':'Sum = output',3);
+  title(oM,relu?'Merged, then ReLU':'Merged output',3);
+  if(comp&&oM.a>.5&&!hide&&!S.sweep){
+    const ok=R.nBad===0,s=ok?'✓ all 9 match':'✗ '+R.nBad+' of 9 differ',o={w:700,s:15,c:ok?'#1f7a3d':'#c23f1a',halo:true};
+    if(L.n)text(s,kM.x+h,sum.y+h,o);else text(s,sum.x+h,sum.y+3*c+20,o);
+  }
+}
+function plus(x,y,a){
+  if(a<.02)return;ctx.save();ctx.globalAlpha=a;ctx.fillStyle='#fff';ctx.strokeStyle=INK;ctx.lineWidth=1.5;
+  ctx.beginPath();ctx.arc(x,y,9,0,7);ctx.fill();ctx.stroke();text('+',x,y+.5,{s:15,w:700});ctx.restore();
+}
+
+/* ---------- animation loop ---------- */
+function approach(v,t,d){return v<t?Math.min(t,v+d):Math.max(t,v-d);}
+function frame(now){
+  raf=0;
+  const dt=Math.min(.05,last?(now-last)/1000:.016);last=now;
+  if(S.play){
+    flow+=dt*45*S.speed;acc+=dt*S.speed;
+    if(acc>.75){acc=0;if(S.pos>=8){S.play=false;S.sweep=false;}else S.pos++;syncText();}
+  }
+  const d=reduced?1:dt/1.1,pm=cur.m,pg=cur.g,pp=cur.p;
+  cur.g=approach(cur.g,S.gT,d);cur.p=approach(cur.p,S.pT,d);cur.m=approach(cur.m,S.mT,d);
+  if(pm!==cur.m||pg!==cur.g||pp!==cur.p)syncText();
+  let moving=S.play||cur.g!==S.gT||cur.p!==S.pT||cur.m!==S.mT;
+  const k=reduced?1:1-Math.exp(-dt*10);
+  const go=(o,key,t)=>{const v=o[key];if(Math.abs(v-t)<.004)o[key]=t;else{o[key]=v+(t-v)*k;moving=true;}};
+  L=layout();
+  if(!cur.els)cur.els=JSON.parse(JSON.stringify(L.els));
+  Object.keys(L.els).forEach(n=>['x','y','a'].forEach(q=>go(cur.els[n],q,L.els[n][q])));
+  go(cur,'s0',S.stage===0?1:0);go(cur,'wr',Math.floor(S.pos/3));go(cur,'wc',S.pos%3);
+  draw();
+  if(moving)kick();else last=0;
+}
+function draw(){
+  sizeCanvas();ctx.clearRect(0,0,W,H);hits=[];
+  drawConv();drawArea(cur.s0);
+}
+function kick(){if(!raf)raf=requestAnimationFrame(frame);}
+function refresh(){compute();syncText();kick();}
+
+/* ---------- words ---------- */
+function syncText(){
+  if(!R)compute();
+  const st=S.stage,r=Math.floor(S.pos/3),c=S.pos%3,px=S.img[r+1][c+1],a=R.A[r][c],b=R.B[r][c];
+  const where='At the yellow window (output row '+(r+1)+', column '+(c+1)+')';
+  let t='';
+  if(st===0){
+    const A=S.x*S.w1,B=S.x*S.w2,w=S.w1+S.w2;
+    t=S.gT?'One filter: '+S.x+' × ('+S.w1+' + '+S.w2+') = '+S.x+' × '+w+' = <b>'+S.x*w+'</b>. Same output as before, with 1 multiplication instead of 2.'
+      :'Two filters: '+S.x+' × '+S.w1+' + '+S.x+' × '+S.w2+' = '+A+' + '+B+' = <b>'+(A+B)+'</b>. That takes 2 multiplications and 1 addition.';
+  }else if(st===1){
+    t=where+', the 3×3 branch gives '+fmt(a)+'. The 1×1 branch reads only the centre pixel: '+px+' × '+par(S.kB)+' = '+fmt(b)+'. The sum is <b>'+fmt(R.sum[r][c])+'</b>.';
+  }else if(st===2){
+    t=S.pT?where+', the eight padded zeros add 0 and the centre adds '+px+' × '+par(S.kB)+'. The padded kernel gives <b>'+fmt(R.padB[r][c])+'</b>; the plain 1×1 gave '+fmt(R.rawB[r][c])+'. Nothing changed except the shape.'
+      :'The 1×1 kernel is a single weight, '+fmt(S.kB)+'. Press “Pad with zeros” to give it the same 3×3 shape as its neighbour.';
+  }else if(st===3){
+    if(cur.m>.98)t=where+', the single merged kernel gives <b>'+fmt(R.M[r][c])+'</b>. The two branches gave '+fmt(a)+' + '+par(b)+' = '+fmt(R.sum[r][c])+'. Only the centre weight changed: '+fmt(S.kA[1][1])+' + '+par(S.kB)+' = '+fmt(R.kM[1][1])+'.';
+    else if(cur.m>.02)t='The kernels are sliding onto each other and matching cells will be added. The output on the '+(W<600?'last row':'right')+' stays the same throughout.';
+    else t='Two passes: '+fmt(a)+' + '+par(b)+' = <b>'+fmt(R.sum[r][c])+'</b> in the highlighted output cell. Press “Collapse branches” and keep your eye on that number.';
+  }else if(st===4&&S.guess===null){
+    t='The final outputs are hidden as “?” until you choose an answer.';
+  }else{
+    const m=R.M[r][c],s=R.sum[r][c];
+    const cmp=where+', the branches give '+fmt(a)+' + '+par(b)+' = <b>'+fmt(s)+'</b> and the merged kernel gives <b>'+fmt(m)+'</b>'+(s===m?'. ':', so they disagree. ');
+    if(st===4){
+      t=(S.guess===1?'Correct. ':'Not quite: outputs can differ. ')+cmp;
+      if(!S.sweep)t+=R.nBad?'ReLU erased a negative branch value before it could cancel the other branch, so '+R.nBad+' of 9 outputs are wrong. A ReLU placed after the sum is fine.'
+        :'With these particular numbers all 9 happen to match, but nothing guarantees it. Try other numbers.';
+    }else{
+      t=cmp+(S.sweep?'':S.relu?(R.nBad?'With ReLU inside the branches, '+R.nBad+' of 9 outputs differ.':'ReLU is on, and these numbers happen to match anyway; try random ones.'):'All 9 outputs are identical, from one kernel instead of two.');
+    }
+  }
+  $('live').innerHTML=t;
+  $('col0').textContent=S.gT?'Split again':'Collapse';
+  $('pad').textContent=S.pT?'Remove the zeros':'Pad with zeros';
+  $('mbtn').textContent=S.mT>.5?'Split again':'Collapse branches';
+  $('ms').value=Math.round(cur.m*100);$('mv').textContent=Math.round(cur.m*100)+'%';
+  $('play').textContent=S.play?'Pause':'Play';
+  readout();
+}
+function readout(){
+  const h=hover;let t=S.stage===0?'Drag a rectangle sideways to change its weight.':'Drag a pixel or kernel weight sideways to change it, or tap it for +1. Point at an output cell to see its window.';
+  if(h&&!h.pending){
+    const at=' (row '+(h.r+1)+', column '+(h.k+1)+')';
+    if(h.name==='w1'||h.name==='w2')t='Weight '+(h.name==='w1'?'w₁':'w₂')+' = '+S[h.name]+'. Drag sideways to change it.';
+    else if(h.name==='inp')t='Input pixel'+at+' = '+S.img[h.r][h.k]+' (range 0 to 9).';
+    else if(h.name==='kA')t='3×3 kernel weight'+at+' = '+fmt(S.kA[h.r][h.k])+' (range −3 to 3).';
+    else if(h.name==='kB')t='1×1 kernel weight = '+fmt(S.kB)+' (range −3 to 3).';
+    else if(h.name==='zero')t='Padding zero: whatever pixel it meets, it adds 0.';
+    else if(h.name==='kM')t='Merged weight'+at+' = '+fmt(S.kA[h.r][h.k])+' + '+par(R.pad[h.r][h.k])+' = '+fmt(R.kM[h.r][h.k])+'.';
+    else if(h.name==='oA'||h.name==='oB'){
+      const raw=(h.name==='oA'?R.rawA:R.rawB)[h.r][h.k],v=(h.name==='oA'?R.A:R.B)[h.r][h.k];
+      t=(h.name==='oA'?'3×3':'1×1')+' branch output'+at+' = '+fmt(v)+(raw!==v?' (it was '+fmt(raw)+' before ReLU).':'.');
+    }
+    else if(h.name==='sum')t='Final output'+at+' = '+fmt(R.A[h.r][h.k])+' + '+par(R.B[h.r][h.k])+' = '+fmt(R.sum[h.r][h.k])+'.';
+    else if(h.name==='oM')t='Merged output'+at+' = '+fmt(R.M[h.r][h.k])+(R.rawM[h.r][h.k]!==R.M[h.r][h.k]?' (it was '+fmt(R.rawM[h.r][h.k])+' before ReLU).':'.');
+  }
+  $('read').textContent=t;
+}
+function setStage(n){
+  S.stage=clamp(n,0,5);S.sweep=false;S.play=false;S.pos=S.stage===0?S.pos:4;acc=0;hover=null;drag=null;
+  S.mT=0;cur.m=0;
+  S.pT=S.stage===3?1:0;
+  if(S.stage===4){S.guess=null;markQuiz();}
+  if(S.stage===1&&!reduced){S.sweep=true;S.play=true;S.pos=0;}
+  const st=S.stage,show=(id,on)=>$(id).classList.toggle('hide',!on);
+  $('ind').textContent='Step '+(st+1)+' of 6';
+  $('ct').textContent=STAGES[st][0];$('cp').textContent=STAGES[st][1];
+  $('back').disabled=st===0;$('next').disabled=st===5;
+  Array.from($('dots').children).forEach((d,i)=>d.classList.toggle('on',i<=st));
+  show('c0',st===0);show('cPad',st===2);show('cMerge',st===3);show('cSweep',st>0);show('cAll',st===5);
+  show('quiz',st===4);show('cost',st===3||st===5);
+  refresh();
+}
+function markQuiz(){
+  document.querySelectorAll('[data-g]').forEach(b=>{
+    const g=+b.dataset.g;
+    b.classList.toggle('right',S.guess!==null&&g===1);
+    b.classList.toggle('wrong',S.guess===g&&g!==1);
+  });
+}
+function startSweep(){S.sweep=true;S.play=true;S.pos=0;acc=0;}
+
+/* ---------- controls ---------- */
+for(let i=0;i<6;i++)$('dots').appendChild(document.createElement('i'));
+$('back').onclick=()=>setStage(S.stage-1);
+$('next').onclick=()=>setStage(S.stage+1);
+$('col0').onclick=()=>{S.gT=S.gT?0:1;refresh();};
+[['sx','x','vx'],['s1','w1','v1'],['s2','w2','v2']].forEach(q=>{
+  $(q[0]).oninput=e=>{S[q[1]]=+e.target.value;$(q[2]).textContent=S[q[1]];refresh();};});
+$('pad').onclick=()=>{S.pT=S.pT?0:1;refresh();};
+$('mbtn').onclick=()=>{S.mT=S.mT>.5?0:1;refresh();};
+$('ms').oninput=e=>{S.mT=cur.m=+e.target.value/100;refresh();};
+$('play').onclick=()=>{
+  if(S.play)S.play=false;
+  else if(S.sweep)S.play=true;
+  else startSweep();
+  refresh();
+};
+$('step').onclick=()=>{
+  S.play=false;
+  if(!S.sweep){S.sweep=true;S.pos=0;}
+  else if(S.pos>=8)S.sweep=false;
+  else S.pos++;
+  refresh();
+};
+$('speed').oninput=e=>{S.speed=+e.target.value;$('sv').textContent=S.speed+'×';};
+$('rand').onclick=()=>{
+  const ri=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+  S.img=S.img.map(r=>r.map(()=>ri(0,9)));S.kA=S.kA.map(r=>r.map(()=>ri(-3,3)));
+  S.kB=ri(1,3)*(Math.random()<.5?-1:1);refresh();
+};
+$('reset').onclick=()=>{S.img=copy(IMG0);S.kA=copy(KA0);S.kB=2;refresh();};
+$('skip').onclick=()=>{S.kB=1;refresh();};
+$('relu').onchange=e=>{S.relu=e.target.checked;refresh();};
+document.querySelectorAll('[data-g]').forEach(b=>{b.onclick=()=>{
+  S.guess=+b.dataset.g;markQuiz();
+  if(reduced){S.sweep=false;S.play=false;}else startSweep();
+  refresh();};});
+
+/* ---------- pointer: hover, tap, drag ---------- */
+function find(e){
+  const b=cv.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;
+  for(let i=hits.length-1;i>=0;i--){const h=hits[i];if(x>=h.x&&x<h.x+h.w&&y>=h.y&&y<h.y+h.h)return h;}
+  return null;
+}
+function getV(h){return h.name==='inp'?S.img[h.r][h.k]:h.name==='kA'?S.kA[h.r][h.k]:h.name==='kB'?S.kB:S[h.name];}
+function range(h){return h.name==='inp'?[0,9]:h.name[0]==='w'?[1,5]:[-3,3];}
+function setV(h,v){
+  if(h.name==='inp')S.img[h.r][h.k]=v;else if(h.name==='kA')S.kA[h.r][h.k]=v;else if(h.name==='kB')S.kB=v;
+  else{S[h.name]=v;const i=h.name==='w1'?'1':'2';$('s'+i).value=v;$('v'+i).textContent=v;}
+}
+const editable=h=>h&&['inp','kA','kB','w1','w2'].includes(h.name);
+const isOut=h=>h&&['oA','oB','sum','oM'].includes(h.name);
+cv.addEventListener('pointerdown',e=>{
+  const h=find(e);hover=h;
+  if(editable(h)){drag={h,x:e.clientX,v:getV(h),moved:false,u:h.name[0]==='w'?(L.u||24):14};
+    try{cv.setPointerCapture(e.pointerId);}catch(_){}}
+  else if(isOut(h)){S.sweep=false;S.play=false;S.pos=h.r*3+h.k;}
+  refresh();
+});
+cv.addEventListener('pointermove',e=>{
+  if(drag){
+    const dx=e.clientX-drag.x;if(Math.abs(dx)>5)drag.moved=true;
+    if(drag.moved){const q=range(drag.h);setV(drag.h,clamp(drag.v+Math.round(dx/drag.u),q[0],q[1]));refresh();}
+    return;
+  }
+  const h=find(e);hover=h;
+  cv.style.cursor=editable(h)?'ew-resize':isOut(h)?'pointer':'default';
+  if(isOut(h)&&!S.sweep&&S.pos!==h.r*3+h.k){S.pos=h.r*3+h.k;syncText();kick();}
+  else readout();
+});
+cv.addEventListener('pointerup',()=>{
+  if(drag&&!drag.moved){const q=range(drag.h);setV(drag.h,drag.v>=q[1]?q[0]:drag.v+1);}
+  if(drag){drag=null;refresh();}
+});
+cv.addEventListener('pointercancel',()=>{drag=null;});
+cv.addEventListener('pointerleave',()=>{if(!drag){hover=null;readout();}});
+
+/* ---------- cost comparison ---------- */
+(function(){
+  const rows=[['Passes over the image',2,1],['Branch outputs held in memory',2,0],['Weights stored',10,9],['Multiplications for 9 outputs',90,81]];
+  let h='<h3>What the merge saves in this tiny example</h3><div class="row"><span></span><b>With branches</b><b>Merged</b></div>';
+  rows.forEach(r=>{const w=v=>Math.round(60*v/r[1]);
+    h+='<div class="row"><span>'+r[0]+'</span><span class="bar t"><i style="width:'+w(r[1])+'px"></i>'+r[1]+'</span><span class="bar d"><i style="width:'+w(r[2])+'px"></i>'+r[2]+'</span></div>';});
+  $('cost').innerHTML=h+'<p>The cut in multiplications is small here. In real networks much of the speed-up comes from making fewer passes and moving less data through memory.</p>';
+})();
+
+/* ---------- start and resize ---------- */
+function resize(){
+  const w=Math.floor(cv.parentNode.clientWidth);
+  if(!w||w===W)return;
+  W=w;cur.els=null;if(!R)compute();
+  L=layout();cur.els=JSON.parse(JSON.stringify(L.els));
+  draw();syncText();kick();
+}
+compute();resize();setStage(0);
+window.addEventListener('resize',resize);
+if(window.ResizeObserver)new ResizeObserver(()=>requestAnimationFrame(resize)).observe(cv.parentNode);
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

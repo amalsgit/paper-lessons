@@ -1,359 +1,579 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>On-Policy Training Mechanism</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>On-Policy Training</title>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    background: #ffffff;
-    color: #141414;
-    font-family: system-ui, -apple-system, sans-serif;
-    font-size: 15px;
-    line-height: 1.4;
-    padding: 12px;
-    max-width: 860px;
-    margin: 0 auto;
-  }
-  h1 { font-size: 18px; font-weight: 700; margin-bottom: 2px; }
-  .subtitle { font-size: 14px; color: #444; margin-bottom: 10px; }
-  .controls {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    align-items: center;
-    background: #f7f7f7;
-    border: 1px solid #dcdcdc;
-    border-radius: 8px;
-    padding: 8px 12px;
-    margin-bottom: 8px;
-  }
-  .ctrl-item { display: flex; align-items: center; gap: 8px; font-size: 14px; }
-  .btn-group { display: flex; border: 1px solid #141414; border-radius: 6px; overflow: hidden; }
-  button {
-    background: #ffffff;
-    border: none;
-    padding: 6px 12px;
-    font-size: 14px;
-    font-weight: 600;
-    cursor: pointer;
-  }
-  button.active { background: #ffe600; color: #141414; }
-  .btn-action {
-    background: #2f5bd3;
-    color: #ffffff;
-    border-radius: 6px;
-    padding: 6px 12px;
-    font-weight: 600;
-    cursor: pointer;
-    border: none;
-  }
-  .btn-action:hover { opacity: 0.9; }
-  input[type=range] { width: 110px; accent-color: #2f5bd3; cursor: pointer; }
-  .val { font-weight: 700; min-width: 38px; }
-  .readout {
-    background: #fffbe6;
-    border-left: 4px solid #ffe600;
-    padding: 8px 10px;
-    font-size: 14px;
-    margin-bottom: 10px;
-    border-radius: 0 4px 4px 0;
-    min-height: 38px;
-  }
-  #canvasWrap { width: 100%; border: 1px solid #e0e0e0; border-radius: 8px; background: #ffffff; }
-  canvas { display: block; width: 100%; }
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#141414;font:16px/1.5 system-ui,sans-serif}
+main{max-width:1120px;margin:0 auto;padding:18px 16px 28px}
+h1{font-size:25px;line-height:1.2;margin:0 0 4px}
+h2{font-size:16px;margin:0 0 2px}
+p{margin:0}
+.try{color:#444;margin-bottom:12px}
+.row{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
+.tour{background:#f6f6f4;border-radius:14px;padding:12px 16px;margin:12px 0}
+.tour .row{justify-content:space-between}
+.tour b{font-size:17px}
+.cap{margin-top:6px;max-width:85ch;min-height:72px}
+.dots{display:flex;gap:5px}
+.dots i{width:26px;height:6px;border-radius:3px;background:#d9d9d6}
+.dots i.on{background:#ffe600;box-shadow:0 0 0 1px #8f8300}
+button{font:inherit;font-size:15px;padding:7px 14px;min-height:40px;border-radius:10px;border:1px solid #bdbdb8;background:#fff;color:#141414;cursor:pointer}
+button:hover{border-color:#141414}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+button.main{background:#ffe600;border-color:#8f8300;font-weight:600}
+button.sel{border:2px solid #141414;font-weight:600}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;margin-top:12px}
+.card{border:1px solid #deded9;border-radius:14px;padding:12px 14px;min-width:0}
+.card.key{border-color:#8f8300;box-shadow:0 0 0 3px #ffe600}
+.note{font-size:14px;color:#555}
+.read{font-size:14px;min-height:42px;margin-top:4px}
+canvas{display:block;width:100%}
+#cBars{touch-action:pan-y;cursor:ew-resize}
+#cOn,#cOff{cursor:pointer}
+.sw{display:inline-block;width:13px;height:13px;border-radius:3px;vertical-align:-2px;margin-right:4px}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums;margin-top:6px}
+th,td{text-align:right;padding:3px 4px;border-bottom:1px solid #e8e8e4}
+th{font-weight:600;font-size:13px;color:#444;vertical-align:bottom}
+th:first-child,td:first-child{text-align:left}
+tr.sum td{font-weight:700;background:#fffbd0}
+.live{margin-top:12px;border-left:5px solid #ffe600;background:#fffef0;padding:10px 14px;border-radius:0 12px 12px 0;min-height:68px}
+label{font-size:15px;display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+input[type=range]{width:130px;accent-color:#2f5bd3}
+.quiz{margin-top:14px;border:1px solid #deded9;border-radius:14px;padding:12px 16px}
+.quiz .row{margin-top:8px}
+#qOut{margin-top:8px;min-height:24px}
+[hidden]{display:none!important}
+@media(max-width:699px){
+ .grid{grid-template-columns:minmax(0,1fr)}
+ main{padding:14px 10px 24px}.card{padding:10px}h1{font-size:22px}.cap{min-height:0}
+}
 </style>
 </head>
 <body>
-
-<h1>On-Policy Training: Active Self-Generated Rollouts</h1>
-<p class="subtitle">Try toggling training paradigm and adjusting policy skill &theta; to inspect how live rollouts drive updates.</p>
-
-<div class="controls">
-  <div class="ctrl-item">
-    <strong>Paradigm:</strong>
-    <div class="btn-group">
-      <button id="btnOn" class="active">On-Policy (Live)</button>
-      <button id="btnOff">Off-Policy (Static)</button>
-    </div>
-  </div>
-  <div class="ctrl-item">
-    <label for="thetaSlider"><strong>Policy Skill &theta;:</strong></label>
-    <input type="range" id="thetaSlider" min="10" max="90" value="30">
-    <span class="val" id="thetaVal">30%</span>
-  </div>
-  <button class="btn-action" id="btnStep">Apply Update &rarr; &Delta;&theta;</button>
+<main>
+<h1>On-Policy Training: learn from your own words</h1>
+<p class="try"><b>Try first:</b> press the yellow button to let the student write a sentence, then drag its blue bars and watch where it goes instead.</p>
+<div class="row">
+ <span>Input video:</span>
+ <button id="v0">🐕 dog running</button>
+ <button id="v1">🐈 cat napping</button>
+ <span class="note">Question: “What is happening?”</span>
 </div>
 
-<div class="readout" id="liveReadout">Loading...</div>
-<div id="canvasWrap"><canvas id="demoCanvas"></canvas></div>
+<section class="tour">
+ <div class="row">
+  <div><span id="stepNo" class="note"></span><br><b id="stTitle"></b></div>
+  <div class="dots" id="dots" aria-hidden="true"></div>
+  <div class="row"><button id="back">Back</button><button id="next">Next</button></div>
+ </div>
+ <p class="cap" id="cap"></p>
+</section>
+
+<div class="row">
+ <button id="act" class="main"></button>
+ <button id="play" class="main">Play</button>
+ <button id="one">One update</button>
+ <label id="spL">Speed <input id="speed" type="range" min="1" max="10" step="1" value="4"><span id="spV"></span></label>
+ <label id="lrL">Learning rate <input id="lr" type="range" min="0.2" max="2" step="0.1" value="1"><span id="lrV"></span></label>
+ <button id="reset">Reset</button>
+</div>
+
+<div class="grid">
+ <div class="card" id="kOn">
+  <h2 id="tOn"></h2>
+  <p class="note" id="nOn"></p>
+  <canvas id="cOn" role="img" aria-label="Tree of the sentences the student can write"></canvas>
+  <p class="read" id="rOn"></p>
+ </div>
+ <div class="card" id="kOff">
+  <h2 style="color:#b83a16">Without: trained on a fixed dataset</h2>
+  <p class="note" id="nOff"></p>
+  <canvas id="cOff" role="img" aria-label="Tree for the student trained on fixed data"></canvas>
+  <p class="read" id="rOff"></p>
+ </div>
+ <div class="card" id="kBars">
+  <h2 id="bTitle"></h2>
+  <p class="note"><span class="sw" style="background:#2f5bd3"></span>student <span id="tLeg"><span class="sw" style="background:#77776f;margin-left:10px"></span>teacher (frozen)</span> &nbsp;Drag a bar's end to change it.</p>
+  <canvas id="cBars" role="img" aria-label="Next-token probabilities"></canvas>
+  <div id="math"></div>
+ </div>
+ <div class="card" id="kCurve">
+  <h2>Error on each student's own sentences</h2>
+  <p class="note"><span class="sw" style="background:#2f5bd3"></span>on-policy <span class="sw" style="background:#e4572e;margin-left:10px"></span>fixed dataset &nbsp;Lower is better.</p>
+  <canvas id="cCurve" role="img" aria-label="Error against number of updates"></canvas>
+  <p class="note">Error = reverse KL over whole sentences, computed exactly from all 12 possible sentences.</p>
+ </div>
+</div>
+
+<p class="live" id="live"></p>
+
+<section class="quiz" id="quiz">
+ <b>Predict, then reveal.</b> Every sentence in the fixed dataset starts with “The”. After 60 updates, what does the fixed-dataset student do when it starts its own sentence with “A”?
+ <div class="row">
+  <button data-q="0">It is as good as after “The”</button>
+  <button data-q="1">It repeats its old mistakes</button>
+  <button data-q="2">It gets worse than before</button>
+ </div>
+ <p id="qOut">Pick one: both students restart and train for 60 updates.</p>
+</section>
+</main>
 
 <script>
-(function() {
-  var mode = 'on';
-  var theta = 30;
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+const BLUE='#2f5bd3',RED='#e4572e',INK='#141414',GREY='#77776f',YEL='#ffe600';
+const calm=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  var btnOn = document.getElementById('btnOn');
-  var btnOff = document.getElementById('btnOff');
-  var slider = document.getElementById('thetaSlider');
-  var thetaVal = document.getElementById('thetaVal');
-  var btnStep = document.getElementById('btnStep');
-  var liveReadout = document.getElementById('liveReadout');
-  var canvasWrap = document.getElementById('canvasWrap');
-  var canvas = document.getElementById('demoCanvas');
-  var ctx = canvas.getContext('2d');
+/* ---------- tiny language: 3 tokens per sentence ---------- */
+const LV=[['The','A','My'],['dog','cat'],['runs','naps']];
+const CTX=[''];
+LV[0].forEach(a=>CTX.push(a));
+LV[0].forEach(a=>LV[1].forEach(b=>CTX.push(a+' '+b)));
+const LEAF=[];
+LV[0].forEach(a=>LV[1].forEach(b=>LV[2].forEach(c=>LEAF.push(a+' '+b+' '+c))));
+const depth=k=>k?k.split(' ').length:0;
+const join=(k,t)=>k?k+' '+t:t;
+const parent=k=>k.split(' ').slice(0,-1).join(' ');
+const WORLD=[
+ {teacher:[[.70,.25,.05],[.90,.10],[.90,.10]],student:[[.45,.35,.20],[.35,.65],[.30,.70]],
+  data:['The dog runs','The dog runs','The cat runs','The dog naps']},
+ {teacher:[[.70,.25,.05],[.10,.90],[.12,.88]],student:[[.45,.35,.20],[.70,.30],[.65,.35]],
+  data:['The cat naps','The cat naps','The dog naps','The cat runs']}
+];
 
-  btnOn.addEventListener('click', function() {
-    mode = 'on';
-    btnOn.classList.add('active');
-    btnOff.classList.remove('active');
-    render();
-  });
+/* ---------- maths ---------- */
+function softmax(z){const m=Math.max(...z),e=z.map(v=>Math.exp(v-m)),s=e.reduce((a,b)=>a+b,0);return e.map(v=>v/s);}
+const kl=(p,q)=>p.reduce((s,v,i)=>s+v*Math.log(v/q[i]),0);
+function visits(get){
+ const v={'':1};
+ CTX.forEach(k=>{const p=get(k);LV[depth(k)].forEach((t,i)=>{v[join(k,t)]=v[k]*p[i];});});
+ return v;
+}
+function rng(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);
+ t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
 
-  btnOff.addEventListener('click', function() {
-    mode = 'off';
-    btnOff.classList.add('active');
-    btnOn.classList.remove('active');
-    render();
-  });
+/* ---------- state ---------- */
+let video=0,stage=0,T={},stu={},disp={},hist,steps=0,rand;
+let path=null,fresh=false,offPath=null,dataI=0,sel='',view='on';
+let anim=null,playing=false,burst=0,lastUpd=null,quizPick=-1,dirty=true,curveHover=null;
+const hover={on:null,off:null};
+let lr=1,speed=4;
 
-  slider.addEventListener('input', function(e) {
-    theta = parseInt(e.target.value, 10);
-    thetaVal.textContent = theta + '%';
-    render();
-  });
+const prob=(w,k)=>softmax(stu[w].z[k]);
+function seqLoss(w){const v=visits(k=>prob(w,k));return CTX.reduce((s,k)=>s+v[k]*kl(prob(w,k),T[k]),0);}
 
-  btnStep.addEventListener('click', function() {
-    var pSuccess = theta / 100;
-    var target = (mode === 'on') ? (theta >= 50 ? 0.95 : 0.05) : 1.0;
-    var grad = (mode === 'on') ? (theta >= 50 ? (0.95 - pSuccess) : (0.95 - pSuccess)) : (1.0 - pSuccess);
-    theta = Math.min(90, Math.max(10, Math.round(theta + grad * 18)));
-    slider.value = theta;
-    thetaVal.textContent = theta + '%';
-    render();
-  });
+function init(){
+ const W=WORLD[video];
+ T={};disp={on:{},off:{},T:{}};
+ stu={on:{z:{},n:{}},off:{z:{},n:{}}};
+ CTX.forEach(k=>{
+  const d=depth(k);
+  T[k]=W.teacher[d].slice();disp.T[k]=T[k].slice();
+  ['on','off'].forEach(w=>{stu[w].z[k]=W.student[d].map(Math.log);stu[w].n[k]=0;disp[w][k]=W.student[d].slice();});
+ });
+ // Use the first random seed whose opening draw picks "The", to match the lesson's example.
+ let s=7;while(rng(s)()>=W.student[0][0])s++;
+ rand=rng(s);
+ steps=0;dataI=0;path=null;fresh=false;offPath=null;sel='';view='on';lastUpd=null;anim=null;
+ hist={on:[seqLoss('on')],off:[seqLoss('off')]};
+}
 
-  function drawArrow(x1, y1, x2, y2, color, lw, dashed) {
-    ctx.save();
-    ctx.strokeStyle = color;
-    ctx.fillStyle = color;
-    ctx.lineWidth = lw;
-    if (dashed) ctx.setLineDash(dashed);
-    ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    ctx.lineTo(x2, y2);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    var angle = Math.atan2(y2 - y1, x2 - x1);
-    ctx.beginPath();
-    ctx.moveTo(x2, y2);
-    ctx.lineTo(x2 - 10 * Math.cos(angle - Math.PI / 6), y2 - 10 * Math.sin(angle - Math.PI / 6));
-    ctx.lineTo(x2 - 10 * Math.cos(angle + Math.PI / 6), y2 - 10 * Math.sin(angle + Math.PI / 6));
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
+function sample(){
+ let k='';
+ for(let d=0;d<3;d++){
+  const p=prob('on',k);let u=rand(),i=0;
+  while(i<p.length-1&&u>=p[i]){u-=p[i];i++;}
+  k=join(k,LV[d][i]);
+ }
+ return k;
+}
+function ensure(){if(!path||!fresh){path=sample();fresh=true;}}
+const ctxOf=(s,d)=>s.split(' ').slice(0,d).join(' ');
+const pathLoss=(w,s)=>[0,1,2].reduce((a,d)=>a+kl(prob(w,ctxOf(s,d)),T[ctxOf(s,d)]),0);
+function grad(w,k){const p=prob(w,k),q=T[k],K=kl(p,q);return p.map((v,i)=>v*(Math.log(v/q[i])-K));}
+function learn(w,s){
+ for(let d=0;d<3;d++){
+  const k=ctxOf(s,d),g=grad(w,k);
+  stu[w].z[k]=stu[w].z[k].map((z,i)=>z-lr*g[i]);
+  stu[w].n[k]++;
+ }
+}
+function applyUpdate(){
+ const before=pathLoss('on',path);
+ learn('on',path);
+ offPath=offPath||WORLD[video].data[dataI++%4];
+ learn('off',offPath);
+ lastUpd={s:path,before:before,after:pathLoss('on',path)};
+ offPath=null;fresh=false;steps++;
+ hist.on.push(seqLoss('on'));hist.off.push(seqLoss('off'));
+}
+function startAnim(dur,update){
+ ensure();
+ if(update)offPath=offPath||WORLD[video].data[dataI++%4];
+ anim={t:0,dur:calm?Math.min(dur,60):dur,update:update,seg:-1,off:offPath};
+ dirty=true;
+}
+function endAnim(){
+ const a=anim;anim=null;
+ if(a&&a.update){
+  applyUpdate();
+  if(burst>0){burst--;if(!burst)reveal();}
+ }
+ if(steps>=400)playing=false;
+ refresh();
+}
+function settle(){
+ playing=false;
+ if(anim)endAnim();
+ while(burst>0){ensure();applyUpdate();burst--;if(!burst)reveal();}
+}
+
+/* ---------- guided tour text ---------- */
+const ST=[
+ {t:'Generate: the student writes its own sentence',
+  c:'The tree holds every sentence this tiny student can write. It picks one token at a time from its current probabilities, and each pick decides which context it faces next. This self-made sentence is called a rollout, and it will be the training data.'},
+ {t:'Evaluate: the teacher scores those same positions',
+  c:'A frozen teacher sees the same video and the same words the student just wrote. At each position it gives its own next-token probabilities. So the advice is about places the student really went, even if it went somewhere odd.'},
+ {t:'Measure: how far apart are they?',
+  c:'Reverse KL turns the gap into one number. For each token, take the student’s probability p times ln(p / q), where q is the teacher’s, then add them up. Tokens the student likes but the teacher doubts cost the most.'},
+ {t:'Update: nudge the student, then start fresh',
+  c:'The gradient of that loss raises the scores of tokens the student underrates and lowers the ones it overrates. Now its behaviour has changed, so the old sentence is out of date. The next update needs a newly generated one.'},
+ {t:'The full loop, with and without on-policy data',
+  c:'Both students get the same teacher, loss and number of updates. The left one trains on sentences it has just written; the right one replays four recorded sentences. Press Play and watch which contexts stay dashed, meaning never trained.'}
+];
+const pc=v=>{const x=v*100;return (x>0&&x<1?'under 1':Math.round(x))+'%';};
+const f2=v=>(Math.abs(v)<.005?0:v).toFixed(2);
+const where=k=>k?'after “'+k+'”':'at the start';
+
+function liveText(){
+ const v=visits(k=>prob('on',k)),p=prob(view,sel),q=T[sel],toks=LV[depth(sel)];
+ if(stage===0){
+  if(anim){const n=Math.min(3,Math.floor(anim.t*3));
+   return 'The student is writing: “'+(ctxOf(path,n)||'')+' …”. Each token is drawn from the blue bars, so likelier tokens get picked more often.';}
+  if(!path)return 'Nothing written yet. The student would start with “The” '+pc(prob('on','')[0])+' of the time and “A” '+pc(prob('on','')[1])+' of the time.';
+  if(!fresh)return 'The student has changed since it wrote “'+path+'”, so that sentence is out of date. Generate again to see what it does now.';
+  return 'The student wrote “'+path+'”, which has a '+pc(v[path])+' chance under its current weights. Nobody supplied this sentence.';
+ }
+ if(stage===1){
+  let b=0;p.forEach((x,i)=>{if(Math.abs(x-q[i])>Math.abs(p[b]-q[b]))b=i;});
+  return 'Next token '+where(sel)+': the student gives “'+toks[b]+'” '+pc(p[b])+', the teacher gives it '+pc(q[b])+'. The rollout being scored is “'+path+'”.';
+ }
+ if(stage===2){
+  const c=p.map((x,i)=>x*Math.log(x/q[i]));let b=0;c.forEach((x,i)=>{if(x>c[b])b=i;});
+  const K=kl(p,q);
+  return K<.005?'The loss '+where(sel)+' is about 0: student and teacher agree here.':
+   'The loss '+where(sel)+' is '+f2(K)+'. The largest cost comes from “'+toks[b]+'”: the student gives it '+pc(p[b])+', the teacher '+pc(q[b])+'.';
+ }
+ if(stage===3){
+  if(anim)return 'The student has changed, so it is writing a fresh sentence before the next update.';
+  if(fresh)return 'Ready to learn from “'+path+'”. Its three positions add up to a loss of '+f2(pathLoss('on',path))+'.';
+  if(lastUpd&&lastUpd.s===path)return 'Updated on “'+path+'”: the loss on its three positions went from '+f2(lastUpd.before)+' to '+f2(lastUpd.after)+'. The line widths in the tree shifted too, so the next sentence may differ.';
+  return 'The student has changed, so “'+path+'” is out of date. The next update will generate a new sentence first.';
+ }
+ const vo=visits(k=>prob('off',k)),un=CTX.filter(k=>!stu.off.n[k]);
+ let miss=0;LEAF.forEach(l=>{if([0,1,2].some(d=>!stu.off.n[ctxOf(l,d)]))miss+=vo[l];});
+ if(!steps)return 'No updates yet: both students are the same, with an error of '+f2(hist.on[0])+'. Press Play.';
+ return 'After '+steps+' update'+(steps>1?'s':'')+', the on-policy error is '+f2(seqLoss('on'))+' and the fixed-dataset error is '+f2(seqLoss('off'))+
+  '. The fixed-dataset student has never trained in '+un.length+' of 10 contexts, yet '+pc(miss)+' of its own sentences pass through them.';
+}
+
+function mathHTML(){
+ if(stage<2)return '';
+ const p=prob(view,sel),q=T[sel],g=grad(view,sel),up=stage>=3;
+ let h='<table><tr><th>token</th><th>student p</th><th>teacher q</th><th>p · ln(p/q)</th>'+(up?'<th>next score nudge</th>':'')+'</tr>';
+ LV[depth(sel)].forEach((t,i)=>{
+  const n=-lr*g[i];
+  h+='<tr><td>'+t+'</td><td>'+f2(p[i])+'</td><td>'+f2(q[i])+'</td><td>'+f2(p[i]*Math.log(p[i]/q[i]))+'</td>'+
+   (up?'<td>'+(n>=.005?'▲ +':n<=-.005?'▼ ':'')+f2(n)+'</td>':'')+'</tr>';
+ });
+ return h+'<tr class="sum"><td colspan="3">Loss here = reverse KL</td><td>'+f2(kl(p,q))+'</td>'+(up?'<td></td>':'')+'</tr></table>';
+}
+function readout(w){
+ const k=hover[w];
+ if(k===null)return 'Tap or hover over a word to inspect it.';
+ const v=visits(c=>prob(w,c));
+ if(depth(k)===3)return '“'+k+'”: this student writes it '+pc(v[k])+' of the time.';
+ let s=(k?'“'+k+'”':'Start')+': reached in '+pc(v[k])+' of this student’s sentences.';
+ if(stage>=2)s+=' Loss here '+f2(kl(prob(w,k),T[k]))+'.';
+ if(stage>=3)s+=' Trained here '+stu[w].n[k]+' time'+(stu[w].n[k]===1?'':'s')+'.';
+ return s;
+}
+
+function refresh(){
+ const last=stage===4;
+ $('stepNo').textContent='Step '+(stage+1)+' of 5';
+ $('stTitle').textContent=ST[stage].t;$('cap').textContent=ST[stage].c;
+ [...$('dots').children].forEach((d,i)=>d.className=i<=stage?'on':'');
+ $('back').disabled=stage===0;$('next').disabled=last;
+ $('act').hidden=last;$('play').hidden=!last;$('one').hidden=!last;
+ $('spL').hidden=!last;$('lrL').hidden=stage<3;$('quiz').hidden=!last;
+ $('kOff').hidden=!last;$('kCurve').hidden=!last;
+ $('tLeg').hidden=stage<1;
+ $('act').textContent=stage===0?(path?'Generate another sentence':'Generate a sentence'):
+  stage<3?'Next position in the sentence':(fresh?'Update the student':'Generate fresh, then update');
+ $('play').textContent=playing?'Pause':'Play';
+ $('v0').className=video===0?'sel':'';$('v1').className=video===1?'sel':'';
+ $('spV').textContent=speed+'×';$('lrV').textContent=lr.toFixed(1);
+ $('tOn').textContent=last?'With: trained on its own rollouts':'Where the student’s choices lead';
+ $('tOn').style.color=last?BLUE:INK;
+ $('nOn').textContent='Thicker line = the student goes there more often.'+(stage>=2?' Redder = further from the teacher.':'')+(stage>=3?' Dashed = never trained.':'');
+ $('nOff').textContent='Dataset: '+[...new Set(WORLD[video].data)].map(s=>'“'+s+'”').join(', ')+'.';
+ $('kOn').className='card'+(stage===0?' key':'');
+ $('kBars').className='card'+(stage>0&&stage<4?' key':'');
+ $('kCurve').className='card'+(last?' key':'');
+ $('bTitle').textContent='Next token '+where(sel)+(last?(view==='on'?' (on-policy student)':' (fixed-dataset student)'):'');
+ $('math').innerHTML=mathHTML()+(last?'<p class="note" style="margin-top:6px">Dragging a blue bar changes both students, to keep the race fair.</p>':'');
+ $('rOn').textContent=readout('on');$('rOff').textContent=readout('off');
+ $('live').textContent=liveText();
+ dirty=true;
+}
+
+/* ---------- drawing ---------- */
+function fit(c,h){
+ const w=c.clientWidth;if(!w)return null;
+ const r=window.devicePixelRatio||1,W=Math.round(w*r),H=Math.round(h*r);
+ if(c.width!==W||c.height!==H){c.width=W;c.height=H;c.style.height=h+'px';}
+ const x=c.getContext('2d');x.setTransform(r,0,0,r,0,0);x.clearRect(0,0,w,h);
+ x.font='14px system-ui,sans-serif';x.textBaseline='middle';
+ return {x:x,w:w,h:h};
+}
+function rr(x,a,b,w,h,r){r=Math.max(0,Math.min(r,w/2,h/2));x.beginPath();x.moveTo(a+r,b);x.arcTo(a+w,b,a+w,b+h,r);x.arcTo(a+w,b+h,a,b+h,r);x.arcTo(a,b+h,a,b,r);x.arcTo(a,b,a+w,b,r);x.closePath();}
+const TOP=26,RH=25,TH=TOP+12*RH+4;
+function layout(w){
+ const right=w>400?72:28,x0=28,dx=(w-x0-right)/3,P={};
+ LEAF.forEach((l,i)=>P[l]={x:x0+3*dx,y:TOP+(i+.5)*RH});
+ for(let i=CTX.length-1;i>=0;i--){
+  const k=CTX[i],ch=LV[depth(k)].map(t=>P[join(k,t)]);
+  P[k]={x:x0+depth(k)*dx,y:ch.reduce((s,c)=>s+c.y,0)/ch.length};
+ }
+ return P;
+}
+function edge(x,a,b){const m=(a.x+b.x)/2;x.beginPath();x.moveTo(a.x,a.y);x.bezierCurveTo(m,a.y,m,b.y,b.x,b.y);}
+function drawTree(c,w){
+ const o=fit(c,TH);if(!o)return;
+ const x=o.x,P=layout(o.w),V=visits(k=>disp[w][k]);
+ const run=anim?(w==='on'?path:anim.off):(w==='on'?path:null);
+ const prog=anim?anim.t*3:3;
+ x.fillStyle='#555';x.textAlign='center';x.font='13px system-ui,sans-serif';
+ ['','token 1','token 2','token 3'].forEach((t,d)=>x.fillText(t,P[d?ctxOf(LEAF[0],d):''].x,10));
+ const all=CTX.concat(LEAF);
+ if(run)for(let d=1;d<=3;d++)if(prog>=d-.02){
+  edge(x,P[ctxOf(run,d-1)],P[ctxOf(run,d)]);x.strokeStyle=YEL;x.lineWidth=8+14*V[ctxOf(run,d)];x.stroke();
+ }
+ all.forEach(k=>{if(!k)return;edge(x,P[parent(k)],P[k]);x.strokeStyle='#8fa6e3';x.lineWidth=.8+13*V[k];x.stroke();});
+ all.forEach(k=>{
+  const n=P[k],isC=depth(k)<3,lab=k?k.split(' ').pop():'start';
+  x.font='14px system-ui,sans-serif';
+  const pw=x.measureText(lab).width+14,ph=22;
+  const on=run&&(k===''||(run+' ').startsWith(k+' '))&&prog>=depth(k)-.02;
+  let fill='#fff';
+  if(isC&&stage>=2){const e=Math.min(1,Math.max(0,kl(disp[w][k],disp.T[k]))/1.1);
+   fill='rgb('+[255-11*e,255-87*e,255-108*e].map(Math.round).join(',')+')';}
+  rr(x,n.x-pw/2,n.y-ph/2,pw,ph,8);x.fillStyle=fill;x.fill();
+  x.setLineDash(isC&&stage>=3&&!stu[w].n[k]?[4,3]:[]);
+  const picked=isC&&k===sel&&(stage<4||view===w);
+  x.lineWidth=picked?3:on?2:1.2;x.strokeStyle=picked||on?INK:'#8a8a84';x.stroke();x.setLineDash([]);
+  x.fillStyle=INK;x.fillText(lab,n.x,n.y+.5);
+  if(!isC&&o.w>400){x.font='13px system-ui,sans-serif';x.textAlign='left';x.fillStyle='#555';x.fillText((V[k]*100).toFixed(0)+'%',n.x+pw/2+6,n.y);x.textAlign='center';}
+ });
+ if(anim&&run){
+  const d=Math.min(2,Math.floor(prog)),f=Math.min(1,prog-d),t=f*f*(3-2*f);
+  const a=P[ctxOf(run,d)],b=P[ctxOf(run,d+1)],m=(a.x+b.x)/2,u=1-t;
+  x.beginPath();x.arc(u*u*u*a.x+3*u*u*t*m+3*u*t*t*m+t*t*t*b.x,u*u*u*a.y+3*u*u*t*a.y+3*u*t*t*b.y+t*t*t*b.y,8,0,7);
+  x.fillStyle=YEL;x.fill();x.lineWidth=2.5;x.strokeStyle=INK;x.stroke();
+ }
+}
+const BH=224,BX=50;
+function drawBars(){
+ const o=fit($('cBars'),BH);if(!o)return;
+ const x=o.x,toks=LV[depth(sel)],gh=(BH-38)/toks.length,bw=o.w-BX-54,two=stage>=1;
+ x.font='13px system-ui,sans-serif';x.textAlign='center';
+ [0,.5,1].forEach(v=>{const a=BX+v*bw;x.strokeStyle='#e2e2dd';x.lineWidth=1;x.beginPath();x.moveTo(a,2);x.lineTo(a,BH-36);x.stroke();
+  x.fillStyle='#555';x.fillText(pc(v),a,BH-26);});
+ x.fillText('probability of being the next token',BX+bw/2,BH-9);
+ toks.forEach((t,i)=>{
+  const cy=(i+.5)*gh;
+  x.textAlign='left';x.fillStyle=INK;x.font='600 15px system-ui,sans-serif';x.fillText(t,2,cy);
+  x.font='13px system-ui,sans-serif';
+  const bar=(y,v,real,col)=>{
+   const L=Math.max(2,v*bw);
+   rr(x,BX,y-10,L,20,4);x.fillStyle=col;x.fill();
+   rr(x,BX+L-4,y-12,8,24,4);x.fillStyle='#fff';x.fill();x.strokeStyle=INK;x.lineWidth=1.5;x.stroke();
+   x.fillStyle=INK;x.fillText((real*100).toFixed(0)+'%',BX+L+10,y);
+  };
+  bar(two?cy-13:cy,disp[view][sel][i],prob(view,sel)[i],BLUE);
+  if(two)bar(cy+13,disp.T[sel][i],T[sel][i],GREY);
+ });
+}
+function drawCurve(){
+ const o=fit($('cCurve'),250);if(!o)return;
+ const x=o.x,L=42,R=o.w-14,Tt=14,B=202,n=Math.max(20,steps);
+ const ym=Math.max(.5,...hist.on,...hist.off)*1.08;
+ const X=i=>L+(R-L)*i/n,Y=v=>B-(B-Tt)*Math.max(0,v)/ym;
+ x.font='13px system-ui,sans-serif';x.lineWidth=1;
+ for(let i=0;i<=4;i++){const v=ym*i/4;x.strokeStyle='#e8e8e4';x.beginPath();x.moveTo(L,Y(v));x.lineTo(R,Y(v));x.stroke();
+  x.fillStyle='#555';x.textAlign='right';x.fillText(v.toFixed(1),L-7,Y(v));}
+ x.textAlign='center';[0,.5,1].forEach(f=>x.fillText(Math.round(n*f),f===1?R-8:X(n*f),B+15));
+ x.fillText('number of updates (vertical: error, in nats)',(L+R)/2,B+36);
+ [['off',RED],['on',BLUE]].forEach(a=>{
+  const h=hist[a[0]];x.strokeStyle=a[1];x.lineWidth=3;x.beginPath();
+  h.forEach((v,i)=>i?x.lineTo(X(i),Y(v)):x.moveTo(X(i),Y(v)));x.stroke();
+  x.fillStyle=a[1];x.beginPath();x.arc(X(steps),Y(h[steps]),5,0,7);x.fill();
+ });
+ if(curveHover!==null){
+  const i=Math.max(0,Math.min(steps,Math.round((curveHover-L)/(R-L)*n)));
+  x.strokeStyle='#888';x.lineWidth=1;x.beginPath();x.moveTo(X(i),Tt);x.lineTo(X(i),B);x.stroke();
+  const lines=['update '+i,'on-policy '+f2(hist.on[i]),'fixed '+f2(hist.off[i])];
+  const bx=X(i)+128>R?X(i)-126:X(i)+8;
+  rr(x,bx,Tt,118,62,8);x.fillStyle='#fff';x.fill();x.strokeStyle='#aaa';x.stroke();
+  x.textAlign='left';lines.forEach((t,j)=>{x.fillStyle=[INK,BLUE,'#b83a16'][j];x.fillText(t,bx+8,Tt+13+j*18);});
+ }
+}
+function draw(){
+ drawTree($('cOn'),'on');drawBars();
+ if(stage===4){drawTree($('cOff'),'off');drawCurve();}
+}
+
+/* ---------- main loop ---------- */
+function ease(dt){
+ const f=calm?1:1-Math.exp(-dt/130);let moving=false;
+ CTX.forEach(k=>[['on',prob('on',k)],['off',prob('off',k)],['T',T[k]]].forEach(a=>{
+  const d=disp[a[0]][k];
+  a[1].forEach((v,i)=>{const g=v-d[i];if(Math.abs(g)>5e-4){d[i]+=g*f;moving=true;}else d[i]=v;});
+ }));
+ return moving;
+}
+let prev=0;
+function frame(now){
+ const dt=Math.min(60,now-prev||16);prev=now;
+ if(!anim&&(burst>0||playing))startAnim(burst>0?45:1800/speed,true);
+ if(anim){
+  anim.t=Math.min(1,anim.t+dt/anim.dur);
+  if(stage<4){
+   const s=Math.min(2,Math.floor(anim.t*3));
+   if(s!==anim.seg){anim.seg=s;sel=ctxOf(path,s);refresh();}
   }
+  if(anim.t>=1)endAnim();
+  dirty=true;
+ }
+ if(ease(dt))dirty=true;
+ if(dirty){dirty=false;draw();}
+ requestAnimationFrame(frame);
+}
 
-  function drawBox(x, y, w, h, bg, border, title, lines) {
-    ctx.fillStyle = bg;
-    ctx.strokeStyle = border;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(x, y, w, h, 6);
-    ctx.fill();
-    ctx.stroke();
+/* ---------- controls ---------- */
+function go(n){
+ settle();
+ stage=Math.max(0,Math.min(4,n));view='on';hover.on=hover.off=null;
+ if(stage>0&&stage<4)ensure();
+ if(stage>0&&stage<4)sel=stage===1?'':(path+' ').startsWith(sel+' ')||sel===''?sel:'';
+ refresh();
+}
+$('back').onclick=()=>go(stage-1);
+$('next').onclick=()=>go(stage+1);
+$('act').onclick=()=>{
+ if(stage===4)return;
+ settle();
+ if(stage===0){fresh=false;startAnim(2100,false);}
+ else if(stage<3){
+  ensure();
+  const d=(path+' ').startsWith(sel+' ')||sel===''?depth(sel):2;
+  sel=ctxOf(path,(d+1)%3);
+ }else if(fresh){applyUpdate();}
+ else startAnim(1300,true);
+ refresh();
+};
+$('play').onclick=()=>{
+ if(stage!==4)return;
+ if(burst>0)settle();
+ else playing=!playing;
+ refresh();
+};
+$('one').onclick=()=>{if(stage!==4)return;settle();startAnim(1100,true);refresh();};
+function restart(){
+ settle();init();quizPick=-1;
+ $('qOut').textContent='Pick one: both students restart and train for 60 updates.';
+ if(stage>0&&stage<4)ensure();
+}
+$('reset').onclick=()=>{restart();refresh();};
+[0,1].forEach(i=>$('v'+i).onclick=()=>{settle();video=i;restart();refresh();});
+$('speed').oninput=e=>{speed=+e.target.value;if(anim&&playing)anim.dur=1800/speed;refresh();};
+$('lr').oninput=e=>{lr=+e.target.value;refresh();};
 
-    ctx.fillStyle = '#141414';
-    ctx.font = 'bold 14px system-ui';
-    ctx.fillText(title, x + 10, y + 22);
+document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{
+ restart();quizPick=+b.dataset.q;view='off';sel='A';burst=60;
+ $('qOut').textContent='Training both students for 60 updates. Watch the “A” branch in the two trees…';
+ refresh();
+});
+function reveal(){
+ const good=video===0?0:1,w=LV[1][good],s=WORLD[video].student[1][good];
+ $('qOut').innerHTML='<b>'+(quizPick===1?'Right.':'Not quite: it repeats its old mistakes.')+'</b> After “A”, the fixed-dataset student says “'+w+'” '+
+  pc(prob('off','A')[good])+' of the time, the same as its starting '+pc(s)+', because no training sentence went there. The on-policy student went there itself, trained '+
+  stu.on.n['A']+' times, and now says it '+pc(prob('on','A')[good])+' (teacher: '+pc(T['A'][good])+
+  '). In this toy each context has its own weights; a real network shares some learning between contexts, which softens the gap but need not close it.';
+}
 
-    ctx.font = '13px system-ui';
-    for (var i = 0; i < lines.length; i++) {
-      var item = lines[i];
-      ctx.fillStyle = item.color || '#141414';
-      ctx.fillText(item.text, x + 10, y + 42 + i * 19);
-    }
-  }
+/* tree: tap to inspect */
+['on','off'].forEach(w=>{
+ const c=$(w==='on'?'cOn':'cOff');
+ const hit=e=>{
+  const r=c.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top,P=layout(r.width);
+  let best=null,bd=1e9;
+  Object.keys(P).forEach(k=>{const dx=Math.abs(P[k].x-px),dy=Math.abs(P[k].y-py);
+   if(dx<34&&dy<14&&dx+dy<bd){bd=dx+dy;best=k;}});
+  return best;
+ };
+ c.addEventListener('pointermove',e=>{const k=hit(e);if(k!==hover[w]){hover[w]=k;$(w==='on'?'rOn':'rOff').textContent=readout(w);}});
+ c.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse'){hover[w]=null;$(w==='on'?'rOn':'rOff').textContent=readout(w);}});
+ c.addEventListener('click',e=>{const k=hit(e);if(k===null)return;
+  hover[w]=k;view=w;sel=depth(k)===3?parent(k):k;refresh();});
+});
 
-  function render() {
-    var rect = canvasWrap.getBoundingClientRect();
-    var w = Math.floor(rect.width);
-    var isMobile = w < 580;
-    var h = isMobile ? 470 : 260;
-    var dpr = window.devicePixelRatio || 1;
+/* bars: drag to edit */
+const cb=$('cBars');let drag=null;
+function setBar(e){
+ const r=cb.getBoundingClientRect(),bw=r.width-BX-54;
+ const v=Math.max(.02,Math.min(.96,(e.clientX-r.left-BX)/bw));
+ const src=drag.teacher?T[drag.k]:prob(view,drag.k);
+ const rest=src.reduce((s,p,i)=>i===drag.i?s:s+p,0);
+ let p=src.map((q,i)=>i===drag.i?v:Math.max(.01,q/rest*(1-v)));
+ const s=p.reduce((a,b)=>a+b,0);p=p.map(q=>q/s);
+ if(drag.teacher)T[drag.k]=p;
+ else{
+  stu.on.z[drag.k]=p.map(Math.log);stu.off.z[drag.k]=p.map(Math.log);
+  if(!anim)fresh=false;
+ }
+ hist.on[steps]=seqLoss('on');hist.off[steps]=seqLoss('off');
+ refresh();
+}
+cb.addEventListener('pointerdown',e=>{
+ const r=cb.getBoundingClientRect(),y=e.clientY-r.top,n=LV[depth(sel)].length,gh=(BH-38)/n,i=Math.floor(y/gh);
+ if(i<0||i>=n)return;
+ drag={i:i,k:sel,teacher:stage>=1&&y>(i+.5)*gh,x:e.clientX,moved:false};
+ try{cb.setPointerCapture(e.pointerId);}catch(_){}
+ if(e.pointerType==='mouse')setBar(e);
+});
+cb.addEventListener('pointermove',e=>{
+ if(!drag)return;
+ if(!drag.moved&&Math.abs(e.clientX-drag.x)<4)return;
+ drag.moved=true;setBar(e);
+});
+cb.addEventListener('pointerup',e=>{if(drag&&!drag.moved)setBar(e);drag=null;});
+cb.addEventListener('pointercancel',()=>{drag=null;});
 
-    canvas.width = w * dpr;
-    canvas.height = h * dpr;
-    canvas.style.height = h + 'px';
-    ctx.resetTransform();
-    ctx.scale(dpr, dpr);
-    ctx.clearRect(0, 0, w, h);
+const cc=$('cCurve');
+const ch=e=>{curveHover=e.clientX-cc.getBoundingClientRect().left;dirty=true;};
+cc.addEventListener('pointermove',ch);cc.addEventListener('pointerdown',ch);
+cc.addEventListener('pointerleave',()=>{curveHover=null;dirty=true;});
+window.addEventListener('resize',()=>{dirty=true;});
 
-    var pA = (theta / 100).toFixed(2);
-    var pB = ((100 - theta) / 100).toFixed(2);
-    var isOn = (mode === 'on');
-    var isSafe = theta >= 50;
-
-    var rolloutAction = isOn ? (isSafe ? 'Dodge (Optimal)' : 'Drift (Error)') : 'Dodge (Fixed In DB)';
-    var studentP = isOn ? (isSafe ? pA : pB) : pA;
-    var teacherTarget = isOn ? (isSafe ? '0.95 (Reward)' : '0.05 (Penalty)') : '1.00 (Dataset Label)';
-    var targetNum = isOn ? (isSafe ? 0.95 : 0.05) : 1.0;
-    var loss = Math.abs(targetNum - parseFloat(studentP)).toFixed(2);
-    var grad = (targetNum >= parseFloat(studentP) ? '+' : '-') + loss;
-
-    if (isOn) {
-      if (isSafe) {
-        liveReadout.innerHTML = '<strong>On-Policy:</strong> Policy &theta;=' + theta + '% generated optimal action "Dodge". Teacher aligns parameters directly on this live success.';
-      } else {
-        liveReadout.innerHTML = '<strong>On-Policy:</strong> Model actively made an error ("Drift", P=' + pB + '). Teacher inspects that <em>exact live error</em> to compute corrective &Delta;&theta;.';
-      }
-    } else {
-      liveReadout.innerHTML = '<strong>Off-Policy:</strong> Training only supervises static pre-recorded data ("Dodge"). Model never learns from the errors it actually makes.';
-    }
-
-    if (isMobile) {
-      // VERTICAL STACK FOR PHONES (Width < 580px)
-      var boxW = w - 40;
-      var bx = 20;
-
-      // 1. Policy Box
-      drawBox(bx, 14, boxW, 82, '#f8f9fa', '#141414', '1. Current Policy π_θ', [
-        { text: 'Skill θ = ' + theta + '% | P(Dodge)=' + pA + ' | P(Drift)=' + pB, color: '#2f5bd3' },
-        { text: 'Active live parameters governing generation', color: '#555' }
-      ]);
-
-      // Arrow 1 -> 2
-      drawArrow(w / 2, 98, w / 2, 134, isOn ? '#141414' : '#777', 2);
-      ctx.font = '13px system-ui';
-      ctx.fillStyle = isOn ? '#141414' : '#777';
-      ctx.fillText(isOn ? 'Generates Live Rollout ↓' : 'Ignores Policy Rollout ↓', w / 2 + 8, 120);
-
-      // 2. Trajectory Box
-      var rollBg = isOn ? '#ffe600' : '#ececec';
-      drawBox(bx, 136, boxW, 84, rollBg, '#141414', '2. Trajectory Source', [
-        { text: (isOn ? 'Live Rollout: ' : 'Offline Static Dataset: ') + rolloutAction, color: '#141414' },
-        { text: isOn ? 'Generated directly by model\'s own weights' : 'Pre-recorded fixed log (Off-policy)', color: '#444' }
-      ]);
-
-      // Arrow 2 -> 3
-      drawArrow(w / 2, 222, w / 2, 258, '#2f5bd3', 2);
-      ctx.fillStyle = '#2f5bd3';
-      ctx.fillText('Supervise Live Step ↓', w / 2 + 8, 244);
-
-      // 3. Evaluation Box
-      drawBox(bx, 260, boxW, 94, '#f0f4ff', '#2f5bd3', '3. Teacher Evaluation & Loss', [
-        { text: 'Evaluated Pred: P=' + studentP + ' vs Target Q=' + teacherTarget },
-        { text: 'Loss |Q - P| = ' + loss + '  →  Update Δθ = ' + grad, color: '#2f5bd3' }
-      ]);
-
-      // Feedback Arrow
-      if (isOn) {
-        ctx.save();
-        ctx.strokeStyle = '#cca000';
-        ctx.fillStyle = '#cca000';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(bx + 12, 356);
-        ctx.lineTo(8, 380);
-        ctx.lineTo(8, 55);
-        ctx.lineTo(bx - 2, 55);
-        ctx.stroke();
-        drawArrow(8, 55, bx, 55, '#cca000', 3);
-        ctx.restore();
-
-        ctx.fillStyle = '#947600';
-        ctx.font = 'bold 13px system-ui';
-        ctx.save();
-        ctx.translate(14, 210);
-        ctx.rotate(-Math.PI / 2);
-        ctx.fillText('ON-POLICY FEEDBACK LOOP', 0, 0);
-        ctx.restore();
-      }
-
-    } else {
-      // HORIZONTAL LOOP FOR DESKTOP / TABLETS (Width >= 580px)
-      var pad = 16;
-      var boxW = Math.floor((w - pad * 2 - 80) / 3);
-      var boxH = 110;
-      var y = 20;
-
-      // 1. Current Policy
-      drawBox(pad, y, boxW, boxH, '#f8f9fa', '#141414', '1. Policy π_θ', [
-        { text: 'Weights θ = ' + theta + '%' },
-        { text: 'P(Dodge) = ' + pA, color: '#2f5bd3' },
-        { text: 'P(Drift)   = ' + pB, color: '#666' }
-      ]);
-
-      // Arrow 1 -> 2
-      drawArrow(pad + boxW + 4, y + 55, pad + boxW + 36, y + 55, isOn ? '#141414' : '#999', 2);
-
-      // 2. Rollout / Data
-      var rollBg = isOn ? '#ffe600' : '#efefef';
-      drawBox(pad + boxW + 40, y, boxW, boxH, rollBg, '#141414', isOn ? '2. Live Rollout' : '2. Static Log', [
-        { text: isOn ? 'Active Output:' : 'Static Sample:' },
-        { text: rolloutAction, color: '#141414' },
-        { text: isOn ? 'Sampled by π_θ' : 'Fixed offline data', color: '#555' }
-      ]);
-
-      // Arrow 2 -> 3
-      drawArrow(pad + (boxW + 40) * 2 - 36, y + 55, pad + (boxW + 40) * 2 - 4, y + 55, '#2f5bd3', 2);
-
-      // 3. Evaluation & Loss
-      drawBox(pad + (boxW + 40) * 2, y, boxW, boxH, '#f0f4ff', '#2f5bd3', '3. Loss & Gradient', [
-        { text: 'Pred P = ' + studentP },
-        { text: 'Target Q = ' + (isOn ? (isSafe ? '0.95' : '0.05') : '1.00') },
-        { text: 'Loss = ' + loss + ' (Δθ ' + grad + ')', color: '#2f5bd3' }
-      ]);
-
-      // Feedback Loop (Bottom Curve)
-      var startX = pad + (boxW + 40) * 2 + boxW / 2;
-      var endX = pad + boxW / 2;
-      var loopY = y + boxH + 50;
-
-      if (isOn) {
-        ctx.save();
-        ctx.strokeStyle = '#cca000';
-        ctx.fillStyle = '#cca000';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(startX, y + boxH + 2);
-        ctx.lineTo(startX, loopY);
-        ctx.lineTo(endX, loopY);
-        ctx.lineTo(endX, y + boxH + 12);
-        ctx.stroke();
-        drawArrow(endX, y + boxH + 16, endX, y + boxH + 2, '#cca000', 3);
-        ctx.restore();
-
-        ctx.fillStyle = '#947600';
-        ctx.font = 'bold 13px system-ui';
-        ctx.textAlign = 'center';
-        ctx.fillText('⟵ ON-POLICY FEEDBACK LOOP: Model learns from its own generated rollouts ⟵', w / 2, loopY - 8);
-        ctx.textAlign = 'start';
-      } else {
-        ctx.save();
-        ctx.strokeStyle = '#bbb';
-        ctx.lineWidth = 2;
-        ctx.setLineDash([5, 5]);
-        ctx.beginPath();
-        ctx.moveTo(startX, y + boxH + 2);
-        ctx.lineTo(startX, loopY);
-        ctx.lineTo(endX, loopY);
-        ctx.lineTo(endX, y + boxH + 12);
-        ctx.stroke();
-        ctx.restore();
-
-        ctx.fillStyle = '#888';
-        ctx.font = '13px system-ui';
-        ctx.textAlign = 'center';
-        ctx.fillText('✕ NO FEEDBACK LOOP: Supervised strictly on offline fixed records ✕', w / 2, loopY - 8);
-        ctx.textAlign = 'start';
-      }
-    }
-  }
-
-  window.addEventListener('resize', render);
-  render();
+for(let i=0;i<5;i++)$('dots').appendChild(document.createElement('i'));
+init();refresh();requestAnimationFrame(frame);
 })();
 </script>
 <script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');

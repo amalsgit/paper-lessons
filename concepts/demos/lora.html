@@ -1,376 +1,499 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>LoRA: Low-Rank Adaptation Demo</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LoRA: tune a model without touching its weights</title>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    background: #ffffff;
-    color: #141414;
-    font-family: system-ui, -apple-system, sans-serif;
-    font-size: 15px;
-    line-height: 1.4;
-    padding: 12px 14px;
-    max-width: 900px;
-    margin: 0 auto;
-  }
-  h1 { font-size: 19px; font-weight: 700; margin-bottom: 2px; }
-  .subtitle { font-size: 14px; color: #444; margin-bottom: 10px; }
-  .controls {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px 18px;
-    background: #f7f7f9;
-    padding: 10px 12px;
-    border-radius: 8px;
-    border: 1px solid #e1e4ea;
-    align-items: center;
-  }
-  .ctrl { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
-  input[type=range] { accent-color: #2f5bd3; cursor: pointer; }
-  .btn-rank {
-    background: #fff; border: 1.5px solid #2f5bd3; color: #2f5bd3;
-    padding: 3px 8px; border-radius: 4px; font-weight: 600; cursor: pointer; font-size: 13px;
-  }
-  .btn-rank.active { background: #2f5bd3; color: #fff; }
-  .val { color: #2f5bd3; font-weight: 700; min-width: 28px; }
-  .live-exp {
-    margin: 8px 0 10px;
-    padding: 8px 12px;
-    font-size: 13.5px;
-    background: #fffbe6;
-    border-left: 4px solid #ffe600;
-    border-radius: 0 4px 4px 0;
-    min-height: 36px;
-    display: flex;
-    align-items: center;
-  }
-  .canvas-wrap {
-    width: 100%;
-    background: #ffffff;
-    border: 1px solid #e1e4ea;
-    border-radius: 8px;
-    overflow: hidden;
-  }
-  canvas { display: block; width: 100%; }
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#141414;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+#app{max-width:1120px;margin:0 auto;padding:14px}
+h1{font-size:24px;line-height:1.25;margin:0 0 4px}
+p{margin:0}
+.try{color:#4a4f57;margin-bottom:12px}
+.panel{border:1px solid #e2e4e8;border-radius:14px;padding:10px;background:#fff;min-width:0}
+.nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+button{font:600 15px system-ui,sans-serif;min-height:40px;padding:6px 14px;border-radius:10px;border:1px solid #c9ccd2;background:#fff;color:#141414;cursor:pointer}
+button:hover:not(:disabled){background:#f4f5f7}
+button:disabled{opacity:.4;cursor:default}
+button.main,button.on{background:#ffe600;border-color:#d8c300}
+button.main:hover:not(:disabled),button.on:hover{background:#ffee4d}
+button:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+.dots{display:flex;gap:6px}
+.dots i{width:12px;height:12px;border-radius:50%;background:#dfe2e6;display:block}
+.dots i.on{background:#ffe600;box-shadow:0 0 0 1.5px #141414}
+#caption{background:#f6f7f9;border-left:5px solid #ffe600;border-radius:8px;padding:10px 14px;margin-bottom:12px;min-height:84px}
+#caption b{display:block}
+canvas{display:block;width:100%}
+#flow{touch-action:pan-y}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px;margin:0 0 8px}
+.legend span::before{content:"";display:inline-block;width:14px;height:14px;border-radius:3px;margin-right:6px;vertical-align:-2px;background:var(--c);border:1px solid #aeb3bb}
+#read{font-size:14px;color:#4a4f57;min-height:42px;padding-top:6px}
+#live{background:#fffbd0;border-radius:10px;padding:10px 14px;margin:10px 0}
+.controls{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-bottom:12px}
+label{font-size:14px;display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+input[type=range]{width:150px;height:28px;accent-color:#2f5bd3}
+#lower{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+#lower.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+h2{font-size:17px;margin:0 0 6px}
+.small{font-size:14px;color:#4a4f57}
+.row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:8px 0}
+#quiz{margin-top:12px;background:#f6f7f9}
+[hidden]{display:none!important}
+@media(max-width:760px){#lower.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){#app{padding:12px}h1{font-size:21px}}
 </style>
 </head>
 <body>
+<div id="app">
+<h1>LoRA: change what a layer does without touching its weights</h1>
+<p class="try">Try first: press <b>Next</b> to build the picture, or drag a blue <b>x</b> cell left or right and watch the numbers follow.</p>
 
-<h1>Low-Rank Adaptation (LoRA) Mechanism</h1>
-<div class="subtitle">Adjust input <em>x</em>, rank <em>r</em>, and scale α to observe how the frozen model and low-rank branch compute together.</div>
+<div class="nav">
+  <button id="back">Back</button>
+  <button id="next" class="main">Next</button>
+  <strong id="stepno">Step 1 of 6</strong>
+  <span class="dots" id="dots" aria-hidden="true"></span>
+</div>
+<div id="caption" aria-live="polite"></div>
+
+<div class="panel">
+  <div class="legend">
+    <span style="--c:#cfd3d9">Frozen weights</span>
+    <span style="--c:#ffe600">Trainable weights</span>
+    <span style="--c:#c3d0f3">Data flowing through</span>
+  </div>
+  <canvas id="flow" role="img" aria-label="Diagram of a layer with a frozen weight matrix W and a trainable low-rank branch made of A and B"></canvas>
+  <p id="read"></p>
+</div>
+<p id="live"></p>
 
 <div class="controls">
-  <div class="ctrl">
-    <label for="xSlider">Input x[0]:</label>
-    <input id="xSlider" type="range" min="-2.0" max="2.0" step="0.2" value="1.0">
-    <span id="xVal" class="val">1.0</span>
-  </div>
-  <div class="ctrl">
-    <label>Rank (r):</label>
-    <button class="btn-rank active" id="btnR1">r = 1</button>
-    <button class="btn-rank" id="btnR2">r = 2</button>
-  </div>
-  <div class="ctrl">
-    <label for="aSlider">Scale (α):</label>
-    <input id="aSlider" type="range" min="0.0" max="2.0" step="0.2" value="1.0">
-    <span id="aVal" class="val">1.0</span>
-  </div>
+  <button id="flowBtn">Pause flow</button>
+  <label><span id="selName">Selected</span><input id="sel" type="range" min="-5" max="5" step="0.5" value="1"><b id="selVal"></b></label>
+  <label id="scaleL">Scale (α/r)<input id="scale" type="range" min="0" max="2" step="0.25" value="1"><b id="scaleVal">1</b></label>
+  <button id="zeroB">Set B to 0</button>
+  <button id="reset">Reset this step</button>
 </div>
 
-<div class="live-exp" id="explanation"></div>
-
-<div class="canvas-wrap">
-  <canvas id="loraCanvas"></canvas>
+<div id="lower">
+  <div class="panel" id="trainP">
+    <h2>Training: only A and B move</h2>
+    <p class="small">Goal: make the learned update B·A match the update the task needs. W is never edited.</p>
+    <div class="row">
+      <button id="play" class="main">Play training</button>
+      <button id="one">One step</button>
+      <button id="restart">Restart</button>
+      <label>Speed<input id="speed" type="range" min="2" max="40" step="1" value="12"><b id="speedVal"></b></label>
+    </div>
+    <div class="row" id="opts">
+      <span class="small">Rank r:</span><button id="r1">1</button><button id="r2">2</button>
+      <span class="small">Task needs:</span><button id="t1">1 pattern</button><button id="t2">2 patterns</button>
+    </div>
+    <canvas id="train" role="img" aria-label="Learned update, needed update, and training error curve"></canvas>
+  </div>
+  <div class="panel" id="saveP">
+    <h2>What it buys at real sizes</h2>
+    <div class="row">
+      <label>Layer width d<input id="dim" type="range" min="2" max="13" step="1" value="12"><b id="dimVal"></b></label>
+      <label>Rank r<input id="rk" type="range" min="0" max="6" step="1" value="3"><b id="rkVal"></b></label>
+    </div>
+    <canvas id="save" role="img" aria-label="Areas comparing the number of trainable values in full fine-tuning and LoRA"></canvas>
+    <p id="saveTxt" class="small"></p>
+    <div class="panel" id="quiz">
+      <h2>Predict, then reveal</h2>
+      <p>A new task needs an update built from <b>two</b> independent patterns. We train a <b>rank-1</b> LoRA on it. What happens to the error?</p>
+      <div class="row">
+        <button data-a="zero">It falls to 0</button>
+        <button data-a="stuck">It improves, then gets stuck</button>
+        <button data-a="none">It never improves</button>
+      </div>
+      <p id="quizOut" aria-live="polite"></p>
+    </div>
+  </div>
+</div>
 </div>
 
 <script>
-(function() {
-  const canvas = document.getElementById('loraCanvas');
-  const ctx = canvas.getContext('2d');
-  const xSlider = document.getElementById('xSlider');
-  const aSlider = document.getElementById('aSlider');
-  const xVal = document.getElementById('xVal');
-  const aVal = document.getElementById('aVal');
-  const btnR1 = document.getElementById('btnR1');
-  const btnR2 = document.getElementById('btnR2');
-  const explanation = document.getElementById('explanation');
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const N=6, MAX=120;
+const W=[[1,1,1,1],[2,1,0,4],[1,2,3,4],[0,4,4,5]];
+const LA=[[1,0,1,0]], LB=[[0],[1],[0],[1]];
+const INIT=[[0.4,-0.2,0.3,0.1],[0.1,0.4,-0.1,-0.3]];
+const TASK={
+  one:[[0,0,0,0],[1,0,1,0],[0,0,0,0],[1,0,1,0]],
+  two:[[0,1,0,-1],[1,0,1,0],[0,0,0,0],[1,0,1,0]]
+};
+const copy=m=>m.map(r=>r.slice());
+const zeros=(a,b)=>Array.from({length:a},()=>Array(b).fill(0));
+const mul=(P,Q)=>P.map(r=>Q[0].map((_,j)=>r.reduce((s,v,k)=>s+v*Q[k][j],0)));
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const ease=t=>t*t*(3-2*t);
+function fmt(v){let n=Math.round(v*10)/10;if(Math.abs(n)>=100)n=Math.round(n);return String(n===0?0:n);}
+function f2(v){const n=Math.round(v*100)/100;return String(n===0?0:n);}
+const vec=m=>"["+m.map(r=>fmt(r[0])).join(", ")+"]";
 
-  let rank = 1;
-  const W0 = [
-    [0.6, -0.3, 0.2],
-    [0.2, 0.7, -0.5],
-    [-0.4, 0.3, 0.8]
-  ];
-  const A_data = [
-    [0.8, -0.5, 0.4],
-    [-0.4, 0.6, 0.5]
-  ];
-  const B_data = [
-    [0.9, -0.3],
-    [-0.5, 0.7],
-    [0.6, 0.4]
-  ];
+const calm=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
+let stage=1, stageAnim=1, rank=1, scale=1, task="one";
+let x=[[1],[2],[3],[4]], A=copy(LA), B=copy(LB);
+let runs={}, playing=false, acc=0, tween=null, pending=null;
+let flowing=!calm, flowT=0, dirty=true, last=0;
+let sel={k:"x",i:0,j:0}, hover=null, drag=null, blocks=[];
 
-  function drawRoundRect(c, x, y, w, h, r, fill, stroke, strokeW) {
-    c.beginPath();
-    c.moveTo(x + r, y);
-    c.lineTo(x + w - r, y);
-    c.quadraticCurveTo(x + w, y, x + w, y + r);
-    c.lineTo(x + w, y + h - r);
-    c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-    c.lineTo(x + r, y + h);
-    c.quadraticCurveTo(x, y + h, x, y + h - r);
-    c.lineTo(x, y + r);
-    c.quadraticCurveTo(x, y, x + r, y);
-    c.closePath();
-    if (fill) { c.fillStyle = fill; c.fill(); }
-    if (stroke) { c.lineWidth = strokeW || 1.5; c.strokeStyle = stroke; c.stroke(); }
+/* ---------- the actual maths ---------- */
+function calc(){
+  const Wx=mul(W,x), z=mul(A,x), corr=mul(B,z).map(r=>[r[0]*scale]);
+  return {x:x,W:W,A:A,B:B,Wx:Wx,z:z,corr:corr,out:Wx.map((r,i)=>[r[0]+corr[i][0]])};
+}
+const delta=()=>mul(B,A).map(r=>r.map(v=>v*scale));
+function loss(){const D=delta(),T=TASK[task];let s=0;D.forEach((r,i)=>r.forEach((v,j)=>{s+=(v-T[i][j])**2;}));return s/16;}
+function startRun(){tween=null;acc=0;A=copy(INIT.slice(0,rank));B=zeros(4,rank);runs[rank]=[loss()];}
+function trainStep(){
+  tween=null;
+  const D=delta(),T=TASK[task],E=D.map((r,i)=>r.map((v,j)=>v-T[i][j]));
+  let n=1e-6;A.forEach(r=>r.forEach(v=>n+=v*v));B.forEach(r=>r.forEach(v=>n+=v*v));
+  const lr=Math.min(0.1,0.5/(scale*scale*n+1e-6));
+  const At=A[0].map((_,j)=>A.map(r=>r[j])), Bt=B[0].map((_,j)=>B.map(r=>r[j]));
+  const gB=mul(E,At), gA=mul(Bt,E);
+  A=A.map((r,i)=>r.map((v,j)=>v-lr*scale*gA[i][j]));
+  B=B.map((r,i)=>r.map((v,j)=>v-lr*scale*gB[i][j]));
+  runs[rank].push(loss());
+  if(runs[rank].length>MAX){playing=false;finishQuiz();}
+}
+function syncRun(){const h=runs[rank];if(h)h[h.length-1]=loss();}
+function tweenTo(a,b){
+  const pad=(m,like)=>like.map((r,i)=>r.map((_,j)=>(m[i]&&m[i][j])||0));
+  tween={t:0,a0:pad(A,a),b0:pad(B,b),a1:copy(a),b1:copy(b)};
+  A=copy(tween.a0);B=copy(tween.b0);
+}
+
+/* ---------- canvas helpers ---------- */
+function fit(cv,h){
+  const w=cv.clientWidth||300,d=window.devicePixelRatio||1,pw=Math.round(w*d),ph=Math.round(h*d);
+  if(cv.width!==pw||cv.height!==ph){cv.width=pw;cv.height=ph;cv.style.height=h+"px";}
+  const c=cv.getContext("2d");c.setTransform(d,0,0,d,0,0);c.clearRect(0,0,w,h);return c;
+}
+function text(c,s,X,Y,o){
+  o=o||{};c.font=(o.b?"700 ":"")+(o.z||13)+"px system-ui, sans-serif";c.fillStyle=o.c||"#141414";c.textBaseline="middle";
+  let a=o.a||"center";
+  if(o.w&&a==="center"){const m=c.measureText(s).width/2;X=clamp(X,m+1,Math.max(m+1,o.w-m-1));}
+  c.textAlign=a;c.fillText(s,X,Y);
+}
+function rr(c,X,Y,w,h,r){r=Math.min(r,w/2,h/2);c.beginPath();c.moveTo(X+r,Y);c.arcTo(X+w,Y,X+w,Y+h,r);c.arcTo(X+w,Y+h,X,Y+h,r);c.arcTo(X,Y+h,X,Y,r);c.arcTo(X,Y,X+w,Y,r);c.closePath();}
+function colour(k,v){
+  const m=Math.abs(v);
+  if(k==="W")return "rgba(90,98,110,"+(0.1+0.3*Math.min(1,m/5))+")";
+  if(k==="A"||k==="B")return "rgba(255,230,0,"+(0.14+0.86*Math.min(1,m/1.5))+")";
+  return "rgba(47,91,211,"+(0.06+0.28*Math.min(1,m/(k==="x"?5:44)))+")";
+}
+function related(k,i){
+  if(!hover)return false;const h=hover;
+  if(h.k==="Wx")return k==="x"||(k==="W"&&i===h.i);
+  if(h.k==="z")return k==="x"||(k==="A"&&i===h.i);
+  if(h.k==="corr")return k==="z"||(k==="B"&&i===h.i);
+  if(h.k==="out")return (k==="Wx"||k==="corr")&&i===h.i;
+  return false;
+}
+function arrow(c,a){
+  const ang=Math.atan2(a.y2-a.y1,a.x2-a.x1);
+  c.strokeStyle="#8b929c";c.fillStyle="#8b929c";c.lineWidth=2;
+  c.beginPath();c.moveTo(a.x1,a.y1);c.lineTo(a.x2-6*Math.cos(ang),a.y2-6*Math.sin(ang));c.stroke();
+  c.beginPath();c.moveTo(a.x2,a.y2);
+  c.lineTo(a.x2-9*Math.cos(ang-0.45),a.y2-9*Math.sin(ang-0.45));
+  c.lineTo(a.x2-9*Math.cos(ang+0.45),a.y2-9*Math.sin(ang+0.45));c.fill();
+}
+const LAB=()=>({
+  x:["x","input"],W:["W","4×4 · frozen"],Wx:["W·x","without LoRA"],
+  A:["A",rank+"×4 · trainable"],z:["A·x","squeezed"],B:["B","4×"+rank+" · trainable"],
+  corr:["B·(A·x)×"+f2(scale),"correction"],out:["output","with LoRA"]
+});
+const MIN={x:1,W:1,Wx:1,A:2,B:2,z:3,corr:3,out:4};
+const HALO={1:["W"],2:["A","B"],3:["z","corr"],4:["out"],5:["A","B"],6:[]};
+
+function layout(w){
+  const bl=[],ar=[],titles=[];let cell,h,plus=null;
+  const add=(k,X,Y,min)=>{bl.push({k:k,x:X,y:Y,min:min||MIN[k]});};
+  const link=(x1,y1,x2,y2,p,min)=>ar.push({x1:x1,y1:y1,x2:x2,y2:y2,p:p,min:min});
+  if(w>=560){
+    cell=Math.min(42,Math.floor((w-30)/17));
+    const c=cell,g=(w-12-10*c)/6,X0=6,xA=X0+c+g,xz=xA+4*c+g,xB=xz+c+g,xC=xB+2*c+g,xF=xC+c+2*g;
+    const y1=44,y2=y1+4*c+62,m1=y1+2*c,m2=y2+2*c,mid=(m1+m2)/2,off=2*c-rank*c/2,bx=xB+(2-rank)*c/2;
+    h=stage===1?Math.max(y1+4*c+12,mid+2*c+12):y2+4*c+10;
+    add("x",X0,mid-2*c);add("W",xA,y1);add("Wx",xC,y1);
+    add("A",xA,y2+off);add("z",xz,y2+off);add("B",bx,y2);add("corr",xC,y2);add("out",xF,mid-2*c);
+    link(X0+c+4,mid-10,xA-5,m1,0,1);link(xA+4*c+4,m1,xC-5,m1,1,1);
+    link(X0+c+4,mid+10,xA-5,m2,0,2);link(xA+4*c+4,m2,xz-5,m2,1,3);
+    link(xz+c+4,m2,bx-5,m2,2,3);link(bx+rank*c+4,m2,xC-5,m2,3,3);
+    const px=xC+c+g*0.95;plus={x:px,y:mid,min:4};
+    link(xC+c+4,m1,px-9,mid-14,4,4);link(xC+c+4,m2,px-9,mid+14,4,4);link(px+16,mid,xF-5,mid,5,4);
+    titles.push({s:"frozen path",x:(xA+4*c+xC)/2,y:m1-16,min:1,a:"center"});
+  }else{
+    cell=Math.min(42,Math.floor((w-70)/6));
+    const c=cell,g=(w-6-6*c)/2,rowH=4*c+74,L=3,R=w-3-c;
+    const top=n=>n*rowH+60,mid=n=>top(n)+2*c,off=2*c-rank*c/2;
+    ["1. Frozen path: W·x","2. Squeeze through A: A·x","3. Expand through B","4. Add the two results"].forEach((s,i)=>
+      titles.push({s:s,x:2,y:i*rowH+11,min:[1,2,2,4][i],a:"left",b:true}));
+    add("x",L,top(0));add("W",L+c+g,top(0));add("Wx",R,top(0));
+    link(L+c+3,mid(0),L+c+g-3,mid(0),0,1);link(L+5*c+g+3,mid(0),R-3,mid(0),1,1);
+    add("x",L,top(1),2);add("A",L+c+g,top(1)+off);add("z",R,top(1)+off);
+    link(L+c+3,mid(1),L+c+g-3,mid(1),0,2);link(L+5*c+g+3,mid(1),R-3,mid(1),1,3);
+    const bx=w/2-rank*c/2;
+    add("z",L,top(2)+off);add("B",bx,top(2));add("corr",R,top(2));
+    link(L+c+3,mid(2),bx-4,mid(2),2,3);link(bx+rank*c+4,mid(2),R-3,mid(2),3,3);
+    const cx=w/2-c/2;
+    add("Wx",L,top(3),4);add("corr",cx,top(3),4);add("out",R,top(3));
+    plus={x:(L+c+cx)/2,y:mid(3),min:4};
+    link(cx+c+4,mid(3),R-3,mid(3),5,4);
+    h=(stage===1?1:stage<4?3:4)*rowH;
   }
-
-  function drawArrow(c, fromX, fromY, toX, toY, color) {
-    const headlen = 7;
-    const angle = Math.atan2(toY - fromY, toX - fromX);
-    c.beginPath();
-    c.moveTo(fromX, fromY);
-    c.lineTo(toX, toY);
-    c.strokeStyle = color || '#888';
-    c.lineWidth = 1.5;
-    c.stroke();
-    c.beginPath();
-    c.moveTo(toX, toY);
-    c.lineTo(toX - headlen * Math.cos(angle - Math.PI / 6), toY - headlen * Math.sin(angle - Math.PI / 6));
-    c.lineTo(toX - headlen * Math.cos(angle + Math.PI / 6), toY - headlen * Math.sin(angle + Math.PI / 6));
-    c.fillStyle = color || '#888';
-    c.fill();
-  }
-
-  function render() {
-    const x0 = parseFloat(xSlider.value);
-    const alpha = parseFloat(aSlider.value);
-    xVal.textContent = x0.toFixed(1);
-    aVal.textContent = alpha.toFixed(1);
-
-    const xVec = [x0, 0.5, -0.6];
-    const h0 = [0, 0, 0];
-    for (let i = 0; i < 3; i++) {
-      h0[i] = W0[i][0] * xVec[0] + W0[i][1] * xVec[1] + W0[i][2] * xVec[2];
-    }
-
-    const z = new Array(rank).fill(0);
-    for (let r = 0; r < rank; r++) {
-      z[r] = A_data[r][0] * xVec[0] + A_data[r][1] * xVec[1] + A_data[r][2] * xVec[2];
-    }
-
-    const delta = [0, 0, 0];
-    for (let i = 0; i < 3; i++) {
-      let sum = 0;
-      for (let r = 0; r < rank; r++) sum += B_data[i][r] * z[r];
-      delta[i] = sum * alpha;
-    }
-    const yVec = [h0[0] + delta[0], h0[1] + delta[1], h0[2] + delta[2]];
-
-    if (alpha === 0) {
-      explanation.textContent = "LoRA scale α is 0: adapter has no effect; output y equals the frozen base model.";
-    } else {
-      const pCount = rank * 3 + 3 * rank;
-      const savings = Math.round((1 - pCount / 9) * 100);
-      explanation.textContent = `Input projected down to rank r=${rank} bottleneck (${rank} number${rank>1?'s':''}), then back up. Trainable params: ${pCount} vs 9 base weights (${savings >= 0 ? savings + '% fewer' : 'higher here, but 99% fewer in LLMs'}).`;
-    }
-
-    const rect = canvas.getBoundingClientRect();
-    const isMobile = rect.width < 580;
-    const canvasH = isMobile ? 440 : 330;
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = rect.width * dpr;
-    canvas.height = canvasH * dpr;
-    canvas.style.height = canvasH + 'px';
-    ctx.resetTransform();
-    ctx.scale(dpr, dpr);
-
-    const w = rect.width;
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, w, canvasH);
-
-    ctx.font = '13px system-ui';
-    ctx.textAlign = 'center';
-
-    if (!isMobile) {
-      // Horizontal flow
-      // 1. Input Box
-      const inX = 14, inY = 120, inW = 86, inH = 90;
-      drawRoundRect(ctx, inX, inY, inW, inH, 6, '#f9fafb', '#141414', 1.5);
-      ctx.fillStyle = '#141414';
-      ctx.fillText('Input x (3×1)', inX + inW / 2, inY + 18);
-      ctx.font = '13px monospace';
-      ctx.fillText(`[ ${xVec[0].toFixed(1)} ]`, inX + inW / 2, inY + 40);
-      ctx.fillText(`[ ${xVec[1].toFixed(1)} ]`, inX + inW / 2, inY + 58);
-      ctx.fillText(`[ ${xVec[2].toFixed(1)} ]`, inX + inW / 2, inY + 76);
-
-      // Top Branch: Frozen W0
-      const w0X = 160, w0Y = 32, w0W = 220, w0H = 100;
-      drawRoundRect(ctx, w0X, w0Y, w0W, w0H, 6, '#f0f4ff', '#2f5bd3', 2);
-      ctx.font = 'bold 13px system-ui';
-      ctx.fillStyle = '#2f5bd3';
-      ctx.fillText('FROZEN BASE WEIGHTS (W₀: 3×3)', w0X + w0W / 2, w0Y + 18);
-      ctx.font = '13px system-ui';
-      ctx.fillStyle = '#555';
-      ctx.fillText('9 params locked · No gradient', w0X + w0W / 2, w0Y + 36);
-      ctx.font = '13px monospace';
-      ctx.fillStyle = '#141414';
-      ctx.fillText(`Output h₀ = [${h0.map(v => v.toFixed(2)).join(', ')}]`, w0X + w0W / 2, w0Y + 72);
-
-      // Bottom Branch: LoRA
-      const loraX = 140, loraY = 175, loraW = 440, loraH = 135;
-      drawRoundRect(ctx, loraX, loraY, loraW, loraH, 6, '#fffdf0', '#d4a600', 1.5);
-      ctx.font = 'bold 13px system-ui';
-      ctx.fillStyle = '#856404';
-      ctx.fillText(`TRAINABLE LoRA BRANCH (r = ${rank})`, loraX + loraW / 2, loraY + 18);
-
-      // Sub-box A (Down-projection)
-      const aX = loraX + 14, aY = loraY + 30, aW = 100, aH = 88;
-      drawRoundRect(ctx, aX, aY, aW, aH, 4, '#fff', '#c49700', 1);
-      ctx.fillStyle = '#141414';
-      ctx.fillText(`Matrix A (${rank}×3)`, aX + aW / 2, aY + 18);
-      ctx.font = '13px system-ui';
-      ctx.fillStyle = '#666';
-      ctx.fillText('Down-project', aX + aW / 2, aY + 36);
-      ctx.fillText(`${rank * 3} params`, aX + aW / 2, aY + 56);
-
-      // Bottleneck vector z
-      const zX = loraX + 140, zY = loraY + 36, zW = 68, zH = 76;
-      drawRoundRect(ctx, zX, zY, zW, zH, 4, '#ffe600', '#141414', 1.5);
-      ctx.font = 'bold 13px system-ui';
-      ctx.fillStyle = '#141414';
-      ctx.fillText(`z (${rank}×1)`, zX + zW / 2, zY + 18);
-      ctx.font = '13px monospace';
-      ctx.fillText(z[0].toFixed(2), zX + zW / 2, zY + 40);
-      if (rank === 2) ctx.fillText(z[1].toFixed(2), zX + zW / 2, zY + 58);
-
-      // Sub-box B (Up-projection)
-      const bX = loraX + 234, bY = loraY + 30, bW = 100, bH = 88;
-      drawRoundRect(ctx, bX, bY, bW, bH, 4, '#fff', '#c49700', 1);
-      ctx.font = '13px system-ui';
-      ctx.fillStyle = '#141414';
-      ctx.fillText(`Matrix B (3×${rank})`, bX + bW / 2, bY + 18);
-      ctx.fillStyle = '#666';
-      ctx.fillText('Up-project', bX + bW / 2, bY + 36);
-      ctx.fillText(`${3 * rank} params`, bX + bW / 2, bY + 56);
-
-      // Delta Vector box
-      const dX = loraX + 358, dY = loraY + 30, dW = 72, dH = 88;
-      drawRoundRect(ctx, dX, dY, dW, dH, 4, '#fff9db', '#ffe600', 1.5);
-      ctx.fillStyle = '#141414';
-      ctx.fillText('Δh = α·Bz', dX + dW / 2, dY + 18);
-      ctx.font = '13px monospace';
-      ctx.fillText(delta[0].toFixed(2), dX + dW / 2, dY + 38);
-      ctx.fillText(delta[1].toFixed(2), dX + dW / 2, dY + 56);
-      ctx.fillText(delta[2].toFixed(2), dX + dW / 2, dY + 74);
-
-      // Connectors in LoRA branch
-      drawArrow(ctx, aX + aW, aY + 44, zX, zY + 38, '#c49700');
-      drawArrow(ctx, zX + zW, zY + 38, bX, bY + 44, '#c49700');
-      drawArrow(ctx, bX + bW, bY + 44, dX, dY + 44, '#c49700');
-
-      // Addition node + output
-      const sumX = 635, sumY = 165, sumR = 17;
-      ctx.beginPath();
-      ctx.arc(sumX, sumY, sumR, 0, Math.PI * 2);
-      ctx.fillStyle = '#ffffff';
-      ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = '#141414';
-      ctx.stroke();
-      ctx.font = 'bold 18px system-ui';
-      ctx.fillStyle = '#141414';
-      ctx.fillText('+', sumX, sumY + 6);
-
-      // Main routing arrows
-      drawArrow(ctx, inX + inW, inY + 25, w0X, w0Y + 50, '#2f5bd3');
-      drawArrow(ctx, inX + inW, inY + 65, loraX, loraY + 60, '#c49700');
-      drawArrow(ctx, w0X + w0W, w0Y + 50, sumX - 5, sumY - 18, '#2f5bd3');
-      drawArrow(ctx, loraX + loraW, loraY + 60, sumX - 5, sumY + 18, '#c49700');
-
-      // Final Output Box
-      const outX = 680, outY = 115, outW = 100, outH = 100;
-      drawRoundRect(ctx, outX, outY, outW, outH, 6, '#eef2ff', '#2f5bd3', 2);
-      drawArrow(ctx, sumX + sumR, sumY, outX, outY + 50, '#141414');
-      ctx.font = 'bold 13px system-ui';
-      ctx.fillStyle = '#141414';
-      ctx.fillText('Output y (3×1)', outX + outW / 2, outY + 20);
-      ctx.font = '13px monospace';
-      ctx.fillText(`[ ${yVec[0].toFixed(2)} ]`, outX + outW / 2, outY + 44);
-      ctx.fillText(`[ ${yVec[1].toFixed(2)} ]`, outX + outW / 2, outY + 64);
-      ctx.fillText(`[ ${yVec[2].toFixed(2)} ]`, outX + outW / 2, outY + 84);
-
-    } else {
-      // Mobile stacked layout
-      const boxW = w - 24;
-      // 1. Input banner
-      drawRoundRect(ctx, 12, 10, boxW, 46, 6, '#f9fafb', '#141414', 1);
-      ctx.fillStyle = '#141414';
-      ctx.fillText(`Input x: [${xVec.map(v => v.toFixed(1)).join(', ')}]`, w / 2, 36);
-
-      // 2. Frozen W0
-      drawRoundRect(ctx, 12, 68, boxW, 80, 6, '#f0f4ff', '#2f5bd3', 1.5);
-      ctx.font = 'bold 13px system-ui';
-      ctx.fillStyle = '#2f5bd3';
-      ctx.fillText('1. FROZEN BASE MODEL (W₀: 3×3)', w / 2, 88);
-      ctx.font = '13px monospace';
-      ctx.fillStyle = '#141414';
-      ctx.fillText(`h₀ = W₀·x = [${h0.map(v => v.toFixed(2)).join(', ')}]`, w / 2, 114);
-      ctx.font = '13px system-ui';
-      ctx.fillStyle = '#555';
-      ctx.fillText('9 parameters locked', w / 2, 134);
-
-      // 3. Trainable LoRA
-      drawRoundRect(ctx, 12, 160, boxW, 140, 6, '#fffdf0', '#d4a600', 1.5);
-      ctx.font = 'bold 13px system-ui';
-      ctx.fillStyle = '#856404';
-      ctx.fillText(`2. TRAINABLE LoRA BRANCH (Rank r = ${rank})`, w / 2, 180);
-
-      // Bottleneck pill
-      drawRoundRect(ctx, w / 2 - 80, 194, 160, 42, 6, '#ffe600', '#141414', 1.5);
-      ctx.font = 'bold 13px system-ui';
-      ctx.fillStyle = '#141414';
-      ctx.fillText(`Bottleneck z: [${z.map(v => v.toFixed(2)).join(', ')}]`, w / 2, 218);
-
-      ctx.font = '13px monospace';
-      ctx.fillText(`Δh = α·(B·z) = [${delta.map(v => v.toFixed(2)).join(', ')}]`, w / 2, 260);
-      ctx.font = '13px system-ui';
-      ctx.fillStyle = '#555';
-      ctx.fillText(`Trainable: A(${rank}×3) + B(3×${rank}) = ${rank * 6} params`, w / 2, 284);
-
-      // 4. Combined Result
-      drawRoundRect(ctx, 12, 314, boxW, 90, 6, '#eef2ff', '#2f5bd3', 2);
-      ctx.font = 'bold 14px system-ui';
-      ctx.fillStyle = '#141414';
-      ctx.fillText('COMBINED OUTPUT: y = h₀ + Δh', w / 2, 338);
-      ctx.font = 'bold 14px monospace';
-      ctx.fillStyle = '#2f5bd3';
-      ctx.fillText(`[ ${yVec.map(v => v.toFixed(2)).join(', ')} ]`, w / 2, 372);
-    }
-  }
-
-  btnR1.addEventListener('click', () => {
-    rank = 1;
-    btnR1.classList.add('active');
-    btnR2.classList.remove('active');
-    render();
+  return {bl:bl,ar:ar,titles:titles,plus:plus,cell:cell,h:h};
+}
+function drawFlow(){
+  const cv=$("flow"),w=cv.clientWidth||300,L=layout(w),c=fit(cv,L.h),V=calc(),lab=LAB(),s=L.cell;
+  const al=min=>ease(clamp(stageAnim-min+1,0,1));
+  blocks=[];
+  L.titles.forEach(t=>{c.globalAlpha=al(t.min);text(c,t.s,t.x,t.y,{a:t.a,b:t.b,z:t.b?14:13,c:t.b?"#141414":"#4a4f57"});});
+  L.ar.forEach(a=>{c.globalAlpha=al(a.min);if(c.globalAlpha>0.01)arrow(c,a);});
+  if(L.plus){c.globalAlpha=al(4);const p=L.plus;c.fillStyle="#fff";c.strokeStyle="#141414";c.lineWidth=2;c.beginPath();c.arc(p.x,p.y,13,0,7);c.fill();c.stroke();text(c,"+",p.x,p.y,{z:20,b:true});}
+  L.bl.forEach(b=>{
+    const a=al(b.min);if(a<0.01)return;c.globalAlpha=a;
+    const M=V[b.k],R=M.length,C=M[0].length,bw=C*s,bh=R*s;
+    if(HALO[stage].includes(b.k)){c.strokeStyle="#ffe600";c.lineWidth=6;rr(c,b.x-3,b.y-3,bw+6,bh+6,6);c.stroke();}
+    M.forEach((row,i)=>row.forEach((v,j)=>{
+      const X=b.x+j*s,Y=b.y+i*s;
+      c.fillStyle="#fff";c.fillRect(X,Y,s,s);c.fillStyle=colour(b.k,v);c.fillRect(X,Y,s,s);
+      c.strokeStyle="#aeb3bb";c.lineWidth=1;c.strokeRect(X+0.5,Y+0.5,s-1,s-1);
+      text(c,fmt(v),X+s/2,Y+s/2+1,{z:s>=40?15:13});
+    }));
+    M.forEach((row,i)=>row.forEach((v,j)=>{
+      const X=b.x+j*s,Y=b.y+i*s;
+      if(b.k==="out"&&Math.abs(V.corr[i][0])>0.05){c.strokeStyle="#ffe600";c.lineWidth=4;c.strokeRect(X+3,Y+3,s-6,s-6);}
+      if(related(b.k,i)){c.strokeStyle="#2f5bd3";c.lineWidth=2;c.strokeRect(X+2,Y+2,s-4,s-4);}
+      if(sel.k===b.k&&sel.i===i&&sel.j===j){c.strokeStyle="#141414";c.lineWidth=2.5;c.strokeRect(X+1.5,Y+1.5,s-3,s-3);}
+    }));
+    text(c,lab[b.k][0],b.x+bw/2,b.y-29,{z:14,b:true,w:w});
+    text(c,lab[b.k][1],b.x+bw/2,b.y-13,{c:"#4a4f57",w:w});
+    if(stage>=b.min)blocks.push({k:b.k,x:b.x,y:b.y,r:R,c:C,s:s});
   });
-  btnR2.addEventListener('click', () => {
-    rank = 2;
-    btnR2.classList.add('active');
-    btnR1.classList.remove('active');
-    render();
+  const ph=Math.floor(flowT),fr=ease(flowT-ph);
+  L.ar.forEach(a=>{if(a.p!==ph||stage<a.min)return;c.globalAlpha=1;
+    c.fillStyle=a.min===1?"#2f5bd3":"#ffe600";c.strokeStyle="#141414";c.lineWidth=1.5;
+    c.beginPath();c.arc(a.x1+(a.x2-a.x1)*fr,a.y1+(a.y2-a.y1)*fr,6,0,7);c.fill();c.stroke();});
+  c.globalAlpha=1;
+}
+function drawTrain(){
+  const cv=$("train"),w=cv.clientWidth||300,side=w>=700;
+  const s=Math.min(36,Math.floor(((side?w*0.48:w)-24)/8)),gridH=4*s+46;
+  const c=fit(cv,side?Math.max(gridH,230):gridH+220);
+  const grid=(M,X,t1,t2,k)=>{
+    text(c,t1,X,10,{a:"left",b:true,z:14});text(c,t2,X,28,{a:"left",c:"#4a4f57"});
+    M.forEach((r,i)=>r.forEach((v,j)=>{const x0=X+j*s,y0=42+i*s;
+      c.fillStyle=k?colour("A",v):"rgba(47,91,211,"+(0.05+0.3*Math.min(1,Math.abs(v)))+")";c.fillRect(x0,y0,s,s);
+      c.strokeStyle="#aeb3bb";c.lineWidth=1;c.strokeRect(x0+0.5,y0+0.5,s-1,s-1);
+      text(c,Math.abs(v)>=9.95?String(Math.round(v)):fmt(v),x0+s/2,y0+s/2+1);}));
+  };
+  grid(delta(),2,"B·A learned","scaled, "+(8*rank)+" values",true);
+  grid(TASK[task],2+4*s+18,"Needed","by this task",false);
+  const ox=(side?8*s+60:0)+42,oy=side?26:gridH+30,cw=w-ox-10,ch=side?152:142;
+  const all=[].concat(runs[1]||[],runs[2]||[]);const top=Math.max(0.05,...all)*1.08;
+  text(c,"Error (average squared)",ox-40,oy-16,{a:"left",b:true,z:14});
+  c.strokeStyle="#8b929c";c.lineWidth=1.5;c.beginPath();c.moveTo(ox,oy);c.lineTo(ox,oy+ch);c.lineTo(ox+cw,oy+ch);c.stroke();
+  text(c,"0",ox-6,oy+ch,{a:"right",c:"#4a4f57"});text(c,top>=10?String(Math.round(top)):top.toFixed(2),ox-6,oy+7,{a:"right",c:"#4a4f57"});
+  text(c,"0",ox,oy+ch+14,{c:"#4a4f57"});text(c,String(MAX),ox+cw-8,oy+ch+14,{c:"#4a4f57"});
+  text(c,"training step",ox+cw/2,oy+ch+14,{c:"#4a4f57"});
+  let n=0;
+  [1,2].forEach(r=>{const h=runs[r];if(!h)return;const col=r===1?"#e4572e":"#2f5bd3";
+    const px=i=>ox+cw*i/MAX,py=v=>oy+ch-ch*v/top;
+    c.strokeStyle=col;c.lineWidth=3;c.beginPath();h.forEach((v,i)=>i?c.lineTo(px(i),py(v)):c.moveTo(px(i),py(v)));c.stroke();
+    c.fillStyle=col;c.beginPath();c.arc(px(h.length-1),py(h[h.length-1]),5,0,7);c.fill();
+    const ly=oy+12+n*20,s1="rank "+r+": "+h[h.length-1].toFixed(3);n++;
+    text(c,s1,ox+cw,ly,{a:"right",b:true,z:14});const tw=c.measureText(s1).width;
+    c.fillStyle=col;c.fillRect(ox+cw-tw-24,ly-2,16,4);
   });
-  xSlider.addEventListener('input', render);
-  aSlider.addEventListener('input', render);
-  window.addEventListener('resize', render);
+  if(!n)text(c,"Press Play training",ox+cw/2,oy+ch/2,{z:15,c:"#4a4f57"});
+}
+function drawSave(){
+  const d=2**+$("dim").value,r=Math.min(2**+$("rk").value,d/2),cv=$("save"),w=cv.clientWidth||300;
+  const S=Math.min(140,(w-34)/2.5),c=fit(cv,S+70),th=Math.max(2,S*r/d),x0=2,x1=S+28;
+  c.fillStyle="#e4572e";c.fillRect(x0,4,S,S);
+  c.fillStyle="#ffe600";c.strokeStyle="#141414";c.lineWidth=1;
+  [[x1,4,th,S],[x1+th+6,4,S,th]].forEach(q=>{c.fillRect(...q);c.strokeRect(...q);});
+  text(c,"Full fine-tuning",x0,S+20,{a:"left",b:true});text(c,"W: "+d+"×"+d,x0,S+39,{a:"left"});
+  text(c,"LoRA",x1,S+20,{a:"left",b:true});text(c,"B: "+d+"×"+r,x1,S+39,{a:"left"});text(c,"A: "+r+"×"+d,x1,S+57,{a:"left"});
+  const full=d*d,lo=2*d*r,p=100*lo/full,F=n=>n.toLocaleString("en-US");
+  $("dimVal").textContent=d;$("rkVal").textContent=r;
+  $("saveTxt").textContent="Numbers to train: "+F(full)+" (full) vs "+F(lo)+" (LoRA). That is "+(p<1?p.toFixed(2):p.toFixed(p%1?1:0))+"%"+
+    (lo<full?", or "+F(full/lo)+"× fewer.":", so there is no saving: LoRA pays off when r is much smaller than d.")+
+    (S*r/d<2?" The yellow strips are drawn thicker than true scale so you can see them.":"");
+}
 
-  render();
+/* ---------- words ---------- */
+const CAP=[
+ ["Start with a frozen layer","A trained layer multiplies its input x by a weight matrix W. We lock W: its 16 numbers hold what the model already knows, so training will never change them. This is the printed textbook."],
+ ["Attach a small trainable branch","Beside W we add two skinny matrices, A and B. B starts at all zeros, so their product B·A is zero and the layer behaves exactly as before. They are blank sticky notes on the page."],
+ ["Squeeze, then expand","Here B has been given the lesson's learned values. A squeezes the four inputs into one number, and B spreads that number back over four outputs. That narrow middle is the rank, here r = 1."],
+ ["Add the correction","The output is the frozen result plus the scaled correction. Cells with a yellow outline were changed by LoRA. Set the scale to 0 and the original layer comes straight back."],
+ ["Train only the sticky notes","Press Play training. Each step nudges A and B to shrink the error, while W stays still. A and B can settle on different values from the lesson's and still give the same product B·A."],
+ ["The whole mechanism, all yours","Edit x, A, B or the scale, and retrain with a different rank or task. Rank limits how many independent patterns an update can hold. At real layer sizes, a small rank saves an enormous number of trainable values."]
+];
+function describe(){
+  if(!hover)return "Point at or tap any cell to see how its value is computed. Drag x, A or B cells sideways to change them.";
+  const V=calc(),h=hover,i=h.i,j=h.j;if(!V[h.k]||!V[h.k][i]||V[h.k][i][j]===undefined)return "";
+  const v=V[h.k][i][j],p=n=>n<0?"("+f2(n)+")":f2(n);
+  const sum=(M,q)=>M[i].map((a,k)=>p(a)+"×"+p(q[k][0])).join(" + ");
+  switch(h.k){
+    case "x":return "x, entry "+(i+1)+" = "+f2(v)+". This is input data; drag it sideways to change it.";
+    case "W":return "W, row "+(i+1)+", column "+(j+1)+" = "+f2(v)+". Frozen: neither you nor training can change it.";
+    case "A":case "B":return h.k+", row "+(i+1)+", column "+(j+1)+" = "+f2(v)+". Trainable; drag it sideways to change it.";
+    case "Wx":return "W·x, entry "+(i+1)+": "+sum(W,x)+" = "+f2(v);
+    case "z":return "A·x, entry "+(i+1)+": "+sum(A,x)+" = "+f2(v);
+    case "corr":return "Correction, entry "+(i+1)+": "+f2(scale)+" × ("+sum(B,V.z)+") = "+f2(v);
+    default:return "Output, entry "+(i+1)+": "+f2(V.Wx[i][0])+" + "+p(V.corr[i][0])+" = "+f2(v);
+  }
+}
+function liveText(){
+  const V=calc(),D=delta(),ch=D.reduce((s,r)=>s+r.filter(v=>Math.abs(v)>0.005).length,0);
+  const cmp="Without LoRA the output is "+vec(V.Wx)+"; with LoRA it is "+vec(V.out)+".";
+  if(stage===1)return "Input "+vec(x)+" goes through the frozen W and comes out as "+vec(V.Wx)+". Nothing here is trainable yet.";
+  if(stage===2)return ch?"B is not zero now, so B·A shifts "+ch+" of the 16 effective weights, even though W itself is unchanged.":"B·A is zero everywhere, so attaching the branch changes nothing: the output is still "+vec(V.Wx)+".";
+  if(stage===3)return "A squeezes "+vec(x)+" down to "+vec(V.z)+", and B expands that into the correction "+vec(V.corr)+".";
+  if(stage===4)return cmp+" W did not change.";
+  const h=runs[rank],zero=m=>m.every(r=>r.every(v=>Math.abs(v)<1e-9));
+  if(scale===0)return "The scale is 0, so the branch is switched off and cannot learn. "+cmp;
+  if(h&&zero(A)&&zero(B))return "A and B are both all zero, so neither gets a learning signal. That is why LoRA zeroes only B and starts A at small random values.";
+  return (h?"Training step "+(h.length-1)+": error "+h[h.length-1].toFixed(3)+", using "+8*rank+" trainable numbers. ":"")+cmp;
+}
+function maxOf(k){return k==="x"?5:3;}
+function getCell(){const m={x:x,A:A,B:B}[sel.k];if(!m[sel.i]||m[sel.i][sel.j]===undefined)sel={k:"x",i:0,j:0};return {x:x,A:A,B:B}[sel.k][sel.i][sel.j];}
+function setText(id,s){const e=$(id);if(e.textContent!==s)e.textContent=s;}
+function refresh(){
+  const v=getCell(),r=$("sel"),m=maxOf(sel.k);
+  r.min=-m;r.max=m;r.value=v;
+  setText("selName",sel.k==="x"?"Selected: x, entry "+(sel.i+1):"Selected: "+sel.k+", row "+(sel.i+1)+", col "+(sel.j+1));
+  setText("selVal",f2(v));setText("scaleVal",f2(scale));$("scale").value=scale;
+  setText("speedVal",$("speed").value+" steps/s");
+  setText("live",liveText());setText("read",describe());
+  setText("play",playing?"Pause training":"Play training");setText("flowBtn",flowing?"Pause flow":"Play flow");
+  $("r1").className=rank===1?"on":"";$("r2").className=rank===2?"on":"";
+  $("t1").className=task==="one"?"on":"";$("t2").className=task==="two"?"on":"";
+  drawFlow();
+  if(stage>=5)drawTrain();
+  if(stage>=6)drawSave();
+}
+
+/* ---------- stages ---------- */
+function preset(n){
+  playing=false;runs={};pending=null;task="one";rank=1;scale=1;$("quizOut").textContent="";
+  if(n===5)tweenTo(INIT.slice(0,1),zeros(4,1));
+  else tweenTo(LA,n===2?zeros(4,1):LB);
+}
+function goStage(n){
+  n=clamp(n,1,N);
+  if(!(n===6&&stage===5))preset(n);
+  stage=n;flowT=0;hover=null;drag=null;
+  if(n===1&&sel.k!=="x")sel={k:"x",i:0,j:0};
+  showStage();
+}
+function showStage(){
+  $("back").disabled=stage===1;$("next").disabled=stage===N;
+  $("stepno").textContent="Step "+stage+" of "+N;
+  $("caption").innerHTML="<b>"+CAP[stage-1][0]+"</b>"+CAP[stage-1][1];
+  [...$("dots").children].forEach((d,i)=>d.className=i<stage?"on":"");
+  $("scaleL").hidden=stage<4;$("zeroB").hidden=stage<2;
+  $("trainP").hidden=stage<5;$("saveP").hidden=stage<6;$("opts").hidden=stage<6;
+  $("lower").className=stage===6?"two":"";
+  dirty=true;
+}
+function finishQuiz(){
+  if(!pending)return;
+  const e=runs[rank][runs[rank].length-1].toFixed(3);
+  $("quizOut").textContent=(pending==="stuck"?"Correct. ":"Not quite. ")+"The error improves, then sticks near "+e+
+    ": with rank 1, every row of B·A is a multiple of the single row in A, so it can hold only one pattern. Press rank 2 to compare.";
+  pending=null;
+}
+function edit(v){
+  const m=maxOf(sel.k);v=clamp(Math.round(v*2)/2,-m,m);
+  if(tween){A=copy(tween.a1);B=copy(tween.b1);tween=null;}
+  getCell();({x:x,A:A,B:B})[sel.k][sel.i][sel.j]=v;
+  if(sel.k!=="x"){playing=false;syncRun();}
+  dirty=true;
+}
+
+/* ---------- events ---------- */
+for(let i=0;i<N;i++)$("dots").appendChild(document.createElement("i"));
+$("back").onclick=()=>goStage(stage-1);
+$("next").onclick=()=>goStage(stage+1);
+$("flowBtn").onclick=()=>{flowing=!flowing;dirty=true;};
+$("sel").oninput=e=>edit(+e.target.value);
+$("scale").oninput=e=>{scale=+e.target.value;syncRun();dirty=true;};
+$("speed").oninput=()=>{dirty=true;};
+$("dim").oninput=$("rk").oninput=()=>{dirty=true;};
+$("zeroB").onclick=()=>{playing=false;tweenTo(tween?tween.a1:A,zeros(4,rank));dirty=true;};
+$("reset").onclick=()=>{x=[[1],[2],[3],[4]];preset(stage);dirty=true;};
+const ready=()=>{if(!runs[rank]||runs[rank].length>MAX)startRun();};
+$("play").onclick=()=>{if(playing)playing=false;else{ready();acc=0;playing=true;}dirty=true;};
+$("one").onclick=()=>{playing=false;ready();trainStep();dirty=true;};
+$("restart").onclick=()=>{playing=false;startRun();dirty=true;};
+function begin(r,t){
+  pending=null;$("quizOut").textContent="";
+  if(t!==task){runs={};task=t;}
+  rank=r;startRun();playing=true;dirty=true;
+}
+$("r1").onclick=()=>begin(1,task);
+$("r2").onclick=()=>begin(2,task);
+$("t1").onclick=()=>begin(rank,"one");
+$("t2").onclick=()=>begin(rank,"two");
+document.querySelectorAll("#quiz button").forEach(b=>b.onclick=()=>{
+  scale=1;runs={};begin(1,"two");pending=b.dataset.a;
+  $("quizOut").textContent="Training rank 1 now. Watch the red error curve…";
+});
+const cv=$("flow");
+function hit(e){
+  const q=cv.getBoundingClientRect(),X=e.clientX-q.left,Y=e.clientY-q.top;
+  for(const b of blocks){const j=Math.floor((X-b.x)/b.s),i=Math.floor((Y-b.y)/b.s);
+    if(i>=0&&j>=0&&i<b.r&&j<b.c)return {k:b.k,i:i,j:j};}
+  return null;
+}
+const editable=h=>h&&(h.k==="x"||h.k==="A"||h.k==="B");
+cv.addEventListener("pointerdown",e=>{
+  const h=hit(e);hover=h;dirty=true;
+  if(editable(h)){sel=h;drag={x0:e.clientX,v:getCell(),moved:false};try{cv.setPointerCapture(e.pointerId);}catch(_){}}
+});
+cv.addEventListener("pointermove",e=>{
+  if(drag){const dx=e.clientX-drag.x0;if(Math.abs(dx)>6)drag.moved=true;if(drag.moved)edit(drag.v+dx/24);return;}
+  hover=hit(e);cv.style.cursor=editable(hover)?"ew-resize":"default";dirty=true;
+});
+["pointerup","pointercancel"].forEach(t=>cv.addEventListener(t,()=>{drag=null;}));
+cv.addEventListener("pointerleave",e=>{if(!drag&&e.pointerType==="mouse"){hover=null;dirty=true;}});
+window.addEventListener("resize",()=>{dirty=true;});
+if(window.ResizeObserver)new ResizeObserver(()=>{dirty=true;}).observe($("app"));
+
+function tick(ts){
+  const dt=Math.min(0.1,(ts-last)/1000||0);last=ts;
+  if(stageAnim!==stage){
+    const d=stage-stageAnim,st=dt*2.2;
+    stageAnim=calm||Math.abs(d)<=st?stage:stageAnim+Math.sign(d)*st;dirty=true;
+  }
+  if(tween){
+    tween.t=calm?1:Math.min(1,tween.t+dt/0.7);const k=ease(tween.t),q=tween;
+    const mix=(a,b)=>a.map((r,i)=>r.map((v,j)=>v+(b[i][j]-v)*k));
+    A=mix(q.a0,q.a1);B=mix(q.b0,q.b1);
+    if(q.t>=1){A=copy(q.a1);B=copy(q.b1);tween=null;}
+    syncRun();dirty=true;
+  }
+  if(playing){
+    acc+=dt*+$("speed").value;
+    while(acc>=1&&playing){acc--;trainStep();}
+    dirty=true;
+  }
+  if(flowing){flowT=(flowT+dt*1.1)%(stage<3?2.5:stage===3?4.6:6.8);dirty=true;}
+  if(dirty){dirty=false;refresh();}
+  requestAnimationFrame(tick);
+}
+showStage();refresh();
+requestAnimationFrame(tick);
 })();
 </script>
 <script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');

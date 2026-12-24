@@ -1,302 +1,526 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Block-Causal Conditioning Demo</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Block-causal conditioning</title>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    background: #ffffff;
-    color: #141414;
-    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    font-size: 15px;
-    padding: 16px;
-    display: flex;
-    justify-content: center;
-  }
-  .container {
-    width: 100%;
-    max-width: 760px;
-  }
-  h1 { font-size: 20px; font-weight: 700; margin-bottom: 6px; }
-  p.subtitle { color: #555; font-size: 14px; margin-bottom: 16px; }
-  
-  .controls {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-    align-items: center;
-    background: #f7f7f8;
-    border: 1px solid #e2e2e4;
-    border-radius: 8px;
-    padding: 12px 16px;
-    margin-bottom: 12px;
-  }
-  .control-group {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-  label { font-weight: 600; font-size: 14px; white-space: nowrap; }
-  input[type="range"] {
-    accent-color: #2f5bd3;
-    width: 130px;
-    cursor: pointer;
-  }
-  .btn-group { display: flex; gap: 4px; }
-  button {
-    background: #ffffff;
-    border: 1px solid #c2c2c6;
-    padding: 6px 12px;
-    border-radius: 6px;
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
-    color: #141414;
-  }
-  button.active {
-    background: #2f5bd3;
-    color: #ffffff;
-    border-color: #2f5bd3;
-  }
-  
-  .readout {
-    background: #f0f4ff;
-    border-left: 4px solid #2f5bd3;
-    padding: 10px 14px;
-    font-size: 14px;
-    margin-bottom: 14px;
-    min-height: 42px;
-    display: flex;
-    align-items: center;
-    line-height: 1.4;
-  }
-
-  .svg-wrap {
-    width: 100%;
-    border: 1px solid #e2e2e4;
-    border-radius: 8px;
-    background: #fafafa;
-    overflow: hidden;
-    margin-bottom: 12px;
-  }
-  svg {
-    display: block;
-    width: 100%;
-    height: auto;
-  }
-
-  .status-banner {
-    padding: 12px 16px;
-    border-radius: 8px;
-    font-size: 14px;
-    font-weight: 600;
-    text-align: center;
-  }
+*{box-sizing:border-box}
+body{margin:0;padding:18px;background:#ffffff;color:#141414;font:16px/1.5 system-ui,sans-serif}
+main{max-width:1100px;margin:0 auto}
+h1{font-size:24px;line-height:1.25;margin:0 0 4px}
+p{margin:0}
+.sub{color:#50555e;margin-bottom:14px}
+.panel{border:1px solid #dfe2e7;border-radius:14px;padding:14px;min-width:0;background:#fff}
+.tour{background:#fffbd1;border-color:#eadf70;margin-bottom:12px}
+.tourhead{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:6px}
+.tourhead strong{font-size:17px;flex:1 1 240px}
+#cap{min-height:72px}
+button{font:inherit;font-size:15px;min-height:40px;padding:6px 14px;border:1px solid #b9bec7;border-radius:10px;background:#fff;color:#141414;cursor:pointer}
+button:hover{background:#f3f4f6}
+button:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+button.on,button.main{background:#ffe600;border-color:#141414;font-weight:600}
+button:disabled{opacity:.4;cursor:default}
+.controls{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;margin-bottom:12px}
+.ctl{display:flex;align-items:center;gap:8px;font-size:15px;flex-wrap:wrap}
+input[type=range]{accent-color:#2f5bd3;width:130px;height:28px}
+.grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:12px}
+h2{font-size:16px;margin:0 0 2px}
+.note{font-size:14px;color:#50555e;margin-bottom:6px}
+canvas{display:block;width:100%;touch-action:pan-y;border-radius:6px}
+#strip{cursor:ns-resize}#matrix{cursor:pointer}
+.read{font-size:15px;margin-top:8px;min-height:46px}
+.key{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;margin-top:6px}
+.key i{display:inline-block;width:14px;height:14px;border-radius:4px;margin-right:5px;vertical-align:-2px}
+.wide{margin-top:12px}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:4px 5px;text-align:right;border-bottom:1px solid #eceef1}
+th:first-child,td:first-child{text-align:left}
+th{font-weight:600;vertical-align:bottom}
+tr.off td{color:#6b707a;background:#f3f4f6}
+.bad{color:#b93a16}
+.bar{display:grid;grid-template-columns:104px minmax(0,1fr) 46px;gap:8px;align-items:center;font-size:14px;margin-top:6px}
+.bar div{background:#eceef1;border-radius:6px;height:16px;overflow:hidden}
+.bar b{display:block;height:100%;transition:width .35s}
+.live{margin-top:12px;border-left:6px solid #ffe600;background:#f6f7f9;padding:12px 14px;border-radius:8px;min-height:74px}
+.hide{display:none!important}
+.fade{animation:f .45s ease}
+@keyframes f{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media(max-width:699px){body{padding:12px}.panel{padding:10px}.grid{grid-template-columns:minmax(0,1fr)}h1{font-size:21px}#cap{min-height:120px}}
+@media(prefers-reduced-motion:reduce){.fade{animation:none}.bar b{transition:none}}
 </style>
 </head>
 <body>
-<div class="container">
-  <h1>Block-Causal Conditioning</h1>
-  <p class="subtitle">Processing video chunks sequentially—like reading a book left to right.</p>
+<main>
+<h1>Block-causal conditioning: no peeking at future chunks</h1>
+<p class="sub">Try this first: drag the yellow ball in frame F6 and watch which blue outputs change.</p>
 
-  <div class="controls">
-    <div class="control-group">
-      <label for="chunk-slider">Current Step:</label>
-      <input type="range" id="chunk-slider" min="1" max="4" value="2" step="1">
-      <span id="chunk-label" style="font-weight:700; min-width:65px;">Chunk 2</span>
+<section class="panel tour">
+  <div class="tourhead"><span id="stepNo"></span><strong id="title"></strong>
+    <button id="back">Back</button><button id="next" class="main">Next</button></div>
+  <p id="cap"></p>
+</section>
+
+<section class="controls" aria-label="Controls">
+  <label class="ctl">Frame that is looking: <b id="qv"></b><input id="q" type="range" min="1" max="6" step="1" value="2"></label>
+  <span class="ctl" id="cSize">Frames per chunk:
+    <button data-s="1">1</button><button data-s="2">2</button><button data-s="3">3</button></span>
+  <button id="mask"></button>
+  <button id="view"></button>
+  <label class="ctl" id="cSig">Noise: <b id="sv"></b><input id="sig" type="range" min="0" max="100" step="1" value="60"></label>
+  <button id="wig">Move F6 for me</button>
+  <button id="reset">Reset balls</button>
+</section>
+
+<section class="panel hide" id="quiz" style="margin-bottom:12px">
+  <h2>Predict first</h2>
+  <p>Chunks hold 2 frames and the mask is on. If the ball in F4 moves, which outputs change?</p>
+  <div class="controls" style="margin:8px 0 4px">
+    <button data-a="0">Only F4, F5, F6</button><button data-a="1">F3, F4, F5, F6</button><button data-a="2">All six</button></div>
+  <p id="ans" aria-live="polite">Pick an answer to run the experiment.</p>
+</section>
+
+<div class="grid">
+  <section class="panel">
+    <h2 id="sh"></h2><p class="note" id="sn"></p>
+    <canvas id="strip" tabindex="0" aria-label="Six video frames. Left and right arrows choose the looking frame, up and down arrows move its ball."></canvas>
+    <div class="key" id="skey"></div>
+  </section>
+  <section class="panel">
+    <h2>Attention weights</h2>
+    <p class="note" id="mn"></p>
+    <canvas id="matrix" aria-label="Grid of attention weights"></canvas>
+    <p class="read" id="read"></p>
+    <div id="cmp"><b style="font-size:14px" id="cmpT"></b>
+      <div class="bar"><span>Without mask</span><div><b id="b0" style="background:#e4572e"></b></div><span id="t0"></span></div>
+      <div class="bar"><span>With mask</span><div><b id="b1" style="background:#2f5bd3"></b></div><span id="t1"></span></div>
     </div>
-    <div class="control-group">
-      <label>Attention:</label>
-      <div class="btn-group">
-        <button id="btn-causal" class="active">Block-Causal</button>
-        <button id="btn-bidi">Bidirectional</button>
-      </div>
-    </div>
-  </div>
-
-  <div class="readout" id="readout-text">
-    Chunk 2 only attends to past Chunk 1 and itself—future chunks remain hidden.
-  </div>
-
-  <div class="svg-wrap">
-    <svg id="timeline-svg" viewBox="0 0 680 230" aria-label="Block-Causal Timeline Visualization"></svg>
-  </div>
-  <div class="status-banner" id="status-banner"></div>
+    <p id="err" class="read"></p>
+  </section>
 </div>
 
+<section class="panel wide" id="math">
+  <h2 id="mathT"></h2>
+  <p class="note">Score = how well two frames match in ball height and time. Softmax turns the scores that survive the mask into weights that add up to 1.</p>
+  <div id="tbl"></div>
+</section>
+
+<section class="panel wide" id="stream">
+  <h2>Making new video live: all at once or chunk by chunk?</h2>
+  <p class="note">Both start from the same noise and a given start image (it copies F1's ball). Each frame needs 4 denoising steps. One tick is the work of one step on one frame.</p>
+  <div class="controls">
+    <button id="play" class="main">Play</button>
+    <label class="ctl">Time: <b id="tv"></b><input id="time" type="range" min="0" max="24" step="0.1" value="0"></label>
+    <label class="ctl">Speed: <b id="spv"></b><input id="speed" type="range" min="0.5" max="3" step="0.5" value="1"></label>
+  </div>
+  <canvas id="lanes" aria-label="Two generation timelines compared"></canvas>
+  <p class="note" style="margin:8px 0 0">Toy model: each step moves a noisy ball halfway to its attention output. The tick count leaves out the extra cost of reading past chunks.</p>
+</section>
+
+<p class="live" id="live" aria-live="off"></p>
+</main>
+
 <script>
-(function() {
-  const slider = document.getElementById('chunk-slider');
-  const chunkLabel = document.getElementById('chunk-label');
-  const btnCausal = document.getElementById('btn-causal');
-  const btnBidi = document.getElementById('btn-bidi');
-  const readout = document.getElementById('readout-text');
-  const svg = document.getElementById('timeline-svg');
-  const statusBanner = document.getElementById('status-banner');
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+const BLUE='47,91,211',RED='228,87,46',INK='#141414',YEL='#ffe600';
+const X0=[0.20,0.45,0.70,0.85,0.60,0.30], EPS=[0.81,0.22,0.67,0.12,0.93,0.35];
+const calm=window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches;
+const S={stage:0,q:1,qn:false,size:2,mask:false,train:false,sig:0.6,x:X0.slice(),
+  base:null,moved:-1,t:0,playing:false,speed:1,hover:null,anim:null,drag:-1,quiz:-1};
+const STAGES=[
+ ['Without a mask, every frame sees every other frame',
+  'Many video models process a whole clip in one go, so each frame looks backward and forward in time. The red arcs show F2 reading frames that come after it. That works for a finished clip, but in a live stream those frames have not happened yet.'],
+ ['Cut the clip into chunks and hide the later ones',
+  'Now the frames are grouped into chunks. A frame may look at its own chunk and at earlier chunks, but never at later ones. It is like writing a story chapter by chapter without knowing the plot twists ahead. Move F6 again and see who notices.'],
+ ['What the mask does to the numbers',
+  'Each frame scores every other frame. The mask replaces the scores of later chunks with minus infinity, and softmax turns those into a weight of exactly 0. The remaining weights still add up to 1, so the output is built only from the past and present.'],
+ ['Training: clean history and noisy targets in one pass',
+  'The model gets two copies of the clip: a clean one and a noisy one. Each noisy chunk may read the clean chunks before it, plus itself. Its own clean version stays hidden because that is the answer. All chunks can be practised in one forward pass.'],
+ ['Everything together: streaming chunk by chunk',
+  'Live use follows the same rule as training: finish a chunk, show it, then use it as history for the next one. RoboForcing builds its 81-frame clips chunk by chunk in this way. Press Play to compare the wait, then try every control.']
+];
+const chunk=i=>Math.floor(i/S.size);
+const isTrain=()=>S.stage===3||(S.stage===4&&S.train);
+const f2=v=>v.toFixed(2), pct=v=>Math.round(v*100)+'%';
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 
-  let mode = 'causal'; // 'causal' or 'bidi'
-  let activeChunk = 2;  // 1 to 4
-
-  const chunks = [
-    { num: 1, range: "Frames 1-20" },
-    { num: 2, range: "Frames 21-40" },
-    { num: 3, range: "Frames 41-60" },
-    { num: 4, range: "Frames 61-80" }
-  ];
-
-  function update() {
-    activeChunk = parseInt(slider.value, 10);
-    chunkLabel.textContent = `Chunk ${activeChunk}`;
-
-    if (mode === 'causal') {
-      btnCausal.classList.add('active');
-      btnBidi.classList.remove('active');
-      const pastCount = activeChunk - 1;
-      const futureCount = 4 - activeChunk;
-      readout.textContent = `Block-Causal: Chunk ${activeChunk} attends to ${pastCount ? 'Chunk 1' + (pastCount > 1 ? '-' + pastCount : '') : 'no past chunks'} and itself; ${futureCount} future chunk${futureCount === 1 ? ' is' : 's are'} masked out.`;
-    } else {
-      btnBidi.classList.add('active');
-      btnCausal.classList.remove('active');
-      readout.textContent = `Bidirectional: Chunk ${activeChunk} depends on all 4 chunks at once, making real-time streaming impossible.`;
-    }
-
-    renderSvg();
+/* ---------- the real computation: masked dot-product attention ---------- */
+function attend(vals,pos,allow){
+  const E=vals.map((v,i)=>[2*(2*v-1),2*Math.cos(0.5*pos[i]),2*Math.sin(0.5*pos[i])]);
+  const sc=[],W=[],Y=[];
+  for(let i=0;i<vals.length;i++){
+    sc.push(E.map(k=>(E[i][0]*k[0]+E[i][1]*k[1]+E[i][2]*k[2])/Math.sqrt(3)));
+    const ex=sc[i].map((s,j)=>allow(i,j)?Math.exp(s):0), sum=ex.reduce((a,b)=>a+b,0);
+    W.push(ex.map(v=>v/sum));
+    Y.push(W[i].reduce((a,w,j)=>a+w*vals[j],0));
   }
+  return {S:sc,W:W,Y:Y,allow:allow};
+}
+const P6=[0,1,2,3,4,5];
+const causal=(i,j)=>chunk(j)<=chunk(i), all=()=>true;
+const plain=m=>attend(S.x,P6,m?causal:all);
+const noisy=()=>S.x.map((v,i)=>(1-S.sig)*v+S.sig*EPS[i]);
+function dualAllow(r,c){
+  const rn=r>5,cn=c>5,a=chunk(r%6),b=chunk(c%6);
+  if(!rn) return !cn&&b<=a;
+  return cn?a===b:b<a;
+}
+const dual=()=>attend(S.x.concat(noisy()),P6.concat(P6),dualAllow);
+function simulate(isCausal){
+  const cur=EPS.slice(),st=EPS.map(v=>[v]),n=isCausal?S.size:6;
+  for(let c=0;c<6/n;c++)for(let k=0;k<4;k++){
+    const r=attend([S.x[0]].concat(cur),[0,1,2,3,4,5,6],
+      (i,j)=>!isCausal||j===0||(i>0&&chunk(j-1)<=chunk(i-1)));
+    for(let i=c*n;i<(c+1)*n;i++){cur[i]+=0.5*(r.Y[i+1]-cur[i]);st[i].push(cur[i]);}
+  }
+  return st;
+}
+function status(i,isCausal){
+  const n=isCausal?S.size:6,start=isCausal?4*n*chunk(i):0;
+  if(S.t<start-1e-6) return -1;
+  return clamp(Math.floor((S.t-start)/n+1e-6),0,4);
+}
+const later=(i,j)=>S.stage===0?j>i:chunk(j)>chunk(i);
 
-  function renderSvg() {
-    const W = 680;
-    const cardW = 140;
-    const cardH = 75;
-    const gap = 20;
-    const startX = (W - (4 * cardW + 3 * gap)) / 2;
-    const cardY = 20;
+/* ---------- drawing helpers ---------- */
+function fit(cv,hf){
+  const w=cv.clientWidth; if(!w) return null;
+  const h=Math.round(hf(w)),d=window.devicePixelRatio||1,c=cv.getContext('2d');
+  if(cv._w!==w||cv._h!==h||cv._d!==d){
+    cv.width=Math.round(w*d);cv.height=Math.round(h*d);cv.style.height=h+'px';cv._w=w;cv._h=h;cv._d=d;}
+  c.setTransform(d,0,0,d,0,0);c.clearRect(0,0,w,h);
+  c.textAlign='center';c.textBaseline='alphabetic';
+  return {c:c,W:w,H:h};
+}
+function rr(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);
+  c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath();}
+function text(c,s,x,y,col,size,bold,al){c.fillStyle=col||INK;c.font=(bold?'600 ':'')+(size||14)+'px system-ui,sans-serif';
+  c.textAlign=al||'center';c.fillText(s,x,y);}
+function speck(c,x,y,w,h,amt,seed){
+  c.fillStyle='rgba(80,85,94,.55)';
+  const n=Math.round(amt*45);
+  for(let k=0;k<n;k++){
+    const a=Math.abs(Math.sin((k+1)*12.9898+seed*78.233)*43758.5453)%1,
+          b=Math.abs(Math.sin((k+1)*39.346+seed*11.135)*24634.6345)%1;
+    c.fillRect(x+3+a*(w-8),y+3+b*(h-8),2,2);}
+}
+const ballY=(v,y,h)=>y+h-12-v*(h-24);
+function card(c,x,y,w,h,v,col,o){
+  o=o||{};
+  rr(c,x,y,w,h,8);c.fillStyle='#f3f4f6';c.fill();
+  if(o.noise) speck(c,x,y,w,h,o.noise,o.seed||1);
+  if(v!==null){
+    const by=ballY(v,y,h);
+    c.beginPath();c.arc(x+w/2,by,Math.min(9,w/4),0,7);c.fillStyle=col;c.fill();c.lineWidth=1.5;c.strokeStyle=INK;c.stroke();
+    if(o.grip){c.fillStyle='#6b707a';[-1,1].forEach(s=>{c.beginPath();c.moveTo(x+w/2-4,by+s*13);c.lineTo(x+w/2+4,by+s*13);c.lineTo(x+w/2,by+s*18);c.fill();});}
+  }
+  if(o.dim){rr(c,x,y,w,h,8);c.fillStyle='rgba(255,255,255,.72)';c.fill();}
+  rr(c,x,y,w,h,8);c.lineWidth=1;c.strokeStyle='#c4c8cf';c.stroke();
+  if(o.sel){rr(c,x,y,w,h,8);c.lineWidth=6;c.strokeStyle=INK;c.stroke();c.lineWidth=4;c.strokeStyle=YEL;c.stroke();}
+}
+function cross(c,x,y,r){c.strokeStyle='rgb('+RED+')';c.lineWidth=2.5;c.beginPath();c.moveTo(x-r,y-r);c.lineTo(x+r,y+r);c.moveTo(x+r,y-r);c.lineTo(x-r,y+r);c.stroke();}
 
-    let elements = `
-      <defs>
-        <pattern id="hatch" width="8" height="8" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
-          <line x1="0" y1="0" x2="0" y2="8" stroke="#d0d0d4" stroke-width="2.5" />
-        </pattern>
-        <marker id="arrow-blue" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M 0 1 L 10 5 L 0 9 z" fill="#2f5bd3"/>
-        </marker>
-      </defs>
-    `;
-
-    // Draw Chunks
-    chunks.forEach((chunk, i) => {
-      const idx = i + 1;
-      const x = startX + i * (cardW + gap);
-      const isPast = idx < activeChunk;
-      const isCurr = idx === activeChunk;
-      const isFuture = idx > activeChunk;
-
-      let fill = '#ffffff';
-      let stroke = '#c2c2c6';
-      let strokeWidth = '1.5';
-      let badgeBg = '#eee';
-      let badgeText = '#444';
-      let status = 'Context';
-
-      if (isCurr) {
-        fill = '#fffdf0';
-        stroke = '#141414';
-        strokeWidth = '2.5';
-        badgeBg = '#141414';
-        badgeText = '#ffe600';
-        status = 'GENERATING';
-      } else if (isPast) {
-        fill = '#eef3fc';
-        stroke = '#2f5bd3';
-        badgeBg = '#2f5bd3';
-        badgeText = '#ffffff';
-        status = 'PAST (Clean)';
-      } else if (isFuture) {
-        if (mode === 'causal') {
-          fill = 'url(#hatch)';
-          stroke = '#a0a0a5';
-          strokeWidth = '1';
-          badgeBg = '#777';
-          badgeText = '#fff';
-          status = 'FUTURE (Masked)';
-        } else {
-          fill = '#fdfdfd';
-          stroke = '#2f5bd3';
-          badgeBg = '#2f5bd3';
-          badgeText = '#fff';
-          status = 'FUTURE (Peeked)';
-        }
+/* ---------- strip of frames ---------- */
+const TH=104,BH=70;
+function geo(W){
+  const gap=W<420?5:10,cw=Math.min(84,(W-gap*5-8)/6),x0=(W-(6*cw+5*gap))/2,top=isTrain()?28:108;
+  return {gap:gap,cw:cw,top:top,bot:top+180,x:i=>x0+i*(cw+gap)};
+}
+function drawStrip(R,now){
+  const tr=isTrain(),v=fit($('strip'),()=>tr?310:400); if(!v) return;
+  const c=v.c,g=geo(v.W),mid=i=>g.x(i)+g.cw/2;
+  const bands=S.stage===0?1:6/S.size, n=6/bands;
+  for(let b=0;b<bands;b++){
+    const a=g.x(b*n),w=g.x(b*n+n-1)+g.cw-a;
+    rr(c,a,g.top-25,w,20,6);c.fillStyle='#e4e7ec';c.fill();
+    text(c,S.stage===0?'One whole clip':(w>62?'Chunk ':'C')+(b+1),a+w/2,g.top-10,INK,13,true);
+  }
+  const row=tr?R.W[S.q+(S.qn?6:0)]:R.W[S.q], ar=j=>R.allow(S.q+(tr&&S.qn?6:0),j);
+  if(!tr) for(let j=0;j<6;j++){
+    if(j===S.q) continue;
+    const a=mid(j),b=mid(S.q),y=g.top-28,lift=2*(14+Math.abs(j-S.q)*11),ok=ar(j),fut=later(S.q,j);
+    c.beginPath();c.moveTo(a,y);c.quadraticCurveTo((a+b)/2,y-lift,b,y);
+    if(!ok){c.setLineDash([4,5]);c.strokeStyle='#a6abb5';c.lineWidth=1.5;c.stroke();c.setLineDash([]);cross(c,(a+b)/2,y-lift/2,5);continue;}
+    const col=fut?RED:BLUE;
+    c.strokeStyle='rgba('+col+',.5)';c.lineWidth=1+12*disp6(S.q,j,row[j]);c.stroke();
+    const u=calm?0.5:(now/1700+j*0.17)%1,k=1-u;
+    c.beginPath();c.arc(k*k*a+2*u*k*(a+b)/2+u*u*b,k*k*y+2*u*k*(y-lift)+u*u*y,4,0,7);c.fillStyle='rgb('+col+')';c.fill();
+  }
+  const nz=tr?noisy():null;
+  for(let i=0;i<6;i++){
+    const x=g.x(i),hid=tr&&!ar(i);
+    card(c,x,g.top,g.cw,TH,S.x[i],YEL,{grip:true,sel:i===S.q&&!(tr&&S.qn),dim:hid});
+    text(c,'F'+(i+1),mid(i),g.top+TH+18,INK,14,true);
+    text(c,f2(S.x[i]),mid(i),g.top+TH+35,'#50555e',13);
+    if(tr) badge(c,mid(i),g.top+16,hid,row[i]);
+  }
+  text(c,tr?'Noisy copy ('+pct(S.sig)+' noise)':'Output: what each frame gets back',g.x(0),g.bot-9,'#2f5bd3',14,true,'left');
+  for(let i=0;i<6;i++){
+    const x=g.x(i);
+    if(tr){
+      const hid=!ar(i+6);
+      card(c,x,g.bot,g.cw,BH,nz[i],'#c9ced8',{noise:S.sig,seed:i+1,sel:i===S.q&&S.qn,dim:hid});
+      badge(c,mid(i),g.bot+16,hid,row[i+6]);
+      text(c,f2(nz[i]),mid(i),g.bot+BH+18,'#50555e',13);
+    }else{
+      card(c,x,g.bot,g.cw,BH,R.Y[i],'#2f5bd3');
+      text(c,f2(R.Y[i]),mid(i),g.bot+BH+18,INK,13,true);
+      if(S.base){
+        const d=R.Y[i]-S.base[i],z=Math.abs(d)<1e-9;
+        text(c,z?'same':Math.abs(d)<0.005?'<0.01':(d>0?'+':'−')+Math.abs(d).toFixed(2),mid(i),g.bot+BH+37,
+          z?'#6b707a':S.moved>=0&&later(i,S.moved)?'#b93a16':'#2f5bd3',13,!z);
       }
-
-      elements += `
-        <g>
-          <rect x="${x}" y="${cardY}" width="${cardW}" height="${cardH}" rx="8"
-                fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}" />
-          <rect x="${x + 8}" y="${cardY + 8}" width="${cardW - 16}" height="20" rx="4" fill="${badgeBg}" />
-          <text x="${x + cardW / 2}" y="${cardY + 22}" text-anchor="middle"
-                font-size="12" font-weight="700" fill="${badgeText}" letter-spacing="0.3">${status}</text>
-          <text x="${x + cardW / 2}" y="${cardY + 47}" text-anchor="middle"
-                font-size="15" font-weight="700" fill="#141414">Chunk ${chunk.num}</text>
-          <text x="${x + cardW / 2}" y="${cardY + 63}" text-anchor="middle"
-                font-size="13" fill="#555">${chunk.range}</text>
-        </g>
-      `;
-    });
-
-    // Draw Connection lines / status indicators below cards
-    const targetX = startX + (activeChunk - 1) * (cardW + gap) + cardW / 2;
-    const lineY = cardY + cardH + 18;
-
-    chunks.forEach((chunk, i) => {
-      const idx = i + 1;
-      const sourceX = startX + i * (cardW + gap) + cardW / 2;
-
-      if (idx === activeChunk) {
-        elements += `
-          <circle cx="${sourceX}" cy="${lineY}" r="4" fill="#141414" />
-          <text x="${sourceX}" y="${lineY + 18}" text-anchor="middle" font-size="13" font-weight="700" fill="#141414">Self-Attention</text>
-        `;
-      } else if (idx < activeChunk) {
-        elements += `
-          <line x1="${sourceX}" y1="${lineY}" x2="${targetX}" y2="${lineY}" stroke="#2f5bd3" stroke-width="2" marker-end="url(#arrow-blue)" />
-          <circle cx="${sourceX}" cy="${lineY}" r="3" fill="#2f5bd3" />
-        `;
-      } else {
-        if (mode === 'causal') {
-          elements += `
-            <text x="${sourceX}" y="${lineY + 4}" text-anchor="middle" font-size="14" font-weight="700" fill="#d32f2f">✕ Masked</text>
-          `;
-        } else {
-          elements += `
-            <line x1="${sourceX}" y1="${lineY}" x2="${targetX}" y2="${lineY}" stroke="#2f5bd3" stroke-width="2" stroke-dasharray="3 3" />
-            <circle cx="${sourceX}" cy="${lineY}" r="3" fill="#2f5bd3" />
-          `;
-        }
-      }
-    });
-
-    svg.innerHTML = elements;
-
-    // Bottom Summary Banner
-    if (mode === 'causal') {
-      statusBanner.style.background = '#eefbf0';
-      statusBanner.style.color = '#1b5e20';
-      statusBanner.style.border = '1px solid #c8e6c9';
-      statusBanner.textContent = '✓ Sequential Streaming Feasible: Only historical latents required to generate active chunk.';
-    } else {
-      statusBanner.style.background = '#fff4e5';
-      statusBanner.style.color = '#b25e00';
-      statusBanner.style.border = '1px solid #ffe0b2';
-      statusBanner.textContent = '⚠ Latency Barrier: Cannot start output until entire video is fully buffered in memory.';
     }
   }
+  if(!tr&&!S.base) text(c,'Changes will appear here',v.W/2,g.bot+BH+37,'#6b707a',13);
+}
+function badge(c,x,y,hid,w){
+  if(hid){cross(c,x,y-2,5);return;}
+  rr(c,x-18,y-13,36,18,5);c.fillStyle='#2f5bd3';c.fill();text(c,pct(w),x,y+1,'#fff',13,true);
+}
 
-  slider.addEventListener('input', update);
-  btnCausal.addEventListener('click', () => { mode = 'causal'; update(); });
-  btnBidi.addEventListener('click', () => { mode = 'bidi'; update(); });
+/* ---------- matrix ---------- */
+let disp=[],dispN=0;
+function easeWeights(R,dt){
+  const n=R.W.length,k=calm?1:1-Math.exp(-dt*9);
+  if(n!==dispN){disp=R.W.map(r=>r.map(()=>0));dispN=n;}
+  for(let i=0;i<n;i++)for(let j=0;j<n;j++)disp[i][j]+=(R.W[i][j]-disp[i][j])*k;
+}
+const disp6=(i,j,f)=>dispN===6?disp[i][j]:f;
+function mgeo(W){
+  const n=isTrain()?12:6,l=n===12?42:32,t=n===12?40:24,cs=Math.min(n===12?32:54,(W-l-5)/n);
+  return {n:n,l:l+Math.max(0,(W-l-5-cs*n)/2),t:t,cs:cs};
+}
+function drawMatrix(R){
+  const v=fit($('matrix'),W=>{const g=mgeo(W);return g.t+g.cs*g.n+6;}); if(!v) return;
+  const c=v.c,g=mgeo(v.W),cs=g.cs,n=g.n;
+  for(let i=0;i<n;i++){
+    const lab=n===6?'F'+(i+1):String(i%6+1);
+    text(c,lab,g.l+cs*(i+.5),g.t-7,INK,13,true);
+    text(c,lab,g.l-7,g.t+cs*(i+.5)+5,INK,13,true,'right');
+    for(let j=0;j<n;j++){
+      const x=g.l+j*cs,y=g.t+i*cs,ok=R.allow(i,j);
+      if(!ok){
+        c.fillStyle='#e9ebef';c.fillRect(x+1,y+1,cs-2,cs-2);
+        c.strokeStyle='#c8ccd3';c.lineWidth=1;c.beginPath();c.moveTo(x+2,y+cs-2);c.lineTo(x+cs-2,y+2);c.stroke();
+      }else{
+        const a=0.07+0.93*Math.min(1,disp[i][j]*1.7),red=n===6&&later(i,j);
+        c.fillStyle='rgba('+(red?RED:BLUE)+','+a+')';c.fillRect(x+1,y+1,cs-2,cs-2);
+        if(n===6) text(c,f2(R.W[i][j]),x+cs/2,y+cs/2+5,a>.5&&!red?'#fff':INK,13);
+      }
+    }
+  }
+  c.strokeStyle=INK;c.lineWidth=2;
+  if(S.stage>0) for(let o=0;o<n;o+=6)for(let b=0;b<6;b+=S.size)c.strokeRect(g.l+(o+b)*cs,g.t+(o+b)*cs,S.size*cs,S.size*cs);
+  if(n===12){
+    c.beginPath();c.moveTo(g.l+6*cs,g.t);c.lineTo(g.l+6*cs,g.t+12*cs);c.moveTo(g.l,g.t+6*cs);c.lineTo(g.l+12*cs,g.t+6*cs);c.lineWidth=3;c.stroke();
+    ['Clean','Noisy'].forEach((s,k)=>{
+      text(c,s,g.l+cs*(3+6*k),14,'#2f5bd3',14,true);
+      c.save();c.translate(g.l-27,g.t+cs*(3+6*k));c.rotate(-Math.PI/2);text(c,s,0,0,'#2f5bd3',14,true);c.restore();});
+  }
+  const r=S.q+(n===12&&S.qn?6:0);
+  c.lineWidth=6;c.strokeStyle=INK;c.strokeRect(g.l,g.t+r*cs,n*cs,cs);
+  c.lineWidth=4;c.strokeStyle=YEL;c.strokeRect(g.l,g.t+r*cs,n*cs,cs);
+  if(S.hover&&S.hover.r<n&&S.hover.c<n){c.lineWidth=2;c.strokeStyle=INK;c.strokeRect(g.l+S.hover.c*cs+3,g.t+S.hover.r*cs+3,cs-6,cs-6);}
+}
 
-  update();
+/* ---------- streaming lanes ---------- */
+function drawLanes(){
+  const v=fit($('lanes'),()=>232); if(!v) return;
+  const c=v.c,gap=v.W<420?4:10,w=Math.min(92,(v.W-gap*6-8)/7),x=i=>4+i*(w+gap);
+  [false,true].forEach((ca,L)=>{
+    const y=L*120,st=simulate(ca),first=ca?4*S.size:24;
+    text(c,(ca?'Chunk by chunk':'All at once')+': first picture at tick '+first,4,y+16,ca?'#2f5bd3':'#b93a16',14,true,'left');
+    card(c,x(0),y+26,w,62,S.x[0],YEL);text(c,'start',x(0)+w/2,y+105,INK,13);
+    for(let i=0;i<6;i++){
+      const k=status(i,ca),m=x(i+1)+w/2;
+      card(c,x(i+1),y+26,w,62,k<0?null:st[i][k],k===4?YEL:'#c9ced8',{noise:k<0?1:1-k/4,seed:i+1,dim:k<0});
+      if(k===4){rr(c,x(i+1),y+26,w,62,8);c.lineWidth=2.5;c.strokeStyle=INK;c.stroke();}
+      text(c,k<0?'waits':k===4?'ready':'step '+(k+1),m,y+105,k===4?INK:'#50555e',13,k===4);
+    }
+  });
+}
+
+/* ---------- words ---------- */
+function put(id,s,html){const e=$(id);if(e._s!==s){e._s=s;if(html)e.innerHTML=s;else e.textContent=s;}}
+function show(id,b){const e=$(id),h=e.classList.contains('hide');if(b&&h){e.classList.remove('hide');e.classList.add('fade');}else if(!b&&!h){e.classList.add('hide');e.classList.remove('fade');}}
+function names(a){return a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];}
+const tok=i=>(isTrain()?(i>5?'Noisy ':'Clean '):'')+'F'+(i%6+1);
+function readout(R){
+  const h=S.hover,n=R.W.length;
+  if(!h||h.r>=n||h.c>=n) return 'Hover or tap a cell to read it. The yellow outline marks the frame that is looking.';
+  const a=tok(h.r)+' looks at '+tok(h.c)+': ';
+  if(R.allow(h.r,h.c)) return a+'weight '+R.W[h.r][h.c].toFixed(3)+(n===6&&later(h.r,h.c)?', and that frame is in the future.':'.');
+  let why='it is in a later chunk.';
+  if(n===12){
+    const p=chunk(h.r%6),q=chunk(h.c%6);
+    if(h.r<6&&h.c>5) why='clean history never reads noisy frames.';
+    else if(h.r>5&&h.c<6&&p===q) why='this chunk\'s clean version is the answer.';
+    else if(h.r>5&&h.c>5) why='a noisy chunk reads only itself among the noisy ones.';
+  }
+  return a+'blocked, weight 0, because '+why;
+}
+function liveText(R){
+  const me='F'+(S.q+1);
+  if(isTrain()){
+    const r=S.q+(S.qn?6:0),cl=R.W[r].slice(0,6).reduce((a,b)=>a+b,0);
+    if(!S.qn) return 'Clean '+me+' reads only clean frames from its own chunk and earlier ones. It acts as history for the noisy chunks that follow.';
+    return 'Noisy '+me+' takes '+pct(cl)+' of its information from clean history and '+pct(1-cl)+' from its own noisy chunk. '+
+      (chunk(S.q)===0?'It is in the first chunk, so there is no history to read yet.':'It cannot see its own clean version or anything later.');
+  }
+  const fut=R.W[S.q].reduce((a,w,j)=>a+(later(S.q,j)?w:0),0);let s='';
+  if(S.stage===4){
+    const a=P6.filter(i=>status(i,true)===4).length,b=P6.filter(i=>status(i,false)===4).length;
+    s='At tick '+S.t.toFixed(1)+', chunk by chunk has '+a+' of 6 frames ready and all at once has '+b+'. ';
+  }
+  if(S.stage===2) s=me+' outputs '+f2(R.Y[S.q])+', a weighted average of the balls it can see. ';
+  const word=S.stage===0?'later frames':'later chunks';
+  if(!P6.some(j=>later(S.q,j))) s+=me+' has no '+word+' after it, so there is no future to hide. ';
+  else s+=me+' spends '+pct(fut)+' of its attention on '+word+(S.mask?' because the mask blocks them. ':', which would not exist yet in a live stream. ');
+  if(S.base&&S.moved>=0){
+    const ch=P6.filter(i=>Math.abs(R.Y[i]-S.base[i])>1e-9).map(i=>'F'+(i+1));
+    s+=ch.length?'Moving F'+(S.moved+1)+' changed the output of '+(ch.length===6?'all six frames':names(ch))+'.':'';
+  }
+  return s;
+}
+function words(R){
+  const tr=isTrain(),st=S.stage;
+  put('stepNo','Step '+(st+1)+' of 5');put('title',STAGES[st][0]);put('cap',STAGES[st][1]);
+  $('back').disabled=st===0;put('next',st===4?'Start again':'Next');
+  put('qv',(tr?(S.qn?'noisy ':'clean '):'')+'F'+(S.q+1));$('q').value=S.q+1;
+  put('sv',pct(S.sig));
+  put('mask',S.mask?'Mask: on':'Mask: off');$('mask').classList.toggle('on',S.mask);
+  put('view',S.train?'Show the live view':'Show the training view');
+  document.querySelectorAll('[data-s]').forEach(b=>{const on=+b.dataset.s===S.size;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);});
+  show('cSize',st>0);show('mask',st===1||st===2||st===4);show('view',st===4);show('cSig',st>=3);show('wig',st!==3);
+  show('quiz',st===4);show('math',st===2);show('stream',st===4);show('cmp',st>0&&!tr);show('err',tr);
+  put('sh',tr?'Two copies of the same clip':'Six video frames, in time order');
+  put('sn',tr?'Top row: clean copy. Tap any frame to see what it may read. Drag a yellow ball to change the clip.':'Time runs left to right. Drag a ball up or down, or tap a frame to make it the one that looks.');
+  put('skey',tr?'<span><i style="background:#ffe600;border:1px solid #141414"></i>Outline: frame that is looking</span><span><i style="background:#2f5bd3"></i>Share of attention</span><span class="bad"><b>×</b> Hidden from it</span>'
+    :'<span><i style="background:#ffe600;border:1px solid #141414"></i>Outline: frame that is looking</span><span><i style="background:#2f5bd3"></i>Allowed look</span><span><i style="background:#e4572e"></i>Look into the future</span>'+(S.mask?'<span class="bad"><b>×</b> Blocked by the mask</span>':''),true);
+  put('mn','Rows: the frame that looks. Columns: the frame it looks at. Darker means more attention'+(st>0?'; striped grey is blocked.':'.'));
+  put('read',readout(R));
+  if(!tr&&st>0){
+    [plain(false),plain(true)].forEach((r,k)=>{
+      const f=r.W[S.q].reduce((a,w,j)=>a+(chunk(j)>chunk(S.q)?w:0),0);
+      $('b'+k).style.width=(f*100)+'%';put('t'+k,pct(f));});
+    put('cmpT','Attention F'+(S.q+1)+' spends on later chunks');
+  }
+  if(tr){
+    const e=[];
+    for(let b=0;b<6/S.size;b++){let m=0;for(let i=b*S.size;i<(b+1)*S.size;i++)m+=Math.pow(R.Y[i+6]-S.x[i],2)/S.size;e.push('C'+(b+1)+': '+m.toFixed(3));}
+    put('err','Prediction error per chunk (C), all from this one pass: '+e.join(', ')+'. This toy is untrained; training would adjust the network to shrink these errors.');
+  }
+  if(st===2){
+    put('mathT','How F'+(S.q+1)+' builds its output');
+    let h='<table><thead><tr><th>Looks at</th><th>Score</th><th>After mask</th><th>Weight</th><th>Weight × ball</th></tr></thead><tbody>';
+    for(let j=0;j<6;j++){const ok=R.allow(S.q,j),w=R.W[S.q][j];
+      h+='<tr'+(ok?'':' class="off"')+'><td>F'+(j+1)+'</td><td>'+f2(R.S[S.q][j])+'</td><td>'+(ok?f2(R.S[S.q][j]):'<span class="bad">−∞</span>')+'</td><td>'+w.toFixed(3)+'</td><td>'+w.toFixed(3)+' × '+f2(S.x[j])+' = '+(w*S.x[j]).toFixed(3)+'</td></tr>';}
+    put('tbl',h+'<tr><td><b>Total</b></td><td></td><td></td><td><b>1.000</b></td><td><b>'+R.Y[S.q].toFixed(3)+'</b></td></tr></tbody></table>',true);
+  }
+  put('tv',S.t.toFixed(1)+' of 24 ticks');put('spv',S.speed+'×');
+  put('play',S.playing?'Pause':S.t>=24?'Replay':'Play');
+  if(document.activeElement!==$('time')||S.playing) $('time').value=S.t;
+  put('live',liveText(R));
+}
+
+/* ---------- loop ---------- */
+let last=0;
+function frame(now){
+  const dt=Math.min(.05,(now-last)/1000||0);last=now;
+  if(S.anim){
+    const a=S.anim;a.p=Math.min(1,a.p+dt/1.3);
+    const e=a.p*a.p*(3-2*a.p);S.x[a.i]=a.from+(a.to-a.from)*e;
+    if(a.p>=1){S.anim=null;if(a.done)a.done();}
+  }
+  if(S.playing&&S.stage===4){S.t=Math.min(24,S.t+dt*2.4*S.speed);if(S.t>=24)S.playing=false;}
+  const R=isTrain()?dual():plain(S.mask);
+  easeWeights(R,dt);words(R);drawStrip(R,now);drawMatrix(R);
+  if(S.stage===4)drawLanes();
+  requestAnimationFrame(frame);
+}
+
+/* ---------- actions ---------- */
+function clearChange(){S.base=null;S.moved=-1;S.anim=null;}
+function go(n){
+  S.stage=n;S.mask=n>0;S.train=false;S.q=n===0?1:2;S.qn=n===3;S.hover=null;S.playing=false;S.drag=-1;
+  if(n===0)S.size=2;
+  clearChange();
+}
+function mark(i){S.anim=null;S.base=plain(S.mask).Y;S.moved=i;}
+function wiggle(i,done){mark(i);const v=S.x[i];S.anim={i:i,from:v,to:v>0.5?0.08:0.92,p:0,done:done};}
+$('back').onclick=()=>go(Math.max(0,S.stage-1));
+$('next').onclick=()=>go((S.stage+1)%5);
+$('q').oninput=e=>{S.q=clamp(+e.target.value-1,0,5);};
+document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{S.size=+b.dataset.s;clearChange();});
+$('mask').onclick=()=>{S.mask=!S.mask;S.train=false;clearChange();};
+$('view').onclick=()=>{S.train=!S.train;S.qn=S.train;S.hover=null;clearChange();};
+$('sig').oninput=e=>{S.sig=e.target.value/100;if(S.stage===4&&!S.train){S.train=true;S.qn=true;S.hover=null;clearChange();}};
+$('wig').onclick=()=>{S.train=false;wiggle(5);};
+$('reset').onclick=()=>{clearChange();S.x=X0.slice();};
+$('play').onclick=()=>{if(!S.playing&&S.t>=24)S.t=0;S.playing=!S.playing;};
+$('time').oninput=e=>{S.t=+e.target.value;S.playing=false;};
+$('speed').oninput=e=>{S.speed=+e.target.value;};
+document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{
+  const pick=+b.dataset.a;
+  document.querySelectorAll('[data-a]').forEach(o=>o.classList.toggle('on',o===b));
+  S.size=2;S.mask=true;S.train=false;S.q=2;S.hover=null;
+  put('ans','Moving F4 now. Watch the blue outputs below.');
+  wiggle(3,()=>put('ans',(pick===1?'Correct. ':'Not quite: the answer is F3, F4, F5 and F6. ')+
+    'F3 shares a chunk with F4, and frames inside one chunk see each other both ways. F1 and F2 are in an earlier chunk, so they stay exactly the same.'));
+});
+
+/* pointer: frames */
+const strip=$('strip'),matrix=$('matrix');
+function at(cv,e){const r=cv.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top};}
+function hit(p){
+  const g=geo(strip.clientWidth);
+  for(let i=0;i<6;i++) if(p.x>=g.x(i)-3&&p.x<=g.x(i)+g.cw+3){
+    if(p.y>=g.top&&p.y<=g.top+TH) return {i:i,top:true};
+    if(p.y>=g.bot&&p.y<=g.bot+BH) return {i:i,top:false};
+  }
+  return null;
+}
+function setBall(p){const g=geo(strip.clientWidth);S.x[S.drag]=clamp((g.top+TH-12-p.y)/(TH-24),0,1);}
+let downY=0,active=false;
+strip.addEventListener('pointerdown',e=>{
+  const p=at(strip,e),h=hit(p); if(!h) return;
+  if(!h.top){S.q=h.i;S.qn=isTrain();return;}
+  S.drag=h.i;downY=p.y;active=false;
+  try{strip.setPointerCapture(e.pointerId);}catch(_){}
+});
+strip.addEventListener('pointermove',e=>{
+  if(S.drag<0) return;
+  const p=at(strip,e);
+  if(!active&&Math.abs(p.y-downY)>3){active=true;mark(S.drag);}
+  if(active) setBall(p);
+});
+function up(e){
+  if(S.drag>=0&&!active&&e.type==='pointerup'){S.q=S.drag;S.qn=false;}
+  S.drag=-1;active=false;
+}
+strip.addEventListener('pointerup',up);strip.addEventListener('pointercancel',up);
+strip.addEventListener('touchstart',e=>{const h=e.touches.length===1&&hit(at(strip,e.touches[0]));if(h&&h.top&&e.cancelable)e.preventDefault();},{passive:false});
+strip.addEventListener('keydown',e=>{
+  const k=e.key;
+  if(k==='ArrowLeft'||k==='ArrowRight') S.q=clamp(S.q+(k==='ArrowLeft'?-1:1),0,5);
+  else if(k==='ArrowUp'||k==='ArrowDown'){if(S.moved!==S.q||S.anim)mark(S.q);S.x[S.q]=clamp(S.x[S.q]+(k==='ArrowUp'?.05:-.05),0,1);}
+  else return;
+  e.preventDefault();
+});
+/* pointer: matrix */
+function cell(e){
+  const p=at(matrix,e),g=mgeo(matrix.clientWidth),c=Math.floor((p.x-g.l)/g.cs),r=Math.floor((p.y-g.t)/g.cs);
+  return c>=0&&r>=0&&c<g.n&&r<g.n?{r:r,c:c}:null;
+}
+matrix.addEventListener('pointermove',e=>{S.hover=cell(e);});
+matrix.addEventListener('pointerdown',e=>{const h=cell(e);S.hover=h;if(h){S.q=h.r%6;S.qn=h.r>5;}});
+matrix.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')S.hover=null;});
+
+go(0);
+requestAnimationFrame(frame);
 })();
 </script>
 <script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');

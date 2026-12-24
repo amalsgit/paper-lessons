@@ -1,222 +1,603 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<title>Consistent Dual Assignments Demo</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Consistent dual assignments</title>
 <style>
-  :root {
-    --bg: #ffffff;
-    --text: #141414;
-    --accent: #ffe600;
-    --blue: #2f5bd3;
-    --gray: #e0e0e0;
-    --gray-text: #555555;
-  }
-  body {
-    margin: 0;
-    padding: 16px;
-    background-color: var(--bg);
-    color: var(--text);
-    font-family: system-ui, -apple-system, sans-serif;
-    font-size: 15px;
-    line-height: 1.4;
-  }
-  .container {
-    max-width: 600px;
-    margin: 0 auto;
-  }
-  h1 {
-    font-size: 18px;
-    margin: 0 0 4px 0;
-  }
-  .subtitle {
-    font-size: 14px;
-    color: var(--gray-text);
-    margin: 0 0 16px 0;
-  }
-  .card {
-    background: #fafafa;
-    border: 1px solid var(--gray);
-    border-radius: 8px;
-    padding: 16px;
-    margin-bottom: 12px;
-  }
-  .control-group {
-    margin-bottom: 12px;
-  }
-  label {
-    display: flex;
-    justify-content: space-between;
-    font-weight: 600;
-    margin-bottom: 6px;
-    font-size: 14px;
-  }
-  input[type=range] {
-    width: 100%;
-    cursor: pointer;
-  }
-  canvas {
-    display: block;
-    width: 100%;
-    height: auto;
-    background: #ffffff;
-    border: 1px solid var(--gray);
-    border-radius: 6px;
-  }
-  .readout {
-    margin-top: 10px;
-    font-size: 14px;
-    font-weight: 500;
-    color: var(--text);
-    background: #f0f4ff;
-    border-left: 4px solid var(--blue);
-    padding: 8px 12px;
-    border-radius: 0 4px 4px 0;
-  }
-  .legend {
-    display: flex;
-    gap: 16px;
-    font-size: 13px;
-    margin-top: 8px;
-    align-items: center;
-    flex-wrap: wrap;
-  }
-  .legend-item {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-  .dot {
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-  }
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#141414;font:15px/1.45 system-ui,sans-serif}
+#app{max-width:1160px;margin:0 auto;padding:14px 10px}
+h1{font-size:21px;line-height:1.25;margin:0 0 2px}
+h2{font-size:15px;margin:0 0 6px}
+p{margin:0}
+.muted{color:#5a5f68;font-size:14px}
+.panel{border:1px solid #e1e4e9;border-radius:14px;padding:12px;min-width:0;background:#fff}
+.nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 6px}
+button{font:inherit;font-size:14px;color:#141414;background:#f2f3f5;border:1px solid #cfd3da;border-radius:9px;padding:7px 13px;cursor:pointer}
+button:hover:not(:disabled){background:#e6e8ec}
+button:disabled{opacity:.45;cursor:default}
+button.pri,button.on{background:#ffe600;border-color:#c9b500;font-weight:600}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+.cap{background:#fffbd1;border-left:5px solid #ffe600;border-radius:8px;padding:9px 12px;min-height:68px;margin-bottom:10px}
+.row{display:grid;gap:10px;grid-template-columns:minmax(0,390px) minmax(0,1fr)}
+.live{margin:10px 0;padding:9px 12px;border-radius:10px;background:#f2f3f5}
+canvas{display:block;width:100%;border-radius:10px}
+.legend{display:flex;flex-wrap:wrap;gap:3px 13px;font-size:14px;margin-top:7px}
+.sw{display:inline-block;width:18px;height:11px;border-radius:3px;margin-right:5px;border:2px solid #141414;vertical-align:-1px}
+.tr{display:grid;grid-template-columns:28px 1fr 1fr 1.3fr 1.3fr;gap:4px;align-items:center;padding:2px 0;border-top:1px solid #eceef1}
+.s1 .tr{grid-template-columns:28px 1fr 1fr}
+.s2 .tr{grid-template-columns:28px 1fr 1fr 1.3fr}
+.tr.head{border:0;font-size:13px;line-height:1.25;align-items:end;font-weight:600}
+.tr.sel{background:#f5f6f8}
+.cell{font-size:14px;border-radius:7px;padding:2px 5px;min-width:0;transition:background .3s;font-variant-numeric:tabular-nums}
+.cell.blue{background:#d8e2fb}
+.cell.yel{background:#ffe600}
+.nums{display:flex;flex-wrap:wrap;column-gap:12px}
+.bar{height:6px;border-radius:3px;background:#e4e7ec;overflow:hidden;margin:2px 0}
+.bar i{display:block;height:100%;width:0;background:#7b828e;transition:width .2s}
+.o1 .bar i{background:#2f5bd3}.o2 .bar i{background:#141414}
+.name{width:26px;height:26px;padding:0;border-radius:50%;font-weight:700}
+input[type=range]{width:100%;margin:0;accent-color:#2f5bd3;height:18px;display:block}
+.work{margin-top:8px;padding:7px 9px;border-radius:8px;background:#f5f6f8;font-size:14px;overflow-wrap:anywhere}
+.ctl{display:grid;grid-template-columns:minmax(0,150px) minmax(0,1fr);gap:4px 10px;align-items:center;margin-top:7px;font-size:14px}
+.btns{display:flex;flex-wrap:wrap;gap:7px;margin:7px 0}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:9px}
+.card{border-radius:10px;padding:9px;border:2px solid #2f5bd3;font-size:14px}
+.card b.big{display:block;font-size:17px}
+.card.y{border-color:#c9b500;background:#fffbd1}
+.card.bad{border-color:#e4572e;background:#fdeee9}
+.gap{height:14px;background:#e4e7ec;border-radius:7px;position:relative;margin:5px 0}
+.gap i{position:absolute;left:0;top:0;bottom:0;border-radius:7px;background:#e4572e;transition:width .25s}
+.gap u{position:absolute;top:-4px;bottom:-4px;width:3px;background:#141414}
+.quiz{margin-top:11px;border-top:1px solid #e1e4e9;padding-top:10px}
+.hide{display:none!important}
+@media(max-width:760px){.row{grid-template-columns:minmax(0,1fr)}.panel{padding:8px}.cap{min-height:0}}
 </style>
 </head>
 <body>
+<div id="app" class="s1">
+<h1>Two heads in training, one head at test time</h1>
+<p class="muted">Try first: drag the round tag of box A across the picture and watch its overlap (IoU) change. Then press Next.</p>
+<div class="nav">
+<button id="back">Back</button><button id="next" class="pri">Next</button>
+<strong id="ind"></strong>
+</div>
+<div class="cap" id="cap" aria-live="polite"></div>
 
-<div class="container">
-  <h1>Consistent Dual Assignments (YOLOv10)</h1>
-  <div class="subtitle">Drag the slider to align the One-to-One head with the One-to-Many supervisor.</div>
-
-  <div class="card">
-    <div class="control-group">
-      <label for="metricWeight">
-        <span>Consistency Metric Weight ($\alpha$)</span>
-        <span id="weightVal">0.00</span>
-      </label>
-      <input type="range" id="metricWeight" min="0" max="1" step="0.05" value="0.0">
-    </div>
-
-    <canvas id="simCanvas" width="560" height="260"></canvas>
-
-    <div class="legend">
-      <div class="legend-item"><div class="dot" style="background:var(--blue);"></div> One-to-Many Head (Rich Gradients)</div>
-      <div class="legend-item"><div class="dot" style="background:#e6b800; border: 2px solid #141414;"></div> One-to-One Head (NMS-free Target)</div>
-      <div class="legend-item"><div class="dot" style="background:#ff4d4d;"></div> True Object Location</div>
-    </div>
-
-    <div class="readout" id="readoutText">
-      At weight 0.0, the One-to-One head drifts independently, causing poor training signals.
-    </div>
+<div class="row">
+ <div class="panel">
+  <h2>One object, six predicted boxes</h2>
+  <canvas id="scene" aria-label="Picture with a cat, its true box and six draggable predicted boxes"></canvas>
+  <div class="legend">
+   <span><span class="sw" style="background:#fff"></span>true box</span>
+   <span><span class="sw" style="background:#a7adb7;border-color:#a7adb7"></span>prediction</span>
+   <span data-from="2"><span class="sw" style="background:#2f5bd3;border-color:#2f5bd3"></span>one-to-many picks</span>
+   <span data-from="3"><span class="sw" style="background:#ffe600"></span>one-to-one pick</span>
+   <span data-from="2">moving dots: teaching signal</span>
   </div>
+ </div>
+ <div class="panel">
+  <h2 id="tabTitle"></h2>
+  <div id="table"></div>
+  <div class="work" id="work"></div>
+ </div>
+</div>
+
+<div class="live" id="live"></div>
+
+<div class="row" data-from="3">
+ <div class="panel">
+  <h2>Power map: who wins at each (α, β)?</h2>
+  <canvas id="map" aria-label="Map of alpha and beta powers, coloured by the winning box"></canvas>
+  <p class="muted" id="mapRead">Drag the yellow dot. Each region is labelled with the box it picks.</p>
+  <div class="btns">
+   <button id="mis">Mismatch (α 2, β 1)</button>
+   <button id="lock" aria-pressed="false">Lock to matching ratio</button>
+  </div>
+  <div class="ctl" id="free">
+   <label for="al">α, power on score: <b id="alv"></b></label><input id="al" type="range" min="0" max="3" step="0.05">
+   <label for="be">β, power on IoU: <b id="bev"></b></label><input id="be" type="range" min="0.5" max="12" step="0.1">
+  </div>
+  <div class="ctl" id="tied">
+   <label for="r">ratio r: <b id="rv"></b></label><input id="r" type="range" min="0.25" max="2" step="0.05">
+  </div>
+ </div>
+
+ <div class="panel" data-from="3" data-to="4">
+  <h2>Do the two heads agree?</h2>
+  <div class="cards"><div class="card" id="c1"></div><div class="card" id="c2"></div></div>
+  <div style="font-size:14px"><b>Supervision gap: <span id="gapv"></span></b></div>
+  <div class="gap"><i id="gapi"></i><u id="gapu"></u></div>
+  <p class="muted">Add up how much the two heads' targets differ, box by box. The black mark is the smallest gap possible here. It is not zero because the one-to-many head also teaches its runner-up boxes.</p>
+  <div class="quiz" data-from="4">
+   <p><b>Predict:</b> start with matching powers (0.5, 6). Now double both, to (1, 12). Which box will the one-to-one head pick?</p>
+   <div class="btns">
+    <button class="q" data-a="diff">A different box</button>
+    <button class="q" data-a="same">The same box</button>
+    <button class="q" data-a="none">No box at all</button>
+   </div>
+   <p id="qr" aria-live="polite"></p>
+  </div>
+ </div>
+
+ <div class="panel" data-from="5">
+  <div class="btns" style="margin-top:0">
+   <button id="mTrain">Training: two heads</button><button id="mTest">Test time: one head</button>
+  </div>
+  <div id="trainV">
+   <canvas id="pipe" aria-label="Shared backbone with two heads and their live scores"></canvas>
+   <canvas id="curve" aria-label="One-to-one head error over training steps"></canvas>
+   <div class="btns">
+    <button id="play" class="pri">Play</button><button id="step">Step</button><button id="reset">Reset</button>
+   </div>
+   <div class="ctl" style="margin-top:0"><label for="sp">Speed: <b id="spv"></b></label><input id="sp" type="range" min="0.5" max="4" step="0.5" value="1"></div>
+   <p class="muted">Toy model: every score starts at 0.50, the targets stay fixed, and each head's score logit is a shared part plus its own part.</p>
+  </div>
+  <div id="testV">
+   <div class="cards">
+    <div class="card bad"><canvas id="m1"></canvas><div id="t1"></div></div>
+    <div class="card y"><canvas id="m2"></canvas><div id="t2"></div></div>
+   </div>
+   <p class="muted">Both pictures use the fully trained toy scores and show every box scoring at least 0.25. The real model ships only the right-hand head. The left one is there for comparison.</p>
+  </div>
+ </div>
+</div>
 </div>
 
 <script>
-(function() {
-  const canvas = document.getElementById('simCanvas');
-  const ctx = canvas.getContext('2d');
-  const slider = document.getElementById('metricWeight');
-  const weightVal = document.getElementById('weightVal');
-  const readout = document.getElementById('readoutText');
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id);};
+var BLUE='#2f5bd3',YEL='#ffe600',RED='#e4572e',INK='#141414',GREY='#a7adb7';
+var A1=0.5,B1=6,K=3,SW=320,SH=240,STEPS=120,THR=0.25;
+var G={x:160,y:120,w:140,h:120};
+var P=[
+ {n:'A',x:165,y:123,w:140,h:120,p:.55,tag:'br'},
+ {n:'B',x:152,y:124,w:140,h:120,p:.70,tag:'bl'},
+ {n:'C',x:164,y:110,w:140,h:120,p:.62,tag:'tr'},
+ {n:'D',x:138,y:106,w:140,h:120,p:.93,tag:'tl'},
+ {n:'E',x:190,y:136,w:140,h:120,p:.40,tag:'br'},
+ {n:'F',x:62,y:150,w:100,h:90,p:.35,tag:'tl'}];
+var S={stage:1,al:2,be:1,lock:false,sel:0,step:0,playing:false,speed:1,mode:'train'};
+var C=null,dirty=true,tween=null,eB=[0,0,0,0,0,0],eY=[0,0,0,0,0,0];
+var still=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  // Object & Head positions in a 2D coordinate space mapped to canvas
-  const obj = { x: 280, y: 130, label: "True Object (Cat)" };
-  
-  // One-to-Many head creates multiple guesses, best one is fixed near object
-  const manyBox = { x: 285, y: 125, label: "One-to-Many Best Box" };
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+function f2(v){return v.toFixed(2);}
+function fm(m){return m===0?'0':(m<0.001?'<0.001':m.toFixed(3));}
+function pw(v){return String(+v.toFixed(2));}
 
-  function draw() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    const alpha = parseFloat(slider.value);
-    weightVal.textContent = alpha.toFixed(2);
-
-    // Calculate One-to-One box position interpolating from random drift to ManyBox position
-    // Base unguided drift position (e.g., stuck off-center)
-    const driftX = 120;
-    const driftY = 200;
-    
-    // Interpolate based on consistency weight alpha
-    const oneX = driftX + (manyBox.x - driftX) * alpha;
-    const oneY = driftY + (manyBox.y - driftY) * alpha;
-
-    // Draw grid lines for context
-    ctx.strokeStyle = "#f0f0f0";
-    ctx.lineWidth = 1;
-    for (let x = 0; x < canvas.width; x += 40) {
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+/* ---------- the real maths ---------- */
+function topOne(al,be,b){
+  var best=-1,bv=-1;
+  for(var i=0;i<b.length;i++){ if(!b[i].s)continue;
+    var m=Math.pow(P[i].p,al)*Math.pow(b[i].iou,be);
+    if(m>bv){bv=m;best=i;} }
+  return best;
+}
+function train(t1,t2){
+  var w=[],a=[],b=[],i,h=[],eta=.25;
+  for(i=0;i<6;i++){w[i]=0;a[i]=0;b[i]=0;}
+  for(var n=0;n<=STEPS;n++){
+    var o={p1:[],p2:[],err:0,s1:0,s2:0};
+    for(i=0;i<6;i++){
+      var q1=1/(1+Math.exp(-w[i]-a[i])),q2=1/(1+Math.exp(-w[i]-b[i]));
+      var g1=q1-t1[i],g2=q2-t2[i];
+      o.p1.push(q1);o.p2.push(q2);o.err+=Math.abs(g2)/6;o.s1+=Math.abs(g1);o.s2+=Math.abs(g2);
+      w[i]-=eta*(g1+g2);a[i]-=eta*g1;b[i]-=eta*g2;
     }
-    for (let y = 0; y < canvas.height; y += 40) {
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
-    }
+    h.push(o);
+  }
+  return h;
+}
+function compute(){
+  var b=P.map(function(q){
+    var ix=Math.max(0,Math.min(q.x+q.w/2,G.x+G.w/2)-Math.max(q.x-q.w/2,G.x-G.w/2));
+    var iy=Math.max(0,Math.min(q.y+q.h/2,G.y+G.h/2)-Math.max(q.y-q.h/2,G.y-G.h/2));
+    var inter=ix*iy,un=q.w*q.h+G.w*G.h-inter,iou=inter/un;
+    var s=(Math.abs(q.x-G.x)<=G.w/2&&Math.abs(q.y-G.y)<=G.h/2)?1:0;
+    return {inter:inter,un:un,iou:iou,s:s,
+      m1:s*Math.pow(q.p,A1)*Math.pow(iou,B1),m2:s*Math.pow(q.p,S.al)*Math.pow(iou,S.be)};
+  });
+  var ord=[0,1,2,3,4,5].filter(function(i){return b[i].s;}).sort(function(x,y){return b[y].m1-b[x].m1;});
+  var om=ord.slice(0,K),best=ord.length?ord[0]:-1,pick=topOne(S.al,S.be,b);
+  var us=0;ord.forEach(function(i){us=Math.max(us,b[i].iou);});
+  var t1=[0,0,0,0,0,0],t2=[0,0,0,0,0,0];
+  om.forEach(function(i){t1[i]=us*b[i].m1/b[best].m1;});
+  if(pick>=0)t2[pick]=us;
+  var gap=0,gmin=0,gmax=us;
+  for(var i=0;i<6;i++){gap+=Math.abs(t1[i]-t2[i]);gmax+=t1[i];if(i!==best)gmin+=t1[i];}
+  var ok=pick===best,rp=ok?topOne(2,1,b):best,tr=[0,0,0,0,0,0];
+  if(rp>=0)tr[rp]=us;
+  return {b:b,om:om,best:best,pick:pick,us:us,t1:t1,t2:t2,gap:gap,gmin:gmin,gmax:gmax,ok:ok,
+    refPick:rp,cur:train(t1,t2),ref:train(t1,tr)};
+}
 
-    // Draw connection line if alpha > 0
-    if (alpha > 0.05) {
-      ctx.strokeStyle = "#ffe600";
-      ctx.setLineDash([4, 4]);
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(manyBox.x, manyBox.y);
-      ctx.lineTo(oneX, oneY);
-      ctx.stroke();
-      ctx.setLineDash([]); // reset
-    }
+/* ---------- canvas helpers ---------- */
+function fit(cv,ratio,fixed){
+  var w=cv.clientWidth;if(!w)return null;
+  var h=Math.round(fixed||w*ratio),d=window.devicePixelRatio||1;
+  if(cv.width!==Math.round(w*d)||cv.height!==Math.round(h*d)){
+    cv.width=Math.round(w*d);cv.height=Math.round(h*d);cv.style.height=h+'px';}
+  var c=cv.getContext('2d');c.setTransform(d,0,0,d,0,0);c.clearRect(0,0,w,h);
+  c.font='13px system-ui,sans-serif';c.textAlign='left';c.textBaseline='middle';
+  return {c:c,w:w,h:h};
+}
+function rr(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath();}
+function cat(c,k){
+  var x=G.x*k,y=G.y*k;
+  c.fillStyle='#c9ced6';
+  c.beginPath();c.ellipse(x-8*k,y+26*k,46*k,33*k,0,0,7);c.fill();
+  c.strokeStyle='#c9ced6';c.lineWidth=9*k;c.lineCap='round';
+  c.beginPath();c.moveTo(x+30*k,y+44*k);c.quadraticCurveTo(x+72*k,y+42*k,x+62*k,y+2*k);c.stroke();
+  c.fillStyle='#b6bcc7';
+  c.beginPath();c.arc(x-22*k,y-14*k,29*k,0,7);c.fill();
+  [[-48,-26,-46,-58,-24,-42],[-20,-42,2,-58,4,-26]].forEach(function(e){
+    c.beginPath();c.moveTo(x+e[0]*k,y+e[1]*k);c.lineTo(x+e[2]*k,y+e[3]*k);c.lineTo(x+e[4]*k,y+e[5]*k);c.fill();});
+  c.fillStyle='#4b515c';
+  [-32,-12].forEach(function(d){c.beginPath();c.arc(x+d*k,y-17*k,3.2*k,0,7);c.fill();});
+  c.beginPath();c.arc(x-22*k,y-6*k,2.4*k,0,7);c.fill();
+}
+function tagPos(q){
+  return {x:clamp(q.x+(q.tag[1]==='r'?1:-1)*q.w/2,13,SW-13),y:clamp(q.y+(q.tag[0]==='b'?1:-1)*q.h/2,13,SH-13)};
+}
+function box(c,q,k){c.strokeRect((q.x-q.w/2)*k,(q.y-q.h/2)*k,q.w*k,q.h*k);}
 
-    // Draw One-to-Many Box (Blue)
-    ctx.strokeStyle = "#2f5bd3";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(manyBox.x - 35, manyBox.y - 35, 70, 70);
-    ctx.fillStyle = "#2f5bd3";
-    ctx.font = "12px system-ui";
-    ctx.fillText("1-to-Many (Supervisor)", manyBox.x - 65, manyBox.y - 42);
-
-    // Draw One-to-One Box (Yellow / Accent)
-    ctx.strokeStyle = "#141414";
-    ctx.fillStyle = "rgba(255, 230, 0, 0.4)";
-    ctx.lineWidth = 2;
-    ctx.fillRect(oneX - 30, oneY - 30, 60, 60);
-    ctx.strokeRect(oneX - 30, oneY - 30, 60, 60);
-    ctx.fillStyle = "#141414";
-    ctx.font = "bold 12px system-ui";
-    ctx.fillText("1-to-1 (Inference Head)", oneX - 65, oneY + 48);
-
-    // Draw True Object center
-    ctx.fillStyle = "#ff4d4d";
-    ctx.beginPath();
-    ctx.arc(obj.x, obj.y, 6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#141414";
-    ctx.font = "12px system-ui";
-    ctx.fillText("Target", obj.x + 10, obj.y + 4);
-
-    // Update dynamic explanation text
-    if (alpha === 0) {
-      readout.textContent = "At weight 0.0, the One-to-One head receives weak/conflicting signals and wanders off target.";
-    } else if (alpha < 0.5) {
-      readout.textContent = `At weight ${alpha.toFixed(2)}, partial consistency pulls the prediction closer, but alignment is still loose.`;
-    } else if (alpha < 1.0) {
-      readout.textContent = `At weight ${alpha.toFixed(2)}, strong alignment forces the 1-to-1 head to mimic the 1-to-many optimal choice.`;
-    } else {
-      readout.textContent = "At weight 1.0, perfect consistency is achieved! The 1-to-1 head mirrors the supervisor exactly, enabling NMS-free inference.";
+function drawScene(t){
+  var o=fit($('scene'),SH/SW);if(!o)return;
+  var c=o.c,k=o.w/SW,i;
+  c.fillStyle='#f5f6f8';c.fillRect(0,0,o.w,o.h);
+  cat(c,k);
+  var q=P[S.sel];
+  var x0=Math.max(q.x-q.w/2,G.x-G.w/2),x1=Math.min(q.x+q.w/2,G.x+G.w/2),y0=Math.max(q.y-q.h/2,G.y-G.h/2),y1=Math.min(q.y+q.h/2,G.y+G.h/2);
+  if(S.stage===1&&x1>x0&&y1>y0){c.fillStyle='rgba(255,230,0,.38)';c.fillRect(x0*k,y0*k,(x1-x0)*k,(y1-y0)*k);}
+  for(i=0;i<6;i++){
+    var tb=S.stage>=2&&C.om.indexOf(i)>=0?1:0,ty=S.stage>=3&&C.pick===i?1:0;
+    eB[i]+=(tb-eB[i])*.15;eY[i]+=(ty-eY[i])*.15;
+    c.globalAlpha=1;c.strokeStyle=i===S.sel?'#6b727e':GREY;c.lineWidth=i===S.sel?2.5:1.5;box(c,P[i],k);
+    if(eB[i]>.02){c.globalAlpha=eB[i];c.strokeStyle=BLUE;c.lineWidth=3+5*eY[i];box(c,P[i],k);}
+  }
+  for(i=0;i<6;i++)if(eY[i]>.02){
+    c.globalAlpha=eY[i];
+    if(eB[i]<.5){c.strokeStyle=INK;c.lineWidth=7;box(c,P[i],k);}
+    c.strokeStyle=YEL;c.lineWidth=4;box(c,P[i],k);
+  }
+  c.globalAlpha=1;c.strokeStyle=INK;c.lineWidth=2.5;c.setLineDash([7,4]);box(c,G,k);c.setLineDash([]);
+  /* teaching signal: dot size follows the target */
+  function pulses(i,tv,col,off){
+    if(tv<=0)return;var g=tagPos(P[i]);
+    for(var j=0;j<2;j++){
+      var u=still?.55:((t/1500+j/2+off)%1),x=(G.x+(g.x-G.x)*u)*k,y=(G.y+(g.y-G.y)*u)*k;
+      c.beginPath();c.arc(x,y,2+5*tv,0,7);c.fillStyle=col;c.fill();c.lineWidth=1;c.strokeStyle=INK;c.stroke();
     }
   }
+  if(S.stage>=2)C.om.forEach(function(i){pulses(i,C.t1[i],BLUE,0);});
+  if(S.stage>=3&&C.pick>=0)pulses(C.pick,C.us,YEL,.25);
+  /* anchor point of the selected box */
+  c.beginPath();c.arc(q.x*k,q.y*k,4,0,7);c.fillStyle=C.b[S.sel].s?INK:RED;c.fill();
+  /* true-box handle */
+  c.font='600 13px system-ui,sans-serif';c.textAlign='center';
+  var lx=G.x*k,ly=(G.y-G.h/2)*k+15;
+  c.fillStyle='rgba(255,255,255,.92)';rr(c,lx-33,ly-10,66,20,8);c.fill();
+  c.fillStyle=INK;c.fillText('true box',lx,ly+1);
+  for(i=0;i<6;i++){
+    var g=tagPos(P[i]),yel=S.stage>=3&&C.pick===i,bl=S.stage>=2&&C.om.indexOf(i)>=0;
+    c.beginPath();c.arc(g.x*k,g.y*k,12,0,7);
+    c.fillStyle=yel?YEL:bl?BLUE:'#fff';c.fill();
+    c.lineWidth=i===S.sel?3:1.5;c.strokeStyle=INK;c.stroke();
+    c.fillStyle=bl&&!yel?'#fff':INK;c.fillText(P[i].n,g.x*k,g.y*k+1);
+  }
+}
 
-  slider.addEventListener('input', draw);
-  draw(); // Initial render
+/* ---------- power map ---------- */
+var MP={l:38,r:10,t:10,b:36};
+function mapGeo(w,h){return {pw:w-MP.l-MP.r,ph:h-MP.t-MP.b};}
+function drawMap(){
+  var o=fit($('map'),0,250);if(!o)return;
+  var c=o.c,g=mapGeo(o.w,o.h),cs=4,i;
+  var X=function(a){return MP.l+a/3*g.pw;},Y=function(b){return MP.t+g.ph-b/12*g.ph;};
+  var sum=[];for(i=0;i<6;i++)sum.push([0,0,0]);var n=0;
+  var lp=P.map(function(q){return Math.log(q.p);}),li=C.b.map(function(b){return b.s?Math.log(b.iou):0;});
+  for(var y=0;y<g.ph;y+=cs)for(var x=0;x<g.pw;x+=cs){
+    var a=(x+cs/2)/g.pw*3,b=(1-(y+cs/2)/g.ph)*12,w=-1,bv=-Infinity;
+    for(i=0;i<6;i++)if(C.b[i].s){var v=a*lp[i]+b*li[i];if(v>bv){bv=v;w=i;}}
+    c.fillStyle=w<0?'#eee':w===C.best?'#fff27a':C.om.indexOf(w)>=0?'#f9ddd4':'#f0b5a4';
+    c.fillRect(MP.l+x,MP.t+y,Math.min(cs,g.pw-x)+.3,Math.min(cs,g.ph-y)+.3);
+    if(w>=0){sum[w][0]+=x;sum[w][1]+=y;sum[w][2]++;}n++;
+  }
+  c.strokeStyle='#8b919c';c.lineWidth=1;c.strokeRect(MP.l,MP.t,g.pw,g.ph);
+  c.fillStyle='#3c414a';c.textAlign='center';
+  [0,1,2,3].forEach(function(a){c.fillText(a,clamp(X(a),MP.l+3,o.w-8),MP.t+g.ph+10);});
+  c.fillText('α (power on score)',MP.l+g.pw/2,o.h-8);
+  c.textAlign='right';[0,3,6,9,12].forEach(function(b){c.fillText(b,MP.l-5,Math.max(Y(b),MP.t+6));});
+  c.save();c.translate(9,MP.t+g.ph/2);c.rotate(-Math.PI/2);c.textAlign='center';c.fillText('β (power on IoU)',0,0);c.restore();
+  c.strokeStyle=BLUE;c.lineWidth=2.5;c.beginPath();c.moveTo(X(0),Y(0));c.lineTo(X(1),Y(12));c.stroke();
+  c.textAlign='center';c.font='600 14px system-ui,sans-serif';c.fillStyle=INK;
+  for(i=0;i<6;i++)if(sum[i][2]>n*.03)c.fillText('picks '+P[i].n,clamp(MP.l+sum[i][0]/sum[i][2]+18,MP.l+30,o.w-36),MP.t+sum[i][1]/sum[i][2]);
+  c.font='13px system-ui,sans-serif';
+  c.fillStyle=BLUE;c.fillRect(X(A1)-6,Y(B1)-6,12,12);
+  c.textAlign='left';c.fillText('one-to-many',X(A1)+11,Y(B1)+15);
+  var px=X(S.al),py=Y(S.be);
+  c.beginPath();c.arc(px,py,9,0,7);c.fillStyle=YEL;c.fill();c.lineWidth=2.5;c.strokeStyle=INK;c.stroke();
+  c.fillStyle=INK;var flip=px>o.w-100;c.textAlign=flip?'right':'left';
+  c.fillText('one-to-one',px+(flip?-13:13),py<30?py+14:py-11);
+}
+
+/* ---------- training drawings ---------- */
+function drawPipe(t){
+  var o=fit($('pipe'),0,216);if(!o)return;
+  var c=o.c,h=C.cur[Math.floor(S.step)],bw=86,hx=bw+44,hw=o.w-hx-2;
+  rr(c,1,62,bw,92,10);c.fillStyle='#eceef1';c.fill();c.strokeStyle='#8b919c';c.lineWidth=1.5;c.stroke();
+  c.fillStyle=INK;c.textAlign='center';
+  c.fillText('Shared',bw/2+1,90);c.fillText('backbone',bw/2+1,108);c.fillText('+ neck',bw/2+1,126);
+  function head(y,name,ps,ts,col,mag,off){
+    c.strokeStyle='#8b919c';c.lineWidth=2;c.beginPath();c.moveTo(bw+1,108);c.lineTo(hx,y+50);c.stroke();
+    rr(c,hx,y,hw,102,10);c.fillStyle='#fff';c.fill();c.strokeStyle=col===YEL?'#c9b500':col;c.stroke();
+    c.fillStyle=INK;c.textAlign='left';c.fillText(name,hx+9,y+13);
+    var cw=(hw-16)/6;
+    for(var i=0;i<6;i++){
+      var x=hx+8+i*cw,base=y+82,H=54;
+      c.fillStyle='#f0f1f4';c.fillRect(x+3,base-H,cw-6,H);
+      c.fillStyle=col;c.fillRect(x+3,base-H*ps[i],cw-6,H*ps[i]);
+      c.strokeStyle=INK;c.lineWidth=2.5;c.beginPath();c.moveTo(x,base-H*ts[i]);c.lineTo(x+cw,base-H*ts[i]);c.stroke();
+      c.fillStyle=INK;c.textAlign='center';c.fillText(P[i].n,x+cw/2,y+92);
+    }
+    if(S.playing)for(var j=0;j<2;j++){
+      var u=(t/900+j/2+off)%1;
+      c.beginPath();c.arc(hx+(bw+1-hx)*u,y+50+(58-y)*u,3+Math.min(5,mag*2),0,7);
+      c.fillStyle=col;c.fill();c.lineWidth=1;c.strokeStyle=INK;c.stroke();
+    }
+  }
+  head(2,'One-to-many scores',h.p1,C.t1,BLUE,h.s1,0);
+  head(112,'One-to-one scores',h.p2,C.t2,YEL,h.s2,.25);
+  c.fillStyle='#3c414a';c.textAlign='left';
+  c.fillText('Black line',2,180);c.fillText('= target',2,197);
+}
+function drawCurve(){
+  var o=fit($('curve'),0,142);if(!o)return;
+  var c=o.c,l=36,r=8,tp=24,b=32,pw_=o.w-l-r,ph=o.h-tp-b;
+  var X=function(n){return l+n/STEPS*pw_;},Y=function(v){return tp+ph-v/.55*ph;};
+  c.strokeStyle='#c5cad2';c.lineWidth=1;c.beginPath();c.moveTo(l,tp);c.lineTo(l,tp+ph);c.lineTo(l+pw_,tp+ph);c.stroke();
+  c.fillStyle='#3c414a';c.textAlign='left';c.fillText('Average error of the one-to-one scores',2,10);
+  c.textAlign='right';c.fillText('0.5',l-5,Y(.5));c.fillText('0',l-5,Y(0));
+  c.textAlign='center';c.fillText('training step (0 to '+STEPS+')',l+pw_/2,o.h-9);
+  function line(h,n,col,w,dash){c.strokeStyle=col;c.lineWidth=w;c.setLineDash(dash||[]);c.beginPath();
+    for(var i=0;i<=n;i++){if(i)c.lineTo(X(i),Y(h[i].err));else c.moveTo(X(i),Y(h[i].err));}c.stroke();c.setLineDash([]);}
+  var n=Math.floor(S.step);
+  line(C.cur,n,INK,6);line(C.cur,n,YEL,3.5);
+  line(C.ref,n,C.ok?RED:BLUE,2.5,[6,4]);
+  c.beginPath();c.arc(X(n),Y(C.cur[n].err),5,0,7);c.fillStyle=YEL;c.fill();c.strokeStyle=INK;c.lineWidth=2;c.stroke();
+  c.textAlign='right';c.fillStyle=INK;c.fillText('solid: your setting',o.w-r,tp+12);
+  c.fillStyle=C.ok?'#b93b17':BLUE;c.fillText(C.ok?'dashed: mismatched (α 2, β 1)':'dashed: matched powers',o.w-r,tp+29);
+}
+function mini(cv,ps,col){
+  var o=fit(cv,SH/SW);if(!o)return;
+  var c=o.c,k=o.w/SW;c.fillStyle='#fff';c.fillRect(0,0,o.w,o.h);cat(c,k);
+  P.forEach(function(q,i){if(ps[i]<THR)return;
+    if(col===YEL){c.strokeStyle=INK;c.lineWidth=6;box(c,q,k);}
+    c.strokeStyle=col;c.lineWidth=3;box(c,q,k);});
+}
+
+/* ---------- table ---------- */
+var rows=[];
+(function(){
+  var T=$('table'),h=document.createElement('div');h.className='tr head';
+  h.innerHTML='<div>Box</div><div class="cell">Score p<br>(slide)</div><div class="cell">IoU<br>overlap</div>'+
+    '<div class="cell" data-from="2">One-to-many: top 3</div><div class="cell" data-from="3">One-to-one: top 1</div>';
+  T.appendChild(h);
+  P.forEach(function(q,i){
+    var d=document.createElement('div');d.className='tr';
+    d.innerHTML='<button class="name" aria-label="Select box '+q.n+'">'+q.n+'</button>'+
+     '<div class="cell"><span></span><input type="range" min="0.05" max="0.99" step="0.01" aria-label="Score of box '+q.n+'"></div>'+
+     '<div class="cell"><span></span><div class="bar"><i></i></div></div>'+
+     '<div class="cell o1" data-from="2"><div class="nums"><span></span><span></span></div><div class="bar"><i></i></div></div>'+
+     '<div class="cell o2" data-from="3"><div class="nums"><span></span><span></span></div><div class="bar"><i></i></div></div>';
+    T.appendChild(d);
+    var ce=d.querySelectorAll('.cell'),inp=d.querySelector('input');
+    inp.value=q.p;
+    inp.addEventListener('input',function(){q.p=+inp.value;S.sel=i;dirty=true;});
+    d.addEventListener('pointerenter',function(){S.sel=i;dirty=true;});
+    d.querySelector('button').addEventListener('click',function(){S.sel=i;dirty=true;});
+    rows.push({d:d,ce:ce});
+  });
+})();
+function updateTable(){
+  var mx1=0,mx2=0;C.b.forEach(function(b){mx1=Math.max(mx1,b.m1);mx2=Math.max(mx2,b.m2);});
+  rows.forEach(function(r,i){
+    var b=C.b[i],ce=r.ce;
+    r.d.classList.toggle('sel',i===S.sel);
+    ce[0].querySelector('span').textContent=f2(P[i].p);
+    ce[1].querySelector('span').textContent=f2(b.iou);
+    ce[1].querySelector('i').style.width=b.iou*100+'%';
+    [[ce[2],b.m1,C.t1[i],mx1],[ce[3],b.m2,C.t2[i],mx2]].forEach(function(z){
+      var s=z[0].querySelectorAll('span');
+      s[0].textContent='m '+fm(z[1]);s[1].textContent='t '+f2(z[2]);
+      z[0].querySelector('i').style.width=(z[3]?z[1]/z[3]*100:0)+'%';});
+    ce[2].classList.toggle('blue',C.om.indexOf(i)>=0);
+    ce[3].classList.toggle('yel',C.pick===i);
+  });
+  var q=P[S.sel],b=C.b[S.sel],w;
+  if(S.stage===1)w='<b>Box '+q.n+':</b> IoU = shared area ÷ combined area = '+Math.round(b.inter)+' ÷ '+Math.round(b.un)+' = <b>'+f2(b.iou)+'</b>';
+  else{
+    var one=function(a,be,m){return b.s+' × '+f2(q.p)+'<sup>'+pw(a)+'</sup> × '+f2(b.iou)+'<sup>'+pw(be)+'</sup> = <b>'+fm(m)+'</b>';};
+    w='<b>Matching metric m = s × p<sup>α</sup> × IoU<sup>β</sup></b> (s is 1 if the box centre is inside the true box, else 0). t = the target score a head is taught.<br>Box '+q.n+', one-to-many: '+one(A1,B1,b.m1);
+    if(S.stage>=3)w+='<br>Box '+q.n+', one-to-one: '+one(S.al,S.be,b.m2);
+  }
+  $('work').innerHTML=w;
+}
+
+/* ---------- words ---------- */
+var TT=['Score and overlap for each box','Which boxes does the one-to-many head teach?','Each head ranks the same six boxes','Each head ranks the same six boxes','Each head ranks the same six boxes'];
+var NAMES=['Many guesses, one object','One-to-many: a rich signal','One-to-one: a different judge','Make the judges consistent','Train with two, test with one'];
+var CAPS=[
+ 'A detector makes many guesses about the same cat. Each guess has a confidence score p and an overlap with the true box, called IoU (1 means a perfect fit). Training must decide which of these guesses to teach, and that decision is called assignment.',
+ 'The one-to-many head ranks boxes with a matching metric m and teaches the top 3 (YOLOv10 uses the top 10). Many positives give rich learning, like a detailed textbook. The catch is that several boxes learn to fire on one cat, so a clean-up step called NMS is needed.',
+ 'The one-to-one head teaches only its top 1 box, so it needs no NMS, but the signal is thin. Here it also uses different powers α and β, so it can favour a confident box that fits badly. The heads then push the model towards different boxes.',
+ 'The fix is to give the one-to-one head the same powers, scaled by one ratio r. Then its metric is just the one-to-many metric raised to the power r, which never changes the order. On the map, every point on the blue line picks the same winner.',
+ 'Both heads train together, so the shared layers get the rich one-to-many signal while the one-to-one head learns to keep a single box. At test time the one-to-many head is thrown away: only the concise cheat sheet goes into the exam. Every control is live, so try breaking it.'];
+function nm(i){return i<0?'none':'box '+P[i].n;}
+function live(){
+  var q=P[S.sel],b=C.b[S.sel],s;
+  if(S.stage===1)s='Box '+q.n+' has score '+f2(q.p)+' and overlaps the true box with IoU '+f2(b.iou)+'. '+(b.s?'Its centre is inside the true box, so it can be chosen as a match.':'Its centre is outside the true box, so it cannot be chosen as a match.');
+  else if(C.best<0)s='No box centre is inside the true box, so neither head has anything to teach. Drag a box back over the cat.';
+  else if(S.stage===2)s='The one-to-many head teaches '+C.om.map(function(i){return P[i].n+' (target '+f2(C.t1[i])+')';}).join(', ')+'. That is '+C.om.length+' box'+(C.om.length>1?'es':'')+' for one cat'+(C.om.length>1?', so expect duplicates.':'.');
+  else if(S.stage<5)s=C.ok?'Both heads rank '+nm(C.best)+' first (IoU '+f2(C.b[C.best].iou)+'). The supervision gap is '+f2(C.gap)+', the smallest possible here.'
+    :'The heads disagree: one-to-many prefers '+nm(C.best)+' (IoU '+f2(C.b[C.best].iou)+'), one-to-one picks '+nm(C.pick)+' (IoU '+f2(C.b[C.pick].iou)+'). The gap is '+f2(C.gap)+' instead of '+f2(C.gmin)+'.';
+  else if(S.mode==='test'){
+    var h=C.cur[STEPS],n1=h.p1.filter(function(v){return v>=THR;}).length,n2=h.p2.filter(function(v){return v>=THR;}).length;
+    s='After training, the one-to-many head would output '+n1+' box'+(n1===1?'':'es')+' and the one-to-one head outputs '+n2+'. '+(C.ok?'The single box is the one both heads ranked best.':'But the heads were mismatched, so the kept box is '+nm(C.pick)+', not the better-ranked '+nm(C.best)+'.');
+  }else{
+    var n=Math.floor(S.step),e=C.cur[n].err,e2=C.ref[n].err;
+    s='Step '+n+': the one-to-one error is '+e.toFixed(3)+' with your setting and '+e2.toFixed(3)+' with '+(C.ok?'mismatched':'matched')+' powers. '+
+     (C.refPick===C.pick?'Both settings pick the same box here, so the lines overlap.':C.ok?'Both heads push '+nm(C.pick)+' up, so they help each other.':'The heads push '+nm(C.pick)+' and '+nm(C.best)+' in opposite directions, which slows learning.');
+  }
+  $('live').textContent=s;
+}
+function updateDom(){
+  $('app').className='s'+S.stage;
+  document.querySelectorAll('[data-from]').forEach(function(e){
+    var to=+(e.getAttribute('data-to')||9);
+    e.classList.toggle('hide',S.stage<+e.getAttribute('data-from')||S.stage>to);});
+  $('ind').textContent='Step '+S.stage+' of 5: '+NAMES[S.stage-1];
+  $('cap').textContent=CAPS[S.stage-1];$('tabTitle').textContent=TT[S.stage-1];
+  $('back').disabled=S.stage===1;$('next').disabled=S.stage===5;
+  updateTable();
+  $('al').value=S.al;$('be').value=S.be;$('r').value=S.be/B1;
+  $('alv').textContent=f2(S.al);$('bev').textContent=f2(S.be);
+  $('rv').textContent=f2(S.be/B1)+' (α '+f2(S.al)+', β '+f2(S.be)+')';
+  $('free').classList.toggle('hide',S.lock);$('tied').classList.toggle('hide',!S.lock);
+  $('lock').classList.toggle('on',S.lock);$('lock').setAttribute('aria-pressed',S.lock);
+  $('lock').textContent=S.lock?'Matching ratio: locked':'Lock to matching ratio';
+  function card(t,i){return t+'<b class="big">'+(i<0?'No box':'Box '+P[i].n)+'</b>'+(i<0?'':'IoU '+f2(C.b[i].iou)+', score '+f2(P[i].p));}
+  $('c1').innerHTML=card('One-to-many ranks first',C.best);
+  $('c2').innerHTML=card('One-to-one picks',C.pick);
+  $('c2').className='card '+(C.ok?'y':'bad');
+  $('gapv').textContent=f2(C.gap);
+  var g=C.gmax||1;$('gapi').style.width=C.gap/g*100+'%';$('gapi').style.background=C.ok?'#c9b500':RED;
+  $('gapu').style.left='calc('+C.gmin/g*100+'% - 1px)';
+  var test=S.mode==='test';
+  $('trainV').classList.toggle('hide',test);$('testV').classList.toggle('hide',!test);
+  $('mTrain').classList.toggle('on',!test);$('mTest').classList.toggle('on',test);
+  $('play').textContent=S.playing?'Pause':'Play';$('spv').textContent=S.speed+'×';
+  if(S.stage===5&&test){
+    var h=C.cur[STEPS],ls=function(p){var a=[];p.forEach(function(v,i){if(v>=THR)a.push(P[i].n+' '+f2(v));});return a;};
+    var a=ls(h.p1),b=ls(h.p2);
+    $('t1').innerHTML='<b>One-to-many head, no NMS</b><br>'+a.length+' output'+(a.length===1?'':'s')+(a.length?': '+a.join(', '):'')+(a.length>1?'<br>Duplicates to clean up':'');
+    $('t2').innerHTML='<b>One-to-one head, no NMS</b><br>'+b.length+' output'+(b.length===1?'':'s')+(b.length?': '+b.join(', '):'')+(C.pick>=0?'<br>IoU of its pick: '+f2(C.b[C.pick].iou):'');
+    mini($('m1'),h.p1,RED);mini($('m2'),h.p2,YEL);
+  }
+  live();
+  if(S.stage>=3)drawMap();
+}
+
+/* ---------- controls ---------- */
+function glide(a,b,ms,done){tween={a0:S.al,b0:S.be,a:a,b:b,ms:ms,t0:null,done:done};dirty=true;}
+function setP(a,b){tween=null;S.al=clamp(a,0,3);S.be=clamp(b,.5,12);dirty=true;}
+function go(n){
+  n=clamp(n,1,5);if(n===S.stage)return;
+  S.stage=n;tween=null;S.playing=false;
+  if(n===3){S.lock=false;glide(2,1,600);}
+  if(n===4){S.lock=true;$('qr').textContent='';glide(A1,B1,1300);}
+  if(n===5){S.mode='train';S.step=0;S.playing=true;if(S.lock)setP(S.be/B1*A1,S.be);}
+  dirty=true;
+}
+$('back').onclick=function(){go(S.stage-1);};
+$('next').onclick=function(){go(S.stage+1);};
+$('al').oninput=function(){S.lock=false;setP(+this.value,S.be);};
+$('be').oninput=function(){S.lock=false;setP(S.al,+this.value);};
+$('r').oninput=function(){S.lock=true;setP(+this.value*A1,+this.value*B1);};
+$('mis').onclick=function(){S.lock=false;glide(2,1,800);};
+$('lock').onclick=function(){
+  if(S.lock){S.lock=false;setP(S.al,S.be);}
+  else{S.lock=true;var r=clamp(S.be/B1,.25,2);glide(r*A1,r*B1,800);}
+};
+document.querySelectorAll('.q').forEach(function(b){b.onclick=function(){
+  var ans=b.getAttribute('data-a');
+  S.lock=true;setP(A1,B1);C=compute();
+  var was=C.pick,m0=was<0?0:C.b[was].m2;
+  $('qr').textContent='Doubling both powers…';
+  glide(1,12,1500,function(){
+    C=compute();
+    if(was<0){$('qr').textContent='No box centre is inside the true box, so there is nothing to pick. Drag a box back and try again.';return;}
+    $('qr').textContent=(ans==='same'?'Correct. ':'Not this time. ')+'It is still '+nm(C.pick)+': doubling both powers squares every m ('+fm(m0)+' becomes '+fm(C.b[C.pick].m2)+'), and squaring positive numbers keeps their order.';
+  });
+};});
+$('mTrain').onclick=function(){S.mode='train';dirty=true;};
+$('mTest').onclick=function(){S.mode='test';S.playing=false;S.step=STEPS;dirty=true;};
+$('play').onclick=function(){if(!S.playing&&S.step>=STEPS)S.step=0;S.playing=!S.playing;dirty=true;};
+$('step').onclick=function(){S.playing=false;S.step=Math.min(STEPS,Math.floor(S.step)+1);dirty=true;};
+$('reset').onclick=function(){S.playing=false;S.step=0;dirty=true;};
+$('sp').oninput=function(){S.speed=+this.value;dirty=true;};
+
+/* dragging in the picture */
+var sc=$('scene'),drag=null;
+function pos(cv,e){var r=cv.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top,w:r.width||1,h:r.height||1};}
+function hit(p){
+  var k=p.w/SW,bi=-1,bd=22;
+  P.forEach(function(q,i){var g=tagPos(q),d=Math.hypot(g.x*k-p.x,g.y*k-p.y);if(d<bd){bd=d;bi=i;}});
+  if(bi>=0)return {o:P[bi],i:bi};
+  if(Math.abs(p.x-G.x*k)<38&&Math.abs(p.y-((G.y-G.h/2)*k+15))<17)return {o:G,i:-1};
+  return null;
+}
+sc.addEventListener('touchstart',function(e){if(e.touches.length&&hit(pos(sc,e.touches[0])))e.preventDefault();},{passive:false});
+sc.addEventListener('pointerdown',function(e){
+  var p=pos(sc,e),h=hit(p);if(!h)return;
+  var k=p.w/SW;drag={o:h.o,dx:h.o.x-p.x/k,dy:h.o.y-p.y/k};
+  if(h.i>=0)S.sel=h.i;
+  try{sc.setPointerCapture(e.pointerId);}catch(_){}
+  dirty=true;
+});
+sc.addEventListener('pointermove',function(e){
+  var p=pos(sc,e),k=p.w/SW;
+  if(drag){var o=drag.o;
+    o.x=clamp(p.x/k+drag.dx,o.w/2,SW-o.w/2);o.y=clamp(p.y/k+drag.dy,o.h/2,SH-o.h/2);dirty=true;return;}
+  var h=hit(p);sc.style.cursor=h?'grab':'default';
+  if(h&&h.i>=0&&h.i!==S.sel){S.sel=h.i;dirty=true;}
+});
+['pointerup','pointercancel'].forEach(function(n){sc.addEventListener(n,function(){drag=null;});});
+
+/* dragging on the power map */
+var mp=$('map'),md=false;
+function mapAt(e){var p=pos(mp,e),g=mapGeo(p.w,p.h);
+  return {a:clamp((p.x-MP.l)/g.pw*3,0,3),b:clamp((1-(p.y-MP.t)/g.ph)*12,.5,12)};}
+function mapSet(e){var v=mapAt(e);
+  if(S.lock){var r=clamp(v.b/B1,.25,2);setP(r*A1,r*B1);}else setP(v.a,v.b);}
+mp.style.cursor='crosshair';
+mp.addEventListener('touchstart',function(e){e.preventDefault();},{passive:false});
+mp.addEventListener('pointerdown',function(e){md=true;try{mp.setPointerCapture(e.pointerId);}catch(_){}mapSet(e);});
+mp.addEventListener('pointermove',function(e){
+  if(md)mapSet(e);
+  var v=mapAt(e),i=topOne(v.a,v.b,C.b);
+  $('mapRead').textContent='Under the pointer: α '+f2(v.a)+', β '+f2(v.b)+' picks '+nm(i)+'.';
+});
+['pointerup','pointercancel'].forEach(function(n){mp.addEventListener(n,function(){md=false;});});
+
+/* ---------- main loop ---------- */
+var last=0;
+function frame(t){
+  var dt=Math.min(.05,(t-last)/1000||0);last=t;
+  if(tween){
+    var w=tween;if(w.t0===null)w.t0=t;
+    var u=clamp((t-w.t0)/w.ms,0,1),e=u*u*(3-2*u);
+    S.al=w.a0+(w.a-w.a0)*e;S.be=w.b0+(w.b-w.b0)*e;dirty=true;
+    if(u>=1){tween=null;if(w.done)w.done();}
+  }
+  if(S.playing){
+    S.step=Math.min(STEPS,S.step+dt*18*S.speed);
+    if(S.step>=STEPS)S.playing=false;
+    dirty=true;
+  }
+  if(dirty){dirty=false;C=compute();updateDom();if(S.stage===5&&S.mode==='train')drawCurve();}
+  drawScene(t);
+  if(S.stage===5&&S.mode==='train')drawPipe(t);
+  requestAnimationFrame(frame);
+}
+window.addEventListener('resize',function(){dirty=true;});
+C=compute();updateDom();drawScene(0);
+requestAnimationFrame(frame);
 })();
 </script>
-
 <script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
 addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
 </html>

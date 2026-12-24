@@ -1,261 +1,559 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Epipolar Stereo Geometry, Disparity, and Warping</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stereo disparity and warping</title>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    font-family: system-ui, -apple-system, sans-serif;
-    background: #ffffff;
-    color: #141414;
-    padding: 12px;
-    font-size: 14px;
-    line-height: 1.4;
-  }
-  header { margin-bottom: 10px; }
-  h1 { font-size: 17px; font-weight: 700; margin-bottom: 4px; }
-  .instructions { color: #555; font-size: 13px; }
-  .controls {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-    background: #f7f7f8;
-    padding: 10px 14px;
-    border-radius: 6px;
-    margin: 10px 0;
-    align-items: center;
-  }
-  .control-group {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 13px;
-    font-weight: 600;
-  }
-  input[type=range] { width: 110px; accent-color: #2f5bd3; cursor: pointer; }
-  .readout-card {
-    background: #f0f4ff;
-    border-left: 4px solid #2f5bd3;
-    padding: 8px 12px;
-    font-size: 13px;
-    border-radius: 0 4px 4px 0;
-    margin-bottom: 12px;
-  }
-  .readout-card strong { color: #141414; }
-  .panels {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-  }
-  .panel {
-    flex: 1 1 320px;
-    border: 1px solid #e1e4e8;
-    border-radius: 6px;
-    padding: 8px;
-    background: #fff;
-  }
-  .panel-title {
-    font-size: 13px;
-    font-weight: 700;
-    color: #444;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    margin-bottom: 4px;
-    display: flex;
-    justify-content: space-between;
-  }
-  svg { display: block; width: 100%; height: auto; }
-  text { font-family: system-ui, -apple-system, sans-serif; }
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#141414;font:15px/1.5 system-ui,sans-serif}
+#root{max-width:1160px;margin:0 auto;padding:14px 12px 20px}
+h1{font-size:22px;line-height:1.25;margin:0 0 4px}
+p{margin:0}
+.lead{color:#444;margin-bottom:12px}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.title{font-weight:650;font-size:16px;flex:1 1 200px}
+button{font:inherit;font-weight:600;min-height:40px;padding:6px 14px;border:1px solid #bbb;border-radius:9px;background:#fff;color:#141414;cursor:pointer}
+button:hover{background:#f4f4f4}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+button.main{background:#ffe600;border-color:#d1bd00}
+button:disabled{opacity:.45;cursor:default}
+.dots{display:flex;gap:5px}
+.dots i{width:22px;height:6px;border-radius:3px;background:#ddd}
+.dots i.on{background:#ffe600;box-shadow:0 0 0 1px #b8a600}
+#cap{margin:8px 0 12px;max-width:85ch;min-height:68px}
+.grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:12px}
+.card{border:1px solid #e2e2e2;border-radius:12px;padding:10px;min-width:0}
+.card h2,.cmp h2{font-size:15px;margin:0 0 4px}
+canvas{display:block;width:100%}
+#top,#curve{touch-action:none;cursor:grab}
+#views{touch-action:pan-y;cursor:crosshair}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;margin-top:6px}
+.legend span{display:flex;align-items:center;gap:6px}
+.sw{display:inline-block;width:14px;height:14px;border-radius:3px;border:1px solid #888;flex:none}
+#read{font-size:14px;color:#444;min-height:42px;margin-top:6px}
+#now{margin:12px 0;padding:10px 14px;border-radius:12px;background:#fffbd0;border:1px solid #eadb5a;min-height:66px}
+.ctl{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center}
+.ctl label{flex:1 1 200px;font-size:14px;min-width:0}
+.ctl input{display:block;width:100%;height:28px;accent-color:#2f5bd3;margin:0}
+.two{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:12px}
+#calc div.r{margin:3px 0}
+#calc table{border-collapse:collapse;margin:6px 0;font-size:14px}
+#calc td,#calc th{border:1px solid #ddd;padding:4px 9px;text-align:left;font-weight:400}
+.mask{font:14px/1.5 ui-monospace,monospace;word-break:break-all}
+.mask b{color:#c23c15}
+.cmp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}
+.cmp p{font-size:14px;color:#444;margin-top:4px}
+#quiz .bar{margin:8px 0}
+[hidden]{display:none!important}
+@media(max-width:700px){.grid,.cmp{grid-template-columns:minmax(0,1fr)}h1{font-size:20px}}
 </style>
 </head>
 <body>
+<div id="root">
+<h1>Why near things jump when you switch eyes</h1>
+<p class="lead">Try first: press <b>Play</b> to slide from the left camera to the right one, then drag the yellow toy.</p>
 
-<header>
-  <h1>Epipolar Stereo Geometry, Disparity & Warping</h1>
-  <p class="instructions">Adjust depth and baseline to see how 3D position maps to horizontal pixel shift ($d = \frac{f \cdot B}{Z}$) and creates disocclusion holes.</p>
-</header>
+<div class="bar">
+  <button id="back">Back</button>
+  <button id="next" class="main">Next</button>
+  <div class="title" id="title"></div>
+  <div class="dots" id="dots" aria-hidden="true"></div>
+</div>
+<p id="cap"></p>
 
-<div class="controls">
-  <div class="control-group">
-    <label for="depthSlider">Object Depth $Z$:</label>
-    <input type="range" id="depthSlider" min="45" max="95" value="60">
-    <span id="depthVal">60</span>
+<div class="grid">
+  <div class="card">
+    <h2>The scene from above</h2>
+    <canvas id="top" aria-label="Top view of two cameras, a toy and a wall. Drag the toy."></canvas>
+    <div id="curveBox">
+      <h2 style="margin-top:10px">Disparity against distance</h2>
+      <canvas id="curve" aria-label="Curve of disparity d against distance Z"></canvas>
+    </div>
   </div>
-  <div class="control-group">
-    <label for="baseSlider">Baseline $B$:</label>
-    <input type="range" id="baseSlider" min="24" max="64" value="40">
-    <span id="baseVal">40</span>
+  <div class="card">
+    <canvas id="views" aria-label="Left picture above, right picture below, with pixel columns aligned"></canvas>
+    <div class="legend" id="legend"></div>
+    <p id="read"></p>
   </div>
 </div>
 
-<div class="readout-card" id="explanation">
-  Computing disparity...
+<p id="now"></p>
+
+<div class="card ctl">
+  <div class="bar">
+    <button id="play" class="main">Play</button>
+    <button id="step">Step</button>
+    <button id="reset">Reset</button>
+  </div>
+  <label>Speed: <b id="spv"></b><input id="sp" type="range" min="0.25" max="3" step="0.25" value="1"></label>
+  <label>Toy distance Z: <b id="zv"></b><input id="z" type="range" min="0.7" max="4.5" step="0.01" value="1"></label>
+  <label>Baseline B: <b id="bv"></b><input id="b" type="range" min="0" max="0.2" step="0.01" value="0.1"></label>
+  <label id="uBox">Right-view pixel u<sub>R</sub>: <b id="uv"></b><input id="u" type="range" min="0" max="49" step="1" value="30"></label>
 </div>
 
-<div class="panels">
-  <div class="panel">
-    <div class="panel-title"><span>1. Top-Down 3D World</span><span>Rectified Setup</span></div>
-    <svg id="svgWorld" viewBox="0 0 340 240"></svg>
+<div class="cmp" id="cmp">
+  <div><h2 style="color:#c23c15">Without the mask</h2><canvas id="cNaive"></canvas><p id="tNaive"></p></div>
+  <div><h2>Visibility mask</h2><canvas id="cMask"></canvas><p>White = 1, copied from the left picture. Black = 0, must be invented.</p></div>
+  <div><h2>What the right camera really sees</h2><canvas id="cTrue"></canvas><p>The answer that a good hole-filler should come close to.</p></div>
+</div>
+
+<div class="two">
+  <div class="card" id="calc"></div>
+  <div class="card" id="quiz">
+    <b>Predict:</b> the toy is 1 m away and the hole is 8 pixels wide. You push the toy back to 2 m. What happens to the hole?
+    <div class="bar">
+      <button data-q="0">It halves, to 4 px</button>
+      <button data-q="1">It shrinks to 3 px</button>
+      <button data-q="2">It grows</button>
+    </div>
+    <p id="ans">Pick an answer to watch it happen.</p>
   </div>
-  <div class="panel">
-    <div class="panel-title"><span>2. Pixel Scanline Warping</span><span>Left &rarr; Right View</span></div>
-    <svg id="svgWarp" viewBox="0 0 340 240"></svg>
-  </div>
+</div>
 </div>
 
 <script>
-(function() {
-  const depthSlider = document.getElementById('depthSlider');
-  const baseSlider = document.getElementById('baseSlider');
-  const depthVal = document.getElementById('depthVal');
-  const baseVal = document.getElementById('baseVal');
-  const explanation = document.getElementById('explanation');
-  const svgWorld = document.getElementById('svgWorld');
-  const svgWarp = document.getElementById('svgWarp');
+(function(){
+"use strict";
+var $=function(id){return document.getElementById(id);};
+var W=50,H=12,F=100,U0=25,V0=6,ZW=5,E=1e-6;
+var YEL="#ffe600",BLUE="#2f5bd3",RED="#e4572e",INK="#141414";
+var S={stage:0,Z:1,X:0.15,B:0.1,u:30,v:6,t:1,fill:W,playing:false,speed:1,ph:Math.PI,alpha:1,tw:null};
+var reduce=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+function r9(x){return Math.round(x*1e9)/1e9;}
+function clamp(x,a,b){return Math.max(a,Math.min(b,x));}
+function mod(a,n){return((a%n)+n)%n;}
 
-  const f = 80;        // Virtual focal length
-  const Z_bg = 140;    // Background wall depth
+/* ---------- the model: real projection and warping ---------- */
+var M={};
+function model(){
+  var Z=S.Z,B=S.B,X=r9(clamp(S.X,Math.max(-0.3,-0.15*Z),Math.min(0.5,0.15*Z)));
+  M={Z:Z,B:B,X:X,dT:r9(F*B/Z),dW:r9(F*B/ZW),
+     a:r9(U0+F*(X-0.05)/Z),b:r9(U0+F*(X+0.05)/Z),
+     top:r9(V0-F*0.04/Z),bot:r9(V0+F*0.04/Z)};
+}
+function inToyL(u,v){return u>=M.a-E&&u<M.b-E&&v>=M.top-E&&v<M.bot-E;}
+function inToyR(u,v){return inToyL(r9(u+M.dT),v);}
+function texWall(u,v){
+  var k=mod(u,8),kv=mod(v,6);
+  if(Math.abs(k-4)+Math.abs(kv-3)<1.6)return[96,128,205];
+  return mod(Math.floor(u/4),2)?[205,219,245]:[176,196,236];
+}
+function texToy(u,v){
+  var s=(u+0.5-M.a)/(M.b-M.a),t=(v+0.5-M.top)/(M.bot-M.top);
+  if(t>0.22&&t<0.48&&((s>0.2&&s<0.4)||(s>0.6&&s<0.8)))return[30,30,30];
+  if(t>0.62&&t<0.78&&s>0.28&&s<0.72)return[200,70,40];
+  if(s<0.1||s>0.9||t<0.12||t>0.88)return[226,190,0];
+  return[255,230,0];
+}
+function leftPix(u,v){return inToyL(u,v)?texToy(u,v):texWall(u,v);}
+function trueView(u,v,t){
+  var ut=r9(u+M.dT*t);
+  return inToyL(ut,v)?texToy(ut,v):texWall(r9(u+M.dW*t),v);
+}
+function mix(p,q,wp,wq){return[0,1,2].map(function(i){return p[i]*wp+q[i]*wq;});}
+function warp(u,v){
+  var toy=inToyR(u,v),d=toy?M.dT:M.dW,uL=r9(u+d),i0=Math.floor(uL),i1=i0+1,f=r9(uL-i0);
+  var r={toy:toy,d:d,Z:toy?M.Z:ZW,uL:uL,i0:i0,i1:i1,state:"ok",w0:1-f,w1:f,skip:false};
+  if(uL<0||uL>W-1){r.state="out";return r;}
+  r.p0=leftPix(i0,v);r.p1=leftPix(Math.min(i1,W-1),v);
+  r.naive=mix(r.p0,r.p1,1-f,f);
+  if(!toy&&inToyL(uL,v)){r.state="hole";return r;}
+  var a=inToyL(i0,v)===toy?1-f:0,b=(f>0&&inToyL(i1,v)===toy)?f:0,s=a+b;
+  if(s<=0){r.state="hole";return r;}
+  r.skip=s<1-E;r.w0=a/s;r.w1=b/s;
+  r.col=mix(r.p0,r.p1,r.w0,r.w1);
+  return r;
+}
+function hiddenL(u,v){return!inToyL(u,v)&&inToyR(r9(u-M.dW),v);}
+function count(n){
+  var c={ok:0,hole:0,out:0,hid:0};
+  for(var i=0;i<n;i++)c[warp(i,V0).state]++;
+  for(i=0;i<W;i++)if(hiddenL(i,V0))c.hid++;
+  return c;
+}
+function lum(c){return Math.round(0.299*c[0]+0.587*c[1]+0.114*c[2]);}
+function css(c){return"rgb("+Math.round(c[0])+","+Math.round(c[1])+","+Math.round(c[2])+")";}
 
-  function update() {
-    const Z_fg = parseFloat(depthSlider.value);
-    const B = parseFloat(baseSlider.value);
-    depthVal.textContent = Z_fg;
-    baseVal.textContent = B;
-
-    // Disparities: d = (f * B) / Z
-    const d_fg = Math.round((f * B) / Z_fg);
-    const d_bg = Math.round((f * B) / Z_bg);
-    const holeSize = Math.max(0, d_fg - d_bg);
-
-    explanation.innerHTML = `Disparity $d = \\frac{f \\cdot B}{Z}$. Foreground ($Z=${Z_fg}$): <strong>$d_{fg} = ${d_fg}$px</strong> shift. Background ($Z=${Z_bg}$): <strong>$d_{bg} = ${d_bg}$px</strong> shift. Warping shifts foreground farther left, exposing a <strong>${holeSize}px disocclusion hole</strong> invisible to the left camera.`;
-
-    // 1. Draw World Diagram (Top-Down)
-    const midX = 170;
-    const camY = 205;
-    const cL_x = midX - B;
-    const cR_x = midX + B;
-    const fgY = 40 + (Z_fg - 45) * 1.8;
-    const fgW = 44;
-    const fgL = midX - fgW/2;
-    const fgR = midX + fgW/2;
-
-    svgWorld.innerHTML = `
-      <defs>
-        <pattern id="diagHatch" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
-          <line x1="0" y1="0" x2="0" y2="6" stroke="#cc0000" stroke-width="1.5" />
-        </pattern>
-      </defs>
-      <!-- Background wall -->
-      <rect x="25" y="25" width="290" height="12" fill="#2f5bd3" rx="2"/>
-      <text x="30" y="20" fill="#2f5bd3" font-size="13" font-weight="700">Background (Z = ${Z_bg})</text>
-
-      <!-- Disoccluded sector on background (visible to right cam, blocked from left) -->
-      <polygon points="${cR_x},${camY} ${fgR},${fgY} ${Math.min(310, fgR + (fgR - cR_x) * (25 - fgY) / (fgY - camY))},25 ${Math.min(310, fgR + (fgR - cL_x) * (25 - fgY) / (fgY - camY))},25 ${fgR},${fgY}" fill="url(#diagHatch)" opacity="0.35"/>
-
-      <!-- Rays from Left Camera -->
-      <line x1="${cL_x}" y1="${camY}" x2="${fgL}" y2="${fgY}" stroke="#888" stroke-dasharray="3,3"/>
-      <line x1="${cL_x}" y1="${camY}" x2="${fgR}" y2="${fgY}" stroke="#888" stroke-dasharray="3,3"/>
-      <!-- Rays from Right Camera -->
-      <line x1="${cR_x}" y1="${camY}" x2="${fgL}" y2="${fgY}" stroke="#2f5bd3" stroke-width="1.5" opacity="0.7"/>
-      <line x1="${cR_x}" y1="${camY}" x2="${fgR}" y2="${fgY}" stroke="#2f5bd3" stroke-width="1.5" opacity="0.7"/>
-
-      <!-- Foreground Object -->
-      <rect x="${fgL}" y="${fgY - 10}" width="${fgW}" height="20" fill="#ffe600" stroke="#141414" stroke-width="1.5" rx="3"/>
-      <text x="${midX}" y="${fgY + 4}" fill="#141414" font-size="13" font-weight="700" text-anchor="middle">Object (Z=${Z_fg})</text>
-
-      <!-- Camera Baseline and Cameras -->
-      <line x1="${cL_x}" y1="${camY}" x2="${cR_x}" y2="${camY}" stroke="#141414" stroke-width="2"/>
-      <text x="${midX}" y="${camY + 28}" fill="#141414" font-size="13" font-weight="700" text-anchor="middle">Baseline B = ${B}</text>
-
-      <!-- Left Cam -->
-      <rect x="${cL_x - 14}" y="${camY - 6}" width="28" height="14" fill="#555" rx="2"/>
-      <text x="${cL_x}" y="${camY - 10}" fill="#333" font-size="13" font-weight="700" text-anchor="middle">Cam L</text>
-
-      <!-- Right Cam -->
-      <rect x="${cR_x - 14}" y="${camY - 6}" width="28" height="14" fill="#2f5bd3" rx="2"/>
-      <text x="${cR_x}" y="${camY - 10}" fill="#2f5bd3" font-size="13" font-weight="700" text-anchor="middle">Cam R</text>
-    `;
-
-    // 2. Draw Scanline Warping Diagram
-    const origL = 145;
-    const origR = 205;
-    const trackL = 25;
-    const trackR = 315;
-
-    // Shift positions
-    const warpObjL = origL - d_fg;
-    const warpObjR = origR - d_fg;
-    const holeL = warpObjR;
-    const holeR = Math.min(trackR, origR - d_bg);
-
-    svgWarp.innerHTML = `
-      <defs>
-        <pattern id="holePattern" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
-          <line x1="0" y1="0" x2="0" y2="6" stroke="#d9383a" stroke-width="2" />
-        </pattern>
-      </defs>
-
-      <!-- LEFT VIEW -->
-      <text x="${trackL}" y="20" fill="#141414" font-size="13" font-weight="700">Left View (Source Image u<tspan font-size="10" dy="2">L</tspan><tspan font-size="13" dy="-2">)</tspan></text>
-      <!-- Background left -->
-      <rect x="${trackL}" y="28" width="${origL - trackL}" height="24" fill="#2f5bd3"/>
-      <!-- Foreground -->
-      <rect x="${origL}" y="28" width="${origR - origL}" height="24" fill="#ffe600" stroke="#141414"/>
-      <text x="${(origL + origR)/2}" y="44" fill="#141414" font-size="13" font-weight="700" text-anchor="middle">Obj</text>
-      <!-- Background right -->
-      <rect x="${origR}" y="28" width="${trackR - origR}" height="24" fill="#2f5bd3"/>
-
-      <!-- DISPARITY ARROWS -->
-      <!-- FG shift arrow -->
-      <path d="M ${(origL+origR)/2} 55 L ${(warpObjL+warpObjR)/2} 108" fill="none" stroke="#141414" stroke-width="1.8" stroke-dasharray="3,2" marker-end="url(#arrow)"/>
-      <text x="${(origL + warpObjL)/2 + 8}" y="85" fill="#141414" font-size="13" font-weight="700">Shift -${d_fg}px</text>
-
-      <!-- Background shift arrow -->
-      <path d="M ${trackR - 30} 55 L ${trackR - 30 - d_bg} 108" fill="none" stroke="#2f5bd3" stroke-width="1.5" stroke-dasharray="3,2"/>
-      <text x="${trackR - 25 - d_bg}" y="85" fill="#2f5bd3" font-size="13" font-weight="700">-${d_bg}px</text>
-
-      <!-- WARPED RIGHT VIEW -->
-      <text x="${trackL}" y="108" fill="#141414" font-size="13" font-weight="700">Warped Right View (u<tspan font-size="10" dy="2">R</tspan><tspan font-size="13" dy="-2"> = u</tspan><tspan font-size="10" dy="2">L</tspan><tspan font-size="13" dy="-2"> - d)</tspan></text>
-
-      <!-- Warped background left -->
-      <rect x="${trackL}" y="115" width="${Math.max(0, origL - d_bg - trackL)}" height="24" fill="#2f5bd3"/>
-      <!-- Warped Foreground (shifts further left, occluding BG) -->
-      <rect x="${warpObjL}" y="115" width="${warpObjR - warpObjL}" height="24" fill="#ffe600" stroke="#141414"/>
-      <text x="${(warpObjL + warpObjR)/2}" y="131" fill="#141414" font-size="13" font-weight="700" text-anchor="middle">Obj</text>
-
-      <!-- Disocclusion Hole -->
-      ${holeSize > 0 ? `
-        <rect x="${holeL}" y="115" width="${holeR - holeL}" height="24" fill="url(#holePattern)" stroke="#d9383a" stroke-width="1.5"/>
-        <text x="${(holeL + holeR)/2}" y="102" fill="#d9383a" font-size="13" font-weight="700" text-anchor="middle">Hole (${holeSize}px)</text>
-      ` : ''}
-
-      <!-- Warped background right -->
-      <rect x="${holeR}" y="115" width="${trackR - holeR}" height="24" fill="#2f5bd3"/>
-
-      <!-- VISIBILITY MASK -->
-      <text x="${trackL}" y="165" fill="#141414" font-size="13" font-weight="700">Visibility Mask (1 = Valid Copied Pixel, 0 = Hole)</text>
-      <rect x="${trackL}" y="172" width="${trackR - trackL}" height="18" fill="#e2e8f0" rx="3"/>
-      <rect x="${trackL}" y="172" width="${Math.max(0, holeL - trackL)}" height="18" fill="#48bb78" rx="2"/>
-      ${holeSize > 0 ? `
-        <rect x="${holeL}" y="172" width="${holeR - holeL}" height="18" fill="#e53e3e"/>
-        <text x="${(holeL + holeR)/2}" y="185" fill="#ffffff" font-size="11" font-weight="700" text-anchor="middle">0</text>
-      ` : ''}
-      <rect x="${holeR}" y="172" width="${trackR - holeR}" height="18" fill="#48bb78" rx="2"/>
-      <text x="${(trackL + holeL)/4 + trackL*0.75}" y="185" fill="#ffffff" font-size="11" font-weight="700" text-anchor="middle">Mask = 1</text>
-      <text x="${trackR - 35}" y="185" fill="#ffffff" font-size="11" font-weight="700" text-anchor="middle">Mask = 1</text>
-
-      <text x="${trackL}" y="215" fill="#555" font-size="13">&bull; Blue = Background &nbsp; &bull; Yellow = Foreground &nbsp; &bull; Red Hatch = Disocclusion</text>
-    `;
+/* ---------- canvas helpers ---------- */
+function fit(c,h){
+  var w=c.clientWidth;if(!w)return null;
+  var dpr=window.devicePixelRatio||1,pw=Math.round(w*dpr),ph=Math.round(h*dpr);
+  if(c.width!==pw||c.height!==ph){c.width=pw;c.height=ph;c.style.height=h+"px";}
+  var g=c.getContext("2d");g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);
+  g.lineCap="round";g.lineJoin="round";g.globalAlpha=1;g.W=w;return g;
+}
+function text(g,s,x,y,o){
+  o=o||{};g.font=(o.bold?"600 ":"")+(o.size||14)+"px system-ui,sans-serif";
+  var w=g.measureText(s).width,al=o.align||"left";
+  var x0=al==="center"?x-w/2:al==="right"?x-w:x;
+  x0=clamp(x0,2,Math.max(2,g.W-w-2));
+  if(o.bg){g.fillStyle="rgba(255,255,255,.9)";g.fillRect(x0-3,y-9,w+6,18);}
+  g.fillStyle=o.color||INK;g.textAlign="left";g.textBaseline="middle";g.fillText(s,x0,y);
+}
+function line(g,x1,y1,x2,y2,c,w,dash){
+  g.beginPath();g.setLineDash(dash||[]);g.moveTo(x1,y1);g.lineTo(x2,y2);
+  g.strokeStyle=c;g.lineWidth=w||1;g.stroke();g.setLineDash([]);
+}
+function arrow(g,x1,y1,x2,y2,c,w){
+  line(g,x1,y1,x2,y2,c,w);
+  var L=Math.hypot(x2-x1,y2-y1);if(L<3)return;
+  var a=Math.atan2(y2-y1,x2-x1),h=Math.min(9,L);
+  g.beginPath();g.moveTo(x2,y2);
+  g.lineTo(x2-h*Math.cos(a-0.45),y2-h*Math.sin(a-0.45));
+  g.lineTo(x2-h*Math.cos(a+0.45),y2-h*Math.sin(a+0.45));
+  g.closePath();g.fillStyle=c;g.fill();
+}
+function poly(g,p,fill){
+  g.beginPath();p.forEach(function(q,i){if(i)g.lineTo(q[0],q[1]);else g.moveTo(q[0],q[1]);});
+  g.closePath();g.fillStyle=fill;g.fill();
+}
+function image(g,x0,y0,cw,fn){
+  for(var v=0;v<H;v++)for(var u=0;u<W;u++){
+    var x=Math.round(x0+u*cw),y=Math.round(y0+v*cw);
+    g.fillStyle=fn(u,v);
+    g.fillRect(x,y,Math.round(x0+(u+1)*cw)-x,Math.round(y0+(v+1)*cw)-y);
   }
+  g.strokeStyle="#777";g.lineWidth=1;g.strokeRect(x0,y0,W*cw,H*cw);
+}
+function warpCss(u,v){
+  var r=warp(u,v),k=(u+v)%2;
+  if(r.state==="hole")return k?RED:"#f19a80";
+  if(r.state==="out")return k?"#b5b5b5":"#dcdcdc";
+  return css(r.col);
+}
 
-  depthSlider.addEventListener('input', update);
-  baseSlider.addEventListener('input', update);
-  update();
+/* ---------- top view ---------- */
+var T={};
+function drawTop(){
+  var h=310,g=fit($("top"),h);if(!g)return;
+  var w=g.W,l=36,r=8,yb=h-44,tp=24,x0=-0.4,x1=1.05;
+  var px=function(X){return l+(X-x0)/(x1-x0)*(w-l-r);},py=function(Z){return yb-Z/5*(yb-tp);};
+  T={l:l,r:r,yb:yb,tp:tp,x0:x0,x1:x1,w:w};
+  for(var k=0;k<=5;k++){line(g,l,py(k),w-r,py(k),"#ececec");text(g,String(k),l-8,py(k),{align:"right",size:13,color:"#666"});}
+  text(g,"Z (m)",2,8,{size:13,color:"#666"});
+  g.save();g.beginPath();g.rect(l,0,w-l-r+2,h);g.clip();
+  line(g,l,py(ZW),w-r,py(ZW),"#8ea6e4",6);
+  var L=[px(0),py(0)],R=[px(M.B),py(0)],P=[px(M.X),py(M.Z)],q=ZW/M.Z;
+  if(S.stage>=3){
+    var Rr=M.B+(M.X+0.05-M.B)*q,Lr=(M.X+0.05)*q,Rl=M.B+(M.X-0.05-M.B)*q,Ll=(M.X-0.05)*q;
+    g.globalAlpha=S.alpha;
+    if(Lr>Math.max(Rr,Ll)+E)line(g,px(Math.max(Rr,Ll)),py(ZW),px(Lr),py(ZW),RED,8);
+    if(Math.min(Ll,Rr)>Rl+E)line(g,px(Rl),py(ZW),px(Math.min(Ll,Rr)),py(ZW),BLUE,8);
+    g.globalAlpha=1;
+  }
+  if(S.stage<=1){
+    var eye=[px(M.B*S.t),py(0)];
+    if(S.stage===1){
+      g.globalAlpha=S.alpha;
+      var hh=0.55,A=[px(hh*M.X/M.Z),py(hh)],D=[px(hh*(M.X-M.B)/M.Z),py(hh)];
+      poly(g,[L,R,P],"rgba(255,230,0,.35)");poly(g,[L,A,D],YEL);
+      line(g,l,py(hh),px(0.45),py(hh),"#777",1.5,[4,4]);
+      line(g,L[0],L[1],D[0],D[1],BLUE,2,[4,3]);line(g,D[0],D[1],A[0],A[1],INK,3);
+      text(g,"d",D[0]-7,D[1]-11,{align:"right",bold:true,bg:true});
+      text(g,"image plane (f)",px(0.46),py(hh),{size:13,color:"#555",bg:true});
+      g.globalAlpha=1;
+    }
+    line(g,L[0],L[1],P[0],P[1],INK,2);
+    line(g,eye[0],eye[1],P[0],P[1],BLUE,2);
+    line(g,P[0],P[1],px(M.X*q),py(ZW),INK,1.3,[4,5]);
+    var ex=M.B*S.t;line(g,P[0],P[1],px(ex+(M.X-ex)*q),py(ZW),BLUE,1.3,[4,5]);
+    if(S.stage===0){g.beginPath();g.arc(eye[0],eye[1],10,0,7);g.fillStyle=YEL;g.fill();}
+  }
+  var tw=px(0.1)-px(0);
+  g.fillStyle=YEL;g.strokeStyle=INK;g.lineWidth=1.5;
+  g.fillRect(P[0]-tw/2,P[1]-7,tw,14);g.strokeRect(P[0]-tw/2,P[1]-7,tw,14);
+  if(S.stage>=2){
+    var c=warp(S.u,S.v),Xp=M.B+(S.u-U0)/F*c.Z,Q=[px(Xp),py(c.Z)];
+    g.globalAlpha=S.alpha;
+    line(g,R[0],R[1],Q[0],Q[1],BLUE,2.5);
+    if(c.state!=="out"){
+      line(g,L[0],L[1],Q[0],Q[1],c.state==="hole"?RED:INK,2,c.state==="hole"?[5,4]:null);
+      if(c.state==="hole"){
+        var bx=px(Xp*M.Z/ZW),by=P[1];
+        line(g,bx-6,by-6,bx+6,by+6,RED,3.5);line(g,bx-6,by+6,bx+6,by-6,RED,3.5);
+      }
+    }
+    g.beginPath();g.arc(Q[0],Q[1],5,0,7);g.fillStyle=c.state==="hole"?RED:YEL;g.fill();g.strokeStyle=INK;g.lineWidth=1.5;g.stroke();
+    g.globalAlpha=1;
+  }
+  g.restore();
+  text(g,"toy "+M.Z.toFixed(2)+" m",P[0]+tw/2+7,P[1],{bold:true,bg:true});
+  text(g,"wall "+ZW+" m",l+4,py(ZW)-14,{color:BLUE,bold:true});
+  [[L,INK],[R,BLUE]].forEach(function(o){g.beginPath();g.arc(o[0][0],o[0][1],5.5,0,7);g.fillStyle=o[1];g.fill();});
+  text(g,"Left",L[0]-9,yb+13,{align:"right",bold:true});
+  text(g,"Right",R[0]+9,yb+13,{bold:true,color:BLUE});
+  line(g,L[0],yb+24,R[0],yb+24,INK,2);
+  text(g,"baseline B = "+M.B.toFixed(2)+" m",(L[0]+R[0])/2,h-9,{align:"center"});
+}
+
+/* ---------- disparity curve ---------- */
+var C={};
+function drawCurve(){
+  var h=176,g=fit($("curve"),h);if(!g)return;
+  var w=g.W,l=34,r=10,t=22,b=h-36,ym=F*M.B/0.7>15?30:15;
+  var x=function(Z){return l+Z/5.2*(w-l-r);},y=function(d){return b-d/ym*(b-t);};
+  C={l:l,r:r,w:w};
+  for(var k=0;k<=3;k++){var d=ym*k/3;line(g,l,y(d),w-r,y(d),"#ececec");text(g,String(d),l-6,y(d),{align:"right",size:13,color:"#666"});}
+  for(k=1;k<=5;k++)text(g,String(k),x(k),b+11,{align:"center",size:13,color:"#666"});
+  text(g,"d (px)",2,8,{size:13,color:"#666"});
+  text(g,"distance Z (m)",(l+w)/2,h-9,{align:"center",size:13,color:"#666"});
+  g.beginPath();for(var z=0.7;z<=5.001;z+=0.05){if(z===0.7)g.moveTo(x(z),y(F*M.B/z));else g.lineTo(x(z),y(F*M.B/z));}
+  g.strokeStyle="#888";g.lineWidth=2.5;g.stroke();
+  [[ZW,M.dW,BLUE,"wall "],[M.Z,M.dT,YEL,"toy "]].forEach(function(o,i){
+    g.beginPath();g.arc(x(o[0]),y(o[1]),i?7:5.5,0,7);g.fillStyle=o[2];g.fill();g.strokeStyle=INK;g.lineWidth=1.5;g.stroke();
+    text(g,o[3]+o[1].toFixed(1)+" px",x(o[0])+(i?11:0),y(o[1])-(i?13:-14)*1,{align:i?"left":"right",bold:true,color:i?INK:BLUE,bg:true});
+  });
+}
+
+/* ---------- the two pictures ---------- */
+var V={};
+function drawViews(){
+  var c=$("views"),w0=c.clientWidth;if(!w0)return;
+  var cw=(w0-4)/W,ih=H*cw,yl=24,gap=112,yr=yl+ih+gap,h=Math.ceil(yr+ih+24),g=fit(c,h);
+  if(!g)return;
+  var x0=2,cx=function(u){return x0+(u+0.5)*cw;};
+  V={x0:x0,yl:yl,yr:yr,cw:cw};
+  text(g,"Left picture (columns u_L)",2,11,{bold:true});
+  image(g,x0,yl,cw,function(u,v){return css(leftPix(u,v));});
+  if(S.stage>=3){
+    g.globalAlpha=S.alpha;g.fillStyle=BLUE;
+    for(var v=0;v<H;v++)for(var u=0;u<W;u++)if(hiddenL(u,v)){g.beginPath();g.arc(cx(u),yl+(v+0.5)*cw,Math.max(1.5,cw*0.24),0,7);g.fill();}
+    g.globalAlpha=1;
+  }
+  var ttl;
+  if(S.stage<=1){
+    image(g,x0,yr,cw,function(u,v){return css(trueView(u,v,S.t));});
+    ttl=S.t>0.995?"Right picture (columns u_R)":S.t<0.005?"Same spot as the left camera":"Camera sliding from left to right";
+  }else if(S.stage===2){
+    g.globalAlpha=0.3;image(g,x0,yr,cw,warpCss);g.globalAlpha=1;
+    g.fillStyle=warpCss(S.u,S.v);g.fillRect(x0+S.u*cw,yr+S.v*cw,cw,cw);
+    ttl="Right picture to build (columns u_R)";
+  }else{
+    var n=Math.floor(S.fill);
+    image(g,x0,yr,cw,function(u,v){return u<n?warpCss(u,v):(u+v)%2?"#f3f3f3":"#fafafa";});
+    ttl="Right picture, warped from the left one";
+  }
+  text(g,ttl,2,h-10,{bold:true});
+  var g0=yl+ih,g1=yr;
+  for(var k=0;k<W;k+=10){
+    line(g,cx(k),g0,cx(k),g0+4,"#777");text(g,String(k),cx(k),g0+12,{align:"center",size:13,color:"#666"});
+    line(g,cx(k),g1-4,cx(k),g1,"#777");text(g,String(k),cx(k),g1-12,{align:"center",size:13,color:"#666"});
+  }
+  var ya=g0+24,yb=g1-24;
+  g.globalAlpha=S.stage===0?1:S.alpha;
+  if(S.stage<=1){
+    var uc=(M.a+M.b)/2-0.5,wl=inToyL(6,V0)||inToyR(6-M.dW,V0)?46:6;
+    [[uc,M.dT*S.t,"toy moves ",YEL,ya+12],[wl,M.dW*S.t,"wall moves ",BLUE,yb-10]].forEach(function(o){
+      var a=cx(o[0]),b=cx(o[0]-o[1]);
+      line(g,a,g0-ih*0.4,a,o[4],"#555",1.2,[3,3]);line(g,b,o[4],b,g1+ih*0.4,"#555",1.2,[3,3]);
+      arrow(g,a,o[4],b,o[4],INK,6);arrow(g,a,o[4],b,o[4],o[3],3);
+      var lab=o[2]+o[1].toFixed(1)+" px",rt=a<g.W*0.55;
+      text(g,lab,rt?a+10:Math.min(a,b)-10,o[4],{align:rt?"left":"right",bold:true,bg:true,color:o[3]===BLUE?BLUE:INK});
+    });
+  }else{
+    var p=warp(S.u,S.v),alt=p.toy?M.dW:M.dT,xr=cx(S.u),xl=cx(p.uL),col=p.state==="hole"?RED:p.toy?YEL:BLUE;
+    var ry=yr+S.v*cw,ly=yl+S.v*cw,xa=cx(S.u+alt);
+    if(S.stage===2&&S.u+alt<=W-1)line(g,xr,yb,xa,ya,"#999",1.5,[4,4]);
+    line(g,xr,ry,xr,yb,"#555",1.2,[3,3]);
+    if(p.state!=="out"){
+      line(g,xl,ya,xl,ly+cw,"#555",1.2,[3,3]);
+      arrow(g,xr,yb,xl,ya,INK,6);arrow(g,xr,yb,xl,ya,col,3);
+      g.strokeStyle="#fff";g.lineWidth=4;g.strokeRect(x0+p.uL*cw,ly,cw,cw);
+      g.strokeStyle=p.state==="hole"?RED:INK;g.lineWidth=2;g.strokeRect(x0+p.uL*cw,ly,cw,cw);
+    }
+    g.strokeStyle="#fff";g.lineWidth=4;g.strokeRect(x0+S.u*cw,ry,cw,cw);
+    g.strokeStyle=INK;g.lineWidth=2;g.strokeRect(x0+S.u*cw,ry,cw,cw);
+    var left=xr>g.W*0.5,tx=left?xr-10:Math.max(xl,S.stage===2?xa:0)+12;
+    var o={align:left?"right":"left",bold:true,bg:true};
+    text(g,p.state==="out"?"source is off the picture":"u_L = "+S.u+" + "+num(p.d)+" = "+num(p.uL),tx,ya+(S.stage===2?16:28),o);
+    if(S.stage===2)text(g,"if it were "+(p.toy?"wall":"toy")+": "+num(r9(S.u+alt)),tx,ya+40,{align:o.align,size:13,color:"#666",bg:true});
+  }
+  g.globalAlpha=1;
+}
+function num(x){return Math.abs(x-Math.round(x))<1e-6?String(Math.round(x)):x.toFixed(2);}
+
+function small(id,fn){
+  var c=$(id),w=c.clientWidth;if(!w)return;
+  var cw=(w-4)/W,g=fit(c,Math.ceil(H*cw+4));if(g)image(g,2,2,cw,fn);
+}
+
+/* ---------- words ---------- */
+var ST=[
+ {t:"Two cameras, two pictures",c:"Two cameras sit side by side and look straight ahead, like your eyes. Slide from one to the other: everything shifts left in the picture, but the near toy jumps much farther than the wall. It is the thumb-in-front-of-your-nose effect.",step:"Switch eye"},
+ {t:"Distance sets the shift",c:"The size of the shift is the disparity, d. The large pale triangle (base B, height Z) and the small bright one (base d, height f) have the same shape, so d / f = B / Z, which gives d = f × B / Z. Drag the toy away and watch d fall quickly at first, then slowly.",step:"Move toy 0.5 m back"},
+ {t:"Look up one pixel",c:"To build the right picture, take one empty pixel u<sub>R</sub> and ask where it was in the left picture: u<sub>L</sub> = u<sub>R</sub> + d. The answer depends on the distance of the thing seen there. We know that distance because we built this scene; in real use it has to be measured or estimated.",step:"Next pixel"},
+ {t:"Fill every pixel, find the hole",c:"Repeat the lookup for each column. Right beside the toy, the lookup fails: the right camera sees a piece of wall that the toy was blocking in the left picture. That gap is a disocclusion, and there is nothing correct to copy into it.",step:"Next column"},
+ {t:"The whole mechanism",c:"Everything is live now. The mask records which pixels are safe to copy (1) and which need new content (0). Compare the pictures below: without the mask, the lookup pastes part of the toy in a second time.",step:"Next column"}
+];
+function chip(c,s){return'<span><i class="sw" style="background:'+c+'"></i>'+s+"</span>";}
+function words(){
+  var s=S.stage,p=warp(S.u,S.v),n=Math.floor(S.fill),c=count(s>=3?n:W),x="",name=p.toy?"toy":"wall";
+  if(s===0)x="The camera is "+(M.B*S.t).toFixed(2)+" m to the right of the left camera. From here the toy appears "+(M.dT*S.t).toFixed(1)+" px left of its original place, and the wall only "+(M.dW*S.t).toFixed(1)+" px.";
+  if(s===1)x=M.B===0?"With a baseline of 0 both cameras are in the same place, so nothing shifts at any distance.":"At "+M.Z.toFixed(2)+" m the toy shifts "+M.dT.toFixed(1)+" px. The wall at 5 m shifts "+M.dW.toFixed(1)+" px. The toy is "+(ZW/M.Z).toFixed(1)+" times nearer, so it shifts "+(ZW/M.Z).toFixed(1)+" times farther.";
+  if(s===2)x=p.state==="ok"?"Right pixel "+S.u+" sees the "+name+", so it steps "+num(p.d)+" px to the right and copies from left column "+num(p.uL)+".":p.state==="hole"?"Right pixel "+S.u+" sees the wall, but at left column "+num(p.uL)+" the toy is in the way. There is no wall colour to copy.":"Right pixel "+S.u+" would need left column "+num(p.uL)+", which is past the edge of the left picture.";
+  if(s>=3){
+    x=n<W?n+" of "+W+" columns filled. ":"";
+    x+="Along the middle row, "+c.ok+" pixels were copied and "+c.hole+" fell in the hole.";
+    if(n>=W)x+=" The toy shifts "+num(M.dT)+" px and the wall "+num(M.dW)+" px, so a gap of about "+num(r9(M.dT-M.dW))+" px opens beside the toy.";
+    if(c.out)x+=" Another "+c.out+" would come from beyond the left picture's edge.";
+  }
+  $("now").innerHTML="<b>Right now:</b> "+x;
+
+  var k="",fml=function(z,d){return"100 × "+M.B.toFixed(2)+" / "+z.toFixed(2)+" = <b>"+d.toFixed(2)+" px</b>";};
+  if(s<=1)k="<b>The numbers</b> (focal length f = 100 px)<div class=r>Toy: d = f × B / Z = "+fml(M.Z,M.dT)+"</div><div class=r>Wall: d = f × B / Z = "+fml(ZW,M.dW)+"</div>";
+  if(s===2||s===4){
+    k="<b>One lookup: right pixel ("+S.u+", "+S.v+")</b><div class=r>1. It sees the "+name+", at Z = "+p.Z.toFixed(2)+" m.</div><div class=r>2. d = "+fml(p.Z,p.d)+"</div><div class=r>3. u<sub>L</sub> = "+S.u+" + "+p.d.toFixed(2)+" = <b>"+p.uL.toFixed(2)+"</b></div>";
+    if(p.state==="ok"){
+      var cell=function(u,v,wt,col){return"<td>"+(u>=W||v>=H?"off picture":'<i class="sw" style="background:'+css(col)+'"></i> '+lum(col))+"<br>weight "+wt.toFixed(2)+"</td>";};
+      k+="<div class=r>4. Blend the four nearest left pixels (brightness 0 to 255):</div><table><tr><th></th><th>column "+p.i0+"</th><th>column "+p.i1+"</th></tr><tr><th>row "+S.v+"</th>"+cell(p.i0,S.v,p.w0,p.p0)+cell(p.i1,S.v,p.w1,p.p1)+"</tr><tr><th>row "+(S.v+1)+"</th>"+cell(p.i0,S.v+1,0,leftPix(p.i0,S.v+1))+cell(p.i1,S.v+1,0,leftPix(p.i1,S.v+1))+"</tr></table><div class=r>Result: brightness <b>"+lum(p.col)+"</b>, mask = 1. The shift is purely sideways, so the lower row has weight 0."+(p.skip?" One neighbour belongs to a different surface, so it is left out.":"")+"</div>";
+    }else k+="<div class=r>4. "+(p.state==="hole"?"The left picture shows the toy there, not the wall.":"That column is outside the left picture (0 to 49).")+" Nothing valid to blend: <b>mask = 0</b>.</div>";
+  }
+  if(s>=3){
+    var m="";for(var i=0;i<n;i++)m+=warp(i,V0).state==="ok"?"1":"<b>0</b>";
+    k+='<div class=r style="margin-top:8px"><b>Mask along the middle row</b> (columns 0 to '+(n?n-1:0)+')</div><div class="mask">'+(m||"nothing filled yet")+"</div><div class=r>Copied: "+c.ok+" &nbsp; Hole: "+c.hole+" &nbsp; Off the edge: "+c.out+" &nbsp; Wall pixels hidden behind the toy in the right view: "+c.hid+"</div>";
+  }
+  $("calc").innerHTML=k;
+  if(s===4)$("tNaive").textContent=c.hole&&n>=W?"Hole pixels copy whatever they land on, so part of the toy shows up twice.":M.dT>M.dW?"Hole pixels copy whatever they land on, which is the toy.":"No shift, so there is no hole and no error.";
+  $("zv").textContent=M.Z.toFixed(2)+" m";$("bv").textContent=M.B.toFixed(2)+" m";$("uv").textContent=S.u;$("spv").textContent=S.speed+"×";
+  $("z").value=S.Z;$("b").value=S.B;$("u").value=S.u;
+  $("play").textContent=S.playing?"Pause":"Play";
+}
+function stageUI(){
+  var s=S.stage,d="";
+  $("title").textContent="Step "+(s+1)+" of 5: "+ST[s].t;$("cap").innerHTML=ST[s].c;
+  $("back").disabled=s===0;$("next").disabled=s===4;$("step").textContent=ST[s].step;
+  for(var i=0;i<5;i++)d+='<i class="'+(i<=s?"on":"")+'"></i>';$("dots").innerHTML=d;
+  $("curveBox").hidden=!(s===1||s===4);$("uBox").hidden=s<2;$("cmp").hidden=s!==4;$("quiz").hidden=s!==4;
+  var l=chip(YEL,"toy (near)")+chip("#b0c4ec","wall (far)");
+  if(s>=2)l+=chip(RED,"hole: left camera never saw it")+chip("#c4c4c4","beyond the left picture's edge");
+  if(s>=3)l+=chip(BLUE,"blue dots: wall the toy hides in the right view");
+  $("legend").innerHTML=l;hint();
+}
+function hint(){$("read").textContent=S.stage<2?"Point at or tap any pixel to read its value.":"Tap or drag in the right picture to choose a pixel. Point anywhere to read its value.";}
+
+/* ---------- loop ---------- */
+var raf=0,last=0;
+function kick(){if(!raf)raf=requestAnimationFrame(tick);}
+function draw(){
+  model();words();drawTop();drawViews();
+  if(S.stage===1||S.stage===4)drawCurve();
+  if(S.stage===4){
+    small("cNaive",function(u,v){var r=warp(u,v);return r.state==="out"?warpCss(u,v):css(r.naive);});
+    small("cMask",function(u,v){return warp(u,v).state==="ok"?"#ffffff":INK;});
+    small("cTrue",function(u,v){return css(trueView(u,v,1));});
+  }
+}
+function tick(ts){
+  raf=0;var dt=last?Math.min(50,ts-last)/1000:0.016;last=ts;
+  if(S.alpha<1)S.alpha=Math.min(1,S.alpha+dt*2.5);
+  if(S.tw){
+    var w=S.tw;w.p=Math.min(1,w.p+dt/1.8);var e=w.p<0.5?2*w.p*w.p:1-2*(1-w.p)*(1-w.p);
+    S.Z=Math.round((w.a+(w.b-w.a)*e)*100)/100;
+    if(w.p>=1){S.tw=null;w.done();}
+  }
+  if(S.playing){
+    var v=dt*S.speed;
+    if(S.stage===0){S.ph+=v*2;S.t=0.5-0.5*Math.cos(S.ph);}
+    else if(S.stage===1){S.ph+=v*0.8;S.Z=Math.round((0.7+3.8*(0.5-0.5*Math.cos(S.ph)))*100)/100;}
+    else if(S.stage===2){S.acc=(S.acc||0)+v*5;while(S.acc>=1){S.acc--;S.u=(S.u+1)%W;}}
+    else{S.fill=Math.min(W,S.fill+v*10);S.u=clamp(Math.floor(S.fill)-1,0,W-1);if(S.fill>=W)S.playing=false;}
+  }
+  draw();
+  if(S.playing||S.tw||S.alpha<1)kick();else last=0;
+}
+function startPlay(){
+  S.tw=null;S.playing=true;
+  if(S.stage===0)S.ph=Math.acos(clamp(1-2*S.t,-1,1));
+  if(S.stage===1)S.ph=Math.acos(clamp(1-2*(S.Z-0.7)/3.8,-1,1));
+  if(S.stage>=3&&S.fill>=W)S.fill=0;
+}
+function go(s){
+  S.stage=clamp(s,0,4);S.playing=false;S.tw=null;S.t=1;S.alpha=reduce?1:0;S.fill=W;
+  if(S.stage===2){S.u=30;S.v=6;}
+  if(S.stage===3){if(reduce)S.u=38;else startPlay();S.v=6;}
+  if(S.stage===4){S.u=38;S.v=6;}
+  stageUI();kick();
+}
+$("back").onclick=function(){go(S.stage-1);};
+$("next").onclick=function(){go(S.stage+1);};
+$("play").onclick=function(){if(S.playing)S.playing=false;else startPlay();kick();};
+$("step").onclick=function(){
+  S.playing=false;S.tw=null;
+  if(S.stage===0)S.t=S.t>0.5?0:1;
+  else if(S.stage===1)S.Z=S.Z>=4.5?0.7:Math.min(4.5,r9(S.Z+0.5));
+  else if(S.stage===2)S.u=(S.u+1)%W;
+  else{S.fill=S.fill>=W?1:Math.floor(S.fill)+1;S.u=S.fill-1;}
+  kick();
+};
+$("reset").onclick=function(){
+  S.playing=false;S.tw=null;S.Z=1;S.X=0.15;S.B=0.1;S.t=1;S.u=S.stage>=3?38:30;S.v=6;S.fill=W;
+  $("ans").textContent="Pick an answer to watch it happen.";kick();
+};
+$("sp").oninput=function(){S.speed=+this.value;kick();};
+function userZ(z){S.tw=null;if(S.stage===1)S.playing=false;S.Z=clamp(Math.round(z*100)/100,0.7,4.5);kick();}
+$("z").oninput=function(){userZ(+this.value);};
+$("b").oninput=function(){S.B=+this.value;kick();};
+$("u").oninput=function(){if(S.stage>=2)S.playing=false;S.u=+this.value;if(S.stage>=3)S.fill=W;kick();};
+Array.prototype.forEach.call(document.querySelectorAll("[data-q]"),function(b){
+  b.onclick=function(){
+    var q=+b.getAttribute("data-q");
+    S.playing=false;S.fill=W;S.B=0.1;S.X=0.15;S.Z=1;S.u=31;S.v=6;
+    $("ans").textContent="Pushing the toy back...";
+    S.tw={a:1,b:2,p:0,done:function(){
+      $("ans").innerHTML="<b>"+(q===1?"Yes, 3 px.":"It shrinks to 3 px.")+"</b> The toy's shift halves from 10 to 5 px, but the wall still shifts 2 px, and the hole is the difference: 5 − 2 = 3.";
+    }};
+    kick();
+  };
+});
+
+/* ---------- pointer ---------- */
+function pos(c,e){var r=c.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top];}
+function drag(c,start,move){
+  var on=false;
+  c.addEventListener("pointerdown",function(e){
+    on=start(pos(c,e));
+    if(on){try{c.setPointerCapture(e.pointerId);}catch(x){}}
+    move(pos(c,e),on);
+  });
+  c.addEventListener("pointermove",function(e){move(pos(c,e),on);});
+  ["pointerup","pointercancel"].forEach(function(n){c.addEventListener(n,function(){on=false;});});
+}
+drag($("top"),function(){return true;},function(p,on){
+  if(!on||!T.w)return;
+  S.X=T.x0+(p[0]-T.l)/(T.w-T.l-T.r)*(T.x1-T.x0);
+  userZ((T.yb-p[1])/(T.yb-T.tp)*5);
+});
+drag($("curve"),function(){return true;},function(p,on){
+  if(on&&C.w)userZ((p[0]-C.l)/(C.w-C.l-C.r)*5.2);
+});
+var pick=false;
+drag($("views"),function(p){pick=S.stage>=2&&p[1]>=V.yr&&p[1]<=V.yr+H*V.cw;return pick;},function(p,on){
+  if(!V.cw)return;
+  var u=Math.floor((p[0]-V.x0)/V.cw),l=Math.floor((p[1]-V.yl)/V.cw),r=Math.floor((p[1]-V.yr)/V.cw);
+  if(on){S.playing=false;S.u=clamp(u,0,W-1);S.v=clamp(r,0,H-1);if(S.stage>=3)S.fill=W;kick();}
+  if(u<0||u>=W){hint();return;}
+  if(l>=0&&l<H){
+    var toy=inToyL(u,l);
+    $("read").textContent="Left pixel ("+u+", "+l+"): "+(toy?"toy":"wall")+", "+(toy?M.Z:ZW).toFixed(2)+" m away, brightness "+lum(leftPix(u,l))+(S.stage>=3&&hiddenL(u,l)?". Hidden behind the toy in the right view.":".");
+  }else if(r>=0&&r<H){
+    if(S.stage<2)$("read").textContent="Lower picture, pixel ("+u+", "+r+"): brightness "+lum(trueView(u,r,S.t))+".";
+    else if(S.stage>=3&&u>=Math.floor(S.fill))$("read").textContent="Right pixel ("+u+", "+r+"): not filled yet.";
+    else{
+      var q=warp(u,r);
+      $("read").textContent="Right pixel ("+u+", "+r+"): "+(q.toy?"toy":"wall")+", source column "+num(q.uL)+", "+(q.state==="ok"?"brightness "+lum(q.col)+", mask 1.":q.state==="hole"?"blocked by the toy, mask 0.":"off the left picture, mask 0.");
+    }
+  }else hint();
+});
+$("views").addEventListener("pointerleave",hint);
+
+var lw=0;
+function onSize(){var w=$("root").clientWidth;if(w!==lw){lw=w;kick();}}
+window.addEventListener("resize",function(){lw=0;onSize();});
+if(window.ResizeObserver)new ResizeObserver(onSize).observe($("root"));
+model();stageUI();draw();
 })();
 </script>
-
 <script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
 addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
 </html>

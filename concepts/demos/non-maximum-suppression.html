@@ -1,294 +1,576 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Non-Maximum Suppression (NMS) Demo</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Non-Maximum Suppression</title>
 <style>
-  :root {
-    --bg: #ffffff;
-    --text: #141414;
-    --accent: #ffe600;
-    --primary: #2f5bd3;
-    --gray: #e5e5e5;
-    --red: #d93838;
-    --green: #28a745;
-  }
-  body {
-    margin: 0;
-    padding: 16px;
-    background-color: var(--bg);
-    color: var(--text);
-    font-family: system-ui, -apple-system, sans-serif;
-    font-size: 15px;
-    line-height: 1.4;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-  }
-  .container {
-    width: 100%;
-    max-width: 540px;
-    box-sizing: border-box;
-  }
-  h1 {
-    font-size: 18px;
-    margin: 0 0 4px 0;
-  }
-  .instructions {
-    font-size: 14px;
-    color: #555;
-    margin-bottom: 12px;
-  }
-  .control-group {
-    background: #f9f9f9;
-    padding: 12px;
-    border-radius: 8px;
-    border: 1px solid var(--gray);
-    margin-bottom: 12px;
-  }
-  label {
-    display: flex;
-    justify-content: space-between;
-    font-weight: 600;
-    font-size: 14px;
-    margin-bottom: 6px;
-  }
-  input[type="range"] {
-    width: 100%;
-    cursor: pointer;
-  }
-  .canvas-wrap {
-    position: relative;
-    width: 100%;
-    background: #fafafa;
-    border: 1px solid var(--gray);
-    border-radius: 8px;
-    overflow: hidden;
-    display: flex;
-    justify-content: center;
-  }
-  canvas {
-    display: block;
-    width: 100%;
-    height: auto;
-    max-width: 500px;
-  }
-  .readout {
-    margin-top: 10px;
-    padding: 10px 12px;
-    background: #f0f4ff;
-    border-left: 4px solid var(--primary);
-    border-radius: 4px;
-    font-size: 14px;
-    font-weight: 500;
-  }
-  .legend {
-    display: flex;
-    gap: 16px;
-    font-size: 13px;
-    margin-top: 8px;
-    flex-wrap: wrap;
-  }
-  .legend-item {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-  .legend-color {
-    width: 12px;
-    height: 12px;
-    border-radius: 3px;
-  }
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#fff;color:#141414;font:15px/1.5 system-ui,sans-serif}
+main{max-width:1080px;margin:0 auto;padding:16px}
+h1{font-size:22px;line-height:1.25;margin:0 0 4px}
+p{margin:0}
+.sub{color:#555}
+.tour{background:#f6f6f4;border-radius:14px;padding:12px 14px;margin:12px 0}
+.tourTop{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.tourTop strong{flex:1 1 180px;font-size:17px}
+.ind{color:#555;font-size:14px;white-space:nowrap}
+.prog{height:5px;background:#dededa;border-radius:3px;margin-bottom:8px;overflow:hidden}
+.prog i{display:block;height:100%;background:#ffe600;transition:width .4s}
+#caption{min-height:46px}
+button{font:inherit;color:#141414;background:#fff;border:1.5px solid #bbb;border-radius:9px;padding:7px 14px;min-height:40px;cursor:pointer}
+button:hover:not(:disabled){border-color:#141414}
+button:disabled{opacity:.4;cursor:default}
+button.main{background:#ffe600;border-color:#141414;font-weight:600}
+:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+.grid{display:grid;grid-template-columns:1.15fr 1fr;gap:14px;align-items:start}
+.grid>*{min-width:0}
+.panel{border:1px solid #e0e0dc;border-radius:14px;padding:12px}
+h2{font-size:15px;margin:0 0 8px}
+canvas{display:block;width:100%;border-radius:8px}
+#scene{cursor:grab;background:#fafafa}
+#chart{cursor:ew-resize;touch-action:pan-y}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;color:#444;margin-top:8px}
+.legend span{display:flex;align-items:center;gap:6px}
+.legend i{width:18px;height:12px;border-radius:3px;display:block}
+.read{font-size:14px;color:#444;min-height:42px;margin-top:6px}
+#list{position:relative;height:266px}
+.row{position:absolute;left:0;right:0;height:34px;min-height:0;padding:0 6px;display:flex;align-items:center;gap:7px;border:1.5px solid transparent;background:#f6f6f4;transition:top .6s ease,background .3s;text-align:left}
+.row.sel{border-color:#2f5bd3}
+.row.kept{background:#fff7a8}
+.row.now{border-color:#141414}
+.row.removed{background:#fbe9e4}
+.row b{width:16px;flex:none}
+.track{flex:1;height:10px;background:#e2e2de;border-radius:5px;overflow:hidden;min-width:20px}
+.track i{display:block;height:100%;background:#2f5bd3}
+.sc{width:34px;font-size:14px;font-variant-numeric:tabular-nums;flex:none}
+.st{width:150px;font-size:13px;white-space:nowrap;flex:none}
+.controls{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-top:12px}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+label.sl{flex:1 1 230px;min-width:0;font-size:14px}
+label.sl input{display:block;width:100%;height:28px;margin:0;accent-color:#2f5bd3}
+.ends{display:flex;justify-content:space-between;color:#555;font-size:13px}
+#live{margin-top:12px;padding:10px 14px;border-left:5px solid #ffe600;background:#fffde0;border-radius:6px;min-height:66px}
+.frac{font-size:17px;margin:10px 0}
+.frac span{padding:2px 6px;border-radius:5px}
+.meter{position:relative;height:30px;background:#c4d1f3;border-radius:6px;overflow:hidden;margin-top:10px}
+.meter i{position:absolute;left:0;top:0;bottom:0;background:#ffe600;border-right:2px solid #141414}
+.quiz{margin-top:12px}
+#feedback{margin-top:10px;min-height:46px}
+#lower{margin-top:14px}
+@media(max-width:699px){.grid{grid-template-columns:1fr}main{padding:12px}#caption{min-height:92px}}
+@media(prefers-reduced-motion:reduce){.row,.prog i{transition:none}}
 </style>
 </head>
 <body>
+<main>
+<h1>Non-Maximum Suppression: one object, one box</h1>
+<p class="sub">Try first: drag any box in the picture, then press Next to see how the extra boxes get removed.</p>
 
-<div class="container">
-  <h1>Non-Maximum Suppression (NMS)</h1>
-  <div class="instructions">Drag the slider to adjust the IoU (Overlap) threshold and see how NMS filters duplicate boxes.</div>
+<section class="tour" aria-label="Guided tour">
+  <div class="tourTop"><strong id="stTitle"></strong><span class="ind" id="ind"></span>
+    <span class="btns"><button id="back">Back</button><button id="next" class="main">Next</button></span></div>
+  <div class="prog"><i id="prog"></i></div>
+  <p id="caption"></p>
+</section>
 
-  <div class="control-group">
-    <label for="iouSlider">
-      <span>Overlap Threshold (IoU Limit):</span>
-      <span id="iouVal">0.50</span>
-    </label>
-    <input type="range" id="iouSlider" min="0.1" max="0.9" step="0.05" value="0.5">
-  </div>
-
-  <div class="canvas-wrap">
-    <canvas id="nmsCanvas" width="500" height="380"></canvas>
-  </div>
-
-  <div class="legend">
-    <div class="legend-item"><div class="legend-color" style="background:var(--accent); border: 2px solid #b8a600;"></div> Best Box (Kept)</div>
-    <div class="legend-item"><div class="legend-color" style="background:var(--primary);"></div> Valid Detection</div>
-    <div class="legend-item"><div class="legend-color" style="background:var(--red);"></div> Suppressed (Duplicate)</div>
-  </div>
-
-  <div class="readout" id="readoutText">
-    Loading simulation...
-  </div>
+<div class="grid">
+  <section class="panel">
+    <h2 id="sceneTitle"></h2>
+    <canvas id="scene" tabindex="0" aria-label="Picture of two cats and a ball with detection boxes. Drag a box, or use arrow keys to move the selected box."></canvas>
+    <div class="legend" id="legend"></div>
+    <p class="read" id="read"></p>
+  </section>
+  <section class="panel">
+    <div id="iouPanel">
+      <h2>How much do A and B overlap?</h2>
+      <p>IoU means <b>intersection over union</b>: the shared area divided by all the area the two boxes cover together.</p>
+      <p class="frac"><span style="background:#ffe600">shared <b id="iI"></b></span> ÷ <span style="background:#c4d1f3">covered <b id="iU"></b></span> = <b id="iV"></b></p>
+      <div class="meter"><i id="iBar"></i></div>
+      <div class="ends"><span>0: no overlap</span><span>0.5</span><span>1: identical</span></div>
+      <p style="margin:12px 0 8px">Move box B:</p>
+      <div class="btns"><button id="mSame">Exactly on A</button><button id="mThird">Shift by ⅓ width</button><button id="mFar">Far apart</button></div>
+      <p class="read">Areas are in square picture units (the picture is 400 units wide).</p>
+    </div>
+    <div id="listPanel">
+      <h2 id="listTitle"></h2>
+      <div id="list"></div>
+    </div>
+    <div class="quiz" id="quiz">
+      <p><b>Predict:</b> we lower the threshold from 0.50 to 0.20. What happens to the picture?</p>
+      <div class="btns" id="answers" style="margin-top:8px"></div>
+      <p id="feedback" aria-live="polite"></p>
+    </div>
+  </section>
 </div>
 
+<div class="controls">
+  <div class="btns" id="playBtns">
+    <button id="play" class="main">Play</button><button id="step">Step</button><button id="restart">Restart</button>
+  </div>
+  <label class="sl" id="speedL">Speed: <b id="speedV"></b><input id="speed" type="range" min="0.5" max="4" step="0.5" value="1"></label>
+  <label class="sl" id="thrL">Overlap (IoU) threshold: <b id="thrV"></b><input id="thr" type="range" min="0.1" max="0.9" step="0.01" value="0.5"><span class="ends"><span>low: removes more</span><span>high: keeps more</span></span></label>
+  <label class="sl" id="scoreL">Score of selected box <b id="scoreV"></b><input id="score" type="range" min="0.05" max="0.99" step="0.01" value="0.6"><span class="ends"><span>unsure</span><span>confident</span></span></label>
+  <button id="reset">Reset boxes</button>
+</div>
+
+<p id="live"></p>
+
+<div class="grid" id="lower">
+  <section class="panel"><h2>Boxes left at every threshold (drag to choose)</h2><canvas id="chart" aria-label="Chart of number of boxes left against the threshold"></canvas></section>
+  <section class="panel" id="miniPanel"><h2 id="miniTitle"></h2><canvas id="mini" aria-label="The same picture with every raw box"></canvas></section>
+</div>
+</main>
 <script>
-(function() {
-  const canvas = document.getElementById('nmsCanvas');
-  const ctx = canvas.getContext('2d');
-  const slider = document.getElementById('iouSlider');
-  const iouValText = document.getElementById('iouVal');
-  const readoutText = document.getElementById('readoutText');
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id);};
+var YEL='#ffe600',BLU='#2f5bd3',RED='#e4572e',INK='#141414',SW=400,SH=250;
+var calm=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+// x, y, width, height, score, and where the tag sits on the box edge
+var DEF=[
+ {n:'A',x:30,y:60,w:120,h:150,s:.95,tx:.2,ty:0},
+ {n:'B',x:38,y:66,w:120,h:150,s:.85,tx:.25,ty:1},
+ {n:'C',x:18,y:50,w:124,h:152,s:.70,tx:0,ty:.5},
+ {n:'D',x:84,y:58,w:120,h:150,s:.90,tx:.8,ty:0},
+ {n:'E',x:74,y:50,w:122,h:152,s:.75,tx:1,ty:.55},
+ {n:'F',x:280,y:140,w:80,h:80,s:.88,tx:.5,ty:1},
+ {n:'G',x:290,y:132,w:82,h:84,s:.60,tx:.6,ty:0}];
+// Where the objects really are. Used only to judge the result, never by NMS.
+var TRUTH=[{n:'cat 1',x:30,y:60,w:120,h:150},{n:'cat 2',x:84,y:58,w:120,h:150},{n:'the ball',x:280,y:140,w:80,h:80}];
+var boxes=DEF.map(function(b){return Object.assign({},b);});
+var disp=DEF.map(function(b){return {x:b.x,y:b.y,w:b.w,h:b.h,a:1};});
+var S={stage:0,thr:.5,pos:0,playing:false,speed:1,sel:6,hover:-1,pick:-1,target:null,acc:0,fb:''};
+var trace,view;
 
-  // Simulated object detector predictions around a target (a simple cat/object icon)
-  // Format: {x, y, w, h, score}
-  const rawBoxes = [
-    { x: 160, y: 110, w: 180, h: 200, score: 0.95 }, // Best box (Cat center)
-    { x: 150, y: 120, w: 185, h: 195, score: 0.88 }, // Heavy overlap (duplicate)
-    { x: 175, y: 100, w: 170, h: 210, score: 0.82 }, // Heavy overlap (duplicate)
-    { x: 140, y: 100, w: 120, h: 180, score: 0.45 }, // Minor overlap left
-    { x: 230, y: 125, w: 130, h: 170, score: 0.52 }, // Minor overlap right
-    { x: 50,  y: 50,  w: 90,  h: 90,  score: 0.30 }  // False positive background
-  ];
+var STAGES=[
+ ['The problem: too many boxes','A detector looks at many nearby spots, and several of them report the same object. Here 3 objects get 7 boxes, each with a confidence score from 0 to 1. We want one box per object.'],
+ ['Measuring "same object" with IoU','To spot duplicates we need a number for overlap. IoU is 1 for identical boxes and 0 for boxes that do not touch. It falls quickly: sliding a box sideways by a third of its width already brings IoU down to 0.5.'],
+ ['Sort: most confident first','NMS lines the boxes up by score, highest at the top. Order matters because a box higher up can remove boxes below it, never the reverse. Click a row and change its score to see it move.'],
+ ['Select, filter, repeat','Keep the top box, then compare it with every box still waiting. If the IoU is above the threshold, the lower-scoring box is removed as a duplicate. Then repeat with the next box still waiting. Press Play or Step.'],
+ ['Predict: what if the threshold is too low?','NMS never sees the cats, only boxes and scores. So it cannot tell a duplicate from a second cat sitting close by. Make a guess, then watch the real result.'],
+ ['The whole mechanism','Everything is live. Move the threshold: too low and a real cat vanishes, too high and duplicates stay. Drag boxes or change scores, and compare the result with the raw boxes below.']];
+var ANS=['Still one clean box per object','One cat loses its box','More duplicates appear'];
 
-  // Calculate Intersection over Union (IoU) between two boxes
-  function getIoU(b1, b2) {
-    const xA = Math.max(b1.x, b2.x);
-    const yA = Math.max(b1.y, b2.y);
-    const XB = Math.min(b1.x + b1.w, b2.x + b2.w);
-    const YB = Math.min(b1.y + b1.h, b2.y + b2.h);
-
-    const interArea = Math.max(0, XB - xA) * Math.max(0, YB - yA);
-    if (interArea === 0) return 0;
-
-    const box1Area = b1.w * b1.h;
-    const box2Area = b2.w * b2.h;
-
-    return interArea / (box1Area + box2Area - interArea);
-  }
-
-  function runNMS(threshold) {
-    // 1. Sort by confidence score descending
-    let boxes = rawBoxes.map((b, index) => ({ ...b, id: index }))
-                        .sort((a, b) => b.score - a.score);
-    
-    let kept = [];
-    let suppressedStates = {}; // id -> reason string
-
-    // Mark background low score boxes as filtered out by absolute threshold first
-    boxes.forEach(b => {
-      if (b.score < 0.4) {
-        suppressedStates[b.id] = "Low confidence";
-      }
+function f2(v){return v.toFixed(2);}
+function overlap(a,b){
+  var x=Math.max(a.x,b.x),y=Math.max(a.y,b.y);
+  var w=Math.max(0,Math.min(a.x+a.w,b.x+b.w)-x),h=Math.max(0,Math.min(a.y+a.h,b.y+b.h)-y);
+  var I=w*h,U=a.w*a.h+b.w*b.h-I;
+  return {x:x,y:y,w:w,h:h,I:I,U:U,v:I/U};
+}
+function order(){
+  return boxes.map(function(_,i){return i;}).sort(function(a,b){return boxes[b].s-boxes[a].s||a-b;});
+}
+function nms(thr){
+  var wait=order(),kept=[],ev=[];
+  while(wait.length){
+    var k=wait.shift();kept.push(k);ev.push({t:'pick',k:k});
+    wait=wait.filter(function(i){
+      var v=overlap(boxes[k],boxes[i]).v,rm=v>thr;
+      ev.push({t:'cmp',k:k,i:i,v:v,rm:rm});
+      return !rm;
     });
-
-    while (boxes.length > 0) {
-      // 2. Select top scoring box available
-      let current = boxes.shift();
-      
-      if (suppressedStates[current.id]) continue; // Skip if already dropped
-
-      kept.push(current);
-
-      // 3. Filter remaining boxes based on overlap (IoU)
-      boxes.forEach(b => {
-        if (!suppressedStates[b.id]) {
-          let iou = getIoU(current, b);
-          if (iou > threshold) {
-            suppressedStates[b.id] = `High overlap (IoU ${iou.toFixed(2)} > ${threshold})`;
-          }
-        }
-      });
-    }
-
-    return { kept, suppressedStates };
   }
+  ev.push({t:'done'});
+  return {kept:kept,ev:ev};
+}
+function judge(ids){
+  var c=[0,0,0],stray=0;
+  ids.forEach(function(i){
+    var best=-1,bv=.5;
+    TRUTH.forEach(function(t,j){var v=overlap(boxes[i],t).v;if(v>=bv){bv=v;best=j;}});
+    if(best<0)stray++;else c[best]++;
+  });
+  var missed=c.some(function(n){return n===0;}),dup=stray>0||c.some(function(n){return n>1;});
+  return {c:c,stray:stray,missed:missed,dup:dup,kind:missed?'missed':dup?'duplicates':'one each'};
+}
+function names(a){return a.length?a.map(function(i){return boxes[i].n;}).join(', '):'none';}
+function plural(n,w){return n+' '+w+(n===1?'':'es');}
+function atEnd(){return S.pos>=trace.ev.length;}
+function recompute(){
+  var end=trace&&atEnd();
+  trace=nms(S.thr);
+  if(end||S.pos>trace.ev.length)S.pos=trace.ev.length;
+  makeView();
+}
+function makeView(){
+  var st=boxes.map(function(){return {s:'wait'};});
+  for(var p=0;p<S.pos;p++){
+    var e=trace.ev[p];
+    if(e.t==='pick')st[e.k]={s:'kept'};
+    if(e.t==='cmp'&&e.rm)st[e.i]={s:'removed',by:e.k,v:e.v};
+  }
+  view={st:st,cur:S.pos?trace.ev[S.pos-1]:null};
+}
 
-  function drawScene() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    // Draw background grid pattern for visual grounding
-    ctx.strokeStyle = '#f0f0f0';
-    ctx.lineWidth = 1;
-    for (let i = 0; i < canvas.width; i += 25) {
-      ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, canvas.height); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(canvas.width, i); ctx.stroke();
+/* ---------- text and controls ---------- */
+var rows=boxes.map(function(b,i){
+  var r=document.createElement('button');r.className='row';
+  r.innerHTML='<b>'+b.n+'</b><span class="track"><i></i></span><span class="sc"></span><span class="st"></span>';
+  r.addEventListener('click',function(){S.sel=i;update();});
+  $('list').appendChild(r);
+  return {el:r,bar:r.querySelector('i'),sc:r.querySelector('.sc'),st:r.querySelector('.st')};
+});
+var ansB=ANS.map(function(t,i){
+  var b=document.createElement('button');b.textContent=t;
+  b.addEventListener('click',function(){answer(i);});
+  $('answers').appendChild(b);return b;
+});
+function verdictText(j){
+  var parts=[];
+  TRUTH.forEach(function(t,k){
+    if(j.c[k]===0)parts.push(t.n+' has no box');
+    else if(j.c[k]>1)parts.push(t.n+' has '+j.c[k]+' boxes');
+  });
+  if(j.stray)parts.push(plural(j.stray,'box').replace('boxs','boxes')+' not matching any object well');
+  return parts.length?'Problem: '+parts.join(', ')+'.':'Every object has exactly one box.';
+}
+function liveText(){
+  var st=S.stage,A=boxes[0],B=boxes[1],o;
+  if(st===0){
+    var j=judge([0,1,2,3,4,5,6]);
+    return 'There are 7 boxes for 3 objects: '+TRUTH.map(function(t,k){return t.n+' has '+j.c[k];}).join(', ')+(j.stray?', and '+j.stray+' fit no object well':'')+'. A program counting boxes would report 7 things.';
+  }
+  if(st===1){
+    o=overlap(A,B);
+    return 'A and B share '+Math.round(o.I)+' of the '+Math.round(o.U)+' square units they cover, so IoU = '+f2(o.v)+'. With a threshold of 0.50, '+(o.v>.5?'NMS would call B a duplicate of A.':'NMS would treat them as two separate objects.');
+  }
+  if(st===2){
+    var r=order();
+    return 'Box '+boxes[r[0]].n+' has the highest score ('+f2(boxes[r[0]].s)+'), so it goes first. Full order: '+names(r)+'.';
+  }
+  var e=view.cur;
+  if(!e)return 'All 7 boxes are waiting. The first pick will be '+boxes[order()[0]].n+', the most confident one.';
+  if(e.t==='pick')return 'Keep '+boxes[e.k].n+': its score of '+f2(boxes[e.k].s)+' is the highest among the boxes still waiting. Next, compare it with the rest.';
+  if(e.t==='cmp')return 'Compare '+boxes[e.i].n+' with kept box '+boxes[e.k].n+': IoU is '+e.v.toFixed(e.rm===(+f2(e.v)>+f2(S.thr))?2:4)+', '+(e.rm?'above':'not above')+' the threshold of '+f2(S.thr)+'. '+(e.rm?'Remove '+boxes[e.i].n+' as a duplicate.':boxes[e.i].n+' stays in the line.');
+  var gone=order().filter(function(i){return trace.kept.indexOf(i)<0;});
+  return 'Threshold '+f2(S.thr)+': kept '+names(trace.kept)+'; removed '+names(gone)+'. '+verdictText(judge(trace.kept));
+}
+function readText(){
+  var i=S.hover;
+  if(i<0)return 'Point at or tap a box to read its exact values. Drag to move it.';
+  var b=boxes[i],best=-1,bv=0;
+  boxes.forEach(function(c,k){if(k===i||(S.stage===1&&k>1))return;var v=overlap(b,c).v;if(v>bv){bv=v;best=k;}});
+  return 'Box '+b.n+': score '+f2(b.s)+', '+Math.round(b.w)+' × '+Math.round(b.h)+' units. '+(best<0?'It touches no other box.':'Largest overlap: IoU '+f2(bv)+' with '+boxes[best].n+'.');
+}
+function legend(){
+  var L=[];
+  function add(c,t){L.push('<span><i style="'+c+'"></i>'+t+'</span>');}
+  if(S.stage===1){
+    add('background:'+YEL,'shared area');add('background:#c4d1f3','rest of the covered area');
+  }else if(S.stage<3)add('border:2px solid '+BLU,'predicted box (letter, score)');
+  else{
+    add('background:'+YEL+';border:1.5px solid '+INK,'kept');
+    add('border:2px solid '+BLU,'waiting');
+    add('border:2px dashed '+RED,'removed');
+  }
+  $('legend').innerHTML=L.join('');
+}
+function update(){
+  var st=S.stage,answered=S.pick>=0;
+  $('stTitle').textContent=STAGES[st][0];
+  $('caption').textContent=STAGES[st][1];
+  $('ind').textContent='Step '+(st+1)+' of '+STAGES.length;
+  $('prog').style.width=(st+1)/STAGES.length*100+'%';
+  $('back').disabled=st===0;$('next').disabled=st===STAGES.length-1;
+  $('iouPanel').hidden=st!==1;$('listPanel').hidden=st===1;
+  $('quiz').hidden=st!==4;
+  $('playBtns').hidden=$('speedL').hidden=!(st===3||st===5);
+  $('thrL').hidden=!(st===3||st===5||(st===4&&answered));
+  $('scoreL').hidden=!(st===2||st===5);
+  $('lower').hidden=!(st===5||(st===4&&answered));
+  $('miniPanel').hidden=st!==5;
+  var left=view.st.filter(function(q){return q.s!=='removed';}).length;
+  $('sceneTitle').textContent=st===0||st===2?'Raw detector output: 7 boxes':st===1?'Two boxes on the same cat':st===3?'Boxes still in play: '+left:'With NMS: '+plural(left,'box').replace('boxs','boxes');
+  $('miniTitle').textContent='Without NMS: 7 boxes';
+  $('listTitle').textContent=st===0?'Boxes as they arrive (bar = score)':'Boxes sorted by score (bar = score)';
+  var ord=st<2?boxes.map(function(_,i){return i;}):order();
+  ord.forEach(function(i,k){
+    var r=rows[i],q=view.st[i],e=view.cur,txt='',cls='row';
+    r.el.style.top=k*38+'px';
+    r.bar.style.width=boxes[i].s*100+'%';
+    r.sc.textContent=f2(boxes[i].s);
+    if(st===2)txt='rank '+(k+1);
+    if(st>2){
+      txt=q.s==='wait'?'waiting':q.s==='kept'?'kept':'removed by '+boxes[q.by].n+' ('+f2(q.v)+')';
+      if(q.s!=='wait')cls+=' '+q.s;
+      if(e&&e.t==='cmp'&&e.i===i){cls+=' now';if(!e.rm)txt='IoU '+f2(e.v)+' with '+boxes[e.k].n+': stays';}
+      if(e&&e.t==='pick'&&e.k===i)cls+=' now';
     }
+    if((st===2||st===5)&&i===S.sel)cls+=' sel';
+    r.st.textContent=txt;r.el.className=cls;
+  });
+  var o=overlap(boxes[0],boxes[1]);
+  $('iI').textContent=Math.round(o.I);$('iU').textContent=Math.round(o.U);$('iV').textContent=f2(o.v);
+  $('iBar').style.width=o.v*100+'%';
+  $('thr').value=S.thr;$('thrV').textContent=f2(S.thr);
+  $('score').value=boxes[S.sel].s;$('scoreV').textContent=boxes[S.sel].n+': '+f2(boxes[S.sel].s);
+  $('speedV').textContent=S.speed+'×';
+  $('play').textContent=S.playing?'Pause':'Play';
+  ansB.forEach(function(b,i){b.className=i===S.pick?'main':'';});
+  $('feedback').textContent=S.fb;
+  $('live').textContent=liveText();
+  $('read').textContent=readText();
+  legend();
+  kick();
+}
 
-    // Draw Target Object (Abstract representation of a cat/object)
-    ctx.fillStyle = '#ddd';
-    ctx.beginPath();
-    ctx.arc(250, 210, 60, 0, Math.PI * 2); // Body
-    ctx.fill();
-    // Ears
-    ctx.beginPath();
-    ctx.moveTo(210, 160); ctx.lineTo(190, 110); ctx.lineTo(230, 135); ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(290, 160); ctx.lineTo(310, 110); ctx.lineTo(270, 135); ctx.fill();
-    
-    ctx.fillStyle = '#888';
-    ctx.font = '13px system-ui';
-    ctx.fillText("Target Object", 205, 215);
+/* ---------- drawing ---------- */
+function fit(c,ratio,fixed){
+  var w=Math.max(10,c.parentNode.clientWidth-24),h=Math.round(fixed||w*ratio),d=window.devicePixelRatio||1;
+  var W=Math.round(w*d),H=Math.round(h*d);
+  if(c.width!==W||c.height!==H){c.width=W;c.height=H;c.style.height=h+'px';}
+  var g=c.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);
+  return {g:g,w:w,h:h};
+}
+function cat(g,cx,top,col,dir){
+  g.save();g.translate(cx,top);g.scale(dir,1);
+  g.strokeStyle=col;g.lineWidth=11;g.lineCap='round';
+  g.beginPath();g.moveTo(-36,138);g.quadraticCurveTo(-60,120,-52,84);g.stroke();
+  g.fillStyle=col;g.strokeStyle='#fff';g.lineWidth=2;
+  g.beginPath();g.ellipse(0,106,48,43,0,0,7);g.fill();g.stroke();
+  g.beginPath();g.moveTo(-33,40);g.lineTo(-29,2);g.lineTo(-6,17);g.lineTo(6,17);g.lineTo(29,2);g.lineTo(33,40);g.closePath();g.fill();
+  g.beginPath();g.ellipse(0,45,36,31,0,0,7);g.fill();
+  g.fillStyle='#444';
+  g.beginPath();g.arc(-13,42,3.5,0,7);g.arc(13,42,3.5,0,7);g.fill();
+  g.beginPath();g.moveTo(-4,52);g.lineTo(4,52);g.lineTo(0,57);g.fill();
+  g.strokeStyle='#777';g.lineWidth=1.2;g.beginPath();
+  [-1,1].forEach(function(m){g.moveTo(m*14,54);g.lineTo(m*32,51);g.moveTo(m*14,58);g.lineTo(m*31,61);});
+  g.stroke();g.restore();
+}
+function backdrop(g,s){
+  g.save();g.scale(s,s);
+  g.fillStyle='#efefec';g.fillRect(0,208,SW,SH-208);
+  cat(g,144,60,'#bdbdbd',-1);cat(g,90,62,'#d6d6d6',1);
+  g.fillStyle='#cfcfcf';g.beginPath();g.arc(320,180,39,0,7);g.fill();
+  g.strokeStyle='#fff';g.lineWidth=3;g.beginPath();g.arc(290,180,30,-.9,.9);g.stroke();
+  g.beginPath();g.arc(350,180,30,2.24,4.04);g.stroke();
+  g.restore();
+  g.fillStyle='#555';g.font='13px system-ui,sans-serif';g.textAlign='center';g.textBaseline='middle';
+  g.fillText('cat 1',90*s,241*s);g.fillText('cat 2',160*s,241*s);g.fillText('ball',320*s,241*s);
+}
+function tagPos(b,t,s){
+  return {x:Math.max(27,Math.min(SW*s-27,(b.x+b.w*t.tx)*s)),y:Math.max(11,Math.min(SH*s-11,(b.y+b.h*t.ty)*s))};
+}
+function drawBox(g,s,b,i,style,a){
+  if(a<.02)return;
+  g.save();g.globalAlpha=a;
+  var x=b.x*s,y=b.y*s,w=b.w*s,h=b.h*s;
+  var col=style==='kept'?YEL:style==='removed'||style==='out'?RED:BLU;
+  if(style==='kept'){g.strokeStyle=INK;g.lineWidth=6;g.strokeRect(x,y,w,h);}
+  g.strokeStyle=col;g.lineWidth=style==='kept'?3.5:style==='out'||style==='cmp'?4:2;
+  if(style==='removed')g.setLineDash([6,5]);
+  g.strokeRect(x,y,w,h);g.setLineDash([]);
+  var p=tagPos(b,boxes[i],s);
+  g.fillStyle=style==='kept'?YEL:style==='removed'||style==='out'?'#fff':BLU;
+  g.strokeStyle=style==='kept'?INK:col;g.lineWidth=1.5;
+  g.fillRect(p.x-26,p.y-10,52,20);g.strokeRect(p.x-26,p.y-10,52,20);
+  g.fillStyle=style==='kept'?INK:style==='removed'||style==='out'?'#a93312':'#fff';
+  g.font='600 13px system-ui,sans-serif';g.textAlign='center';g.textBaseline='middle';
+  g.fillText(boxes[i].n+' '+f2(boxes[i].s),p.x,p.y+.5);
+  g.restore();
+}
+function drawOverlap(g,s,a,b,withUnion){
+  var o=overlap(a,b);
+  if(withUnion){g.fillStyle='rgba(47,91,211,.24)';g.beginPath();g.rect(a.x*s,a.y*s,a.w*s,a.h*s);g.rect(b.x*s,b.y*s,b.w*s,b.h*s);g.fill('nonzero');}
+  if(o.I>0){g.fillStyle='rgba(255,230,0,.62)';g.fillRect(o.x*s,o.y*s,o.w*s,o.h*s);}
+  return o;
+}
+function pill(g,s,o){
+  if(o.I<=0)return;
+  var x=Math.max(42,Math.min(SW*s-42,(o.x+o.w/2)*s)),y=(o.y+o.h*.72)*s;
+  g.fillStyle=INK;g.fillRect(x-38,y-12,76,24);
+  g.fillStyle='#fff';g.font='600 14px system-ui,sans-serif';g.textAlign='center';g.textBaseline='middle';
+  g.fillText('IoU '+f2(o.v),x,y+.5);
+}
+function styleOf(i){
+  if(S.stage===1)return i===0?'kept':'wait';
+  if(S.stage<3)return 'wait';
+  var e=view.cur;
+  if(e&&e.t==='cmp'&&e.i===i)return e.rm?'out':'cmp';
+  return view.st[i].s;
+}
+function goalAlpha(i){
+  if(S.stage===1)return i<2?1:0;
+  return styleOf(i)==='removed'?.35:1;
+}
+function draw(){
+  var f=fit($('scene'),SH/SW),g=f.g,s=f.w/SW,e=view.cur,o=null;
+  backdrop(g,s);
+  if(S.stage===1)o=drawOverlap(g,s,disp[0],disp[1],true);
+  else if(S.stage>2&&e&&e.t==='cmp')o=drawOverlap(g,s,disp[e.k],disp[e.i],false);
+  var z={removed:0,wait:1,kept:2,cmp:3,out:3};
+  boxes.map(function(_,i){return i;}).sort(function(a,b){return z[styleOf(a)]-z[styleOf(b)]||(a===S.hover)-(b===S.hover);})
+    .forEach(function(i){drawBox(g,s,disp[i],i,styleOf(i),i===S.hover&&disp[i].a>.1?1:disp[i].a);});
+  if(o)pill(g,s,o);
+  if(!$('lower').hidden){
+    drawChart();
+    if(!$('miniPanel').hidden){
+      var m=fit($('mini'),SH/SW),ms=m.w/SW;backdrop(m.g,ms);
+      boxes.forEach(function(b,i){drawBox(m.g,ms,disp[i],i,'wait',1);});
+    }
+  }
+}
+var CL=42,CR=12;
+function drawChart(){
+  var f=fit($('chart'),0,230),g=f.g,w=f.w,top=30,bot=f.h-44;
+  var X=function(t){return CL+(t-.1)/.8*(w-CL-CR);},Y=function(n){return bot-n/7*(bot-top);};
+  var pts=[],k;
+  for(k=10;k<=90;k++){var r=nms(k/100);pts.push({t:k/100,n:r.kept.length,k:judge(r.kept).kind});}
+  g.font='13px system-ui,sans-serif';g.textBaseline='middle';
+  var a=0;
+  for(k=1;k<=pts.length;k++){
+    if(k===pts.length||pts[k].k!==pts[a].k){
+      var x0=X(pts[a].t),x1=X(k===pts.length?.9:pts[k].t),kind=pts[a].k;
+      g.fillStyle=kind==='one each'?'#fff59a':'#fae3dc';g.fillRect(x0,top,x1-x0,bot-top);
+      g.fillStyle=INK;g.textAlign='center';
+      if(g.measureText(kind).width<x1-x0-2)g.fillText(kind,(x0+x1)/2,top-13);
+      a=k;
+    }
+  }
+  g.strokeStyle='#d0d0cc';g.lineWidth=1;g.fillStyle='#555';g.textAlign='right';
+  [0,3,7].forEach(function(n){g.beginPath();g.moveTo(CL,Y(n));g.lineTo(w-CR,Y(n));g.stroke();g.fillText(n,CL-7,Y(n));});
+  g.textAlign='center';
+  [.1,.3,.5,.7,.9].forEach(function(t){g.fillText(t.toFixed(1),X(t),bot+13);});
+  g.fillText('IoU threshold',(CL+w-CR)/2,bot+32);
+  g.save();g.translate(10,(top+bot)/2);g.rotate(-Math.PI/2);g.fillText('boxes left',0,0);g.restore();
+  g.strokeStyle=BLU;g.lineWidth=3;g.beginPath();
+  pts.forEach(function(p,i){if(!i)g.moveTo(X(p.t),Y(p.n));else{g.lineTo(X(p.t),Y(pts[i-1].n));g.lineTo(X(p.t),Y(p.n));}});
+  g.stroke();
+  var x=X(S.thr),y=Y(trace.kept.length);
+  g.strokeStyle=INK;g.lineWidth=2;g.beginPath();g.moveTo(x,top);g.lineTo(x,bot);g.stroke();
+  g.fillStyle=YEL;g.beginPath();g.arc(x,y,8,0,7);g.fill();g.stroke();
+}
 
-    const threshold = parseFloat(slider.value);
-    iouValText.textContent = threshold.toFixed(2);
-
-    const { kept, suppressedStates } = runNMS(threshold);
-
-    // Draw all boxes with their status
-    rawBoxes.forEach(b => {
-      const isKept = kept.some(k => k.id === b.id);
-      const isLowConf = b.score < 0.4;
-      
-      ctx.lineWidth = isKept ? 3 : 2;
-      
-      if (isKept) {
-        // Highlight top kept box differently if it's the absolute max
-        if (b.score === 0.95) {
-          ctx.strokeStyle = '#d4be00'; // Accent border
-          ctx.fillStyle = 'rgba(255, 230, 0, 0.12)';
-        } else {
-          ctx.strokeStyle = '#2f5bd3'; // Blue valid
-          ctx.fillStyle = 'rgba(47, 91, 211, 0.08)';
-        }
-      } else {
-        ctx.strokeStyle = '#d93838'; // Red suppressed
-        ctx.fillStyle = 'rgba(217, 56, 56, 0.04)';
-      }
-
-      ctx.fillRect(b.x, b.y, b.w, b.h);
-      ctx.strokeRect(b.x, b.y, b.w, b.h);
-
-      // Draw score tag
-      ctx.fillStyle = isKept ? (b.score === 0.95 ? '#b8a600' : '#2f5bd3') : '#d93838';
-      ctx.fillRect(b.x, b.y > 20 ? b.y - 20 : b.y, 52, 20);
-      
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 12px system-ui';
-      ctx.fillText(`${b.score.toFixed(2)}`, b.x + 6, (b.y > 20 ? b.y - 20 : b.y) + 14);
+/* ---------- animation loop ---------- */
+var raf=0,last=0;
+function kick(){if(!raf){last=0;raf=requestAnimationFrame(loop);}}
+function loop(now){
+  raf=0;
+  var dt=last?Math.min(.05,(now-last)/1000):.016,busy=false;last=now;
+  if(S.target!==null){
+    var d=S.target-S.thr,mv=calm?1:.2*dt;
+    if(Math.abs(d)<=mv){
+      S.thr=S.target;S.target=null;
+      var v=overlap(boxes[0],boxes[3]).v;
+      S.fb=(S.pick===1?'Correct. ':'Not quite: one cat loses its box. ')+'Box D is a good box for cat 2, but its IoU with A is '+f2(v)+', above 0.20, so NMS removes it as if it were a duplicate.';
+    }else S.thr+=d>0?mv:-mv;
+    recompute();update();busy=true;
+  }
+  if(S.playing){
+    S.acc+=dt*S.speed;
+    if(S.acc>=1){S.acc=0;S.pos++;if(atEnd()){S.pos=trace.ev.length;S.playing=false;}makeView();update();}
+    busy=true;
+  }
+  var q=calm?1:1-Math.exp(-dt*9);
+  disp.forEach(function(p,i){
+    var b=boxes[i];
+    [['x',b.x,.2],['y',b.y,.2],['w',b.w,.2],['h',b.h,.2],['a',goalAlpha(i),.01]].forEach(function(z){
+      var e=z[1]-p[z[0]];
+      if(Math.abs(e)<=z[2])p[z[0]]=z[1];else{p[z[0]]+=e*q;busy=true;}
     });
+  });
+  draw();
+  if(busy&&!raf)raf=requestAnimationFrame(loop);
+}
 
-    // Update dynamic explanation readout
-    let activeKeptCount = kept.length;
-    let message = "";
+/* ---------- actions ---------- */
+function resetBoxes(){boxes.forEach(function(b,i){Object.assign(b,DEF[i]);});}
+function go(n){
+  S.stage=Math.max(0,Math.min(STAGES.length-1,n));
+  resetBoxes();
+  S.thr=.5;S.target=null;S.playing=false;S.acc=0;S.pick=-1;S.fb='';S.sel=6;S.hover=-1;S.pos=0;
+  recompute();
+  if(S.stage>=4)S.pos=trace.ev.length;
+  makeView();update();
+}
+function answer(i){
+  resetBoxes();S.pick=i;S.thr=.5;S.playing=false;S.fb='Lowering the threshold…';
+  recompute();S.pos=trace.ev.length;makeView();S.target=.2;update();
+}
+function setThr(v){S.target=null;if(S.stage===4&&S.fb==='Lowering the threshold…')S.fb='You took over the slider. Pick an answer again to see the full reveal.';S.thr=Math.round(Math.max(.1,Math.min(.9,v))*100)/100;recompute();update();}
+function moveB(x,y){boxes[1].x=x;boxes[1].y=y;recompute();update();}
+$('back').onclick=function(){go(S.stage-1);};
+$('next').onclick=function(){go(S.stage+1);};
+$('mSame').onclick=function(){moveB(30,60);boxes[0].x=30;boxes[0].y=60;recompute();update();};
+$('mThird').onclick=function(){boxes[0].x=30;boxes[0].y=60;moveB(70,60);};
+$('mFar').onclick=function(){boxes[0].x=30;boxes[0].y=60;moveB(240,60);};
+$('play').onclick=function(){
+  if(S.playing)S.playing=false;
+  else{if(atEnd())S.pos=0;S.playing=true;S.acc=.7;makeView();}
+  update();
+};
+$('step').onclick=function(){S.playing=false;S.pos=atEnd()?1:S.pos+1;makeView();update();};
+$('restart').onclick=function(){S.playing=false;S.pos=0;makeView();update();};
+$('speed').oninput=function(){S.speed=+this.value;update();};
+$('thr').oninput=function(){setThr(+this.value);};
+$('score').oninput=function(){boxes[S.sel].s=+this.value;recompute();update();};
+$('reset').onclick=function(){resetBoxes();recompute();update();};
 
-    if (threshold < 0.25) {
-      message = `Threshold is very strict (${threshold.def ? '' : threshold.toFixed(2)}): Even slight overlaps trigger suppression, incorrectly deleting valid separate boxes.`;
-    } else if (threshold > 0.80) {
-      message = `Threshold is very loose (${threshold.toFixed(2)}): Overlap requirement is too high, failing to clean up duplicate predictions around the object.`;
-    } else {
-      message = `At threshold ${threshold.toFixed(2)}, NMS successfully keeps the highest confidence box (0.95) and suppresses ${rawBoxes.length - activeKeptCount} redundant duplicates.`;
+var sc=$('scene'),drag=null;
+function at(ev){
+  var r=sc.getBoundingClientRect(),s=r.width/SW;
+  return {x:(ev.clientX-r.left)/s,y:(ev.clientY-r.top)/s,s:s};
+}
+function hit(p){
+  var best=-1,bd=1e9;
+  boxes.forEach(function(b,i){
+    if(S.stage===1&&i>1)return;
+    var t=tagPos(b,b,p.s),d;
+    if(Math.abs(t.x-p.x*p.s)<28&&Math.abs(t.y-p.y*p.s)<13)d=-1;
+    else{
+      var dx=Math.max(b.x-p.x,p.x-b.x-b.w),dy=Math.max(b.y-p.y,p.y-b.y-b.h),m=Math.max(dx,dy);
+      if(m>10)return;
+      d=Math.abs(m);
     }
-    
-    readoutText.textContent = message;
+    if(d<bd){bd=d;best=i;}
+  });
+  return best;
+}
+sc.addEventListener('pointerdown',function(ev){
+  var p=at(ev),i=hit(p);S.hover=i;
+  if(i>=0){
+    S.sel=i;drag={i:i,dx:p.x-boxes[i].x,dy:p.y-boxes[i].y};
+    try{sc.setPointerCapture(ev.pointerId);}catch(e){}
+    sc.style.cursor='grabbing';
   }
-
-  slider.addEventListener('input', drawScene);
-
-  // Initial render
-  drawScene();
+  update();
+});
+function place(i,x,y){
+  var b=boxes[i];
+  b.x=Math.max(2,Math.min(SW-b.w-2,x));b.y=Math.max(2,Math.min(SH-b.h-2,y));
+  disp[i].x=b.x;disp[i].y=b.y;recompute();update();
+}
+sc.addEventListener('pointermove',function(ev){
+  var p=at(ev);
+  if(drag)place(drag.i,p.x-drag.dx,p.y-drag.dy);
+  else{var i=hit(p);if(i!==S.hover){S.hover=i;$('read').textContent=readText();kick();}}
+});
+function drop(){drag=null;sc.style.cursor='';}
+sc.addEventListener('pointerup',drop);
+sc.addEventListener('pointercancel',drop);
+sc.addEventListener('pointerleave',function(){if(!drag&&S.hover>=0){S.hover=-1;$('read').textContent=readText();kick();}});
+// Only block page scrolling when the finger lands on a box.
+sc.addEventListener('touchstart',function(ev){if(ev.touches.length===1&&hit(at(ev.touches[0]))>=0&&ev.cancelable)ev.preventDefault();},{passive:false});
+sc.addEventListener('keydown',function(ev){
+  var m={ArrowLeft:[-4,0],ArrowRight:[4,0],ArrowUp:[0,-4],ArrowDown:[0,4]}[ev.key];
+  if(!m)return;
+  ev.preventDefault();
+  var i=S.stage===1?1:S.sel;S.hover=i;place(i,boxes[i].x+m[0],boxes[i].y+m[1]);
+});
+var ch=$('chart'),cd=false;
+function chartSet(ev){var r=ch.getBoundingClientRect();setThr(.1+(ev.clientX-r.left-CL)/(r.width-CL-CR)*.8);}
+ch.addEventListener('pointerdown',function(ev){cd=true;try{ch.setPointerCapture(ev.pointerId);}catch(e){}chartSet(ev);});
+ch.addEventListener('pointermove',function(ev){if(cd)chartSet(ev);});
+ch.addEventListener('pointerup',function(){cd=false;});
+ch.addEventListener('pointercancel',function(){cd=false;});
+window.addEventListener('resize',kick);
+if(window.ResizeObserver)new ResizeObserver(function(){kick();}).observe(document.querySelector('main'));
+go(0);
 })();
 </script>
-
 <script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
 addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
 </html>

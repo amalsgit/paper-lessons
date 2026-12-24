@@ -1,318 +1,486 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Distribution Matching Distillation (DMD)</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: system-ui, -apple-system, sans-serif;
-      background: #ffffff;
-      color: #141414;
-      font-size: 14px;
-      padding: 16px;
-      display: flex;
-      justify-content: center;
-    }
-    .container {
-      width: 100%;
-      max-width: 820px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-    h1 { font-size: 18px; font-weight: 700; }
-    .subtitle { font-size: 14px; color: #555; }
-    .controls {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 10px;
-      background: #f7f7f8;
-      padding: 12px;
-      border-radius: 8px;
-    }
-    .control-item { display: flex; flex-direction: column; gap: 4px; }
-    .control-item label { font-size: 13px; font-weight: 600; }
-    .control-item input[type="range"] { accent-color: #2f5bd3; cursor: pointer; }
-    .btn-group { display: flex; gap: 6px; }
-    .btn-group button {
-      flex: 1;
-      padding: 6px;
-      border: 1px solid #ccc;
-      background: #fff;
-      border-radius: 6px;
-      cursor: pointer;
-      font-size: 13px;
-      font-weight: 600;
-    }
-    .btn-group button.active {
-      background: #ffe600;
-      border-color: #141414;
-      color: #141414;
-    }
-    canvas {
-      width: 100%;
-      height: 250px;
-      background: #fafafa;
-      border: 1px solid #e0e0e0;
-      border-radius: 8px;
-      display: block;
-    }
-    .stats {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      font-size: 13px;
-    }
-    .badge {
-      padding: 4px 8px;
-      border-radius: 4px;
-      background: #eee;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .indicator { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
-    .explanation {
-      background: #f0f4ff;
-      border-left: 4px solid #2f5bd3;
-      padding: 8px 12px;
-      font-size: 13px;
-      line-height: 1.4;
-      min-height: 38px;
-    }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Distribution Matching Distillation: two critics, one push</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#ffffff;color:#141414;font:16px/1.5 system-ui,sans-serif}
+main{max-width:1160px;margin:0 auto;padding:18px 16px 24px}
+h1{font-size:24px;line-height:1.25;margin:0 0 4px}
+h2{font-size:16px;margin:0 0 6px}
+p{margin:0}
+.try{color:#444;margin-bottom:14px}
+.tour{background:#f6f6f4;border-radius:14px;padding:14px 16px;margin-bottom:14px}
+.tourTop{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+.ind{font-weight:600;margin-right:auto}
+button{font:inherit;font-size:15px;color:#141414;background:#fff;border:1.5px solid #c9c9c4;border-radius:10px;padding:8px 14px;min-height:42px;cursor:pointer}
+button:hover{border-color:#141414}
+button:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+button.main{background:#ffe600;border-color:#141414;font-weight:600}
+button[aria-pressed=true]{background:#141414;color:#fff;border-color:#141414}
+button:disabled{opacity:.4;cursor:default}
+.cols{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.cols>div{min-width:0}
+.card{border:1px solid #deded9;border-radius:14px;padding:12px;margin-bottom:14px;background:#fff}
+canvas{display:block;width:100%}
+#cv{touch-action:pan-y;cursor:grab}
+.live{border-left:5px solid #ffe600;background:#fffdea;border-radius:8px;padding:10px 14px;margin-bottom:14px;min-height:68px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.sl{display:block;font-size:15px;margin-top:10px}
+.sl input{display:block;width:100%;height:28px;margin:0;accent-color:#2f5bd3}
+.sl b{font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse;font-size:15px}
+td{padding:5px 2px;border-bottom:1px solid #ecece8}
+td:last-child{text-align:right;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:7px;border:1px solid #141414}
+.note{font-size:14px;color:#555;margin-top:8px}
+.hide{display:none!important}
+#fb{margin-top:10px;min-height:24px}
+@media(min-width:880px){.cols{grid-template-columns:minmax(0,1fr) 350px}}
+@media(max-width:599px){main{padding:14px 10px}.card{padding:10px}h1{font-size:21px}}
+</style>
 </head>
 <body>
-<div class="container">
+<main>
+<h1>Distribution Matching Distillation: two critics, one push</h1>
+<p class="try">Try first: drag any blue dot (a generated clip) left or right, then press Next.</p>
+
+<section class="tour" aria-label="Guided tour">
+  <div class="tourTop"><span class="ind" id="ind"></span>
+    <button id="back">Back</button><button id="next" class="main">Next</button></div>
+  <h2 id="stTitle"></h2><p id="cap"></p>
+</section>
+
+<div class="cols">
   <div>
-    <h1>Distribution Matching Distillation (DMD)</h1>
-    <p class="subtitle">Try adjusting the distillation step to see how score critics push on-policy rollouts to match real distributions.</p>
-  </div>
-
-  <div class="controls">
-    <div class="control-item">
-      <label>Distillation Method</label>
-      <div class="btn-group">
-        <button id="btnDMD" class="active">DMD (Score Matching)</button>
-        <button id="btnTraj">Trajectory Mimic</button>
+    <div class="card"><canvas id="cv" tabindex="0" role="img" aria-label="Generated clips on a motion speed axis, with critic curves and push arrows. Drag a dot, or use the left and right arrow keys to move the outlined one."></canvas></div>
+    <div class="live" id="live"></div>
+    <div class="card" id="transport">
+      <div class="row">
+        <button id="play" class="main">Play</button>
+        <button id="step">One round, slowly</button>
+        <button id="reset">Reset</button>
       </div>
+      <label class="sl">Training speed: <b id="spV"></b><input id="sp" type="range" min="2" max="30" value="10"></label>
     </div>
-    <div class="control-item">
-      <label for="stepRange">Distillation Progress: Step <span id="stepVal">0</span> / 10</label>
-      <input type="range" id="stepRange" min="0" max="10" value="0">
-    </div>
-    <div class="control-item">
-      <label for="probeRange">Inspect Sample ($x$): <span id="probeVal">+0.9</span></label>
-      <input type="range" id="probeRange" min="-30" max="30" value="9">
+    <div class="card s5">
+      <h2>Change the experiment</h2>
+      <label class="sl">Real world: share of fast-run clips <b id="mixV"></b><input id="mix" type="range" min="10" max="90" step="5" value="60"></label>
+      <label class="sl">How far the fake critic catches up each round <b id="etaV"></b><input id="eta" type="range" min="0" max="100" step="5" value="50"></label>
+      <div class="row" style="margin-top:10px"><span>Untrained student makes:</span>
+        <button id="stMid" aria-pressed="true">Blurry in-between clips</button>
+        <button id="stSlow" aria-pressed="false">Only slow walks</button></div>
     </div>
   </div>
-
-  <canvas id="plot"></canvas>
-
-  <div class="stats">
-    <div class="badge"><span class="indicator" style="background:#2f5bd3"></span> Real Critic $s_{real}(x)$: <b id="sRealText">0.00</b></div>
-    <div class="badge"><span class="indicator" style="background:#b8860b"></span> Fake Critic $s_{fake}(x)$: <b id="sFakeText">0.00</b></div>
-    <div class="badge" style="background:#ffe600"><span class="indicator" style="background:#141414"></span> Net DMD Update $(s_{real} - s_{fake})$: <b id="dmdGradText">0.00</b></div>
+  <div>
+    <div class="card" id="ledger">
+      <h2 id="ledT"></h2>
+      <table><tbody>
+        <tr><td><span class="sw" style="background:#ffe600"></span>Real critic's score</td><td id="lR"></td></tr>
+        <tr class="s3"><td><span class="sw" style="background:#2f5bd3"></span>Fake critic's score</td><td id="lF"></td></tr>
+        <tr class="s4"><td><span class="sw" style="background:#141414"></span>Push = real − fake</td><td id="lN"></td></tr>
+        <tr class="s4"><td>Clip's move next round</td><td id="lM"></td></tr>
+        <tr class="s4"><td>Lesson's example</td><td>8.0 − 5.0 = +3.0</td></tr>
+      </tbody></table>
+      <p class="note">A score here is a direction, not a grade: plus means "more like this if faster", minus means "if slower".</p>
+    </div>
+    <div class="card s5">
+      <h2>Same start, without the fake critic</h2>
+      <canvas id="cb" role="img" aria-label="Comparison student trained with only the real critic"></canvas>
+    </div>
+    <div class="card s5">
+      <h2>Mismatch with the real distribution</h2>
+      <canvas id="cl" role="img" aria-label="Mismatch over training rounds for both students"></canvas>
+    </div>
+    <div class="card s5">
+      <h2>Predict: drop the fake critic</h2>
+      <p>If clips follow only the real critic's score, what happens?</p>
+      <div class="row" style="margin-top:8px">
+        <button id="qa">They match the real curve faster</button>
+        <button id="qb">They bunch up at the peaks</button>
+        <button id="qc">They stop moving at once</button>
+      </div>
+      <p id="fb" aria-live="polite"></p>
+    </div>
   </div>
-
-  <div class="explanation" id="readoutText"></div>
 </div>
-
+<p class="note">Toy model: each clip is reduced to one number, its motion speed. The student is a small function with 12 weights, and the same 24 noise seeds are reused so you can follow each dot (real training draws fresh noise). Both critics look at slightly noised clips, as in DMD, but only one noise level is used here. The fake critic is a density curve fitted to the clips; real DMD uses large diffusion networks for both critics.</p>
+</main>
 <script>
-(() => {
-  const canvas = document.getElementById('plot');
-  const ctx = canvas.getContext('2d');
-  const stepRange = document.getElementById('stepRange');
-  const probeRange = document.getElementById('probeRange');
-  const stepVal = document.getElementById('stepVal');
-  const probeVal = probeValElem = document.getElementById('probeVal');
-  const sRealText = document.getElementById('sRealText');
-  const sFakeText = document.getElementById('sFakeText');
-  const dmdGradText = document.getElementById('dmdGradText');
-  const readoutText = document.getElementById('readoutText');
-  const btnDMD = document.getElementById('btnDMD');
-  const btnTraj = document.getElementById('btnTraj');
+(function(){
+"use strict";
+var $=function(i){return document.getElementById(i);};
+var N=24,K=12,SIG=0.5,SD=0.7,RATE=0.08,EPS=1e-4,CAP=6,DX=0.05,M=241,LIMIT=300;
+var YEL="#ffe600",BLUE="#2f5bd3",RED="#e4572e",INK="#141414",GREY="#8b8b86";
+var FONT="px system-ui,sans-serif";
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+function fmt(v,d){d=d===undefined?2:d;var s=Math.abs(v).toFixed(d);return (Number(s)===0?"":v<0?"−":"+")+s;}
+function probit(u){u=clamp(u,0.02,0.98);return 4.91*(Math.pow(u,0.14)-Math.pow(1-u,0.14));}
 
-  let method = 'dmd'; // 'dmd' or 'traj'
+/* ---------- the student: 12 weights, piecewise-linear from noise to clip ---------- */
+var Z=[],H=[],HS=[],i,k;
+for(i=0;i<N;i++){
+  var u=(i+0.5)/N;Z.push(probit(u));H.push([]);
+  for(k=0;k<K;k++)H[i].push(Math.max(0,1-Math.abs(u*(K-1)-k)));
+}
+for(k=0;k<K;k++){var t=0;for(i=0;i<N;i++)t+=H[i][k];HS.push(t);}
+function rollout(th){
+  return H.map(function(h){var s=0;for(var k=0;k<K;k++)s+=h[k]*th[k];return s;});
+}
+function initTheta(c){
+  var a=[];for(var k=0;k<K;k++)a.push(c+0.35*probit(k/(K-1)));return a;
+}
+/* ---------- densities on a grid from -1 to 11 ---------- */
+function gauss(d,v){return Math.exp(-d*d/(2*v))/Math.sqrt(2*Math.PI*v);}
+function realDensity(w){
+  var a=[],v=SD*SD+SIG*SIG;
+  for(var j=0;j<M;j++){var x=-1+j*DX;a.push((1-w)*gauss(x-3,v)+w*gauss(x-7,v));}
+  return a;
+}
+function kde(xs){
+  var a=[];
+  for(var j=0;j<M;j++){var x=-1+j*DX,s=0;for(var i=0;i<xs.length;i++)s+=gauss(x-xs[i],SIG*SIG);a.push(s/xs.length);}
+  return a;
+}
+function at(a,x){
+  var f=clamp((x+1)/DX,0,M-1.001),j=Math.floor(f);return a[j]+(a[j+1]-a[j])*(f-j);
+}
+function score(a,x){return (at(a,x+DX)-at(a,x-DX))/(2*DX)/(at(a,x)+EPS);}
+function mismatch(xs){
+  var q=kde(xs),s=0;
+  for(var j=0;j<M;j++)s+=q[j]*Math.log((q[j]+EPS)/(P[j]+EPS))*DX;
+  return Math.max(0,s);
+}
+/* ---------- state ---------- */
+var stage=1,mix=0.6,eta=0.5,speed=10,start=5,P=realDensity(mix),Q;
+var thA,thB,xA,xB,dA=null,dB=null,hist,round=0,sel=6;
+var playing=false,acc=0,slow=null,flow=null,hoverX=null,drag=-1,dirty=true;
+var reduce=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  btnDMD.onclick = () => { method = 'dmd'; btnDMD.classList.add('active'); btnTraj.classList.remove('active'); draw(); };
-  btnTraj.onclick = () => { method = 'traj'; btnTraj.classList.add('active'); btnDMD.classList.remove('active'); draw(); };
-  stepRange.oninput = () => { stepVal.textContent = stepRange.value; draw(); };
-  probeRange.oninput = () => { probeValElem.textContent = (probeRange.value / 10).toFixed(1); draw(); };
-
-  function normPdf(x, mu, sigma) {
-    const d = (x - mu) / sigma;
-    return (1 / (sigma * Math.sqrt(2 * Math.PI))) * Math.exp(-0.5 * d * d);
+function pushAt(x,useFake){
+  return clamp(score(P,x)-(useFake?score(Q,x):0),-CAP,CAP);
+}
+function weightStep(xs,useFake){
+  var g=xs.map(function(x){return pushAt(x,useFake);}),d=[];
+  for(var k=0;k<K;k++){var s=0;for(var i=0;i<N;i++)s+=g[i]*H[i][k];d.push(RATE*s/HS[k]);}
+  return d;
+}
+function apply(th,d){return th.map(function(v,k){return clamp(v+d[k],0.1,9.9);});}
+function doRound(){
+  thA=apply(thA,weightStep(xA,true));
+  thB=apply(thB,weightStep(xB,false));
+  xA=rollout(thA);xB=rollout(thB);
+  var fresh=kde(xA);
+  Q=Q.map(function(q,j){return q+eta*(fresh[j]-q);});
+  round++;hist.push([mismatch(xA),mismatch(xB)]);dirty=true;
+}
+function reset(){
+  thA=initTheta(start);thB=thA.slice();xA=rollout(thA);xB=rollout(thB);
+  Q=kde(xA);round=0;hist=[[mismatch(xA),mismatch(xB)]];
+  slow=null;acc=0;if(!dA){dA=xA.slice();dB=xB.slice();}
+  dirty=true;
+}
+function setPlay(v){
+  if(v&&round>=LIMIT)reset();
+  playing=v;slow=null;$("play").textContent=v?"Pause":"Play";dirty=true;
+}
+/* ---------- tour ---------- */
+var STAGES=[
+ ["The student makes its own clips","Random noise goes in at the top and the student turns each seed into a clip in one jump. These are on-policy rollouts: the student is judged on what it really makes, not on copying a teacher's path. Right now its clips land between slow and fast, a blurry average that real videos rarely show."],
+ ["The real critic knows where real clips live","The yellow curve shows how common each speed is in real video: many slow walks, many fast runs, few in between. This critic is frozen. At any spot, its score is an arrow pointing toward more realistic clips."],
+ ["The fake critic knows where the student's clips live","The blue curve is a second critic, trained on the student's own output. Its score points toward the student's current crowd. Drag a dot and watch the blue curve follow."],
+ ["Subtract: real score minus fake score","The black arrows are the push each clip gets: go where real clips are, and leave where you are already crowded. That push is backpropagated into the student's weights, then the fake critic retrains on the new clips. Press \"One round, slowly\" to see the order."],
+ ["The whole loop, and why it needs two critics","Press Play. The blue student uses both critics and the red one follows only the real critic. Compare their dots and mismatch curves, then change the real mix or slow the fake critic down."]
+];
+function setStage(s){
+  stage=clamp(s,1,5);if(stage<4)setPlay(false);
+  slow=null;
+  $("ind").textContent="Step "+stage+" of 5";
+  $("stTitle").textContent=STAGES[stage-1][0];$("cap").textContent=STAGES[stage-1][1];
+  $("back").disabled=stage===1;$("next").disabled=stage===5;
+  $("ledger").classList.toggle("hide",stage<2);
+  $("transport").classList.toggle("hide",stage<4);
+  [3,4,5].forEach(function(n){
+    document.querySelectorAll(".s"+n).forEach(function(e){e.classList.toggle("hide",stage<n);});
+  });
+  if(stage===1)flow=performance.now();
+  dirty=true;
+}
+/* ---------- drawing helpers ---------- */
+function fit(c,h){
+  var w=Math.max(200,c.clientWidth),r=window.devicePixelRatio||1;
+  var W=Math.round(w*r),Ht=Math.round(h*r);
+  if(c.width!==W||c.height!==Ht){c.width=W;c.height=Ht;c.style.height=h+"px";}
+  var g=c.getContext("2d");g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,w,h);
+  return {g:g,w:w};
+}
+var PAD=16;
+function X(x,w){return PAD+x/10*(w-2*PAD);}
+function text(g,s,x,y,o){
+  o=o||{};g.font=(o.b?"600 ":"")+(o.s||13)+FONT;g.textAlign=o.a||"left";g.fillStyle=o.c||INK;g.fillText(s,x,y);
+}
+function curve(g,a,w,base,scale,stroke,fill,dash){
+  g.beginPath();
+  for(var j=20;j<=220;j++){var x=X(-1+j*DX,w),y=base-a[j]*scale;if(j===20)g.moveTo(x,y);else g.lineTo(x,y);}
+  g.strokeStyle=stroke;g.lineWidth=2.2;g.setLineDash(dash||[]);g.stroke();g.setLineDash([]);
+  if(fill){g.lineTo(X(10,w),base);g.lineTo(X(0,w),base);g.closePath();g.fillStyle=fill;g.fill();}
+}
+function arrow(g,x,y,len,col,outline){
+  if(Math.abs(len)<2.5){g.beginPath();g.arc(x,y,2,0,7);g.fillStyle=outline||col;g.fill();return;}
+  var s=len>0?1:-1,h=Math.min(7,Math.abs(len)),x0=x-len/2,x1=x+len/2;
+  g.beginPath();
+  g.moveTo(x0,y-2);g.lineTo(x1-s*h,y-2);g.lineTo(x1-s*h,y-6);g.lineTo(x1,y);
+  g.lineTo(x1-s*h,y+6);g.lineTo(x1-s*h,y+2);g.lineTo(x0,y+2);g.closePath();
+  g.fillStyle=col;g.fill();
+  if(outline){g.strokeStyle=outline;g.lineWidth=1;g.stroke();}
+}
+function dotY(i,base){return base+(i%4)*9-13;}
+function axis(g,w,y,names){
+  g.strokeStyle="#bdbdb8";g.lineWidth=1;g.beginPath();g.moveTo(X(0,w),y);g.lineTo(X(10,w),y);g.stroke();
+  [0,1,3,5,7,9,10].forEach(function(v){
+    g.beginPath();g.moveTo(X(v,w),y);g.lineTo(X(v,w),y+4);g.stroke();
+    if(v!==1&&v!==9)text(g,String(v),X(v,w),y+18,{a:v===0?"left":v===10?"right":"center",c:"#555"});
+  });
+  if(names){
+    text(g,"slow walk",X(3,w),y+35,{a:"center",b:1});
+    text(g,"blurry",X(5,w),y+35,{a:"center",c:"#a63312"});
+    text(g,"fast run",X(7,w),y+35,{a:"center",b:1});
   }
-
-  // Real data: Bimodal distribution representing diverse real video modes (e.g., left/right motion)
-  function pReal(x) {
-    return 0.5 * normPdf(x, -1.8, 0.65) + 0.5 * normPdf(x, 1.8, 0.65);
+}
+/* ---------- main picture ---------- */
+var CLIP=152,AX=180,DB=362,ROW0=384,RH=50;
+var phaseNames=["1. Student rolls out clips from noise","2. Real critic scores them","3. Fake critic scores them","4. Subtract: real − fake","5. Update student, then fake critic"];
+function drawMain(now){
+  var rows=stage<2?0:stage<3?1:stage<4?2:3;
+  var h=rows?ROW0+rows*RH+6:AX+64;
+  var o=fit($("cv"),h),g=o.g,w=o.w,i;
+  var ph=slow?slow.phase:-1;
+  text(g,ph>=0?phaseNames[ph]:"Random noise seeds",PAD,16,{b:1});
+  g.strokeStyle="#ecece8";g.lineWidth=1;
+  [3,5,7].forEach(function(v){g.beginPath();g.moveTo(X(v,w),AX);g.lineTo(X(v,w),h-4);g.stroke();});
+  var f=1;
+  if(flow!==null){f=clamp((now-flow)/1300,0,1);if(reduce)f=1;if(f>=1)flow=null;}
+  var e=f*f*(3-2*f),ny=34;
+  for(i=0;i<N;i++){
+    var zx=X(5+Z[i]*1.9,w),cx=X(dA[i],w),cy=dotY(i,CLIP);
+    g.strokeStyle=i===sel?INK:"rgba(47,91,211,.25)";g.lineWidth=i===sel?1.8:1;
+    g.beginPath();g.moveTo(zx,ny);g.lineTo(cx,cy);g.stroke();
+    g.beginPath();g.arc(zx,ny,4,0,7);g.fillStyle=GREY;g.fill();
+    if(f<1){g.beginPath();g.arc(zx+(cx-zx)*e,ny+(cy-ny)*e,5,0,7);g.fillStyle=INK;g.fill();}
   }
+  g.fillStyle="rgba(255,255,255,.88)";g.fillRect(PAD,68,196,20);
+  text(g,"Student: 12 shared weights",PAD+3,83,{c:"#444"});
+  for(i=0;i<N;i++)if(i!==sel)dot(g,X(dA[i],w),dotY(i,CLIP),6,BLUE,"#fff");
+  dot(g,X(dA[sel],w),dotY(sel,CLIP),8,stage===1?YEL:BLUE,INK);
+  axis(g,w,AX,true);
+  if(!rows){text(g,"Motion speed of each generated clip (0 to 10)",w/2,AX+56,{a:"center",c:"#555"});return;}
 
-  function gradPReal(x) {
-    const g1 = normPdf(x, -1.8, 0.65) * (-(x + 1.8) / (0.65 * 0.65));
-    const g2 = normPdf(x, 1.8, 0.65) * (-(x - 1.8) / (0.65 * 0.65));
-    return 0.5 * g1 + 0.5 * g2;
+  /* density curves */
+  var peak=0,j;for(j=0;j<M;j++)peak=Math.max(peak,P[j],stage>2?Q[j]:0);
+  var sc=(DB-AX-86)/peak;
+  text(g,"How common each speed is:",PAD,AX+56,{c:"#555"});
+  curve(g,P,w,DB,sc,"#857800","rgba(255,230,0,.45)");
+  var lx=PAD,ly=AX+74;
+  g.fillStyle=YEL;g.fillRect(lx,ly-10,12,12);g.strokeStyle="#857800";g.strokeRect(lx,ly-10,12,12);
+  text(g,"real",lx+17,ly);
+  if(stage>2){
+    curve(g,Q,w,DB,sc,BLUE,"rgba(47,91,211,.12)");
+    g.fillStyle=BLUE;g.fillRect(lx+56,ly-10,12,12);text(g,"student",lx+73,ly);
   }
+  g.strokeStyle="#bdbdb8";g.lineWidth=1;g.beginPath();g.moveTo(X(0,w),DB);g.lineTo(X(10,w),DB);g.stroke();
 
-  function scoreReal(x) {
-    const p = pReal(x);
-    return p > 1e-6 ? gradPReal(x) / p : 0;
-  }
-
-  // Fake generator distribution evolving across training steps
-  function pFake(x, step) {
-    const alpha = step / 10;
-    if (method === 'dmd') {
-      // DMD progressively resolves the two modes cleanly without mode averaging
-      const w0 = 1 - alpha;
-      const wModes = alpha * 0.5;
-      const curMu = 1.8 * alpha;
-      const sig = 1.4 - 0.75 * alpha;
-      return w0 * normPdf(x, 0, 1.4) + wModes * normPdf(x, -curMu, sig) + wModes * normPdf(x, curMu, sig);
-    } else {
-      // Trajectory distillation averages targets, collapsing to blurry mean at center
-      const sig = 1.4 - 0.9 * alpha;
-      return normPdf(x, 0, sig);
+  /* push rows */
+  var n=w>560?20:10,cell=(w-2*PAD)/n;
+  var defs=[
+    ["Real critic's score: toward real clips",function(x){return score(P,x);},YEL,"#6b6000",1],
+    ["Fake critic's score: toward the crowd",function(x){return score(Q,x);},BLUE,null,2],
+    ["Push on a clip = real − fake",function(x){return pushAt(x,true);},INK,null,3]
+  ];
+  for(var r=0;r<rows;r++){
+    var y=ROW0+r*RH,d=defs[r],hot=slow?ph===d[4]:stage<5&&r===rows-1;
+    if(hot){g.fillStyle="#fff9bf";g.fillRect(4,y-10,w-8,RH-4);}
+    text(g,d[0],PAD,y+5,{b:hot});
+    for(j=0;j<n;j++){
+      var x=(j+0.5)*10/n;
+      arrow(g,X(x,w),y+23,clamp(d[1](x),-CAP,CAP)/CAP*cell*0.94,d[2],d[3]);
     }
   }
+  g.setLineDash([4,4]);g.strokeStyle=INK;g.lineWidth=1.2;
+  g.beginPath();g.moveTo(X(dA[sel],w),AX+42);g.lineTo(X(dA[sel],w),h-6);g.stroke();g.setLineDash([]);
 
-  function scoreFake(x, step) {
-    const eps = 0.001;
-    const p = pFake(x, step);
-    if (p < 1e-6) return 0;
-    return (pFake(x + eps, step) - pFake(x - eps, step)) / (2 * eps * p);
+  /* pointer readout */
+  if(hoverX!==null&&drag<0){
+    var hx=X(hoverX,w),L=["speed "+hoverX.toFixed(1),"real score "+fmt(score(P,hoverX),1)];
+    if(stage>2)L.push("fake score "+fmt(score(Q,hoverX),1));
+    if(stage>3)L.push("push "+fmt(pushAt(hoverX,true),1));
+    var bw=122,bh=L.length*17+8,bx=hx+bw+12>w?hx-bw-8:hx+8,by=AX+84;
+    g.strokeStyle=GREY;g.lineWidth=1;g.beginPath();g.moveTo(hx,AX+42);g.lineTo(hx,h-6);g.stroke();
+    g.fillStyle="rgba(255,255,255,.95)";g.fillRect(bx,by,bw,bh);g.strokeRect(bx,by,bw,bh);
+    L.forEach(function(s,q){text(g,s,bx+7,by+17+q*17);});
   }
+}
+function dot(g,x,y,r,f,s){g.beginPath();g.arc(x,y,r,0,7);g.fillStyle=f;g.fill();g.strokeStyle=s;g.lineWidth=2;g.stroke();}
 
-  function draw() {
-    const dpr = window.devicePixelRatio || 1;
-    const rect = canvas.getBoundingClientRect();
-    canvas.width = rect.width * dpr;
-    canvas.height = rect.height * dpr;
-    ctx.scale(dpr, dpr);
-
-    const W = rect.width, H = rect.height;
-    ctx.clearRect(0, 0, W, H);
-
-    const step = parseInt(stepRange.value, 10);
-    const probeX = parseFloat(probeRange.value) / 10;
-
-    const xMin = -3.8, xMax = 3.8;
-    const yMax = 0.65;
-    const mapX = x => ((x - xMin) / (xMax - xMin)) * (W - 80) + 40;
-    const mapY = y => H - 35 - (y / yMax) * (H - 60);
-
-    // Baseline axis
-    ctx.strokeStyle = '#cccccc';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(mapX(xMin), mapY(0));
-    ctx.lineTo(mapX(xMax), mapY(0));
-    ctx.stroke();
-
-    // Axis Labels
-    ctx.fillStyle = '#666';
-    ctx.font = '13px system-ui';
-    ctx.textAlign = 'center';
-    [-3, -2, -1, 0, 1, 2, 3].forEach(v => {
-      ctx.fillText(v, mapX(v), mapY(0) + 16);
-    });
-
-    // Draw Real Distribution (Blue)
-    ctx.beginPath();
-    ctx.strokeStyle = '#2f5bd3';
-    ctx.lineWidth = 2.5;
-    for (let px = xMin; px <= xMax; px += 0.05) {
-      const y = pReal(px);
-      if (px === xMin) ctx.moveTo(mapX(px), mapY(y));
-      else ctx.lineTo(mapX(px), mapY(y));
-    }
-    ctx.stroke();
-
-    // Draw Student Fake Distribution (Yellow fill + dark gold stroke)
-    ctx.beginPath();
-    ctx.fillStyle = 'rgba(255, 230, 0, 0.35)';
-    ctx.strokeStyle = '#b8860b';
-    ctx.lineWidth = 2.5;
-    ctx.moveTo(mapX(xMin), mapY(0));
-    for (let px = xMin; px <= xMax; px += 0.05) {
-      ctx.lineTo(mapX(px), mapY(pFake(px, step)));
-    }
-    ctx.lineTo(mapX(xMax), mapY(0));
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Evaluate scores at probe point
-    const sR = scoreReal(probeX);
-    const sF = scoreFake(probeX, step);
-    const dmdGrad = sR - sF;
-
-    sRealText.textContent = (sR >= 0 ? '+' : '') + sR.toFixed(2);
-    sFakeText.textContent = (sF >= 0 ? '+' : '') + sF.toFixed(2);
-    dmdGradText.textContent = (dmdGrad >= 0 ? '+' : '') + dmdGrad.toFixed(2);
-
-    // Draw probe line & gradient arrows
-    const pxCanvas = mapX(probeX);
-    const pyCanvas = mapY(Math.max(pReal(probeX), pFake(probeX, step)));
-
-    ctx.strokeStyle = '#141414';
-    ctx.setLineDash([4, 4]);
-    ctx.beginPath();
-    ctx.moveTo(pxCanvas, mapY(0));
-    ctx.lineTo(pxCanvas, pyCanvas - 20);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // Draw Score Arrow: Net DMD Gradient
-    const arrowLen = Math.max(-60, Math.min(60, dmdGrad * 24));
-    const arrowY = mapY(0) - 15;
-    ctx.strokeStyle = '#141414';
-    ctx.fillStyle = '#141414';
-    ctx.lineWidth = 3;
-
-    ctx.beginPath();
-    ctx.moveTo(pxCanvas, arrowY);
-    ctx.lineTo(pxCanvas + arrowLen, arrowY);
-    ctx.stroke();
-
-    if (Math.abs(arrowLen) > 4) {
-      const dir = Math.sign(arrowLen);
-      ctx.beginPath();
-      ctx.moveTo(pxCanvas + arrowLen, arrowY);
-      ctx.lineTo(pxCanvas + arrowLen - dir * 6, arrowY - 4);
-      ctx.lineTo(pxCanvas + arrowLen - dir * 6, arrowY + 4);
-      ctx.closePath();
-      ctx.fill();
-    }
-
-    // Legend in Canvas
-    ctx.textAlign = 'left';
-    ctx.font = 'bold 13px system-ui';
-    ctx.fillStyle = '#2f5bd3';
-    ctx.fillText('— Real Data p_real (Critic target)', 45, 24);
-    ctx.fillStyle = '#9e7300';
-    ctx.fillText('— Student Rollouts p_fake', 45, 42);
-
-    // Live Readout sentence
-    if (method === 'dmd') {
-      if (step === 0) {
-        readoutText.innerHTML = `<b>Step 0:</b> Initial student creates an over-smoothed blob. At $x=${probeX.toFixed(1)}$, the critic gradient <b>(${dmdGrad > 0 ? 'pushing right →' : 'pushing left ←'})</b> directs rollouts toward valid real data modes.`;
-      } else if (step < 10) {
-        readoutText.innerHTML = `<b>Step ${step} (Iterative Distillation):</b> Net score gradient $\\nabla \\log p_{real} - \\nabla \\log p_{fake}$ pushes mass away from oversaturated fake regions into real modes.`;
-      } else {
-        readoutText.innerHTML = `<b>Step 10 (Converged):</b> The student's on-policy distribution matches the real critic perfectly; net gradient vanishes, producing sharp multi-modal outputs.`;
-      }
-    } else {
-      readoutText.innerHTML = `<b>Trajectory Mimicking Mode:</b> Step-for-step regression collapses multimodal data into a single blurry average at $x=0$, failing to reproduce sharp distinct video modes.`;
-    }
+/* ---------- comparison student ---------- */
+function drawB(){
+  var o=fit($("cb"),196),g=o.g,w=o.w,q=kde(dB),pk=0,j,i;
+  for(j=0;j<M;j++)pk=Math.max(pk,P[j],q[j]);
+  text(g,"Yellow: real. Red: this student's clips.",PAD,14,{c:"#444"});
+  curve(g,P,w,112,82/pk,"#857800","rgba(255,230,0,.45)");
+  curve(g,q,w,112,82/pk,RED,"rgba(228,87,46,.12)");
+  for(i=0;i<N;i++)dot(g,X(dB[i],w),dotY(i,132),5,RED,"#fff");
+  axis(g,w,154,false);
+  text(g,"Motion speed",w/2,190,{a:"center",c:"#555"});
+}
+/* ---------- mismatch curves ---------- */
+function drawLoss(){
+  var o=fit($("cl"),190),g=o.g,w=o.w,L=42,R=w-12,T=40,B=146,n=Math.max(60,hist.length-1),m=0.1;
+  hist.forEach(function(v){m=Math.max(m,v[0],v[1]);});
+  g.strokeStyle="#bdbdb8";g.lineWidth=1;g.beginPath();g.moveTo(L,T);g.lineTo(L,B);g.lineTo(R,B);g.stroke();
+  text(g,m.toFixed(1),L-6,T+5,{a:"right",c:"#555"});text(g,"0",L-6,B+4,{a:"right",c:"#555"});
+  text(g,"0",L,B+17,{a:"center",c:"#555"});text(g,String(n),R,B+17,{a:"right",c:"#555"});
+  text(g,"Training rounds",(L+R)/2,B+35,{a:"center",c:"#555"});
+  [[1,RED],[0,BLUE]].forEach(function(s){
+    g.beginPath();
+    hist.forEach(function(v,q){var x=L+q/n*(R-L),y=B-v[s[0]]/m*(B-T);if(q)g.lineTo(x,y);else g.moveTo(x,y);});
+    g.strokeStyle=s[1];g.lineWidth=2.5;g.stroke();
+    var l=hist[hist.length-1];
+    dot(g,L+(hist.length-1)/n*(R-L),B-l[s[0]]/m*(B-T),4,s[1],"#fff");
+  });
+  var c=hist[hist.length-1];
+  text(g,"Two critics "+c[0].toFixed(2),PAD,16,{b:1,c:BLUE});
+  text(g,"Real only "+c[1].toFixed(2),w-12,16,{b:1,c:"#b83c18",a:"right"});
+}
+/* ---------- words and numbers ---------- */
+function dirWord(v){return Math.abs(v)<0.05?"almost nowhere":v>0?"toward faster":"toward slower";}
+function drawText(){
+  var x=xA[sel],r=score(P,x),f=score(Q,x),net=pushAt(x,true),d=weightStep(xA,true),mv=0,k,s;
+  for(k=0;k<K;k++)mv+=H[sel][k]*d[k];
+  $("ledT").textContent="Outlined clip: speed "+x.toFixed(2);
+  $("lR").textContent=fmt(r);$("lF").textContent=fmt(f);
+  $("lN").textContent=fmt(net)+(Math.abs(r-f)>CAP?" (capped)":"");
+  $("lM").textContent=fmt(mv);
+  var gap=xA.filter(function(v){return v>4.5&&v<5.5;}).length;
+  var fast=xA.filter(function(v){return v>=5;}).length;
+  if(stage===1)s=gap+" of the 24 clips sit in the blurry gap between speeds 4.5 and 5.5. The outlined clip has speed "+x.toFixed(1)+". Drag it: nearby seeds move too, because they share the student's weights.";
+  else if(stage===2)s="At speed "+x.toFixed(1)+", the real critic's score is "+fmt(r,1)+": it points "+dirWord(r)+". The further a clip is from a yellow peak, the stronger the pull tends to be.";
+  else if(stage===3)s="At speed "+x.toFixed(1)+", the fake critic's score is "+fmt(f,1)+", pointing "+dirWord(f)+", where the student's clips are denser. We will subtract this, so crowding pushes clips apart.";
+  else if(stage===4)s="Outlined clip: real "+fmt(r,1)+" minus fake "+fmt(f,1)+" gives a push of "+fmt(net,1)+", "+dirWord(net)+". Round "+round+" done; mismatch with real video is "+hist[hist.length-1][0].toFixed(2)+".";
+  else{
+    var c=hist[hist.length-1];
+    s="Round "+round+": "+fast+" of 24 clips ("+Math.round(fast/N*100)+"%) are on the fast side, and the real share is "+Math.round(mix*100)+"%. Mismatch is "+c[0].toFixed(2)+" with two critics and "+c[1].toFixed(2)+" with the real critic only.";
+    if(eta===0)s+=" The fake critic is frozen, so it pushes clips away from where they used to be.";
+    else if(eta<=0.15)s+=" The fake critic is learning slowly, so its advice is out of date.";
   }
+  $("live").textContent=s;
+  $("spV").textContent=speed+" rounds per second";
+  $("mixV").textContent=Math.round(mix*100)+"%";$("etaV").textContent=Math.round(eta*100)+"%";
+}
+/* ---------- loop ---------- */
+var last=0;
+function frame(now){
+  var dt=Math.min(0.1,(now-last)/1000||0);last=now;
+  if(playing){
+    acc+=dt*speed;
+    while(acc>=1&&playing){acc-=1;doRound();if(round>=LIMIT)setPlay(false);}
+  }
+  if(slow){
+    var p=Math.floor((now-slow.t)/900);
+    if(p>=4&&!slow.done){slow.done=true;doRound();}
+    slow.phase=Math.min(4,p);
+    if(p>=5)slow=null;
+    dirty=true;
+  }
+  var moving=false,ease=reduce?1:1-Math.exp(-dt*14);
+  for(var i=0;i<N;i++){
+    var a=xA[i]-dA[i],b=xB[i]-dB[i];
+    if(Math.abs(a)>0.002||Math.abs(b)>0.002)moving=true;
+    dA[i]+=(drag>=0?1:ease)*a;dB[i]+=ease*b;
+  }
+  if(dirty||moving||flow!==null){
+    dirty=false;
+    drawMain(now);drawText();
+    if(stage===5){drawB();drawLoss();}
+  }
+  requestAnimationFrame(frame);
+}
+/* ---------- input ---------- */
+function moveClip(i,target){
+  target=clamp(target,0.2,9.8);
+  var d=target-xA[i],s=0,k;
+  for(k=0;k<K;k++)s+=H[i][k]*H[i][k];
+  thA=thA.map(function(v,k){return clamp(v+d*H[i][k]/s,0.1,9.9);});
+  xA=rollout(thA);Q=kde(xA);
+  hist[hist.length-1][0]=mismatch(xA);dirty=true;
+}
+var cv=$("cv");
+function pos(e){
+  var b=cv.getBoundingClientRect();
+  return {x:clamp((e.clientX-b.left-PAD)/(b.width-2*PAD)*10,0,10),px:e.clientX-b.left,y:e.clientY-b.top,w:b.width};
+}
+cv.addEventListener("pointerdown",function(e){
+  var p=pos(e),best=-1,bd=900;
+  if(p.y>CLIP-45&&p.y<AX+12)for(var i=0;i<N;i++){
+    var dx=X(dA[i],p.w)-p.px,dy=dotY(i,CLIP)-p.y,d=dx*dx+dy*dy;
+    if(d<bd){bd=d;best=i;}
+  }
+  if(best>=0){
+    sel=best;drag=best;slow=null;
+    try{cv.setPointerCapture(e.pointerId);}catch(err){}
+    cv.style.cursor="grabbing";
+  }
+  hoverX=p.y>AX+40?p.x:null;dirty=true;
+});
+cv.addEventListener("pointermove",function(e){
+  var p=pos(e);
+  if(drag>=0)moveClip(drag,p.x);
+  else hoverX=p.y>AX+40?p.x:null;
+  dirty=true;
+});
+function endDrag(){drag=-1;cv.style.cursor="grab";dirty=true;}
+cv.addEventListener("pointerup",endDrag);
+cv.addEventListener("pointercancel",endDrag);
+cv.addEventListener("pointerleave",function(){hoverX=null;dirty=true;});
+cv.addEventListener("keydown",function(e){
+  if(e.key==="ArrowLeft"||e.key==="ArrowRight"){
+    e.preventDefault();moveClip(sel,xA[sel]+(e.key==="ArrowLeft"?-0.2:0.2));
+  }
+});
+$("back").onclick=function(){setStage(stage-1);};
+$("next").onclick=function(){setStage(stage+1);};
+$("play").onclick=function(){setPlay(!playing);};
+$("step").onclick=function(){
+  if(slow&&!slow.done)doRound();
+  setPlay(false);
+  var n=performance.now();slow={t:n,phase:0,done:false};flow=n;dirty=true;
+};
+$("reset").onclick=function(){setPlay(false);reset();};
+$("sp").oninput=function(){speed=+this.value;dirty=true;};
+$("mix").oninput=function(){
+  mix=this.value/100;P=realDensity(mix);
+  hist[hist.length-1]=[mismatch(xA),mismatch(xB)];dirty=true;
+};
+$("eta").oninput=function(){eta=this.value/100;dirty=true;};
+function setStart(v){
+  start=v;$("stMid").setAttribute("aria-pressed",String(v===5));$("stSlow").setAttribute("aria-pressed",String(v===3));
+  setPlay(false);reset();
+}
+$("stMid").onclick=function(){setStart(5);};
+$("stSlow").onclick=function(){setStart(3);};
+function answer(id,lead){
+  $(id).onclick=function(){
+    ["qa","qb","qc"].forEach(function(q){$(q).setAttribute("aria-pressed",String(q===id));});
+    setStart(5);setPlay(true);
+    $("fb").textContent=lead+" Watch the red dots: each climbs toward a nearby peak and nothing spreads them out, so variety is lost. Subtracting the fake score supplies the missing spread.";
+  };
+}
+answer("qa","Not quite.");answer("qb","Yes.");answer("qc","Not quite.");
+window.addEventListener("resize",function(){dirty=true;});
+if(window.ResizeObserver)new ResizeObserver(function(){dirty=true;}).observe(document.querySelector("main"));
 
-  window.addEventListener('resize', draw);
-  draw();
+reset();setStage(1);requestAnimationFrame(frame);
 })();
 </script>
 <script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');

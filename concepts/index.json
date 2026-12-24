@@ -73,7 +73,7 @@
    }
   ],
   "demo": "demos/consistency-distillation.html",
-  "demo_caption": "Try it: change the controls and watch each step.",
+  "demo_caption": "Try first: drag the yellow dot up or down and watch where the teacher's path takes it.",
   "videos_checked": "2026-12-21",
   "videos": [
    {
@@ -155,7 +155,7 @@
    }
   ],
   "demo": "demos/convolution.html",
-  "demo_caption": "An interactive grid where you can drag a 3x3 kernel over a 5x5 image. You should notice how changing the kernel weights makes it highlight different patterns like vertical lines versus horizontal lines.",
+  "demo_caption": "Try first: drag the yellow frame across the image, then press Next to see what it calculates.",
   "videos_checked": "2026-12-22",
   "videos": [
    {
@@ -172,7 +172,8 @@
     "length": "5:36",
     "why": "Provides a quick, discrete worked explanation of how sliding kernels operate on grid data."
    }
-  ]
+  ],
+  "demo_style": "rich"
  },
  {
   "id": "cross-attention",
@@ -245,7 +246,7 @@
    }
   ],
   "demo": "demos/cross-attention.html",
-  "demo_caption": "Show two rows of blocks: 'Current Frame' (3 blocks) and 'Past Memory' (4 blocks). Clicking any Current Frame block draws colored rays to the Memory blocks, with line thickness showing attention weights; dragging a memory slider changes the memory's features and shows the attention rays dynamically redirect.",
+  "demo_caption": "Try first: drag a blue arrow tip in the arrow plot, or click a Current Frame block, then press Next.",
   "videos_checked": "2026-12-21",
   "videos": [
    {
@@ -262,7 +263,8 @@
     "length": "34:07",
     "why": "Features a detailed, beginner-friendly deep dive into how cross-attention integrates separate conditioning sequences."
    }
-  ]
+  ],
+  "demo_style": "rich"
  },
  {
   "id": "distribution-matching-distillation",
@@ -338,7 +340,7 @@
    }
   ],
   "demo": "demos/distribution-matching-distillation.html",
-  "demo_caption": "Try it: change the controls and watch each step.",
+  "demo_caption": "Try first: drag any blue dot (a generated clip) left or right, then press Next.",
   "videos_checked": "2026-12-21",
   "videos": [
    {
@@ -355,7 +357,8 @@
     "length": "21:44",
     "why": "Walks through the original paper's formulation and mechanics for matching distributions with a real-data critic."
    }
-  ]
+  ],
+  "demo_style": "rich"
  },
  {
   "id": "stereo-disparity-and-warping",
@@ -427,7 +430,7 @@
    }
   ],
   "demo": "demos/stereo-disparity-and-warping.html",
-  "demo_caption": "Try it: change the controls and watch each step.",
+  "demo_caption": "Try first: press Play to slide from the left camera to the right one, then drag the yellow toy.",
   "videos_checked": "2026-12-21",
   "videos": [
    {
@@ -444,7 +447,8 @@
     "length": "24:35",
     "why": "Clear university-level derivation of epipolar lines, baseline geometry, and camera correspondence by Prof. Cyrill Stachniss."
    }
-  ]
+  ],
+  "demo_style": "rich"
  },
  {
   "id": "flow-matching",
@@ -522,7 +526,7 @@
    }
   ],
   "demo": "demos/flow-matching.html",
-  "demo_caption": "Try it: change the controls and watch each step.",
+  "demo_caption": "Try first: drag the grey noise dot or the blue data dot, then press Play.",
   "videos_checked": "2026-12-21",
   "videos": [
    {
@@ -539,7 +543,8 @@
     "length": "16:08",
     "why": "Provides a direct side-by-side conceptual comparison between straight-line flow matching and curved diffusion trajectories."
    }
-  ]
+  ],
+  "demo_style": "rich"
  },
  {
   "id": "flow-ode-inversion",
@@ -614,8 +619,9 @@
    }
   ],
   "demo": "demos/flow-ode-inversion.html",
-  "demo_caption": "Try it: change the controls and watch each step.",
-  "videos_checked": "2026-12-21"
+  "demo_caption": "Try first: drag the yellow point up and down, then press Next.",
+  "videos_checked": "2026-12-21",
+  "demo_style": "rich"
  },
  {
   "id": "hierarchical-vision-transformer",
@@ -690,7 +696,7 @@
    }
   ],
   "demo": "demos/hierarchical-vision-transformer.html",
-  "demo_caption": "Show an image decomposed into a multi-tier pyramid. Clicking on an eye in the portrait highlights a tiny 4x4 patch in Stage 1, a larger region in Stage 2, and the entire face token in Stage 3, revealing how features blend local boundaries into semantic concepts.",
+  "demo_caption": "Try first: tap an eye in the portrait, then press Next to follow that spot as its token covers more and more of the image.",
   "videos_checked": "2026-12-21",
   "videos": [
    {
@@ -707,7 +713,8 @@
     "length": "34:52",
     "why": "A university lecture covering the architectural design principles of hierarchical vision backbones."
    }
-  ]
+  ],
+  "demo_style": "rich"
  },
  {
   "id": "knowledge-distillation",
@@ -782,7 +789,7 @@
    }
   ],
   "demo": "demos/knowledge-distillation.html",
-  "demo_caption": "Try it: change the controls and watch each step.",
+  "demo_caption": "Try first: drag the little creature around its map and watch what the answers say about it.",
   "videos_checked": "2026-12-21",
   "videos": [
    {
@@ -799,7 +806,8 @@
     "length": "13:25",
     "why": "Breaks down Hinton's original distillation framework with concrete equations and loss term comparisons."
    }
-  ]
+  ],
+  "demo_style": "rich"
  },
  {
   "id": "kl-divergence",
@@ -866,7 +874,7 @@
    }
   ],
   "demo": "demos/kl-divergence.html",
-  "demo_caption": "Try it: change the controls and watch each step.",
+  "demo_caption": "Try first: drag the blue bars up and down, then press Next to see how the mismatch becomes one score.",
   "videos_checked": "2026-12-21",
   "videos": [
    {
@@ -883,7 +891,8 @@
     "length": "11:46",
     "why": "Explains the mathematical meaning of forward vs. reverse KL divergence and how to compute it in code."
    }
-  ]
+  ],
+  "demo_style": "rich"
  },
  {
   "id": "label-assignment",
@@ -946,8 +955,9 @@
    }
   ],
   "demo": "demos/label-assignment.html",
-  "demo_caption": "A canvas where you draw a ground-truth box and see many random predicted boxes. Use a slider to change the overlap threshold and watch which boxes turn green (positive) versus red (negative).",
-  "videos_checked": "2026-12-22"
+  "demo_caption": "Try this first: drag a lettered box around the picture, then press Next to see how it gets its label.",
+  "videos_checked": "2026-12-22",
+  "demo_style": "rich"
  },
  {
   "id": "latent-autoencoder",
@@ -1016,7 +1026,7 @@
    }
   ],
   "demo": "demos/latent-autoencoder.html",
-  "demo_caption": "Try it: change the controls and watch each step.",
+  "demo_caption": "Try first: drag sideways across the input pixels to paint, then press Next to see where your numbers go.",
   "videos_checked": "2026-12-21",
   "videos": [
    {
@@ -1033,7 +1043,8 @@
     "length": "20:09",
     "why": "Visualizes how variational autoencoders structure and regularize the latent space for downstream generative tasks."
    }
-  ]
+  ],
+  "demo_style": "rich"
  },
  {
   "id": "lora",
@@ -1095,7 +1106,7 @@
    }
   ],
   "demo": "demos/lora.html",
-  "demo_caption": "Try it: change the controls and watch each step.",
+  "demo_caption": "Try first: press Next to build the picture, or drag a blue x cell left or right and watch the numbers follow.",
   "videos_checked": "2026-12-21",
   "videos": [
    {
@@ -1112,7 +1123,8 @@
     "length": "26:55",
     "why": "Provides an in-depth mathematical walkthrough alongside clean PyTorch code written from scratch."
    }
-  ]
+  ],
+  "demo_style": "rich"
  },
  {
   "id": "monocular-depth-estimation",
@@ -1182,7 +1194,7 @@
    }
   ],
   "demo": "demos/monocular-depth-estimation.html",
-  "demo_caption": "Try it: change the controls and watch each step.",
+  "demo_caption": "Try first: drag the person in the side view toward and away from the camera, and watch the photo.",
   "videos_checked": "2026-12-21",
   "videos": [
    {
@@ -1199,7 +1211,8 @@
     "length": "13:33",
     "why": "Breaks down modern foundation depth models like Depth Anything V2 with live visual output demonstrations."
    }
-  ]
+  ],
+  "demo_style": "rich"
  },
  {
   "id": "non-maximum-suppression",
@@ -1266,7 +1279,7 @@
    }
   ],
   "demo": "demos/non-maximum-suppression.html",
-  "demo_caption": "A screen showing many overlapping boxes around an object. A slider controls the 'overlap threshold'—moving it shows how too-strict settings delete valid boxes and too-loose settings leave duplicates.",
+  "demo_caption": "Try first: drag any box in the picture, then press Next to see how the extra boxes get removed.",
   "videos_checked": "2026-12-22",
   "videos": [
    {
@@ -1283,7 +1296,8 @@
     "length": "13:13",
     "why": "Breaks down the algorithm with clear intuition and follows up with a complete PyTorch implementation."
    }
-  ]
+  ],
+  "demo_style": "rich"
  },
  {
   "id": "on-policy-training",
@@ -1369,7 +1383,8 @@
    }
   ],
   "demo": "demos/on-policy-training.html",
-  "demo_caption": "Try it: change the controls and watch each step."
+  "demo_caption": "Try first: press the yellow button to let the student write a sentence, then drag its blue bars and watch where it goes instead.",
+  "demo_style": "rich"
  },
  {
   "id": "promptable-segmentation",
@@ -1458,7 +1473,8 @@
    }
   ],
   "demo": "demos/promptable-segmentation.html",
-  "demo_caption": "Display an image with two overlapping objects. As the user clicks anywhere on the image, show green dots appearing, and watch a glowing mask boundary snap in real-time to the selected object's outline."
+  "demo_caption": "Try first: press Next to follow one click on a dog as it turns into a mask. From step 2 on, click or drag on the picture.",
+  "demo_style": "rich"
  },
  {
   "id": "rotary-positional-encoding",
@@ -1528,7 +1544,7 @@
    }
   ],
   "demo": "demos/rotary-positional-encoding.html",
-  "demo_caption": "An interactive 2D grid where clicking different cells shows a vector rotating by different angles. A slider lets the learner change the frequency parameter, updating the rotation matrix and showing how distance affects dot-product similarity.",
+  "demo_caption": "Try this first: drag the blue K around the grid and watch whether the score notices.",
   "videos_checked": "2026-12-23",
   "videos": [
    {
@@ -1545,7 +1561,8 @@
     "length": "14:06",
     "why": "Breaks down the mathematical building blocks of RoPE step by step from the basics."
    }
-  ]
+  ],
+  "demo_style": "rich"
  },
  {
   "id": "self-distillation",
@@ -1631,7 +1648,8 @@
    }
   ],
   "demo": "demos/self-distillation.html",
-  "demo_caption": "Try it: change the controls and watch each step."
+  "demo_caption": "Try first: press Next to build the picture. From step 2 you can drag the ball in the video.",
+  "demo_style": "rich"
  },
  {
   "id": "streaming-video-memory",
@@ -1702,7 +1720,10 @@
     "in_this_paper": "This is the core engine of SAM 2: it streams through video frames in real time, maintaining a FIFO memory bank of past spatial memories and object pointers to propagate segmentations seamlessly across time."
    }
   ],
-  "videos_checked": "2026-12-21"
+  "videos_checked": "2026-12-21",
+  "demo": "demos/streaming-video-memory.html",
+  "demo_style": "rich",
+  "demo_caption": "Try first: press Next to walk through one frame, then tap any square in the current frame to see where it looks in memory."
  },
  {
   "id": "structural-reparameterization",
@@ -1763,7 +1784,10 @@
     "in_this_paper": "It is used in large-kernel convolutions to improve optimization during training without adding any inference latency."
    }
   ],
-  "videos_checked": "2026-12-22"
+  "videos_checked": "2026-12-22",
+  "demo": "demos/structural-reparameterization.html",
+  "demo_style": "rich",
+  "demo_caption": "Try this first: press Collapse and watch whether the total area changes."
  },
  {
   "id": "transformer-attention",
@@ -1842,7 +1866,7 @@
    }
   ],
   "demo": "demos/transformer-attention.html",
-  "demo_caption": "Try it: change the controls and watch each step.",
+  "demo_caption": "Try first: change the last word of the sentence, or drag the yellow query arrow, and watch the focus shift.",
   "videos_checked": "2026-12-21",
   "videos": [
    {

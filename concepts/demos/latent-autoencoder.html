@@ -1,254 +1,575 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Latent Autoencoder Demo</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Latent autoencoder: squeeze, edit, rebuild</title>
 <style>
-  :root {
-    --bg: #ffffff;
-    --text: #141414;
-    --accent: #ffe600;
-    --blue: #2f5bd3;
-    --muted: #555555;
-    --border: #cccccc;
-    --panel-bg: #f8f9fa;
-  }
-  body {
-    background: var(--bg);
-    color: var(--text);
-    font-family: system-ui, -apple-system, sans-serif;
-    margin: 0;
-    padding: 16px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-  }
-  .container {
-    width: 100%;
-    max-width: 680px;
-    box-sizing: border-box;
-  }
-  h1 {
-    font-size: 20px;
-    margin: 0 0 4px 0;
-  }
-  p.subtitle {
-    font-size: 14px;
-    color: var(--muted);
-    margin: 0 0 16px 0;
-  }
-  .controls {
-    display: flex;
-    gap: 16px;
-    margin-bottom: 16px;
-    flex-wrap: wrap;
-    background: var(--panel-bg);
-    padding: 12px;
-    border-radius: 8px;
-    border: 1px solid var(--border);
-  }
-  .control-group {
-    display: flex;
-    flex-direction: column;
-    font-size: 14px;
-    flex: 1;
-    min-width: 140px;
-  }
-  .control-group label {
-    font-weight: 600;
-    margin-bottom: 4px;
-    display: flex;
-    justify-content: space-between;
-  }
-  .pipeline {
-    display: flex;
-    flex-direction: row;
-    gap: 12px;
-    align-items: stretch;
-    justify-content: space-between;
-  }
-  .panel {
-    flex: 1;
-    background: var(--panel-bg);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 12px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    box-sizing: border-box;
-  }
-  .panel h3 {
-    font-size: 14px;
-    margin: 0 0 8px 0;
-    text-align: center;
-  }
-  .panel canvas {
-    background: #ffffff;
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    image-rendering: pixelated;
-  }
-  .stats {
-    font-size: 13px;
-    margin-top: 8px;
-    color: var(--muted);
-    text-align: center;
-    line-height: 1.3;
-  }
-  .readout {
-    margin-top: 16px;
-    padding: 12px;
-    background: #fffdf0;
-    border: 1px solid #e6d400;
-    border-radius: 8px;
-    font-size: 15px;
-    line-height: 1.4;
-  }
-  @media (max-width: 600px) {
-    .pipeline {
-      flex-direction: column;
-    }
-  }
+*{box-sizing:border-box}
+body{margin:0;background:#ffffff;color:#141414;font:16px/1.5 system-ui,sans-serif}
+main{max-width:1120px;margin:0 auto;padding:16px 12px 24px}
+h1{font-size:24px;line-height:1.25;margin:0 0 4px}
+p{margin:0}
+.try{color:#4a4a4a;margin-bottom:14px}
+.tour{background:#f5f5f3;border-radius:14px;padding:14px 16px;margin-bottom:14px}
+.tourtop{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.tourtop strong{flex:1 1 200px;font-size:17px}
+.count{font-size:14px;color:#4a4a4a}
+.caption{max-width:86ch;min-height:72px}
+button{font:inherit;font-size:15px;color:#141414;background:#fff;border:1px solid #b9b9b5;border-radius:10px;min-height:40px;padding:6px 14px;cursor:pointer}
+button:hover{border-color:#141414}
+button:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+button.main,button[aria-pressed="true"]{background:#ffe600;border-color:#141414}
+canvas{display:block;width:100%;touch-action:pan-y;cursor:pointer;border-radius:6px}
+.live{border-radius:12px;background:#fffbd1;padding:10px 14px;margin:12px 0 8px;min-height:68px}
+.read{font-size:14px;color:#4a4a4a;min-height:21px;margin-top:4px}
+.math{font-size:15px;padding:0 14px;margin-bottom:14px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:12px}
+.box{border:1px solid #dededa;border-radius:14px;padding:12px 14px;min-width:0}
+.box h2{font-size:15px;margin:0 0 8px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.row+.row{margin-top:10px}
+label{font-size:15px;display:block;margin-top:8px}
+input[type=range]{width:100%;height:28px;accent-color:#2f5bd3;margin:0}
+.small{font-size:14px;color:#4a4a4a}
+.bar{height:20px;border-radius:5px;min-width:3px;transition:width .3s}
+.bar.px{background:#e4572e;width:100%}
+.bar.lt{background:#ffe600;border:1px solid #141414}
+.bl{font-size:14px;margin-top:4px}
+.name{font-size:14px;min-width:128px}
+[hidden]{display:none!important}
+@media(max-width:599px){h1{font-size:21px}.caption{min-height:0}.tourtop button{flex:1}}
+@media(prefers-reduced-motion:reduce){.bar{transition:none}}
 </style>
 </head>
 <body>
-<div class="container">
-  <h1>Latent Autoencoder Mechanism</h1>
-  <p class="subtitle">Drag the sliders to change the input shape and latent grid size, then watch compression in action.</p>
+<main>
+<h1>Latent autoencoder: squeeze an image, then rebuild it</h1>
+<p class="try">Try first: drag sideways across the input pixels to paint, then press Next to see where your numbers go.</p>
 
-  <div class="controls">
-    <div class="control-group">
-      <label>Input Size (H×W): <span id="val-in">16 × 16</span></label>
-      <input type="range" id="inputSize" min="8" max="24" step="4" value="16">
-    </div>
-    <div class="control-group">
-      <label>Downsample ($s$): <span id="val-s">4×</span></label>
-      <input type="range" id="downsample" min="2" max="4" step="2" value="4">
-    </div>
+<section class="tour" aria-label="Guided tour">
+  <div class="tourtop">
+    <strong id="title"></strong>
+    <span class="count" id="count"></span>
+    <button id="back">Back</button>
+    <button id="next" class="main">Next</button>
   </div>
+  <p class="caption" id="caption" aria-live="polite"></p>
+</section>
 
-  <div class="pipeline">
-    <!-- Encoder Panel -->
-    <div class="panel">
-      <h3>1. Encoder</h3>
-      <canvas id="canvas-in" width="120" height="120"></canvas>
-      <div class="stats" id="stats-in">Input Pixels: 256<br>(16 × 16 × 3)</div>
+<canvas id="cv" tabindex="0" role="img" aria-label="Input pixel grid, latent grid and decoded pixel grid. Arrow keys move the selected cell."></canvas>
+
+<div class="live"><p id="live"></p><p class="read" id="read"></p></div>
+<div class="math"><p id="mEnc"></p><p id="mDec"></p></div>
+
+<div class="controls">
+  <section class="box" id="boxPlay">
+    <h2>Run the process</h2>
+    <div class="row"><button id="play" class="main">Play</button><button id="step">One cell</button></div>
+    <label for="speed">Speed: <span id="speedV"></span> cells per second</label>
+    <input type="range" id="speed" min="1" max="10" step="1" value="3">
+  </section>
+  <section class="box">
+    <h2>Input image</h2>
+    <div class="row" id="presets">
+      <button data-p="sun">Sun</button><button data-p="blocks">Four blocks</button>
+      <button data-p="slope">Gradient</button><button data-p="checker">Checkerboard</button>
     </div>
-
-    <!-- Latent Panel -->
-    <div class="panel" style="border-color: var(--blue);">
-      <h3 style="color: var(--blue);">2. Latent Grid ($z$)</h3>
-      <canvas id="canvas-latent" width="120" height="120"></canvas>
-      <div class="stats" id="stats-latent">Latent Values: 16<br>(4 × 4 × 1)</div>
-    </div>
-
-    <!-- Decoder Panel -->
-    <div class="panel">
-      <h3>3. Decoder</h3>
-      <canvas id="canvas-out" width="120" height="120"></canvas>
-      <div class="stats" id="stats-out">Reconstruction<br>Loss: Low</div>
-    </div>
-  </div>
-
-  <div class="readout" id="readout-text">
-    Loading demo...
-  </div>
+    <label for="brush">Paint brightness: <span id="brushV"></span> (0 black, 9 white)</label>
+    <input type="range" id="brush" min="0" max="9" step="1" value="9">
+  </section>
+  <section class="box" id="boxShape">
+    <h2>Latent shape</h2>
+    <div class="row"><span class="name">Downsampling s</span><button data-s="2">2×</button><button data-s="4">4×</button></div>
+    <div class="row"><span class="name">Channels C</span><button data-c="1">1</button><button data-c="2">2</button><button data-c="3">3</button></div>
+    <p class="small" style="margin-top:8px" id="legend"></p>
+  </section>
+  <section class="box" id="boxEdit">
+    <h2>Edit the latent</h2>
+    <label for="zed" style="margin-top:0" id="zedL"></label>
+    <input type="range" id="zed" min="0" max="9" step="0.1" value="0">
+    <div class="row" style="margin-top:8px"><button id="shift">Slide scene right</button><button id="reenc">Undo edits</button></div>
+  </section>
+  <section class="box" id="boxCost">
+    <h2>Numbers a generator must handle</h2>
+    <p class="bl">Without autoencoder: 64 pixels</p><div class="bar px"></div>
+    <p class="bl" id="costL"></p><div class="bar lt" id="costB"></div>
+    <p class="small" style="margin-top:8px">A typical real shape: 512×512×3 = 786,432 pixel values become 64×64×4 = 16,384 latent values, 48 times fewer.</p>
+  </section>
+  <section class="box" id="boxErr">
+    <h2>What did compression lose?</h2>
+    <div class="row"><button id="err" aria-pressed="false">Show the error</button></div>
+    <p class="small" id="errT" style="margin-top:8px"></p>
+  </section>
+  <section class="box" id="boxChal">
+    <h2>Predict: feed in a checkerboard of 0s and 9s</h2>
+    <p class="small" style="margin-bottom:8px">With s = 2 and one average per patch, what does the decoder give back?</p>
+    <div class="row" id="chal"><button data-a="0">The checkerboard</button><button data-a="1">Flat grey</button><button data-a="2">All black</button></div>
+    <p id="chalT" style="margin-top:8px;font-size:15px" aria-live="polite"></p>
+  </section>
 </div>
+<p class="small" style="margin-top:14px">This toy uses hand-picked averages and differences so you can check every number. Real encoders and decoders are deep convolutional networks that learn from many images which features to keep, and their latent channels rarely have such tidy meanings.</p>
+</main>
 
 <script>
-(function() {
-  const inputSizeSlider = document.getElementById('inputSize');
-  const downsampleSlider = document.getElementById('downsample');
-  const valIn = document.getElementById('val-in');
-  const valS = document.getElementById('val-s');
-  
-  const canvasIn = document.getElementById('canvas-in');
-  const canvasLatent = document.getElementById('canvas-latent');
-  const canvasOut = document.getElementById('canvas-out');
-  
-  const statsIn = document.getElementById('stats-in');
-  const statsLatent = document.getElementById('stats-latent');
-  const statsOut = document.getElementById('stats-out');
-  const readoutText = document.getElementById('readout-text');
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const N=8, cv=$("cv"), ctx=cv.getContext("2d");
+const reduced=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  function update() {
-    const H = parseInt(inputSizeSlider.value);
-    const W = H;
-    const s = parseInt(downsampleSlider.value);
-    const latentH = H / s;
-    const latentW = W / s;
+const STAGES=[
+ ["Start with pixels","An image is a grid of numbers, one brightness value per square here. Neighbouring pixels often repeat each other, so storing every one is wasteful. A real colour video frame has millions of these values."],
+ ["The encoder squeezes each patch","The encoder reads one small patch at a time and writes a short summary into one latent cell. Here the summary is the patch average. Watch the pixels fly together: several numbers become one."],
+ ["The latent grid keeps the layout","Point at or tap any latent cell: the matching patch lights up in the same place in the image. The grid is smaller, but top-left still means top-left. Add channels to let each cell describe more than its average brightness."],
+ ["The decoder expands it back","The decoder never sees the original image, only the latent grid. It turns each cell back into a full patch of pixels. Any detail the latent did not record cannot be recovered exactly."],
+ ["Work inside the latent","Drag sideways on a latent number, or slide the whole scene. You change a few numbers and the decoder repaints many pixels. Generative models use this shortcut: they create or alter the latent, then decode once at the end."],
+ ["The whole machine","Everything is live: paint pixels, change the latent shape, edit latent numbers. Look for the trade-off, because a smaller latent is cheaper to work with but may lose detail. Then try the prediction below."]
+];
+const PRE={
+ sun:"2222222222299222229999222299992222299222222222554455555555555555".split("").map(Number),
+ blocks:Array.from({length:64},(_,i)=>{const r=i>>3,c=i&7;return r<4?(c<4?2:8):(c<4?4:0);}),
+ slope:Array.from({length:64},(_,i)=>Math.round(((i>>3)+(i&7))*9/14)),
+ checker:Array.from({length:64},(_,i)=>((i>>3)+(i&7))%2*9)
+};
+const CH=["average brightness","left minus right","top minus bottom"];
 
-    valIn.textContent = `${H} × ${W}`;
-    valS.textContent = `${s}×`;
+let img=PRE.sun.slice(), preset="sun", s=2, C=1, z=[], out=[], edited=false;
+let stage=1, pos=0, playing=false, boost=1, sel=1, selCh=0, hov=null, showErr=false, pending=null;
+let L=null, raf=0, last=0, aZ=0, aO=0;
 
-    const totalPixels = H * W;
-    const totalLatents = latentH * latentW;
-    const compressionRatio = (totalPixels / totalLatents).toFixed(1);
-
-    statsIn.innerHTML = `Input Pixels: ${totalPixels * 3}<br><span style="font-size:11px">(${H}×${W} pixels)</span>`;
-    statsLatent.innerHTML = `Latent Tensor: ${totalLatents}<br><span style="font-size:11px">(${latentH}×${latentW} grid)</span>`;
-    statsOut.innerHTML = `Reconstructed<br><span style="font-size:11px">Factor: ${compressionRatio}x smaller</span>`;
-
-    readoutText.innerHTML = `<b>Mechanism Active:</b> The encoder shrinks your <b>${H}×${W}</b> pixel frame down by <b>${s}×</b> into a compact <b>${latentH}×${latentW}</b> latent grid, discarding redundant pixel noise while preserving the core visual layout for the decoder to reconstruct.`;
-
-    drawGrid(canvasIn, H, W, (x, y) => {
-      // Create a nice procedural shape (circle/blob)
-      const cx = H / 2, cy = W / 2;
-      const dist = Math.sqrt((x - cx)**2 + (y - cy)**2);
-      const val = dist < H * 0.35 ? 220 : 40;
-      const noise = (x * 7 + y * 13) % 30;
-      return Math.min(255, Math.max(0, val + noise));
-    }, true);
-
-    drawGrid(canvasLatent, latentH, latentW, (x, y) => {
-      // Subsampled representation with accent tint
-      const cx = latentH / 2, cy = latentW / 2;
-      const dist = Math.sqrt((x - cx)**2 + (y - cy)**2);
-      return dist < latentH * 0.4 ? 240 : 80;
-    }, false, '#ffe600');
-
-    drawGrid(canvasOut, H, W, (x, y) => {
-      // Reconstructed blurry/blocky version
-      const cx = H / 2, cy = W / 2;
-      const dist = Math.sqrt((x - cx)**2 + (y - cy)**2);
-      // Introduce minor spatial quantization artifacts to simulate decoding
-      const blockX = Math.floor(x / s);
-      const blockY = Math.floor(y / s);
-      const blockDist = Math.sqrt((blockX - latentH/2 + 0.5)**2 + (blockY - latentW/2 + 0.5)**2);
-      const val = blockDist < latentH * 0.4 ? 200 : 50;
-      return val;
-    }, true);
+/* ---------- the actual computation ---------- */
+const m=()=>N/s, n=()=>m()*m();
+function encode(){
+  z=[]; edited=false;
+  for(let R=0;R<m();R++)for(let K=0;K<m();K++){
+    let a=0,h=0,v=0;
+    for(let y=0;y<s;y++)for(let x=0;x<s;x++){
+      const p=img[(R*s+y)*N+K*s+x];
+      a+=p; h+=x<s/2?p:-p; v+=y<s/2?p:-p;
+    }
+    z.push([a/(s*s),h/(s*s),v/(s*s)]);
   }
+  decode();
+}
+function decode(){
+  out=new Array(64);
+  for(let r=0;r<N;r++)for(let c=0;c<N;c++){
+    const q=z[cellOf(r,c)];
+    let v=q[0];
+    if(C>1)v+=(c%s<s/2?1:-1)*q[1];
+    if(C>2)v+=(r%s<s/2?1:-1)*q[2];
+    out[r*N+c]=Math.max(0,Math.min(9,v));
+  }
+}
+function cellOf(r,c){return Math.floor(r/s)*m()+Math.floor(c/s);}
+function patch(k,arr){
+  const R=Math.floor(k/m()),K=k%m(),a=[];
+  for(let y=0;y<s;y++)for(let x=0;x<s;x++)a.push(arr[(R*s+y)*N+K*s+x]);
+  return a;
+}
+function meanErr(){let e=0;for(let i=0;i<64;i++)e+=Math.abs(out[i]-img[i]);return e/64;}
 
-  function drawGrid(canvas, rows, cols, fn, isPixel, overrideColor) {
-    const ctx = canvas.getContext('2d');
-    const w = canvas.width;
-    const h = canvas.height;
-    ctx.clearRect(0, 0, w, h);
+/* ---------- timeline ---------- */
+function range(){const k=n();return [[0,0],[0,k],[k,k],[k,2*k],[2*k,2*k],[0,2*k]][stage-1];}
+function stop(){
+  playing=false; boost=1;
+  if(pending!==null){const a=pending;pending=null;reveal(a);}
+}
+function settle(){stop();pos=range()[1];}
+function start(){
+  const g=range();
+  if(g[0]===g[1])return;
+  if(pos>=g[1])pos=g[0];
+  playing=true; last=0;
+}
+function setStage(k){
+  stop();
+  stage=Math.max(1,Math.min(6,k)); hov=null;
+  if(stage<6)showErr=false;
+  pos=range()[1];
+  if((stage===2||stage===4)&&!reduced)start();
+  layout(); dirty();
+}
+function active(){
+  if(playing)return Math.min(2*n()-1,Math.floor(pos))%n();
+  return hov?hov.cell:Math.min(sel,n()-1);
+}
 
-    const cellW = w / cols;
-    const cellH = h / rows;
+/* ---------- layout ---------- */
+function layout(){
+  const W=Math.max(280,cv.clientWidth), stacked=W<700;
+  const G=stacked?Math.min(300,W-10):Math.min(300,(W-136)/3);
+  const Z=Math.min(G,Math.max(196,G*.72));
+  let H;
+  if(stacked){
+    const x=(W-G)/2, zx=(W-Z)/2;
+    let y=50;
+    const I={x:x,y:y,w:G};
+    y+=G; H=y+8;
+    const zR={x:zx,y:y+98,w:Z}; if(stage>=2)H=zR.y+Z+8;
+    const O={x:x,y:zR.y+Z+98,w:G}; if(stage>=4)H=O.y+G+8;
+    L={W,stacked,img:I,z:zR,out:O};
+  }else{
+    const x0=(W-(3*G+128))/2, y=50;
+    L={W,stacked,img:{x:x0,y:y,w:G},z:{x:x0+G+64+(G-Z)/2,y:y+(G-Z)/2,w:Z},out:{x:x0+2*G+128,y:y,w:G}};
+    H=y+G+8;
+  }
+  L.H=Math.ceil(H);
+  const d=window.devicePixelRatio||1;
+  cv.width=Math.round(W*d); cv.height=Math.round(L.H*d);
+  cv.style.height=L.H+"px";
+  ctx.setTransform(d,0,0,d,0,0);
+}
 
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const val = fn(r, c);
-        if (overrideColor) {
-          ctx.fillStyle = `rgb(${val}, ${val}, ${val + 20})`;
-        } else {
-          // Latent grid styling (yellow/blue theme)
-          ctx.fillStyle = val > 100 ? '#ffe600' : '#2f5bd3';
-        }
-        ctx.fillRect(c * cellW, r * cellH, cellW - 1, cellH - 1);
-      }
+/* ---------- drawing ---------- */
+const lum=v=>Math.round(24+Math.max(0,Math.min(9,v))/9*228);
+const grey=v=>{const g=lum(v);return "rgb("+g+","+g+","+g+")";};
+const ink=v=>lum(v)>125?"#141414":"#ffffff";
+function mix(a,b,t){return "rgb("+a.map((q,i)=>Math.round(q+(b[i]-q)*t)).join(",")+")";}
+function signed(v){const t=Math.min(1,Math.abs(v)/4.5)*.75;return mix([246,246,244],v>=0?[47,91,211]:[242,165,65],t);}
+function f1(v){let t=v.toFixed(1);return t==="-0.0"?"0.0":t;}
+function f2(v){let t=String(Math.round(v*100)/100);return t==="-0"?"0":t;}
+const ease=t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
+function text(t,x,y,size,color,align,weight){
+  ctx.font=(weight||400)+" "+size+"px system-ui, sans-serif";
+  ctx.fillStyle=color;ctx.textAlign=align||"center";ctx.textBaseline="middle";ctx.fillText(t,x,y);
+}
+function ring(x,y,w,h){
+  ctx.lineWidth=6;ctx.strokeStyle="#141414";ctx.strokeRect(x,y,w,h);
+  ctx.lineWidth=3.5;ctx.strokeStyle="#ffe600";ctx.strokeRect(x,y,w,h);
+}
+function head(p,t,sub){
+  const cx=p.x+p.w/2;
+  text(t,cx,p.y-35,16,"#141414","center",650);
+  text(sub,cx,p.y-15,14,"#4a4a4a");
+}
+function placeholder(p,t){
+  ctx.save();ctx.setLineDash([6,6]);ctx.lineWidth=1.5;ctx.strokeStyle="#c4c4bf";
+  ctx.strokeRect(p.x+1,p.y+1,p.w-2,p.w-2);ctx.restore();
+  text(t,p.x+p.w/2,p.y+p.w/2,14,"#666666");
+}
+function pixels(p,arr,seen,err){
+  const q=p.w/N;
+  for(let r=0;r<N;r++)for(let c=0;c<N;c++){
+    const i=r*N+c,x=p.x+c*q,y=p.y+r*q;
+    if(!seen(cellOf(r,c))){ctx.fillStyle="#f3f3f1";ctx.fillRect(x,y,q,q);}
+    else if(err){
+      const e=arr[i]-img[i],t=Math.min(1,Math.abs(e)/4.5);
+      ctx.fillStyle=mix([255,255,255],[228,87,46],t);ctx.fillRect(x,y,q,q);
+      text(Math.abs(e)<.05?"0":f1(e),x+q/2,y+q/2+.5,13,"#141414");
+    }else{
+      const v=arr[i];
+      ctx.fillStyle=grey(v);ctx.fillRect(x,y,q,q);
+      text(Math.abs(v-Math.round(v))<.05?String(Math.round(v)):f1(v),x+q/2,y+q/2+.5,13,ink(v));
+    }
+    ctx.lineWidth=1;ctx.strokeStyle="rgba(130,130,130,.45)";ctx.strokeRect(x+.5,y+.5,q-1,q-1);
+  }
+}
+function latent(p,seen){
+  const q=p.w/m(),h=q/C;
+  for(let k=0;k<n();k++){
+    const x=p.x+k%m()*q,y=p.y+Math.floor(k/m())*q;
+    if(!seen(k)){ctx.fillStyle="#f3f3f1";ctx.fillRect(x,y,q,q);}
+    else for(let j=0;j<C;j++){
+      const v=z[k][j];
+      ctx.fillStyle=j?signed(v):grey(v);ctx.fillRect(x,y+j*h,q,h);
+      const dark=j?(v>2.6?"#ffffff":"#141414"):ink(v);
+      text(f1(v),x+q/2,y+j*h+h/2+.5,h>40?16:13,dark,"center",600);
+    }
+    ctx.lineWidth=1.5;ctx.strokeStyle="#8a8a85";ctx.strokeRect(x,y,q,q);
+  }
+}
+function patchRect(p,k){const q=p.w/m();return {x:p.x+k%m()*q,y:p.y+Math.floor(k/m())*q,w:q};}
+function arrow(a,b,name,sub,on){
+  ctx.strokeStyle=ctx.fillStyle="#141414";ctx.lineWidth=on?4:2;
+  if(L.stacked){
+    const x=L.W/2-50,y0=a.y+a.w+8,y1=y0+30;
+    ctx.beginPath();ctx.moveTo(x,y0);ctx.lineTo(x,y1-6);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(x-7,y1-8);ctx.lineTo(x+7,y1-8);ctx.lineTo(x,y1+2);ctx.fill();
+    text(name+", "+sub,x+16,y0+15,14,"#141414","left",600);
+  }else{
+    const O=L.img,g=O.w,first=b===L.z;
+    const x0=first?O.x+g+6:O.x+2*g+70,x1=x0+52,y=O.y+g/2;
+    ctx.beginPath();ctx.moveTo(x0,y);ctx.lineTo(x1-7,y);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(x1-9,y-7);ctx.lineTo(x1-9,y+7);ctx.lineTo(x1+1,y);ctx.fill();
+    text(name,(x0+x1)/2,y-20,13,"#141414","center",600);
+    text(sub,(x0+x1)/2,y+20,13,"#4a4a4a");
+  }
+}
+function draw(){
+  ctx.clearRect(0,0,L.W,L.H);
+  const k=n(),M=m(),a=active();
+  const seenZ=i=>pos>=i+.8, seenO=i=>pos>=k+i+.8;
+  head(L.img,"Input pixels","8 × 8 × 1 = 64 numbers");
+  pixels(L.img,img,()=>true,false);
+  if(stage===1&&!L.stacked){
+    placeholder(L.z,"Latent grid: step 2");placeholder(L.out,"Decoded pixels: step 4");
+  }
+  if(stage>=2){
+    ctx.globalAlpha=aZ;
+    arrow(L.img,L.z,"Encoder","8 → "+M,pos<k&&playing);
+    const hp=L.stacked?L.z:{x:L.z.x,y:L.img.y,w:L.z.w};
+    head(hp,"Latent grid z",M+" × "+M+" × "+C+" = "+k*C+" numbers");
+    latent(L.z,seenZ);
+    ctx.globalAlpha=1;
+    if(stage<4&&!L.stacked)placeholder(L.out,"Decoded pixels: step 4");
+  }
+  if(stage>=4){
+    ctx.globalAlpha=aO;
+    arrow(L.z,L.out,"Decoder",M+" → 8",pos>=k&&playing);
+    head(L.out,showErr?"Decoded minus input":"Decoded pixels",showErr?"red = bigger error":"8 × 8 × 1 = 64 numbers");
+    pixels(L.out,out,seenO,showErr);
+    ctx.globalAlpha=1;
+  }
+  if(stage>=2){
+    let r=patchRect(L.img,a);ring(r.x,r.y,r.w,r.w);
+    r=patchRect(L.z,a);ring(r.x,r.y,r.w,r.w);
+    if(stage>=4){r=patchRect(L.out,a);ring(r.x,r.y,r.w,r.w);}
+  }else if(hov&&hov.panel==="img"){
+    const q=L.img.w/N;ring(L.img.x+hov.c*q,L.img.y+hov.r*q,q,q);
+  }
+  /* pixels in flight */
+  const f=pos-Math.floor(pos);
+  if(f>0&&f<.8){
+    const e=ease(f/.8),i=Math.floor(pos)%k,A=patchRect(L.img,i),B=patchRect(L.z,i),D=patchRect(L.out,i);
+    if(pos<k){
+      const vals=patch(i,img),q=A.w/s,t=B.w/s;
+      vals.forEach((v,j)=>{
+        const x=j%s,y=Math.floor(j/s),w=q+(t-q)*e;
+        const X=A.x+x*q+(B.x+x*t-A.x-x*q)*e,Y=A.y+y*q+(B.y+y*t-A.y-y*q)*e;
+        ctx.fillStyle=grey(v+(z[i][0]-v)*e);ctx.fillRect(X,Y,w,w);
+        ctx.lineWidth=2;ctx.strokeStyle="#ffe600";ctx.strokeRect(X,Y,w,w);
+      });
+    }else{
+      const vals=patch(i,out),w=B.w+(D.w-B.w)*e,X=B.x+(D.x-B.x)*e,Y=B.y+(D.y-B.y)*e,q=w/s;
+      vals.forEach((v,j)=>{
+        ctx.fillStyle=grey(z[i][0]+(v-z[i][0])*e);
+        ctx.fillRect(X+j%s*q,Y+Math.floor(j/s)*q,q+.5,q+.5);
+      });
+      ring(X,Y,w,w);
     }
   }
+}
 
-  inputSizeSlider.addEventListener('input', update);
-  downsampleSlider.addEventListener('input', update);
+/* ---------- words and controls ---------- */
+function put(id,t){const e=$(id);if(e.textContent!==t)e.textContent=t;}
+function show(id,b){$(id).hidden=!b;}
+function where(k){return "row "+(Math.floor(k/m())+1)+", column "+(k%m()+1);}
+function liveText(){
+  const k=n(),a=active(),q=z[a],cnt=k*C;
+  if(stage===1){
+    let same=0;for(let r=0;r<N;r++)for(let c=0;c<N-1;c++)if(img[r*N+c]===img[r*N+c+1])same++;
+    return "This image is 64 separate numbers. In "+same+" of its 56 side-by-side pairs, both pixels are identical"+(same>27?", so there is plenty of repetition to squeeze out.":", so this image has little simple repetition.");
+  }
+  if(stage===2||(stage===6&&pos<k))
+    return pos>=k?"All "+k+" patches are summarised: 64 pixel values became "+cnt+" latent values."
+      :"Encoding cell "+(a+1)+" of "+k+": a "+s+" × "+s+" patch of "+s*s+" pixels becomes "+C+(C>1?" numbers":" number")+", with average "+f2(q[0])+".";
+  if(stage===3)
+    return "Latent "+where(a)+" summarises pixel rows "+(Math.floor(a/m())*s+1)+"–"+(Math.floor(a/m())*s+s)+" and columns "+(a%m()*s+1)+"–"+(a%m()*s+s)+". The whole latent uses "+cnt+" numbers instead of 64.";
+  if(stage===4||pos<2*k)
+    return pos>=2*k?"The decoder rebuilt all 64 pixels from only "+cnt+" numbers. On average each pixel is "+f2(meanErr())+" away from the input, on the 0–9 scale."
+      :"Decoding cell "+(a+1)+" of "+k+": "+C+(C>1?" numbers expand":" number expands")+" into "+s*s+" pixels.";
+  if(stage===5)
+    return (edited?"The latent now differs from the encoded image, and the decoder has repainted to match. ":"Nothing is edited yet. ")+"Each latent cell controls "+s*s+" decoded pixels, so sliding the scene moves "+cnt+" numbers instead of 64.";
+  const e=meanErr();
+  return "64 pixels → "+cnt+" latent numbers → 64 pixels. "+(edited?"You edited the latent, so the output differs from the input by "+f2(e)+" per pixel on average.":
+    e<.005?"The rebuild is exact, because this image has no detail beyond what the latent stores.":"The average error is "+f2(e)+" on the 0–9 scale: that detail did not fit in the latent.");
+}
+function ui(){
+  const k=n(),a=active(),q=z[a],st=STAGES[stage-1];
+  put("title",st[0]);put("caption",st[1]);put("count","Step "+stage+" of 6");
+  $("back").disabled=stage===1;$("next").disabled=stage===6;
+  put("live",liveText());
+  let rd="Point at or tap a square to read its exact value.";
+  if(hov){
+    const i=hov.r*N+hov.c,at="row "+(hov.r+1)+", column "+(hov.c+1);
+    if(hov.panel==="img")rd="Input pixel, "+at+": "+img[i];
+    else if(hov.panel==="out"&&pos>=k+hov.cell+.8)rd="Decoded pixel, "+at+": "+f2(out[i])+" (input was "+img[i]+")";
+    else if(hov.panel==="z"&&pos>=hov.cell+.8)rd="Latent "+where(hov.cell)+", "+CH[hov.ch]+": "+f2(z[hov.cell][hov.ch]);
+  }
+  put("read",rd);
+  const p=patch(a,img),sum=p.reduce((x,y)=>x+y,0);
+  let e="",d="";
+  if(stage>=2){
+    if(edited)e="Encode: the latent has been edited by hand, so it no longer comes from the input. Highlighted cell: "+q.slice(0,C).map(f2).join(", ")+".";
+    else{
+      e="Encode the highlighted patch: ("+p.join(" + ")+") ÷ "+s*s+" = "+sum+" ÷ "+s*s+" = "+f2(q[0]);
+      if(C>1)e+=". (Left mean "+f2(q[0]+q[1])+" − right mean "+f2(q[0]-q[1])+") ÷ 2 = "+f2(q[1]);
+      if(C>2)e+=". (Top mean "+f2(q[0]+q[2])+" − bottom mean "+f2(q[0]-q[2])+") ÷ 2 = "+f2(q[2]);
+    }
+  }
+  if(stage>=4){
+    const o=patch(a,out)[0],raw=q[0]+(C>1?q[1]:0)+(C>2?q[2]:0);
+    d=C===1?"Decode: copy "+f2(q[0])+" into all "+s*s+" pixels of the patch."
+      :"Decode its top-left pixel: "+q.slice(0,C).map((v,j)=>j&&v<0?"("+f2(v)+")":f2(v)).join(" + ")+" = "+f2(raw)+(Math.abs(raw-o)>.001?", clipped to "+f2(o):"")+". Right-hand pixels subtract the second number"+(C>2?"; bottom pixels subtract the third.":".");
+  }
+  put("mEnc",e);put("mDec",d);
+  show("boxPlay",stage===2||stage===4||stage===6);
+  show("boxShape",stage>=3);show("boxCost",stage>=3);show("boxEdit",stage>=5);
+  show("boxErr",stage===6);show("boxChal",stage===6);
+  put("play",playing?"Pause":"Play");
+  put("speedV",$("speed").value);put("brushV",$("brush").value);
+  document.querySelectorAll("[data-p]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.p===preset));
+  document.querySelectorAll("[data-s]").forEach(b=>b.setAttribute("aria-pressed",+b.dataset.s===s));
+  document.querySelectorAll("[data-c]").forEach(b=>b.setAttribute("aria-pressed",+b.dataset.c===C));
+  put("legend",C===1?"Each cell holds one number: the patch's average brightness."
+    :"Numbers in each cell, top to bottom: average brightness, half the left − right difference"+(C>2?", half the top − bottom difference":"")+". Blue is positive, amber is negative.");
+  const sc=Math.min(sel,k-1),ch=Math.min(selCh,C-1),sl=$("zed");
+  sl.min=ch?-4.5:0;sl.max=ch?4.5:9;sl.value=z[sc][ch];
+  put("zedL","Selected: "+where(sc)+", "+CH[ch]+" = "+f2(z[sc][ch]));
+  $("reenc").disabled=!edited;
+  put("costL","With autoencoder: "+k*C+" latent values ("+f2(64/(k*C))+" times fewer)");
+  $("costB").style.width=(k*C/64*100)+"%";
+  $("err").setAttribute("aria-pressed",showErr);
+  put("err",showErr?"Show decoded pixels":"Show the error");
+  put("errT","Average difference per pixel: "+f2(meanErr())+" on the 0–9 scale. Try more channels or a smaller s to lower it.");
+}
 
-  update();
+/* ---------- frame loop ---------- */
+function dirty(){if(!raf)raf=requestAnimationFrame(tick);}
+function tick(t){
+  raf=0;
+  const dt=last?Math.min(.05,(t-last)/1000):.016;last=t;
+  if(playing){
+    pos+=dt*(+$("speed").value)*boost;
+    const end=range()[1];
+    if(pos>=end){pos=end;sel=n()-1;stop();}
+  }
+  const tz=stage>=2?1:0,to=stage>=4?1:0;
+  const go=(v,g)=>reduced||Math.abs(g-v)<.02?g:v+(g-v)*Math.min(1,dt*9);
+  aZ=go(aZ,tz);aO=go(aO,to);
+  draw();ui();
+  if(playing||aZ!==tz||aO!==to)dirty();else last=0;
+}
+
+/* ---------- pointer ---------- */
+function hit(ev){
+  const b=cv.getBoundingClientRect(),x=ev.clientX-b.left,y=ev.clientY-b.top;
+  const inside=p=>x>=p.x&&x<p.x+p.w&&y>=p.y&&y<p.y+p.w;
+  for(const name of ["img","z","out"]){
+    if((name==="z"&&stage<2)||(name==="out"&&stage<4))continue;
+    const p=L[name];if(!inside(p))continue;
+    if(name==="z"){
+      const q=p.w/m(),K=Math.floor((x-p.x)/q),R=Math.floor((y-p.y)/q);
+      const ch=Math.min(C-1,Math.floor(((y-p.y)/q-R)*C));
+      return {panel:name,r:R,c:K,cell:R*m()+K,ch:ch};
+    }
+    const q=p.w/N,c=Math.floor((x-p.x)/q),r=Math.floor((y-p.y)/q);
+    return {panel:name,r:r,c:c,cell:cellOf(r,c),ch:0};
+  }
+  return null;
+}
+let drag=null;
+function paint(h){
+  if(!h||h.panel!=="img")return;
+  const i=h.r*N+h.c,v=+$("brush").value;
+  settle();sel=h.cell;
+  if(img[i]!==v||edited){img[i]=v;preset="";encode();}
+}
+function setZ(k,ch,v){
+  const lo=ch?-4.5:0,hi=ch?4.5:9;
+  z[k][ch]=Math.max(lo,Math.min(hi,Math.round(v*10)/10));
+  edited=true;decode();
+}
+cv.addEventListener("pointerdown",ev=>{
+  const h=hit(ev);hov=h;
+  if(!h){dirty();return;}
+  drag={h:h,x:ev.clientX,on:ev.pointerType!=="touch",v:h.panel==="z"?z[h.cell][h.ch]:0};
+  try{cv.setPointerCapture(ev.pointerId);}catch(e){}
+  if(h.panel==="z"){settle();sel=h.cell;selCh=h.ch;}
+  else if(h.panel==="out"){settle();sel=h.cell;}
+  else if(drag.on)paint(h);
+  dirty();
+});
+cv.addEventListener("pointermove",ev=>{
+  const h=hit(ev);
+  if(drag){
+    const dx=ev.clientX-drag.x;
+    if(Math.abs(dx)>6)drag.on=true;
+    if(drag.on&&drag.h.panel==="img"){paint(h);hov=h;}
+    else if(drag.h.panel==="z"&&stage>=5){
+      if(Math.abs(dx)>3){setZ(drag.h.cell,drag.h.ch,drag.v+dx/18);}
+      hov=drag.h;
+    }else hov=h;
+  }else hov=h;
+  dirty();
+});
+cv.addEventListener("pointerup",()=>{
+  if(drag&&!drag.on&&drag.h.panel==="img")paint(drag.h);
+  drag=null;dirty();
+});
+cv.addEventListener("pointercancel",()=>{drag=null;hov=null;dirty();});
+cv.addEventListener("pointerleave",ev=>{if(!drag&&ev.pointerType!=="touch"){hov=null;dirty();}});
+cv.addEventListener("keydown",ev=>{
+  const mv={ArrowLeft:[0,-1],ArrowRight:[0,1],ArrowUp:[-1,0],ArrowDown:[1,0]}[ev.key];
+  if(!mv)return;
+  ev.preventDefault();settle();hov=null;
+  const M=m(),R=Math.max(0,Math.min(M-1,Math.floor(sel/M)+mv[0])),K=Math.max(0,Math.min(M-1,sel%M+mv[1]));
+  sel=R*M+K;dirty();
+});
+
+/* ---------- buttons ---------- */
+$("back").onclick=()=>setStage(stage-1);
+$("next").onclick=()=>setStage(stage+1);
+$("play").onclick=()=>{if(playing)stop();else start();dirty();};
+$("step").onclick=()=>{
+  stop();
+  const g=range();
+  if(g[0]!==g[1]){
+    if(pos>=g[1])pos=g[0];
+    pos=Math.min(g[1],Math.floor(pos)+1);
+    sel=(pos-1)%n();hov=null;
+  }
+  dirty();
+};
+$("speed").oninput=dirty;$("brush").oninput=dirty;
+document.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{
+  settle();preset=b.dataset.p;img=PRE[preset].slice();encode();dirty();
+});
+document.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{
+  stop();s=+b.dataset.s;hov=null;sel=Math.min(sel,n()-1);encode();pos=range()[1];dirty();
+});
+document.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{
+  settle();C=+b.dataset.c;hov=null;selCh=Math.min(selCh,C-1);decode();dirty();
+});
+$("zed").oninput=()=>{
+  const v=+$("zed").value;
+  settle();sel=Math.min(sel,n()-1);
+  setZ(sel,Math.min(selCh,C-1),v);dirty();
+};
+$("shift").onclick=()=>{
+  settle();const M=m();
+  z=z.map((_,k)=>z[Math.floor(k/M)*M+(k%M+M-1)%M].slice());
+  edited=true;decode();dirty();
+};
+$("reenc").onclick=()=>{settle();encode();dirty();};
+$("err").onclick=()=>{showErr=!showErr;dirty();};
+function reveal(a){
+  $("chalT").textContent=(a===1?"Correct. ":"Not quite: it comes back flat grey. ")+
+    "Every 2 × 2 patch holds two 0s and two 9s, so every average is 4.5 and the pattern is gone. Even the two extra channels here miss it, which is why real encoders learn what to store.";
+}
+document.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>{
+  stop();
+  if(stage!==6){stage=6;layout();}
+  s=2;C=1;selCh=0;sel=0;hov=null;showErr=false;preset="checker";img=PRE.checker.slice();encode();
+  document.querySelectorAll("[data-a]").forEach(o=>o.setAttribute("aria-pressed",o===b));
+  const a=+b.dataset.a;
+  if(reduced){pos=range()[1];reveal(a);}
+  else{$("chalT").textContent="Watch the grids above…";pos=0;boost=3;pending=a;playing=true;last=0;}
+  dirty();
+});
+
+let lastW=0;
+function resize(){
+  const w=cv.clientWidth;
+  if(w&&w!==lastW){lastW=w;layout();draw();dirty();}
+}
+window.addEventListener("resize",resize);
+if(window.ResizeObserver)new ResizeObserver(()=>requestAnimationFrame(resize)).observe(cv.parentElement);
+
+encode();layout();lastW=cv.clientWidth;draw();ui();dirty();
 })();
 </script>
 <script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');

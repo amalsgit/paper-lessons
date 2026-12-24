@@ -1,343 +1,544 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Promptable Segmentation Demo</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Promptable segmentation</title>
 <style>
-  :root {
-    --bg: #ffffff;
-    --text: #141414;
-    --accent: #ffe600;
-    --blue: #2f5bd3;
-    --green: #10b981;
-    --red: #ef4444;
-    --gray: #e5e7eb;
-    --gray-dark: #6b7280;
-  }
-  body {
-    margin: 0;
-    padding: 16px;
-    background-color: var(--bg);
-    color: var(--text);
-    font-family: system-ui, -apple-system, sans-serif;
-    font-size: 15px;
-    line-height: 1.4;
-  }
-  .container {
-    max-width: 600px;
-    margin: 0 auto;
-  }
-  h1 {
-    font-size: 20px;
-    margin: 0 0 4px 0;
-  }
-  .subtitle {
-    color: var(--gray-dark);
-    font-size: 14px;
-    margin-bottom: 16px;
-  }
-  .card {
-    border: 1px solid var(--gray);
-    border-radius: 8px;
-    padding: 12px;
-    margin-bottom: 12px;
-    background: #fafafa;
-  }
-  .controls {
-    display: flex;
-    gap: 12px;
-    align-items: center;
-    margin-bottom: 12px;
-    flex-wrap: wrap;
-  }
-  button {
-    background: var(--text);
-    color: white;
-    border: none;
-    padding: 6px 12px;
-    border-radius: 4px;
-    cursor: pointer;
-    font-size: 14px;
-  }
-  button:hover { background: #333; }
-  .mode-btn.active {
-    background: var(--blue);
-  }
-  canvas {
-    display: block;
-    width: 100%;
-    height: auto;
-    border-radius: 6px;
-    background: #0f172a;
-    cursor: crosshair;
-  }
-  .readout {
-    margin-top: 8px;
-    padding: 8px 12px;
-    background: #eef2ff;
-    border-left: 4px solid var(--blue);
-    font-size: 14px;
-    border-radius: 0 4px 4px 0;
-  }
-  .legend {
-    display: flex;
-    gap: 16px;
-    font-size: 13px;
-    margin-top: 8px;
-    color: var(--gray-dark);
-    align-items: center;
-    flex-wrap: wrap;
-  }
-  .legend-item { display: flex; align-items: center; gap: 4px; }
-  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#141414;font:15px/1.5 system-ui,sans-serif}
+#root{max-width:1200px;margin:0 auto;padding:16px}
+h1{font-size:23px;line-height:1.25;margin:0 0 2px}
+.sub{margin:0 0 12px;color:#555}
+.panel{border:1px solid #dcdcdc;border-radius:14px;padding:12px;background:#fff;min-width:0}
+.cap{background:#fafafa;margin-bottom:12px}
+.nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.nav b{flex:1 1 180px;font-size:17px;line-height:1.3}
+#stepNo{color:#555;font-size:14px}
+#capText{margin:8px 0 0}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(min-width:760px){#capText{min-height:68px}}
+@media(max-width:759px){.cols{grid-template-columns:minmax(0,1fr)}}
+canvas{display:block;margin:0 auto;border-radius:8px}
+#cImg{touch-action:none;cursor:crosshair}
+.ttl{font-weight:600;margin:0 0 8px;font-size:15px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+button{font:inherit;font-size:14px;padding:7px 13px;border:1px solid #b9b9b9;border-radius:9px;background:#fff;color:#141414;cursor:pointer;min-height:38px}
+button:hover:not(:disabled){background:#f3f3f3}
+button:disabled{opacity:.4;cursor:default}
+button.pri,button.on{background:#ffe600;border-color:#141414}
+button.pri:hover:not(:disabled){background:#f2da00}
+button.wrong{border:2px solid #e4572e}
+label{font-size:14px;display:flex;align-items:center;gap:6px}
+input[type=range]{width:110px;accent-color:#2f5bd3}
+#calc{margin-top:10px;font-size:14px}
+#calc div{padding:5px 8px;border-left:4px solid #ccc;margin-bottom:5px;background:#fafafa;overflow-wrap:anywhere}
+#calc .in{border-color:#ffe600}#calc .out{border-color:#2f5bd3}
+#live{margin-top:12px;border-left:6px solid #ffe600;font-size:16px;min-height:52px}
+#quiz{margin-top:12px}
+#quiz p{margin:0}
+.hide{display:none!important}
+.foot{color:#555;font-size:14px;margin:12px 0 0}
+.chip{color:#555;font-size:14px;margin-top:8px}
 </style>
 </head>
 <body>
+<div id="root">
+<h1>Promptable segmentation: point at it, get its outline</h1>
+<p class="sub">Try first: press Next to follow one click on a dog as it turns into a mask. From step 2 on, click or drag on the picture.</p>
 
-<div class="container">
-  <h1>Promptable Segmentation</h1>
-  <div class="subtitle">Click objects to prompt the decoder. Switch click type to add background suppression.</div>
-
-  <div class="card">
-    <div class="controls">
-      <span style="font-weight: 600; font-size: 14px;">Prompt Type:</span>
-      <button id="btnFg" class="mode-btn active" onclick="setMode('fg')">● Foreground Click</button>
-      <button id="btnBg" class="mode-btn" onclick="setMode('bg')">✖ Background Click</button>
-      <button onclick="clearPoints()" style="margin-left:auto; background:var(--red);">Reset Cues</button>
-    </div>
-
-    <canvas id="simCanvas" width="560" height="300"></canvas>
-
-    <div class="legend">
-      <div class="legend-item"><span class="dot" style="background:var(--green)"></span> Foreground (+1)</div>
-      <div class="legend-item"><span class="dot" style="background:var(--red)"></span> Background (-1)</div>
-      <div class="legend-item"><span class="dot" style="background:var(--accent)"></span> Feature Mask Match</div>
-    </div>
+<div class="panel cap">
+  <div class="nav">
+    <button id="back">Back</button>
+    <span id="stepNo"></span><b id="capTitle"></b>
+    <button id="next" class="pri">Next</button>
   </div>
+  <p id="capText"></p>
+</div>
 
-  <div class="readout" id="liveReadout">
-    Model ready. Click on either the Blue Triangle or Orange Circle to generate a real-time pixel mask.
+<div class="cols">
+  <div class="panel">
+    <p class="ttl" id="imgTtl"></p>
+    <canvas id="cImg" aria-label="Pixel picture of a dog and an overlapping ball on grass"></canvas>
+    <div class="row" id="tools">
+      <button id="tPos">+ This (foreground)</button>
+      <button id="tNeg">− Not this (background)</button>
+      <button id="tBox">▭ Drag a box</button>
+      <button id="undo">Undo</button>
+      <button id="clear">Clear</button>
+    </div>
+    <div class="row" id="transport">
+      <button id="play">Play</button>
+      <label>Progress <input id="prog" type="range" min="0" max="1000" value="0"></label>
+      <label>Speed <input id="speed" type="range" min="0.25" max="3" step="0.25" value="1"><span id="spV">1×</span></label>
+    </div>
+    <div class="chip" id="chip"></div>
+  </div>
+  <div class="panel">
+    <p class="ttl" id="sideTtl"></p>
+    <canvas id="cSide" aria-label="Intermediate numbers of the model"></canvas>
+    <div class="row" id="vecBtns">
+      <button id="lesson">Use worked-example vector [0.8, −0.5]</button>
+      <button id="decv">Use decoder's vector</button>
+    </div>
+    <div id="calc"></div>
   </div>
 </div>
 
+<div class="panel hide" id="quiz">
+  <p><b>Predict:</b> one click on the dog leaks onto the shaded side of the ball. You now add one "not this" click on the ball. What happens?</p>
+  <div class="row">
+    <button data-a="0">Only the clicked cell is removed</button>
+    <button data-a="1">The whole ball drops out</button>
+    <button data-a="2">The image must be encoded again</button>
+  </div>
+  <p id="quizOut" style="margin-top:8px"></p>
+</div>
+
+<div class="panel" id="live"></div>
+
+<div class="cols hide" id="minis" style="margin-top:12px">
+  <div class="panel"><p class="ttl">With prompts: how strongly each cell matches your "this" prompts</p><canvas id="cAtt"></canvas><div class="chip">White = no match, yellow = strong match. Changes with every prompt.</div></div>
+  <div class="panel"><p class="ttl">Without prompts: a model that only learned "dog"</p><canvas id="cFix"></canvas><div class="chip" id="fixTxt"></div></div>
+</div>
+
+<p class="foot">This is a toy with hand-set features and a hand-built decoder, so you can see every number. Real models learn theirs, use hundreds of channels, and keep using position throughout, so they can also separate two look-alike dogs. The words "dog", "ball" and "grass" are only for you: the promptable model never receives them.</p>
+</div>
+
 <script>
-(function() {
-  const canvas = document.getElementById('simCanvas');
-  const ctx = canvas.getContext('2d');
-  const readout = document.getElementById('liveReadout');
+(function(){
+"use strict";
+var $=function(id){return document.getElementById(id);};
+var W=22,H=15,N=W*H,Y='#ffe600',B='#2f5bd3',R='#e4572e',INK='#141414';
+var NAMES=['grass','dog','ball'];
 
-  let currentMode = 'fg'; // 'fg' or 'bg'
-  let points = []; // {x, y, type: 1 or -1}
+/* ---------- the tiny scene and its features (built once) ---------- */
+var art=["","","...........d..d","...........dddd","..d........ddddd","..d........dddddd","..dd.......ddddd",
+"...dddddddddddd","...ddddddddddd","...dddddddddddd","...dddddddddddd","...ddd....ddddd","...dd.....dd","...dd.....dd",""];
+var seed=7;function rnd(){seed=(seed*16807)%2147483647;return seed/2147483647;}
+var kind=[],F=[],COL=[];
+(function encodeImage(){
+  for(var y=0;y<H;y++)for(var x=0;x<W;x++){
+    var k=(art[y][x]==='d')?1:0,sh=false,dx=x-15.5,dy=y-10.5;
+    if(dx*dx+dy*dy<=11){k=2;sh=x<=14;}
+    var m=k===1?[0.95,-0.4]:k===0?[-0.65,0.93]:sh?[-0.08,-0.9]:[-0.64,-0.64];
+    var spread=(k===0?9:sh?3:5)*Math.PI/180,a=(rnd()*2-1)*spread,g=0.9+rnd()*0.2;
+    var c=Math.cos(a),s=Math.sin(a);
+    F.push([g*(m[0]*c-m[1]*s),g*(m[0]*s+m[1]*c)]);
+    kind.push(k);
+    var b=k===1?[186,130,80]:k===0?[163,205,140]:sh?[128,62,110]:[190,104,168],j=(rnd()*2-1)*9;
+    COL.push('rgb('+b.map(function(q){return Math.round(q+j);}).join(',')+')');
+  }
+})();
+var iA=9*W+9,iB=3*W+18;
+F[iA]=[1,-0.5];F[iB]=[-1,1];
+var TOTAL=[0,0,0];kind.forEach(function(k){TOTAL[k]++;});
 
-  // Define two synthetic objects in normalized coordinates (0 to 1)
-  const objects = [
-    {
-      name: "Blue Triangle",
-      type: 'poly',
-      // Triangle vertices
-      pts: [{x: 0.25, y: 0.2}, {x: 0.1, y: 0.8}, {x: 0.4, y: 0.8}],
-      contains(px, py) {
-        // Point in triangle algorithm using barycentric coordinates
-        const [p0, p1, p2] = this.pts;
-        const A = 0.5 * (-p1.y * p2.x + p0.y * (-p1.x + p2.x) + p0.x * (p1.y - p2.y) + p1.x * p2.y);
-        const sign = A < 0 ? -1 : 1;
-        const s = (p0.y * p2.x - p0.x * p2.y + (p2.y - p0.y) * px + (p0.x - p2.x) * py) * sign;
-        const t = (p0.x * p1.y - p0.y * p1.x + (p0.y - p1.y) * px + (p1.x - p0.x) * py) * sign;
-        return s > 0 && t > 0 && (s + t) < 2 * A * sign;
-      }
-    },
-    {
-      name: "Orange Circle",
-      type: 'circle',
-      cx: 0.72, cy: 0.5, r: 0.22,
-      contains(px, py) {
-        const dx = px - this.cx;
-        const dy = py - this.cy;
-        return (dx*dx + dy*dy) <= (this.r * this.r);
-      }
+/* ---------- position codes ---------- */
+var OM=[1,2,4,7].map(function(k){return k*Math.PI/24;});
+function pe(x,y){var o=[];OM.forEach(function(w){o.push(Math.sin(w*x),Math.cos(w*x),Math.sin(w*y),Math.cos(w*y));});return o;}
+var PE=[];for(var q=0;q<N;q++)PE.push(pe(q%W,Math.floor(q/W)));
+function dot(a,b){var s=0;for(var i=0;i<a.length;i++)s+=a[i]*b[i];return s;}
+function weighted(w){var r=[0,0];for(var i=0;i<N;i++){r[0]+=w[i]*F[i][0];r[1]+=w[i]*F[i][1];}return r;}
+function norm(w){var s=0,i;for(i=0;i<N;i++)s+=w[i];return w.map(function(z){return z/s;});}
+
+/* ---------- the decoder ---------- */
+function decode(ps){
+  if(!ps.length)return null;
+  var toks=ps.map(function(p){
+    var w=[],i;
+    if(p.k==='pt'){
+      var c=pe(p.x,p.y);
+      for(i=0;i<N;i++)w.push(Math.exp(4*(dot(c,PE[i])-8)));
+    }else{
+      var cx=(p.x0+p.x1)/2,cy=(p.y0+p.y1)/2,sx=Math.max(.5,Math.abs(p.x1-p.x0)/5),sy=Math.max(.5,Math.abs(p.y1-p.y0)/5);
+      for(i=0;i<N;i++){var dx=(i%W-cx)/sx,dy=(Math.floor(i/W)-cy)/sy;w.push(Math.exp(-(dx*dx+dy*dy)/2));}
     }
-  ];
-
-  window.setMode = function(mode) {
-    currentMode = mode;
-    document.getElementById('btnFg').classList.toggle('active', mode === 'fg');
-    document.getElementById('btnBg').classList.toggle('active', mode === 'bg');
-  };
-
-  window.clearPoints = function() {
-    points = [];
-    updateAndDraw();
-    readout.innerHTML = "All prompt cues cleared. The feature decoder output collapses to zero state.";
-  };
-
-  canvas.addEventListener('click', (e) => {
-    const rect = canvas.getBoundingClientRect();
-    // Scale click to canvas internal coordinates (560x300)
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
-    const x = (e.clientX - rect.left) * scaleX;
-    const y = (e.clientY - rect.top) * scaleY;
-
-    // Convert to normalized 0-1 coordinates
-    const nx = x / canvas.width;
-    const ny = y / canvas.height;
-
-    const type = currentMode === 'fg' ? 1 : -1;
-    points.push({ x: nx, y: ny, type: type });
-
-    updateAndDraw();
+    w=norm(w);
+    return {s:p.s,w1:w,r1:weighted(w),a:[]};
   });
-
-  function updateAndDraw() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    // 1. Draw Background Scene & Objects
-    drawScene();
-
-    // 2. Compute Promptable Segmentation Decoder Simulation
-    let activeObject = null;
-    let confidence = 0;
-
-    if (points.length > 0) {
-      // Find which object is closest/targeted by foreground points
-      let fgPoints = points.filter(p => p.type === 1);
-      let bgPoints = points.filter(p => p.type === -1);
-
-      if (fgPoints.length > 0) {
-        // Check last foreground point
-        const lastFg = fgPoints[fgPoints.length - 1];
-        for (let obj of objects) {
-          if (obj.contains(lastFg.x, lastFg.y)) {
-            activeObject = obj;
-            break;
-          }
-        }
-      }
-
-      // If we found a target object, check if background points cancel it out
-      if (activeObject) {
-        let suppressed = false;
-        for (let bg of bgPoints) {
-          if (activeObject.contains(bg.x, bg.y)) {
-            suppressed = true;
-            break;
-          }
-        }
-        if (suppressed) {
-          activeObject = null;
-          confidence = 0;
-        } else {
-          confidence = Math.min(99.4, 85.0 + (fgPoints.length * 4.2) - (bgPoints.length * 2.0));
-        }
-      }
-    }
-
-    // 3. Render Pixel-Accurate Mask (Simulated via Dot-Product Match)
-    if (activeObject) {
-      renderMask(activeObject);
-    }
-
-    // 4. Draw Prompt Markers (Points)
-    drawPoints();
-
-    // 5. Update Live Readout Text
-    updateReadout(activeObject, confidence);
+  for(var i=0;i<N;i++){
+    var e=toks.map(function(t){return Math.exp(8*dot(F[i],t.r1));}),sum=Math.exp(8*0.55);
+    e.forEach(function(z){sum+=z;});
+    toks.forEach(function(t,j){t.a.push(e[j]/sum);});
   }
+  var pos=[0,0],neg=[0,0],np=0,nn=0;
+  toks.forEach(function(t){
+    t.r2=weighted(norm(t.a));
+    if(t.s>0){pos[0]+=t.r2[0];pos[1]+=t.r2[1];np++;}else{neg[0]+=t.r2[0];neg[1]+=t.r2[1];nn++;}
+  });
+  var v=[0,1].map(function(d){return (np?pos[d]/np:0)-0.7*(nn?neg[d]/nn:0);});
+  return {toks:toks,v:v};
+}
 
-  function drawScene() {
-    // Draw grid lines to represent image feature space grid (16x16 spatial features)
-    ctx.strokeStyle = '#1e293b';
-    ctx.lineWidth = 1;
-    const stepX = canvas.width / 16;
-    const stepY = canvas.height / 16;
-    for(let i=0; i<=16; i++) {
-      ctx.beginPath(); ctx.moveTo(i*stepX, 0); ctx.lineTo(i*stepX, canvas.height); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(0, i*stepY); ctx.lineTo(canvas.width, i*stepY); ctx.stroke();
-    }
+/* ---------- state ---------- */
+var DEF={k:'pt',x:5,y:10,s:1};
+function copy(p){return JSON.parse(JSON.stringify(p));}
+var stage=1,prompts=[copy(DEF)],tool='pos',t=0,playing=true,speed=1,D=null,override=null;
+var vShow=[0,0],vT=[0,0],vBefore=[0,0],answered=null,hov=iA,runs=0,note='',drag=null,raf=0,last=0;
+var DUR=[0,2.6,3,7,4,2.6,10];
+var PATH=[[4,8],[11,9],[16,10],[19,5],[13,4],[5,10]];
 
-    // Draw Blue Triangle
-    ctx.fillStyle = '#1d4ed8';
-    ctx.beginPath();
-    const t0 = objects[0].pts[0], t1 = objects[0].pts[1], t2 = objects[0].pts[2];
-    ctx.moveTo(t0.x * canvas.width, t0.y * canvas.height);
-    ctx.lineTo(t1.x * canvas.width, t1.y * canvas.height);
-    ctx.lineTo(t2.x * canvas.width, t2.y * canvas.height);
-    ctx.closePath();
-    ctx.fill();
+var STAGES=[null,
+{t:'Read the image once',c:'A heavy encoder turns every cell of the picture into a short list of numbers called features. Here each cell gets just two. Similar-looking stuff gets similar numbers, and this expensive step never has to be repeated, however many times you click.',
+ i:'The image (each cell covers 2 × 2 pixels)',s:'Encoder output: two feature channels'},
+{t:'Turn your click into numbers',c:'A model cannot read a click, so we write its location as sine and cosine waves of x and y, then add a type marker meaning "this" or "not this". The result is a prompt token. Boxes become two corner tokens, and rough masks (not in this toy) become a small grid of embeddings.',
+ i:'Your prompt: click to move it',s:'The prompt token: 16 position numbers + 1 type slot'},
+{t:'Let the prompt and image talk',c:'First the prompt looks at the image around its location and picks up the features there. Then every cell checks how well it matches that reading, and the prompt reads again from the matching cells. One dot has become a description of a whole object.',
+ i:'Information flowing between prompt and image',s:'Two-way cross-attention'},
+{t:'One dot product per pixel makes the mask',c:'The decoder outputs one object vector v. Multiply it with each cell\'s features and add up: positive means inside, negative means outside. Drag the arrow and watch the mask follow, because the mask is nothing more than "which dots are on the arrow\'s side of the line".',
+ i:'The mask, filled in cell by cell',s:'Feature space: every dot is one image cell'},
+{t:'Correct it with a "not this" click',c:'One click can be ambiguous: the shaded part of the ball has features a bit like the dog\'s. Make a prediction below, then watch what the object vector does. This quick correction loop is why a fast decoder matters.',
+ i:'One click, with a leak onto the ball',s:'Feature space: watch the arrow turn'},
+{t:'Everything live: cut out anything',c:'Add clicks, drag dots, draw a box, or press Play to glide a click across the scene. The features stay fixed while the prompt changes the vector, and so the mask. Compare with the fixed-category model below, which ignores you and only ever finds what it was trained on.',
+ i:'Your prompts and the live mask',s:'Feature space: every dot is one image cell'}];
 
-    // Draw Orange Circle
-    ctx.fillStyle = '#c2410c';
-    ctx.beginPath();
-    const c = objects[1];
-    ctx.arc(c.cx * canvas.width, c.cy * canvas.height, c.r * canvas.width, 0, Math.PI * 2);
-    ctx.fill();
+/* ---------- helpers ---------- */
+function fx(n){var s=Math.abs(n).toFixed(2);return (n<0&&s!=='0.00'?'−':'')+s;}
+function vec(v){return '['+fx(v[0])+', '+fx(v[1])+']';}
+function clamp(x,a,b){return Math.max(a,Math.min(b,x));}
+function ease(x){return x*x*(3-2*x);}
+function set(el,h){if(el._h!==h){el._h=h;el.innerHTML=h;}}
+function show(el,on){el.classList.toggle('hide',!on);}
+function div(v){v=clamp(v/1.1,-1,1);var c=v>0?[255,230,0]:[47,91,211],a=Math.abs(v);
+  return 'rgb('+c.map(function(z){return Math.round(255+(z-255)*a);}).join(',')+')';}
+function fit(cv,w,h){
+  var d=window.devicePixelRatio||1,pw=Math.round(w*d),ph=Math.round(h*d);
+  if(cv.width!==pw||cv.height!==ph){cv.width=pw;cv.height=ph;cv.style.width=w+'px';cv.style.height=h+'px';}
+  var c=cv.getContext('2d');c.setTransform(d,0,0,d,0,0);c.clearRect(0,0,w,h);c.font='14px system-ui,sans-serif';c.textBaseline='middle';return c;
+}
+function avail(cv){var p=cv.parentNode;return Math.max(200,Math.min(560,p.clientWidth-24));}
+function inMask(v,i){return dot(v,F[i])>1e-9;}
+function counts(v){var c=[0,0,0];for(var i=0;i<N;i++)if(inMask(v,i))c[kind[i]]++;return c;}
+function countText(c){return c[1]+' of '+TOTAL[1]+' dog cells, '+c[2]+' of '+TOTAL[2]+' ball cells and '+c[0]+' of '+TOTAL[0]+' grass cells';}
+function text(c,s,x,y,col,al){c.fillStyle=col||INK;c.textAlign=al||'left';c.fillText(s,x,y);}
+function halo(c,s,x,y,al){c.textAlign=al||'left';c.lineWidth=4;c.lineJoin='round';c.strokeStyle='#fff';c.strokeText(s,x,y);c.fillStyle=INK;c.fillText(s,x,y);}
 
-    // Object Labels
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '12px system-ui';
-    ctx.fillText("Object A (Unlabeled Class)", 35, 45);
-    ctx.fillText("Object B (Unlabeled Class)", 340, 60);
+/* ---------- drawing pieces ---------- */
+function drawScene(c,s){
+  for(var i=0;i<N;i++){c.fillStyle=COL[i];c.fillRect(i%W*s,Math.floor(i/W)*s,s+.6,s+.6);}
+  c.fillStyle=INK;c.beginPath();c.arc(14*s,4.6*s,s*.32,0,7);c.fill();
+  c.beginPath();c.arc(16.7*s,5.5*s,s*.3,0,7);c.fill();
+}
+function drawMask(c,s,test,colr){
+  var i,x,y;c.fillStyle='rgba(255,255,255,.62)';
+  for(i=0;i<N;i++)if(!test(i))c.fillRect(i%W*s,Math.floor(i/W)*s,s+.6,s+.6);
+  c.beginPath();
+  for(i=0;i<N;i++){if(!test(i))continue;x=i%W;y=Math.floor(i/W);
+    if(x===0||!test(i-1)){c.moveTo(x*s,y*s);c.lineTo(x*s,y*s+s);}
+    if(x===W-1||!test(i+1)){c.moveTo(x*s+s,y*s);c.lineTo(x*s+s,y*s+s);}
+    if(y===0||!test(i-W)){c.moveTo(x*s,y*s);c.lineTo(x*s+s,y*s);}
+    if(y===H-1||!test(i+W)){c.moveTo(x*s,y*s+s);c.lineTo(x*s+s,y*s+s);}
   }
-
-  function renderMask(obj) {
-    ctx.save();
-    // Glowing mask overlay boundary matching cross-attention dot product
-    ctx.strokeStyle = '#ffe600';
-    ctx.lineWidth = 3;
-    ctx.shadowColor = '#ffe600';
-    ctx.shadowBlur = 12;
-
-    if (obj.type === 'poly') {
-      ctx.beginPath();
-      const t0 = obj.pts[0], t1 = obj.pts[1], t2 = obj.pts[2];
-      ctx.moveTo(t0.x * canvas.width, t0.y * canvas.height);
-      ctx.lineTo(t1.x * canvas.width, t1.y * canvas.height);
-      ctx.lineTo(t2.x * canvas.width, t2.y * canvas.height);
-      ctx.closePath();
-      ctx.fillStyle = 'rgba(255, 230, 0, 0.25)';
-      ctx.fill();
-      ctx.stroke();
-    } else if (obj.type === 'circle') {
-      ctx.beginPath();
-      ctx.arc(obj.cx * canvas.width, obj.cy * canvas.height, obj.r * canvas.width, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(255, 230, 0, 0.25)';
-      ctx.fill();
-      ctx.stroke();
+  c.save();c.lineCap='round';c.strokeStyle=INK;c.lineWidth=6;c.stroke();
+  c.shadowColor=colr;c.shadowBlur=10;c.strokeStyle=colr;c.lineWidth=3;c.stroke();c.restore();
+}
+function drawMap(c,x0,y0,s,val,vis){
+  for(var i=0;i<N;i++){c.fillStyle=vis(i)?div(val(i)):'#eeeeee';c.fillRect(x0+i%W*s,y0+Math.floor(i/W)*s,s+.4,s+.4);}
+  c.strokeStyle='#aaa';c.lineWidth=1;c.strokeRect(x0,y0,W*s,H*s);
+  if(hov>=0){c.strokeStyle=INK;c.lineWidth=2;c.strokeRect(x0+hov%W*s-1,y0+Math.floor(hov/W)*s-1,s+2,s+2);}
+}
+function drawPrompts(c,s){
+  prompts.forEach(function(p){
+    if(p.k==='box'){
+      var x=Math.min(p.x0,p.x1)*s,y=Math.min(p.y0,p.y1)*s,w=(Math.abs(p.x1-p.x0)+1)*s,h=(Math.abs(p.y1-p.y0)+1)*s;
+      c.strokeStyle='#fff';c.lineWidth=5;c.strokeRect(x,y,w,h);c.strokeStyle='#1d8a3a';c.lineWidth=2.5;c.strokeRect(x,y,w,h);
+    }else{
+      var a=(p.x+.5)*s,b=(p.y+.5)*s,r=Math.max(9,s*.42);
+      c.beginPath();c.arc(a,b,r,0,7);c.fillStyle=p.s>0?'#1d8a3a':R;c.fill();c.strokeStyle='#fff';c.lineWidth=2.5;c.stroke();
+      c.beginPath();c.moveTo(a-r*.5,b);c.lineTo(a+r*.5,b);if(p.s>0){c.moveTo(a,b-r*.5);c.lineTo(a,b+r*.5);}c.stroke();
     }
-    ctx.restore();
+  });
+}
+function centre(p){return p.k==='pt'?[p.x,p.y]:[(p.x0+p.x1)/2,(p.y0+p.y1)/2];}
+function tag(c,s,i,name){
+  var x=(i%W+.5)*s,y=(Math.floor(i/W)+.5)*s;
+  c.strokeStyle=INK;c.lineWidth=2;c.strokeRect(x-s/2,y-s/2,s,s);
+  c.font='bold 14px system-ui,sans-serif';halo(c,name,x+s*.7,y);c.font='14px system-ui,sans-serif';
+}
+
+function drawImg(){
+  var w=avail($('cImg')),s=w/W,c=fit($('cImg'),w,s*H),i;
+  drawScene(c,s);
+  if(stage===1&&t<1){
+    var X=t*w;c.fillStyle='rgba(255,230,0,.35)';c.fillRect(0,0,X,s*H);c.fillStyle=INK;c.fillRect(X-1.5,0,3,s*H);
   }
-
-  function drawPoints() {
-    points.forEach(p => {
-      ctx.beginPath();
-      ctx.arc(p.x * canvas.width, p.y * canvas.height, 6, 0, Math.PI * 2);
-      ctx.fillStyle = p.type === 1 ? '#10b981' : '#ef4444';
-      ctx.fill();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-    });
+  if(stage>=4){
+    if(stage===4&&t<1){
+      var n=Math.floor(t*N);
+      drawMask(c,s,function(j){return j<n&&inMask(vShow,j);},Y);
+      if(n<N){c.strokeStyle=INK;c.lineWidth=2.5;c.strokeRect(n%W*s,Math.floor(n/W)*s,s,s);}
+    }else drawMask(c,s,function(j){return inMask(vShow,j);},Y);
   }
-
-  function updateReadout(activeObject, confidence) {
-    if (points.length === 0) {
-      readout.innerHTML = "No prompt tokens encoded. Click anywhere on an object to generate spatial mask tokens.";
-      return;
-    }
-
-    if (!activeObject) {
-      readout.innerHTML = `Encoded ${points.length} prompt token(s). Background cue or off-object click applied: Decoder mask probability < 12% (No object matched).`;
-    } else {
-      readout.innerHTML = `Cross-attention matched <b>${activeObject.name}</b> with <b>${confidence.toFixed(1)}%</b> pixel confidence using ${points.length} prompt embedding(s). Mask generated in <b>4ms</b>.`;
+  if(stage===3&&D){
+    var tk=D.toks[0],o=centre(prompts[0]),ph=Math.min(2,Math.floor(t*3)),u=t>=1?1:t*3-ph;
+    var ox=(o[0]+.5)*s,oy=(o[1]+.5)*s;
+    c.fillStyle='rgba(255,255,255,.45)';c.fillRect(0,0,w,s*H);
+    for(i=0;i<N;i++){
+      var wt=ph===0?tk.w1[i]/Math.max.apply(null,tk.w1):tk.a[i];
+      if(wt<.05)continue;
+      var x=(i%W+.5)*s,y=(Math.floor(i/W)+.5)*s;
+      c.fillStyle='rgba(255,230,0,'+(wt*.8*(t>=1?1:.35+.65*u))+')';c.fillRect(x-s/2,y-s/2,s,s);
+      if(ph>0&&i%4)continue;
+      c.strokeStyle='rgba(20,20,20,.22)';c.lineWidth=1;c.beginPath();c.moveTo(ox,oy);c.lineTo(x,y);c.stroke();
+      if(t<1){var g=ease(u);if(ph!==1)g=1-g;c.fillStyle=B;c.beginPath();c.arc(ox+(x-ox)*g,oy+(y-oy)*g,3.5,0,7);c.fill();}
     }
   }
+  if(stage>1)drawPrompts(c,s);
+  if(stage===2&&t<1&&prompts.length){
+    var z=centre(prompts[0]);c.strokeStyle=B;
+    for(i=0;i<3;i++){var rr=((t*4+i/3)%1);c.globalAlpha=1-rr;c.lineWidth=3;c.beginPath();c.arc((z[0]+.5)*s,(z[1]+.5)*s,10+rr*s*4,0,7);c.stroke();}
+    c.globalAlpha=1;
+  }
+  if(stage===4||stage===1){tag(c,s,iA,'A');tag(c,s,iB,'B');}
+  if(hov>=0){c.strokeStyle=INK;c.lineWidth=2;c.strokeRect(hov%W*s,Math.floor(hov/W)*s,s,s);}
+}
 
-  // Initial render
-  updateAndDraw();
+function drawSide(){
+  var cv=$('cSide'),w=avail(cv),gap=12,mw=(w-gap)/2,ms=mw/W,c,i;
+  cv.style.touchAction=(stage===4||stage===6)?'none':'auto';
+  cv.style.cursor=(stage===4||stage===6)?'grab':'default';
+  if(stage===1||stage===3){
+    var mh=ms*H;c=fit(cv,w,mh+66);
+    if(stage===1){
+      text(c,'Channel 1',0,12);text(c,'Channel 2',mw+gap,12);
+      var vis=function(j){return j%W<t*W;};
+      drawMap(c,0,26,ms,function(j){return F[j][0];},vis);drawMap(c,mw+gap,26,ms,function(j){return F[j][1];},vis);
+      var ly=mh+50,lw=Math.min(150,w-160),x0=(w-lw)/2;
+      for(i=0;i<lw;i++){c.fillStyle=div(-1.1+2.2*i/lw);c.fillRect(x0+i,ly-7,1.5,14);}
+      text(c,'negative',x0-8,ly,INK,'right');text(c,'positive',x0+lw+8,ly);
+    }else{
+      text(c,'① Prompt → image',0,12);text(c,'② Image → prompt',mw+gap,12);
+      if(D){var tk=D.toks[0],mx=Math.max.apply(null,tk.w1);
+        var a=clamp(t*3,0,1),b=clamp(t*3-1,0,1);
+        drawMap(c,0,26,ms,function(j){return 1.1*a*tk.w1[j]/mx;},function(){return true;});
+        drawMap(c,mw+gap,26,ms,function(j){return 1.1*b*tk.a[j];},function(){return true;});}
+      text(c,'where it looks',0,mh+42,'#555');text(c,'which cells match',mw+gap,mh+42,'#555');
+    }
+    return;
+  }
+  if(stage===2){
+    c=fit(cv,w,250);
+    var p=prompts[0];if(!p){text(c,'No prompt yet: click the image.',4,20);return;}
+    var px=p.k==='pt'?p.x:Math.min(p.x0,p.x1),py=p.k==='pt'?p.y:Math.min(p.y0,p.y1),code=pe(px,py),g=60,cw=(w-g)/4,n=t*17;
+    ['sin x','cos x','sin y','cos y'].forEach(function(h,j){text(c,h,g+cw*(j+.5),11,INK,'center');});
+    for(i=0;i<16;i++){
+      var x=g+(i%4)*cw,y=24+Math.floor(i/4)*42,on=i<n;
+      if(i%4===0)text(c,['1 slow','2','3','4 fast'][i/4],0,y+20,'#555');
+      c.fillStyle=on?div(code[i]*.8):'#eee';c.fillRect(x+2,y+2,cw-4,38);c.strokeStyle='#bbb';c.lineWidth=1;c.strokeRect(x+2,y+2,cw-4,38);
+      if(on)text(c,fx(code[i]),x+cw/2,y+21,code[i]<-.7?'#fff':INK,'center');
+    }
+    text(c,'type',0,222,'#555');
+    var ty=p.k==='box'?2:p.s;c.fillStyle=n>16?(ty>0?Y:B):'#eee';c.fillRect(g+2,204,cw-4,38);c.strokeStyle=INK;c.strokeRect(g+2,204,cw-4,38);
+    if(n>16)text(c,ty>0?'+'+ty:'−1',g+cw/2,223,ty<0?'#fff':INK,'center');
+    text(c,p.k==='box'?'= top-left box corner':ty>0?'= "this" (foreground)':'= "not this"',g+cw+6,223);
+    return;
+  }
+  /* feature plane */
+  var h=320;c=fit(cv,w,h);
+  var cx=w/2,cy=h/2,sc=h/2/1.75,v=vShow,len=Math.hypot(v[0],v[1]);
+  function P(f){return [cx+f[0]*sc,cy-f[1]*sc];}
+  if(len>1e-6){
+    var ux=v[0]/len,uy=-v[1]/len,L=w+h;
+    c.beginPath();c.moveTo(cx-uy*L,cy+ux*L);c.lineTo(cx+uy*L,cy-ux*L);c.lineTo(cx+uy*L+ux*L,cy-ux*L+uy*L);c.lineTo(cx-uy*L+ux*L,cy+ux*L+uy*L);c.closePath();
+    c.fillStyle='rgba(255,230,0,.2)';c.fill();
+    c.setLineDash([7,5]);c.strokeStyle=INK;c.lineWidth=1.5;c.beginPath();c.moveTo(cx-uy*L,cy+ux*L);c.lineTo(cx+uy*L,cy-ux*L);c.stroke();c.setLineDash([]);
+  }
+  c.strokeStyle='#bbb';c.lineWidth=1;c.beginPath();c.moveTo(0,cy);c.lineTo(w,cy);c.moveTo(cx,0);c.lineTo(cx,h);c.stroke();
+  for(i=0;i<N;i++){var z=P(F[i]);c.fillStyle=COL[i];c.beginPath();c.arc(z[0],z[1],3.6,0,7);c.fill();c.strokeStyle='rgba(0,0,0,.3)';c.lineWidth=.7;c.stroke();}
+  if(stage===4)[[iA,'A'],[iB,'B']].forEach(function(e){var z=P(F[e[0]]);c.strokeStyle=INK;c.lineWidth=2;c.beginPath();c.arc(z[0],z[1],6,0,7);c.stroke();c.font='bold 14px system-ui,sans-serif';halo(c,e[1],z[0]+9,z[1]+9);c.font='14px system-ui,sans-serif';});
+  if(hov>=0){var hz=P(F[hov]);c.strokeStyle=B;c.lineWidth=3;c.beginPath();c.arc(hz[0],hz[1],8,0,7);c.stroke();}
+  if(len>1e-6){
+    var e=P(v),an=Math.atan2(e[1]-cy,e[0]-cx);
+    [[INK,8],[Y,4.5]].forEach(function(st){c.strokeStyle=st[0];c.lineWidth=st[1];c.lineCap='round';c.beginPath();c.moveTo(cx,cy);c.lineTo(e[0],e[1]);
+      c.moveTo(e[0]-14*Math.cos(an-.5),e[1]-14*Math.sin(an-.5));c.lineTo(e[0],e[1]);c.lineTo(e[0]-14*Math.cos(an+.5),e[1]-14*Math.sin(an+.5));c.stroke();});
+    c.font='bold 14px system-ui,sans-serif';
+    var right=e[0]>w-150;halo(c,'v = '+vec(v),right?w-6:e[0]+12,clamp(e[1]-16,12,h-30),right?'right':'left');c.font='14px system-ui,sans-serif';
+  }
+  halo(c,'channel 1 →',w-4,cy+13,'right');halo(c,'↑ channel 2',cx+6,11);
+  halo(c,'yellow side = in mask',4,h-11);
+}
+function drawMinis(){
+  var w=avail($('cAtt')),s=w/W,c=fit($('cAtt'),w,s*H);
+  drawMap(c,0,0,s,function(i){var m=0;if(D)D.toks.forEach(function(k){if(k.s>0)m+=k.a[i];});return 1.1*m;},function(){return true;});
+  w=avail($('cFix'));s=w/W;c=fit($('cFix'),w,s*H);
+  drawScene(c,s);drawMask(c,s,function(i){return inMask([.8,-.5],i);},R);
+  var p=prompts[prompts.length-1],on='';
+  if(p){var z=centre(p);on=' Your latest prompt is on '+NAMES[kind[Math.round(z[1])*W+Math.round(z[0])]]+'; this output did not change.';}
+  set($('fixTxt'),'It scores every cell with one stored "dog" vector, [0.80, −0.50]. "Ball" was never in its dictionary, so it cannot be asked for.'+on);
+}
+
+/* ---------- words ---------- */
+function calcLine(name,i){
+  var f=F[i],d=dot(vShow,f),inn=d>1e-9;
+  return '<div class="'+(inn?'in':'out')+'"><b>'+name+'</b> f = '+vec(f)+'<br>('+fx(vShow[0])+' × '+fx(f[0])+') + ('+fx(vShow[1])+' × '+fx(f[1])+') = <b>'+fx(d)+'</b> → '+(inn?'inside':'outside')+' (probability '+Math.round(100/(1+Math.exp(-d)))+'%)</div>';
+}
+function cellName(i){return 'Cell x='+(i%W*2)+', y='+(Math.floor(i/W)*2)+' ('+NAMES[kind[i]]+')';}
+function words(){
+  var h='',l='',p=prompts[0],k=D&&D.toks[0],hi=hov>=0?hov:iA;
+  if(stage===1){
+    h='<div>'+cellName(hi)+': features = <b>'+vec(F[hi])+'</b></div><div>Pixel A (dog): '+vec(F[iA])+' &nbsp; Pixel B (grass): '+vec(F[iB])+'</div>';
+    l=t<1?'The encoder has covered '+Math.round(t*100)+'% of the image, writing two numbers for each cell.':'All '+N+' cells now have features. Point at cells: dog cells all sit near [0.95, −0.40], grass near [−0.65, 0.93]. Nothing has been selected or named yet.';
+  }else if(!prompts.length){l='No prompt, so there is no object vector and no mask. Click the image to say what you want.';}
+  else if(stage===2){
+    if(p.k==='pt'){
+      h='<div>First number: sin('+OM[0].toFixed(3)+' × column '+p.x+') = <b>'+fx(Math.sin(OM[0]*p.x))+'</b></div>';
+      l='Your '+(p.s>0?'"this"':'"not this"')+' click at pixel x='+p.x*2+', y='+p.y*2+' is now 17 numbers: 16 say where, 1 says what kind. Real models such as SAM use 256.';
+    }else{
+      var bx=Math.max(p.x0,p.x1),by=Math.max(p.y0,p.y1);
+      h='<div>Second token: bottom-right corner, x='+bx*2+', y='+by*2+', type +3, encoded the same way.</div>';
+      l='A box becomes two tokens, one per corner. The table shows the top-left corner, at x='+Math.min(p.x0,p.x1)*2+', y='+Math.min(p.y0,p.y1)*2+'.';
+    }
+  }else if(stage===3){
+    var m=0;k.a.forEach(function(z){if(z>.5)m++;});
+    if(t>.2)h+='<div>First reading at the prompt: <b>'+vec(k.r1)+'</b></div>';
+    if(t>.66)h+='<div>Second reading, averaged over matching cells: <b>'+vec(k.r2)+'</b></div>';
+    if(t>.9)h+='<div class="in">Object vector v '+(p.s>0?'= that reading':'= −0.7 × that reading, because the click means "not this"')+': <b>'+vec(D.v)+'</b></div>';
+    l=t<.333?'① The prompt looks at the image. Its attention sits almost entirely on the '+(p.k==='pt'?'clicked cell and its neighbours.':'middle of the box (a shortcut this toy uses for boxes).')
+     :t<.667?'② Every cell compares its own features with '+vec(k.r1)+'. '+m+' cells match with a weight above 0.5.'
+     :'③ The prompt reads again, now from the '+m+' strongly matching cells instead of one spot. The result describes the object, not just the click.';
+  }else{
+    var c=counts(vShow);
+    if(stage===4)h=calcLine('Pixel A (dog)',iA)+calcLine('Pixel B (grass)',iB);
+    if(hov>=0&&!(stage===4&&(hov===iA||hov===iB)))h+=calcLine(cellName(hov),hov);
+    if(stage===4&&t<1)l='Scoring cell '+Math.min(N,Math.floor(t*N)+1)+' of '+N+' with v = '+vec(vShow)+'. Positive scores join the mask.';
+    else if(stage===4)l=(override?'You set v = ':'The decoder chose v = ')+vec(vShow)+'. The mask covers '+countText(c)+'.';
+    else if(stage===5)l=answered===null?'One "this" click gives v = '+vec(vShow)+'. The mask covers '+countText(c)+'. Those ball cells are the leak.'
+      :'v is now '+vec(vShow)+'. The mask covers '+countText(c)+'.';
+    else l=(override?'You are steering v by hand: ':prompts.length+' prompt'+(prompts.length>1?'s give ':' gives '))+'v = '+vec(vShow)+'. The mask covers '+countText(c)+'.';
+  }
+  if(note)l=note+' '+l;
+  set($('calc'),h);set($('live'),l);
+  set($('chip'),'Image encoder runs: <b>1</b> &nbsp;·&nbsp; Decoder runs so far: <b>'+runs+'</b>');
+  if(stage===5&&answered!==null){
+    var b0=counts(vBefore),b1=counts(D?D.v:[0,0]);
+    set($('quizOut'),(answered===1?'<b>Correct.</b> ':'<b>Not quite: the whole ball drops out.</b> ')+'The new click turns v from '+vec(vBefore)+' to '+vec(D?D.v:[0,0])+', so every cell with ball-like features now scores negative ('+b0[2]+' → '+b1[2]+' ball cells), and the image features are reused as they are.');
+  }else set($('quizOut'),'');
+}
+
+/* ---------- update loop ---------- */
+function recompute(){D=decode(prompts);if(D)runs++;vT=override||(D?D.v:[0,0]);ask();}
+function ask(){if(!raf)raf=requestAnimationFrame(frame);}
+function glide(){
+  var z=t*(PATH.length-1),i=Math.min(PATH.length-2,Math.floor(z)),u=ease(z-i);
+  var x=Math.round(PATH[i][0]+(PATH[i+1][0]-PATH[i][0])*u),y=Math.round(PATH[i][1]+(PATH[i+1][1]-PATH[i][1])*u),p=prompts[0];
+  if(prompts.length!==1||p.k!=='pt'||p.s<0||p.x!==x||p.y!==y||override){override=null;prompts=[{k:'pt',x:x,y:y,s:1}];recompute();}
+}
+function frame(now){
+  raf=0;var dt=last?Math.min(.05,(now-last)/1000):.016;last=now;
+  if(playing){t=Math.min(1,t+dt*speed/DUR[stage]);if(stage===6)glide();if(t>=1)playing=false;}
+  var moving=false;
+  if(stage===5&&answered!==null&&t<1){var u=ease(t);vShow=[0,1].map(function(d){return vBefore[d]+(vT[d]-vBefore[d])*u;});}
+  else{
+    var e=Math.hypot(vT[0]-vShow[0],vT[1]-vShow[1]);
+    if(e<.004||drag==='v')vShow=vT.slice();
+    else{var r=1-Math.exp(-dt*14);vShow=[0,1].map(function(d){return vShow[d]+(vT[d]-vShow[d])*r;});moving=true;}
+  }
+  render();
+  if(playing||moving)ask();else last=0;
+}
+function render(){
+  drawImg();drawSide();if(stage===6)drawMinis();words();
+  $('prog').value=Math.round(t*1000);
+  $('play').textContent=playing?'Pause':stage===6?'Play: glide a click':t>=1?'Replay':'Play';
+  $('undo').disabled=$('clear').disabled=!prompts.length;
+}
+function ui(){
+  var S=STAGES[stage];
+  $('stepNo').textContent='Step '+stage+' of 6';$('capTitle').textContent=S.t;$('capText').textContent=S.c;
+  $('imgTtl').textContent=S.i;$('sideTtl').textContent=S.s;
+  $('back').disabled=stage===1;$('next').textContent=stage===6?'Start over':'Next';
+  show($('tools'),stage>1&&!(stage===5&&answered===null));
+  show($('undo'),stage>=5);show($('clear'),stage>=5);
+  show($('transport'),!(stage===5&&answered===null));
+  show($('vecBtns'),stage===4||stage===6);show($('quiz'),stage===5);show($('minis'),stage===6);
+  [['tPos','pos'],['tNeg','neg'],['tBox','box']].forEach(function(e){$(e[0]).classList.toggle('on',tool===e[1]);$(e[0]).setAttribute('aria-pressed',tool===e[1]);});
+  document.querySelectorAll('#quiz button').forEach(function(b){var a=+b.dataset.a;b.classList.toggle('on',answered!==null&&a===1);b.classList.toggle('wrong',answered===a&&a!==1);});
+}
+var calm=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function enter(n){
+  stage=n;override=null;note='';drag=null;tool='pos';answered=null;
+  if(n<=4){prompts=[copy(prompts.filter(function(p){return p.s>0;})[0]||DEF)];t=calm?1:0;playing=!calm;}
+  else{t=0;playing=false;if(n===5)prompts=[copy(DEF)];else if(!prompts.length)prompts=[copy(DEF)];}
+  hov=n===1?iA:-1;
+  ui();recompute();
+  if(n<=5)vShow=vT.slice();
+}
+
+/* ---------- controls ---------- */
+$('back').onclick=function(){if(stage>1)enter(stage-1);};
+$('next').onclick=function(){if(stage===6){prompts=[copy(DEF)];enter(1);}else enter(stage+1);};
+$('play').onclick=function(){note='';if(playing)playing=false;else{if(t>=1)t=0;playing=true;}ask();};
+$('prog').oninput=function(){playing=false;note='';t=this.value/1000;if(stage===6)glide();ask();};
+$('speed').oninput=function(){speed=+this.value;$('spV').textContent=speed+'×';};
+[['tPos','pos'],['tNeg','neg'],['tBox','box']].forEach(function(e){$(e[0]).onclick=function(){
+  tool=e[1];note='';
+  if(stage===2&&prompts.length===1&&prompts[0].k==='pt'&&tool!=='box'){prompts[0].s=tool==='pos'?1:-1;edited();}
+  ui();ask();};});
+$('undo').onclick=function(){prompts.pop();edited();};
+$('clear').onclick=function(){prompts=[];edited();};
+$('lesson').onclick=function(){override=[.8,-.5];playing=false;t=stage===4?1:t;note='';vT=override;ask();};
+$('decv').onclick=function(){override=null;note='';recompute();};
+document.querySelectorAll('#quiz button').forEach(function(b){b.onclick=function(){
+  answered=+b.dataset.a;note='';override=null;vBefore=decode([DEF]).v;
+  prompts=[copy(DEF),{k:'pt',x:16,y:10,s:-1}];t=0;playing=true;ui();recompute();};});
+function edited(){playing=false;note='';override=null;if(stage<6)t=1;recompute();}
+
+var ci=$('cImg');
+function cell(e){var r=ci.getBoundingClientRect();return [clamp(Math.floor((e.clientX-r.left)/r.width*W),0,W-1),clamp(Math.floor((e.clientY-r.top)/r.height*H),0,H-1)];}
+ci.addEventListener('pointerdown',function(e){
+  var z=cell(e);hov=z[1]*W+z[0];
+  if(stage===1){ask();return;}
+  if(stage===5&&answered===null){note='Pick a prediction below first.';ask();return;}
+  try{ci.setPointerCapture(e.pointerId);}catch(_){}
+  var single=stage<5,p=null;
+  if(tool==='box'){
+    p={k:'box',x0:z[0],y0:z[1],x1:z[0],y1:z[1],s:1};
+    prompts=single?[]:prompts.filter(function(o){return o.k!=='box';});prompts.push(p);
+  }else{
+    if(!single)prompts.forEach(function(o){if(o.k==='pt'&&Math.hypot(o.x-z[0],o.y-z[1])<1.5)p=o;});
+    if(!p){p={k:'pt',x:z[0],y:z[1],s:tool==='neg'?-1:1};if(single)prompts=[];if(prompts.length>=8)prompts.shift();prompts.push(p);}
+  }
+  drag=p;edited();
+});
+ci.addEventListener('pointermove',function(e){
+  var z=cell(e),i=z[1]*W+z[0];if(i===hov&&!drag)return;hov=i;
+  if(drag&&drag.k){
+    if(drag.k==='box'){if(drag.x1!==z[0]||drag.y1!==z[1]){drag.x1=z[0];drag.y1=z[1];edited();}}
+    else if(drag.x!==z[0]||drag.y!==z[1]){drag.x=z[0];drag.y=z[1];edited();}
+  }
+  ask();
+});
+function up(){
+  if(drag&&drag.k==='box'&&(Math.abs(drag.x1-drag.x0)<2||Math.abs(drag.y1-drag.y0)<2)){
+    var x=drag.x0,y=drag.y0;drag.x0=clamp(x-3,0,W-1);drag.x1=clamp(x+3,0,W-1);drag.y0=clamp(y-3,0,H-1);drag.y1=clamp(y+3,0,H-1);
+    edited();note='That was a tap, so a small box was placed for you; drag to size your own.';
+  }
+  drag=null;ask();
+}
+ci.addEventListener('pointerup',up);ci.addEventListener('pointercancel',up);
+ci.addEventListener('pointerleave',function(){if(!drag){hov=stage===1?iA:-1;ask();}});
+
+var cs=$('cSide');
+function steer(e){
+  var r=cs.getBoundingClientRect(),sc=r.height/2/1.75,x=(e.clientX-r.left-r.width/2)/sc,y=-(e.clientY-r.top-r.height/2)/sc,l=Math.hypot(x,y);
+  if(l<.05)return;if(l>1.6){x*=1.6/l;y*=1.6/l;}
+  override=[x,y];vT=override;ask();
+}
+cs.addEventListener('pointerdown',function(e){
+  if(stage!==4&&stage!==6)return;
+  if(!prompts.length){note='Add a prompt first.';ask();return;}
+  try{cs.setPointerCapture(e.pointerId);}catch(_){}
+  playing=false;note='';if(stage===4)t=1;drag='v';steer(e);
+});
+cs.addEventListener('pointermove',function(e){if(drag==='v')steer(e);});
+cs.addEventListener('pointerup',up);cs.addEventListener('pointercancel',up);
+
+window.addEventListener('resize',ask);
+if(window.ResizeObserver){var lw=0;new ResizeObserver(function(){var w=$('root').clientWidth;if(w!==lw){lw=w;ask();}}).observe($('root'));}
+enter(1);
 })();
 </script>
-
 <script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
 addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
 </html>

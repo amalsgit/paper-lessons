@@ -1,353 +1,548 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Rotary Positional Encoding (RoPE) Demo</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rotary Positional Encoding</title>
 <style>
-  :root {
-    --bg: #ffffff;
-    --text: #141414;
-    --accent: #ffe600;
-    --blue: #2f5bd3;
-    --gray: #e5e5e5;
-    --gray-text: #555555;
-  }
-  body {
-    margin: 0;
-    padding: 16px;
-    background-color: var(--bg);
-    color: var(--text);
-    font-family: system-ui, -apple-system, sans-serif;
-    font-size: 15px;
-    line-height: 1.4;
-    display: flex;
-    justify-content: center;
-  }
-  .container {
-    width: 100%;
-    max-width: 600px;
-  }
-  h1 {
-    font-size: 18px;
-    margin: 0 0 4px 0;
-  }
-  .instructions {
-    color: var(--gray-text);
-    font-size: 14px;
-    margin-bottom: 12px;
-  }
-  .card {
-    border: 1px solid var(--gray);
-    border-radius: 8px;
-    padding: 12px;
-    margin-bottom: 12px;
-    background: #fafafa;
-  }
-  .controls {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .control-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-size: 14px;
-  }
-  input[type="range"] {
-    width: 60%;
-    cursor: pointer;
-  }
-  .grid-container {
-    display: flex;
-    gap: 12px;
-    flex-wrap: wrap;
-    justify-content: center;
-    align-items: flex-start;
-  }
-  @media (max-width: 500px) {
-    .grid-container {
-      flex-direction: column;
-      align-items: center;
-    }
-  }
-  .canvas-box {
-    text-align: center;
-  }
-  .canvas-box label {
-    display: block;
-    font-size: 13px;
-    font-weight: 600;
-    margin-bottom: 4px;
-  }
-  canvas {
-    border: 1px solid var(--gray);
-    border-radius: 6px;
-    background: #ffffff;
-    display: block;
-  }
-  .readout {
-    margin-top: 8px;
-    padding: 8px 12px;
-    background: #fff;
-    border-left: 4px solid var(--blue);
-    font-size: 14px;
-    border-radius: 0 4px 4px 0;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.05);
-  }
-  .math-box {
-    font-family: monospace;
-    font-size: 13px;
-    background: #fff;
-    padding: 6px 8px;
-    border-radius: 4px;
-    border: 1px solid var(--gray);
-    margin-top: 6px;
-    text-align: left;
-  }
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#fff;color:#141414;font:15px/1.45 system-ui,sans-serif}
+#app{max-width:1140px;margin:0 auto;padding:16px}
+h1{font-size:17px;margin:0 0 2px}
+h2{font-size:16px;margin:0}
+h3{font-size:15px;margin:0 0 6px}
+p{margin:0}
+.sub{color:#555}
+.tour{border:1px solid #dcdee3;border-left:6px solid #ffe600;border-radius:12px;padding:12px 14px;margin:12px 0}
+.tourhead{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:6px}
+.tourhead h2{flex:1 1 240px}
+.nav{display:flex;gap:8px;align-items:center}
+button{font:inherit;font-size:14px;color:#141414;background:#f3f4f6;border:1px solid #c9ccd3;border-radius:9px;padding:7px 12px;min-height:38px;cursor:pointer}
+button:hover{background:#e9ebef}
+button:focus-visible,canvas:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+button.main{background:#ffe600;border-color:#141414}
+button.on{background:#fff6a8;border-color:#141414}
+.guess{margin-top:10px;padding-top:10px;border-top:1px solid #e4e6ea}
+.guess .row{margin:8px 0}
+.row{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.panels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.panel{min-width:0;border:1px solid #dcdee3;border-radius:12px;padding:12px}
+canvas{display:block;width:100%}
+#grid{cursor:pointer;touch-action:none}
+.note{font-size:14px;color:#555;min-height:42px;margin-top:6px}
+.controls{margin:12px 0;padding:10px 14px;background:#f6f7f9;border-radius:12px}
+.controls label{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:14px}
+input[type=range]{width:150px;height:28px;accent-color:#2f5bd3}
+.live{background:#fffbd1;border-radius:12px;padding:12px 14px;font-size:16px;min-height:72px}
+.mat{display:flex;align-items:center;gap:6px;margin:8px 0 10px;font-size:14px}
+.mat figure{margin:0;text-align:center}
+.mat figcaption{font-size:13px;color:#555;margin-top:3px}
+.cells{display:grid;gap:2px;grid-template-columns:46px}
+.cells.two{grid-template-columns:46px 46px}
+.cells span{height:30px;line-height:30px;text-align:center;border-radius:5px;border:1px solid #dcdee3;font-variant-numeric:tabular-nums}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums;margin-bottom:8px}
+th{text-align:left;font-weight:600;color:#555;padding:2px}
+td{padding:2px;white-space:nowrap}
+td button{font-size:13px;padding:2px 8px;min-height:28px}
+.sum{font-size:14px;margin-bottom:8px;font-variant-numeric:tabular-nums}
+.bar{display:grid;grid-template-columns:94px 1fr 44px;gap:6px;align-items:center;font-size:13px;margin:4px 0}
+.track{position:relative;height:16px;background:#eef0f3;border-radius:4px;overflow:hidden}
+.track i{position:absolute;top:0;bottom:0}
+.track::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:#141414}
+.small{font-size:13px;color:#555}
+@media(max-width:959px){.panels{grid-template-columns:repeat(2,minmax(0,1fr))}#pNum{grid-column:1/-1}}
+@media(max-width:599px){#app{padding:12px}.panels{grid-template-columns:minmax(0,1fr)}#pNum{grid-column:auto}}
 </style>
 </head>
 <body>
+<div id="app">
+  <h1>Rotary Positional Encoding: position as a turn</h1>
+  <p class="sub">Try this first: drag the blue K around the grid and watch whether the score notices.</p>
 
-<div class="container">
-  <h1>Rotary Positional Encoding (RoPE)</h1>
-  <div class="instructions">Click grid cells to move Query (Blue) and Key (Yellow), then adjust frequency to see how rotation encodes distance into dot-product similarity.</div>
-
-  <div class="card">
-    <div class="controls">
-      <div class="control-row">
-        <label for="freqRange">Frequency ($\omega$): <span id="freqVal">0.50</span></label>
-        <input type="range" id="freqRange" min="0.1" max="2.0" step="0.1" value="0.5">
+  <section class="tour" aria-label="Guided tour">
+    <div class="tourhead">
+      <h2 id="title"></h2>
+      <div class="nav">
+        <button id="back">Back</button>
+        <span id="stepno"></span>
+        <button id="next" class="main">Next</button>
       </div>
     </div>
+    <p id="caption"></p>
+    <div class="guess" id="guess" hidden>
+      <b>Your guess: Q and K both move 2 columns right and 1 row down. The score will&hellip;</b>
+      <div class="row">
+        <button data-a="up">go up</button>
+        <button data-a="same">stay the same</button>
+        <button data-a="down">go down</button>
+      </div>
+      <p id="answer"></p>
+    </div>
+  </section>
+
+  <div class="panels">
+    <section class="panel">
+      <h3 id="gridTitle">Where the tokens are</h3>
+      <canvas id="grid" tabindex="0" role="img" aria-label="Grid with tokens Q and K. Arrow keys move K, or Q in step 2."></canvas>
+      <p class="note" id="gridNote"></p>
+    </section>
+    <section class="panel">
+      <h3 id="dialTitle">Their arrows</h3>
+      <canvas id="dial" role="img" aria-label="Dials showing the query and key arrows"></canvas>
+      <p class="note" id="dialNote"></p>
+    </section>
+    <section class="panel" id="pNum">
+      <h3>The arithmetic</h3>
+      <div id="rawBox" class="sum">
+        <p id="rawQ"></p><p id="rawK"></p>
+        <p style="margin-top:8px">Multiply matching numbers, then add:</p>
+        <p id="rawS"></p>
+      </div>
+      <div id="matBox">
+        <p class="sum" id="theta" style="margin:0"></p>
+        <div class="mat">
+          <figure><div class="cells two"><span id="m0"></span><span id="m1"></span><span id="m2"></span><span id="m3"></span></div><figcaption>rotation</figcaption></figure>
+          <span>&times;</span>
+          <figure><div class="cells"><span id="v0"></span><span id="v1"></span></div><figcaption>before</figcaption></figure>
+          <span>=</span>
+          <figure><div class="cells"><span id="o0"></span><span id="o1"></span></div><figcaption>after</figcaption></figure>
+        </div>
+        <p class="small" id="matKey">Rotation matrix: top row cos &theta;, &minus;sin &theta;. Bottom row sin &theta;, cos &theta;.</p>
+      </div>
+      <div id="tabBox" style="margin-top:8px">
+        <table>
+          <thead><tr><th>Pair</th><th>Turn</th><th>Before</th><th>After</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <p class="sum" id="sum"></p>
+      </div>
+      <div id="barBox">
+        <div class="bar"><span>With RoPE</span><div class="track"><i id="bw" style="background:#ffe600"></i></div><span id="bwt"></span></div>
+        <div class="bar"><span>Without</span><div class="track"><i id="bo" style="background:#e4572e"></i></div><span id="bot"></span></div>
+        <p class="small">Score scale: &minus;2 on the left, 0 in the middle, 2 on the right.</p>
+      </div>
+      <div id="chartBox"><canvas id="chart" role="img" aria-label="Turn of Q and K against Q's column"></canvas></div>
+    </section>
   </div>
 
-  <div class="grid-container">
-    <div class="canvas-box">
-      <label>1. Spatial Grid (Click to move Q & K)</label>
-      <canvas id="gridCanvas" width="260" height="260"></canvas>
-    </div>
-    <div class="canvas-box">
-      <label>2. Vector Rotation in 2D Plane</label>
-      <canvas id="rotCanvas" width="260" height="260"></canvas>
-    </div>
+  <div class="controls row">
+    <button id="play" class="main">Play</button>
+    <label>Speed <input type="range" id="speed" min="0.5" max="3" step="0.5" value="1"><span id="speedT">1×</span></label>
+    <label id="omL">Frequency ω <input type="range" id="om" min="0" max="90" step="5" value="30"><span id="omT"></span></label>
+    <button id="lock">Lock</button>
+    <button id="rope">RoPE</button>
+    <button id="reset">Reset this step</button>
   </div>
-
-  <div class="readout" id="liveReadout">
-    Initializing RoPE simulation...
-  </div>
+  <p class="live" id="live" aria-live="polite"></p>
 </div>
 
 <script>
-(function() {
-  // State variables
-  let qPos = { x: 1, y: 1 };
-  let kPos = { x: 3, y: 2 };
-  let omega = 0.5;
+(function(){
+'use strict';
+const $=id=>document.getElementById(id), N=6, R=Math.PI/180;
+const INK='#141414',YEL='#ffe600',BLUE='#2f5bd3',GREY='#8b909a',LINE='#dcdee3';
+const TAU=Math.PI*2;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const lerp=(a,b,t)=>a+(b-a)*t;
+const f2=n=>(Math.abs(n)<.005?0:n).toFixed(2).replace('-','−');
+const pos=n=>Math.abs(n-Math.round(n))<.02?String(Math.round(n)):n.toFixed(1);
+const deg=n=>String(Math.round(n)).replace('-','−')+'°';
+const wrap=d=>{d=((d%360)+360)%360;return d>180?d-360:d;};
+const vec=a=>'['+f2(a[0])+', '+f2(a[1])+']';
+const setT=(id,t)=>{const e=$(id);if(e.textContent!==t)e.textContent=t;};
 
-  // Base vectors (content vectors before rotation)
-  const baseQ = { x: 0.8, y: 0.2 };
-  const baseK = { x: 0.7, y: 0.5 };
+const STAGES=[null,
+ {t:'A dot product cannot see position',
+  c:'Each token carries an arrow, a short list of numbers describing its content. Attention compares a query Q with a key K by taking the dot product of their arrows. Move K to any cell: the score never changes, because nothing in the arrows says where the tokens are.',
+  q:[1,1],k:[3,2],om:30,kc:30},
+ {t:'Turn the arrow by its position',
+  c:'RoPE turns an arrow by θ = x · ω, so every step to the right adds the same amount of turn. At x = 1 with ω = 90° (π/2 radians), the arrow [1, 0] becomes [0, 1]. Its length stays the same; only its direction now carries the position.',
+  q:[1,1],k:[3,2],om:90,kc:0},
+ {t:'One pair of numbers for x, another for y',
+  c:'A grid has two coordinates, so each token now has two pairs of numbers: its column turns the first pair and its row turns the second. Q and K start with identical content here, so any angle between their arrows comes from position. The two dot products add up to the score.',
+  q:[1,1],k:[3,2],om:30,kc:0},
+ {t:'What if both tokens move together?',
+  c:'Each arrow is turned by its own absolute position, so moving a token always turns its arrows. Now Q and K are locked together and will move by the same amount. Make a guess before you watch.',
+  q:[0,1],k:[2,2],om:30,kc:0},
+ {t:'The whole mechanism, live',
+  c:'Each cell now shows the score K would get if it sat there. Move Q and the pattern travels with it, because the score depends on the offset between the tokens. Change ω, drag the arrows to edit content, or switch RoPE off to see the pattern vanish.',
+  q:[2,2],k:[4,3],om:30,kc:0}];
 
-  const gridCanvas = document.getElementById('gridCanvas');
-  const gCtx = gridCanvas.getContext('2d');
-  const rotCanvas = document.getElementById('rotCanvas');
-  const rCtx = rotCanvas.getContext('2d');
-  const freqRange = document.getElementById('freqRange');
-  const freqVal = document.getElementById('freqVal');
-  const liveReadout = document.getElementById('liveReadout');
+const S={stage:1,q:{x:1,y:1},k:{x:3,y:2},qc:[0,0],kc:[0,0],om:30,rope:true,lock:false,play:false,speed:1,pick:null,sel:'q0'};
+const A={qx:1,qy:1,kx:3,ky:2,om:0,m:0};
+let dirty=true,rate=8,hover=null,drag=null,dialDrag=null,dirX=1,dirY=1,clock=0,last=0;
+const reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  function update() {
-    omega = parseFloat(freqRange.value);
-    freqVal.textContent = omega.toFixed(2);
+// ---------- the actual RoPE computation ----------
+function rope(qx,qy,kx,ky,om){
+  const n=S.stage<3?1:2, tq=[qx*om,qy*om], tk=[kx*om,ky*om];
+  const rot=(c,t)=>{ // rotation matrix times content pair
+    const v=[Math.cos(c*R),Math.sin(c*R)],C=Math.cos(t*R),s=Math.sin(t*R);
+    return [C*v[0]-s*v[1], s*v[0]+C*v[1]];
+  };
+  const q=[0,1].map(i=>rot(S.qc[i],tq[i])), k=[0,1].map(i=>rot(S.kc[i],tk[i]));
+  const dots=[0,1].map(i=>q[i][0]*k[i][0]+q[i][1]*k[i][1]);
+  return {tq,tk,q,k,dots,score:n===1?dots[0]:dots[0]+dots[1]};
+}
+const omTarget=()=>S.stage===1||!S.rope?0:S.om;
+const nowCalc=()=>rope(A.qx,A.qy,A.kx,A.ky,A.om);
+const endCalc=()=>rope(S.q.x,S.q.y,S.k.x,S.k.y,omTarget());
 
-    drawGrid();
-    drawRotation();
-    updateReadout();
+// ---------- moving tokens ----------
+function moveTok(w,x,y){
+  const t=S[w],o=S[w==='q'?'k':'q'];
+  x=clamp(x,0,N-1);y=clamp(y,0,N-1);
+  if(S.lock&&S.stage>=4){
+    const dx=clamp(x-t.x,-o.x,N-1-o.x),dy=clamp(y-t.y,-o.y,N-1-o.y);
+    t.x+=dx;t.y+=dy;o.x+=dx;o.y+=dy;
+  }else{t.x=x;t.y=y;}
+  dirty=true;
+}
+function autoStep(){
+  const movers=S.stage===2?[S.q]:(S.lock&&S.stage>=4?[S.q,S.k]:[S.k]);
+  const can=(dx,dy)=>movers.every(t=>t.x+dx>=0&&t.x+dx<N&&t.y+dy>=0&&t.y+dy<N);
+  const go=(dx,dy)=>movers.forEach(t=>{t.x+=dx;t.y+=dy;});
+  if(can(dirX,0)){go(dirX,0);return;}
+  dirX=-dirX;
+  if(S.stage===2){if(can(dirX,0))go(dirX,0);return;}
+  if(!can(0,dirY))dirY=-dirY;
+  if(can(0,dirY))go(0,dirY); else if(can(dirX,0))go(dirX,0);
+}
+function setPlay(p){S.play=p;clock=0;$('play').textContent=p?'Pause':'Play';dirty=true;}
+
+// ---------- canvas helpers ----------
+function fit(c,h){
+  const w=c.clientWidth;if(!w)return null;
+  const d=window.devicePixelRatio||1,W=Math.round(w*d),H=Math.round(h*d);
+  if(c.width!==W||c.height!==H){c.width=W;c.height=H;c.style.height=h+'px';}
+  const g=c.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);
+  g.lineCap='round';g.lineJoin='round';return {g,w,h};
+}
+function text(g,s,x,y,o){
+  o=o||{};g.font=(o.b?'600 ':'')+(o.s||14)+'px system-ui,sans-serif';
+  g.textAlign=o.a||'left';g.textBaseline='middle';g.fillStyle=o.c||INK;g.fillText(s,x,y);
+}
+function arrow(g,x,y,a,len,col,wid,outline,dash){
+  const ex=x+Math.cos(a)*len,ey=y-Math.sin(a)*len,hd=wid*1.6+4;
+  const path=()=>{
+    g.setLineDash(dash||[]);g.beginPath();g.moveTo(x,y);g.lineTo(ex,ey);g.stroke();
+    g.setLineDash([]);g.beginPath();
+    [2.6,-2.6].forEach(o=>{g.moveTo(ex,ey);g.lineTo(ex+Math.cos(a+o)*hd,ey-Math.sin(a+o)*hd);});
+    g.stroke();
+  };
+  if(outline){g.strokeStyle=INK;g.lineWidth=wid+3;path();}
+  g.strokeStyle=col;g.lineWidth=wid;path();
+}
+function heat(v){ // v from -1 to 1
+  const to=v>=0?[255,230,0]:[172,178,190],t=clamp(Math.abs(v),0,1);
+  return 'rgb('+to.map(c=>Math.round(lerp(255,c,t))).join(',')+')';
+}
+
+// ---------- grid ----------
+let G={ox:0,oy:0,c:40};
+function gridCell(w){return clamp((w-44)/N,20,54);}
+function drawGrid(){
+  const cv=$('grid'),w0=cv.clientWidth;if(!w0)return;
+  const c=gridCell(w0),f=fit(cv,44+c*N+4);if(!f)return;
+  const g=f.g,ox=36+Math.max(0,(f.w-40-c*N)/2),oy=44;G={ox,oy,c};
+  text(g,'column x →',ox+c*N/2,10,{a:'center',c:'#555'});
+  text(g,'y ↓',ox-16,30,{a:'center',c:'#555'});
+  for(let i=0;i<N;i++){
+    text(g,String(i),ox+c*(i+.5),31,{a:'center',c:'#555'});
+    text(g,String(i),ox-14,oy+c*(i+.5),{a:'center',c:'#555'});
   }
-
-  // 1. Draw 4x4 Spatial Grid
-  function drawGrid() {
-    const w = gridCanvas.width;
-    const h = gridCanvas.height;
-    gCtx.clearRect(0, 0, w, h);
-
-    const cols = 4;
-    const rows = 4;
-    const cellW = w / cols;
-    const cellH = h / rows;
-
-    // Draw cells
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        gCtx.strokeStyle = '#e0e0e0';
-        gCtx.lineWidth = 1;
-        gCtx.strokeRect(c * cellW, r * cellH, cellW, cellH);
-
-        // Coordinates label inside cell
-        gCtx.fillStyle = '#b0b0b0';
-        gCtx.font = '11px system-ui';
-        gCtx.fillText(`(${c},${r})`, c * cellW + 6, r * cellH + 16);
-      }
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+    const X=ox+x*c,Y=oy+y*c;
+    let v=null;
+    if(S.stage===5)v=rope(A.qx,A.qy,x,y,A.om).score;
+    g.fillStyle=v===null?((x+y)%2?'#fafbfc':'#f3f4f6'):heat(v/2);
+    g.fillRect(X,Y,c,c);g.strokeStyle=LINE;g.lineWidth=1;g.strokeRect(X,Y,c,c);
+    if(v!==null)text(g,(Math.abs(v)<.05?0:v).toFixed(1).replace('-','−'),X+c/2,Y+c/2,{a:'center',s:13});
+    if(S.stage===2){
+      const a=(S.qc[0]+x*A.om)*R,l=c*.3;
+      arrow(g,X+c/2-Math.cos(a)*l/2,Y+c/2+Math.sin(a)*l/2,a,l,'#a4a9b3',1.5);
     }
-
-    // Draw Q marker
-    drawMarker(gCtx, qPos.x, c => (c + 0.5) * cellW, r => (r + 0.5) * cellH, '#2f5bd3', 'Q');
-    // Draw K marker
-    drawMarker(gCtx, kPos.x, c => (c + 0.5) * cellW, r => (r + 0.5) * cellH, '#d9a700', 'K');
   }
-
-  function drawMarker(ctx, xVal, getX, getY, color, label) {
-    // For simplicity in 1D/2D grid mapping, let's use xPos as column and yPos as row directly
-    const cx = getX(qPos.x === (label==='Q'?qPos.x:kPos.x) && label==='Q' ? qPos.x : (label==='K'?kPos.x:qPos.x)); // wait let's be clean
-    const pos = label === 'Q' ? qPos : kPos;
-    const px = (pos.x + 0.5) * (ctx.canvas.width / 4);
-    const py = (pos.y + 0.5) * (ctx.canvas.height / 4);
-
-    ctx.beginPath();
-    ctx.arc(px, py, 18, 0, Math.PI * 2);
-    ctx.fillStyle = color;
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = '#ffffff';
-    ctx.stroke();
-
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 13px system-ui';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(label, px, py);
+  if(hover){g.strokeStyle=INK;g.lineWidth=2;g.strokeRect(ox+hover.x*c+1,oy+hover.y*c+1,c-2,c-2);}
+  let qx=ox+(A.qx+.5)*c,qy=oy+(A.qy+.5)*c,kx=ox+(A.kx+.5)*c,ky=oy+(A.ky+.5)*c;
+  if(S.stage===3||S.stage===4){
+    g.setLineDash([5,5]);g.strokeStyle=INK;g.lineWidth=2;
+    g.beginPath();g.moveTo(qx,qy);g.lineTo(kx,qy);g.lineTo(kx,ky);g.stroke();g.setLineDash([]);
   }
+  if(S.stage!==2){
+    const d=Math.hypot(qx-kx,qy-ky);
+    if(d<c*.5){const o=(1-d/(c*.5))*c*.2;qx-=o;qy-=o;kx+=o;ky+=o;}
+  }
+  const r=c*.31;
+  if(S.stage!==2){
+    g.fillStyle=BLUE;g.fillRect(kx-r,ky-r,r*2,r*2);g.strokeStyle='#fff';g.lineWidth=2;g.strokeRect(kx-r,ky-r,r*2,r*2);
+    text(g,'K',kx,ky,{a:'center',b:1,s:16,c:'#fff'});
+  }
+  g.beginPath();g.arc(qx,qy,r,0,TAU);g.fillStyle=YEL;g.fill();g.strokeStyle=INK;g.lineWidth=2;g.stroke();
+  text(g,'Q',qx,qy,{a:'center',b:1,s:16});
+}
 
-  // Handle grid clicks to move Q or K alternately or nearest
-  gridCanvas.addEventListener('click', (e) => {
-    const rect = gridCanvas.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-    const cellW = gridCanvas.width / 4;
-    const cellH = gridCanvas.height / 4;
-    const clickedX = Math.floor(x / cellW);
-    const clickedY = Math.floor(y / cellH);
-
-    // Move Q if closer to Q, else K
-    const distQ = Math.abs(clickedX - qPos.x) + Math.abs(clickedY - qPos.y);
-    const distK = Math.abs(clickedX - kPos.x) + Math.abs(clickedY - kPos.y);
-
-    if (distQ <= distK) {
-      qPos = { x: clickedX, y: clickedY };
-    } else {
-      kPos = { x: clickedX, y: clickedY };
+// ---------- dials ----------
+let dials=[];
+function drawDial(r){
+  const f=fit($('dial'),350);if(!f)return;
+  const g=f.g,w=f.w,m=A.m,two=S.stage>=3;
+  const Rb=Math.min(108,w/2-34),Rs=Math.min(62,w*.22);
+  dials=[{x:lerp(w/2,Rs+26,m),y:lerp(140,88,m),r:lerp(Rb,Rs,m)}];
+  if(two)dials.push({x:Rs+26,y:262,r:Rs});
+  dials.forEach((d,i)=>{
+    g.globalAlpha=i===1?clamp(m,0,1):1;
+    g.beginPath();g.arc(d.x,d.y,d.r,0,TAU);g.fillStyle='#fafbfc';g.fill();g.strokeStyle=LINE;g.lineWidth=2;g.stroke();
+    g.lineWidth=1;g.beginPath();g.moveTo(d.x-d.r,d.y);g.lineTo(d.x+d.r,d.y);g.moveTo(d.x,d.y-d.r);g.lineTo(d.x,d.y+d.r);g.stroke();
+    const showK=S.stage!==2;
+    const aq=S.qc[i]+r.tq[i],ak=S.kc[i]+r.tk[i],gap=wrap(ak-aq);
+    if(showK){
+      g.beginPath();g.moveTo(d.x,d.y);g.arc(d.x,d.y,d.r*.55,-aq*R,-(aq+gap)*R,gap>0);g.closePath();
+      g.fillStyle='rgba(47,91,211,.16)';g.fill();
     }
-    update();
+    if(S.stage>1){
+      arrow(g,d.x,d.y,S.qc[i]*R,d.r*.92,'#a4a9b3',2,false,[4,5]);
+      if(showK&&Math.abs(wrap(S.kc[i]-S.qc[i]))>1)arrow(g,d.x,d.y,S.kc[i]*R,d.r*.92,'#9fb2e6',2,false,[4,5]);
+    }
+    if(S.stage===2&&Math.abs(r.tq[0])>1){
+      const t=Math.min(r.tq[0],1e4);
+      g.beginPath();
+      for(let s=0;s<=60;s++){const p=t*s/60,rr=d.r*(.28+.05*p/360),a=(S.qc[0]+p)*R;
+        const X=d.x+Math.cos(a)*rr,Y=d.y-Math.sin(a)*rr;s?g.lineTo(X,Y):g.moveTo(X,Y);}
+      g.strokeStyle=INK;g.lineWidth=2;g.stroke();
+    }
+    arrow(g,d.x,d.y,aq*R,d.r*.94,YEL,6,true);
+    if(showK)arrow(g,d.x,d.y,ak*R,d.r*.94,BLUE,3);
+    const lab=(s,a,c)=>text(g,s,d.x+Math.cos(a*R)*(d.r+14),d.y-Math.sin(a*R)*(d.r+13),{a:'center',b:1,c});
+    if(showK&&Math.abs(gap)<16)lab('QK',aq+gap/2,INK);
+    else{lab('Q',aq,INK);if(showK)lab('K',ak,BLUE);}
+    if(two){
+      const x=d.x+d.r+34,y=d.y-50;
+      text(g,i?'y-pair (row)':'x-pair (col)',x,y,{b:1});
+      text(g,'Q turn '+deg(r.tq[i]),x,y+25);
+      text(g,'K turn '+deg(r.tk[i]),x,y+48,{c:BLUE});
+      text(g,'gap '+deg(Math.abs(gap)),x,y+71);
+      text(g,'dot '+f2(r.dots[i]),x,y+94,{b:1});
+    }else if(S.stage===1){
+      text(g,'angle between arrows: '+deg(Math.abs(gap)),w/2,290,{a:'center'});
+      text(g,'dot product = '+f2(r.dots[0]),w/2,315,{a:'center',b:1,s:16});
+    }else{
+      text(g,'dashed: before the turn',w/2,290,{a:'center',c:'#555'});
+      text(g,'yellow: turned by '+deg(r.tq[0]),w/2,315,{a:'center',b:1,s:16});
+    }
+    g.globalAlpha=1;
   });
+}
 
-  // 2. Draw Vector Rotation
-  function drawRotation() {
-    const w = rotCanvas.width;
-    const h = rotCanvas.height;
-    rCtx.clearRect(0, 0, w, h);
-
-    const cx = w / 2;
-    const cy = h / 2;
-    const scale = 80; // Vector length scaling
-
-    // Draw axes
-    rCtx.strokeStyle = '#d0d0d0';
-    rCtx.lineWidth = 1;
-    rCtx.beginPath();
-    rCtx.moveTo(0, cy); rCtx.lineTo(w, cy);
-    rCtx.moveTo(cx, 0); rCtx.lineTo(cx, h);
-    rCtx.stroke();
-
-    // Compute angles: theta = position * frequency
-    // Using x coordinate for rotation angle demonstration
-    const thetaQ = qPos.x * omega;
-    const thetaK = kPos.x * omega;
-
-    // Apply rotation matrix:
-    // x' = x*cos(theta) - y*sin(theta)
-    // y' = x*sin(theta) + y*cos(theta)
-    const rotQ = {
-      x: baseQ.x * Math.cos(thetaQ) - baseQ.y * Math.sin(thetaQ),
-      y: baseQ.x * Math.sin(thetaQ) + baseQ.y * Math.cos(thetaQ)
-    };
-
-    const rotK = {
-      x: baseK.x * Math.cos(thetaK) - baseK.y * Math.sin(thetaK),
-      y: baseK.x * Math.sin(thetaK) + baseK.y * Math.cos(thetaK)
-    };
-
-    // Draw base unrotated vectors faintly
-    drawVector(rCtx, cx, cy, baseQ.x * scale, -baseQ.y * scale, '#9bb0ff', 1, true);
-    drawVector(rCtx, cx, cy, baseK.x * scale, -baseK.y * scale, '#ffe680', 1, true);
-
-    // Draw rotated vectors
-    drawVector(rCtx, cx, cy, rotQ.x * scale, -rotQ.y * scale, '#2f5bd3', 2, false);
-    drawVector(rCtx, cx, cy, rotK.x * scale, -rotK.y * scale, '#c69900', 2, false);
-
-    // Draw arc for thetaQ
-    rCtx.strokeStyle = '#2f5bd3';
-    rCtx.lineWidth = 1.5;
-    rCtx.beginPath();
-    rCtx.arc(cx, cy, 35, 0, -thetaQ, thetaQ > 0);
-    rCtx.stroke();
+// ---------- chart for step 4 ----------
+function drawChart(){
+  const f=fit($('chart'),190);if(!f)return;
+  const g=f.g,w=f.w;
+  if(!S.pick){
+    g.fillStyle='#f6f7f9';g.fillRect(0,0,w,190);
+    text(g,'Make your guess above',w/2,84,{a:'center',c:'#555'});
+    text(g,'to reveal a chart here.',w/2,106,{a:'center',c:'#555'});return;
   }
+  const L=44,T=34,B=146,Rg=w-14,om=A.om,mx=Math.max(10,om*(N-1)),dx=A.kx-A.qx;
+  const X=v=>L+(Rg-L)*v/(N-1),Y=v=>B-(B-T)*v/mx;
+  text(g,'Turn of each x-arrow',L,10,{b:1});
+  g.strokeStyle=LINE;g.lineWidth=1;
+  [0,.5,1].forEach(t=>{g.beginPath();g.moveTo(L,Y(mx*t));g.lineTo(Rg,Y(mx*t));g.stroke();text(g,deg(mx*t),L-6,Y(mx*t),{a:'right',s:13,c:'#555'});});
+  for(let i=0;i<N;i++)text(g,String(i),X(i),B+14,{a:'center',s:13,c:'#555'});
+  text(g,'Q’s column x',(L+Rg)/2,B+34,{a:'center',s:13,c:'#555'});
+  const a=Math.max(0,-dx),b=Math.min(N-1,N-1-dx);
+  const ln=(o,c,wd)=>{g.strokeStyle=c;g.lineWidth=wd;g.beginPath();g.moveTo(X(a),Y((a+o)*om));g.lineTo(X(b),Y((b+o)*om));g.stroke();};
+  ln(0,INK,7);ln(0,YEL,4);ln(dx,BLUE,3);
+  const x=X(A.qx),y1=Y(A.qx*om),y2=Y(A.kx*om);
+  g.strokeStyle=INK;g.lineWidth=2;g.setLineDash([4,4]);g.beginPath();g.moveTo(x,y1);g.lineTo(x,y2);g.stroke();g.setLineDash([]);
+  [[y1,YEL],[y2,BLUE]].forEach(p=>{g.beginPath();g.arc(x,p[0],5,0,TAU);g.fillStyle=p[1];g.fill();g.strokeStyle=INK;g.stroke();});
+  const right=A.qx>2.5,s='gap '+deg(Math.abs(dx*om));
+  g.font='600 14px system-ui,sans-serif';const tw=g.measureText(s).width,tx=right?x-10-tw:x+10,ty=(y1+y2)/2;
+  g.fillStyle='rgba(255,255,255,.88)';g.fillRect(tx-3,ty-10,tw+6,20);text(g,s,tx,ty,{b:1});
+  text(g,'Q',Rg-34,10,{b:1});g.fillStyle=YEL;g.fillRect(Rg-48,5,10,10);g.strokeStyle=INK;g.lineWidth=1;g.strokeRect(Rg-48,5,10,10);
+  g.fillStyle=BLUE;g.fillRect(Rg-20,5,10,10);text(g,'K',Rg-7,10,{b:1,c:BLUE});
+}
 
-  function drawVector(ctx, ox, oy, vx, vy, color, width, dashed) {
-    ctx.strokeStyle = color;
-    ctx.fillStyle = color;
-    ctx.lineWidth = width;
-    if (dashed) ctx.setLineDash([3, 3]);
-    else ctx.setLineDash([]);
-
-    ctx.beginPath();
-    ctx.moveTo(ox, oy);
-    ctx.lineTo(ox + vx, oy + vy);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // Arrowhead
-    const angle = Math.atan2(vy, vx);
-    ctx.beginPath();
-    ctx.moveTo(ox + vx, oy + vy);
-    ctx.lineTo(ox + vx - 8 * Math.cos(angle - Math.PI / 6), oy + vy - 8 * Math.sin(angle - Math.PI / 6));
-    ctx.lineTo(ox + vx - 8 * Math.cos(angle + Math.PI / 6), oy + vy - 8 * Math.sin(angle + Math.PI / 6));
-    ctx.lineTo(ox + vx, oy + vy);
-    ctx.fill();
+// ---------- numbers ----------
+const KEYS=['q0','q1','k0','k1'],NAMES={q0:'Q, x',q1:'Q, y',k0:'K, x',k1:'K, y'};
+KEYS.forEach(k=>{
+  const tr=document.createElement('tr');
+  tr.innerHTML='<td><button data-sel="'+k+'">'+NAMES[k]+'</button></td><td id="t_'+k+'"></td><td id="b_'+k+'"></td><td id="a_'+k+'"></td>';
+  $('rows').appendChild(tr);
+});
+function cell(id,v){setT(id,f2(v));$(id).style.background=heat(v);}
+function bar(id,v){const p=clamp(v/2,-1,1)*50,e=$(id);e.style.left=(p<0?50+p:50)+'%';e.style.width=Math.abs(p)+'%';setT(id+'t',f2(v));}
+const unit=c=>[Math.cos(c*R),Math.sin(c*R)];
+function drawNumbers(r){
+  if(S.stage===1){
+    setT('rawQ','Q = '+vec(r.q[0]));setT('rawK','K = '+vec(r.k[0]));
+    setT('rawS',f2(r.q[0][0])+' × '+f2(r.k[0][0])+' + '+f2(r.q[0][1])+' × '+f2(r.k[0][1])+' = '+f2(r.score));
+    return;
   }
+  const key=S.stage===2?'q0':S.sel,w=key[0],i=+key[1];
+  const th=(w==='q'?r.tq:r.tk)[i],co=A[w+(i?'y':'x')],v=unit((w==='q'?S.qc:S.kc)[i]),o=r[w][i];
+  setT('theta',w.toUpperCase()+': θ = '+(i?'y':'x')+' · ω = '+pos(co)+' × '+deg(A.om)+' = '+deg(th)+' ('+f2(th*R)+' rad)');
+  const C=Math.cos(th*R),s=Math.sin(th*R);
+  cell('m0',C);cell('m1',-s);cell('m2',s);cell('m3',C);cell('v0',v[0]);cell('v1',v[1]);cell('o0',o[0]);cell('o1',o[1]);
+  KEYS.forEach(k=>{
+    const a=k[0],j=+k[1];
+    setT('t_'+k,deg((a==='q'?r.tq:r.tk)[j]));
+    setT('b_'+k,vec(unit((a==='q'?S.qc:S.kc)[j])));setT('a_'+k,vec(r[a][j]));
+  });
+  setT('sum','Score = x-pair '+f2(r.dots[0])+' + y-pair '+f2(r.dots[1])+' = '+f2(r.score));
+  bar('bw',rope(A.qx,A.qy,A.kx,A.ky,S.om).score);bar('bo',rope(0,0,0,0,0).score);
+}
 
-  function updateReadout() {
-    const thetaQ = qPos.x * omega;
-    const thetaK = kPos.x * omega;
-
-    const rotQ = {
-      x: baseQ.x * Math.cos(thetaQ) - baseQ.y * Math.sin(thetaQ),
-      y: baseQ.x * Math.sin(thetaQ) + baseQ.y * Math.cos(thetaQ)
-    };
-    const rotK = {
-      x: baseK.x * Math.cos(thetaK) - baseK.y * Math.sin(thetaK),
-      y: baseK.x * Math.sin(thetaK) + baseK.y * Math.cos(thetaK)
-    };
-
-    // Dot product of rotated vectors
-    const dotProduct = (rotQ.x * rotK.x + rotQ.y * rotK.y).toFixed(3);
-    const distance = Math.abs(qPos.x - kPos.x);
-
-    liveReadout.innerHTML = `
-      <div><strong>State Readout:</strong> Q at x=${qPos.x} (θ=${thetaQ.toFixed(2)} rad), K at x=${kPos.x} (θ=${thetaK.toFixed(2)} rad).</div>
-      <div class="math-box">Dot Product Similarity Score = <strong>${dotProduct}</strong> (Distance between X coords: ${distance})</div>
-    `;
+// ---------- words ----------
+function rel(){
+  const dx=S.k.x-S.q.x,dy=S.k.y-S.q.y,p=[];
+  const n=(v,s)=>Math.abs(v)+' '+s+(Math.abs(v)===1?'':'s');
+  if(dx)p.push(n(dx,'column')+(dx>0?' right':' left'));
+  if(dy)p.push(n(dy,'row')+(dy>0?' down':' up'));
+  return p.length?'K is '+p.join(' and ')+' from Q':'K is in the same cell as Q';
+}
+function words(){
+  const r=endCalc(),s=f2(r.score);let t;
+  const g=[0,1].map(i=>deg(Math.abs(wrap(S.kc[i]+r.tk[i]-S.qc[i]-r.tq[i]))));
+  if(S.stage===1)t='Q is at ('+S.q.x+', '+S.q.y+') and K is at ('+S.k.x+', '+S.k.y+'). The score is '+s+', and it would be '+s+' in every other cell too, because only content is compared.';
+  else if(S.stage===2)t='Q is in column '+S.q.x+', so its arrow turns '+S.q.x+' × '+deg(S.om)+' = '+deg(r.tq[0])+'. '+vec(unit(S.qc[0]))+' becomes '+vec(r.q[0])+'.';
+  else if(S.stage===3)t=rel()+'. The x-arrows are '+g[0]+' apart and the y-arrows are '+g[1]+' apart, so the score is '+f2(r.dots[0])+' + '+f2(r.dots[1])+' = '+s+' out of a possible 2.';
+  else if(S.stage===4)t='On the x-dial, Q has turned '+deg(r.tq[0])+' and K has turned '+deg(r.tk[0])+'. '+rel()+', and the score is '+s+'.'+(S.lock?'':' The pair is unlocked, so moving one token changes the offset.');
+  else if(!S.rope)t='RoPE is off. Every cell scores '+s+', so Q cannot tell a near K from a far one.';
+  else if(S.om===0)t='With ω at 0° nothing turns, so every cell scores '+s+'. This is the same as having no position information.';
+  else{
+    t=rel()+', and the score is '+s+' out of a possible 2.';
+    if(S.om*(N-1)>180)t+=' At '+deg(S.om)+' per cell, arrows can pass half a turn inside this grid, so some far cells score high again. Real models combine many frequencies to avoid this mix-up.';
+    else t+=' At '+deg(S.om)+' per cell, the pattern '+(S.om<=15?'fades slowly, so nearby cells look almost alike.':'changes clearly from one cell to the next.');
   }
+  setT('live',t);
+  let n;
+  if(hover){
+    const h=S.stage===2?null:rope(S.q.x,S.q.y,hover.x,hover.y,omTarget());
+    n='Cell ('+hover.x+', '+hover.y+'): '+(h?'K would score '+f2(h.score)+' here.':'an arrow here turns '+deg(hover.x*S.om)+'.');
+  }else n=['','Drag Q or K, or tap a cell to place K.','Drag Q. The small grey arrows show the turn in each column.','Drag Q or K. The dashed line shows the offset between them.','Drag either token. While locked, both move together.','Yellow cells score high, white near 0, grey below 0. Drag Q or K.'][S.stage];
+  setT('gridNote',n);
+}
 
-  freqRange.addEventListener('input', update);
-  
-  // Initial draw
-  update();
+// ---------- interface state ----------
+function sync(){
+  const s=S.stage;
+  setT('title',STAGES[s].t);setT('caption',STAGES[s].c);setT('stepno','Step '+s+' of 5');
+  $('back').disabled=s===1;$('next').disabled=s===5;
+  $('guess').hidden=s!==4;
+  $('rawBox').hidden=s!==1;$('matBox').hidden=s===1||s===4;$('matKey').hidden=s!==2;
+  $('tabBox').hidden=s<3;$('barBox').hidden=!(s===3||s===5);$('chartBox').hidden=s!==4;
+  $('omL').hidden=s===1;$('lock').hidden=s<4;$('rope').hidden=s!==5;
+  setT('gridTitle',s===5?'Score for K in every cell':'Where the tokens are');
+  setT('dialTitle',s<3?(s===1?'Their arrows':'Q’s arrow'):'Their arrows, turned by position');
+  setT('dialNote',s===1?'Drag an arrow to change its content. That does change the score.':s===2?'The circle has radius 1. Turns go anticlockwise.':s===5?'Drag an arrow to edit content. Dashed: before the turn.':'Dashed: before the turn. Blue wedge: the gap between Q and K.');
+  $('dial').style.touchAction=(s===1||s===5)?'none':'auto';
+  $('dial').style.cursor=(s===1||s===5)?'grab':'default';
+  $('om').value=S.om;setT('omT',deg(S.om)+' per cell ('+f2(S.om*R)+' rad)');
+  setT('lock','Lock Q and K together: '+(S.lock?'on':'off'));$('lock').className=S.lock?'on':'';$('lock').setAttribute('aria-pressed',S.lock);
+  setT('rope','RoPE: '+(S.rope?'on':'off'));$('rope').className=S.rope?'on':'';$('rope').setAttribute('aria-pressed',S.rope);
+  document.querySelectorAll('[data-sel]').forEach(b=>{b.className=b.dataset.sel===S.sel&&s!==4?'on':'';});
+  document.querySelectorAll('[data-a]').forEach(b=>{b.className=S.pick===b.dataset.a?'on':'';});
+  if(!S.pick)setT('answer','');
+  dirty=true;
+}
+function goto(n){
+  n=clamp(n,1,5);const p=STAGES[n];
+  S.stage=n;S.q={x:p.q[0],y:p.q[1]};S.k={x:p.k[0],y:p.k[1]};S.om=p.om;
+  S.qc=[0,0];S.kc=[p.kc,0];S.rope=true;S.lock=n===4;S.pick=null;S.sel='q0';
+  hover=null;drag=null;dialDrag=null;rate=6;dirX=dirY=1;setPlay(false);sync();
+}
+function guess(a){
+  if(S.stage!==4)goto(4);
+  setPlay(false);S.pick=a;S.lock=true;
+  S.q={x:0,y:1};S.k={x:2,y:2};A.qx=0;A.qy=1;A.kx=2;A.ky=2;
+  moveTok('q',2,2);rate=2;
+  const s=f2(endCalc().score);
+  setT('answer',(a==='same'?'Correct. ':'It stays the same. ')+'Both x-arrows turned an extra '+deg(2*S.om)+' and both y-arrows an extra '+deg(S.om)+', so the gaps between Q and K did not change and the score stayed at '+s+'.');
+  sync();
+}
 
+// ---------- events ----------
+$('back').onclick=()=>goto(S.stage-1);
+$('next').onclick=()=>goto(S.stage+1);
+$('reset').onclick=()=>goto(S.stage);
+$('play').onclick=()=>{setPlay(!S.play);if(S.play){rate=6;clock=1;}};
+$('speed').oninput=e=>{S.speed=+e.target.value;setT('speedT',S.speed+'×');};
+$('om').oninput=e=>{S.om=+e.target.value;rate=10;sync();};
+$('lock').onclick=()=>{S.lock=!S.lock;sync();};
+$('rope').onclick=()=>{S.rope=!S.rope;rate=5;sync();};
+document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>guess(b.dataset.a));
+document.querySelectorAll('[data-sel]').forEach(b=>b.onclick=()=>{S.sel=b.dataset.sel;if(S.stage===4)setT('live','');sync();});
+
+const local=(e,c)=>{const b=c.getBoundingClientRect();return {x:e.clientX-b.left,y:e.clientY-b.top};};
+const grid=$('grid'),dial=$('dial');
+function cellAt(e,force){
+  const p=local(e,grid),x=Math.floor((p.x-G.ox)/G.c),y=Math.floor((p.y-G.oy)/G.c);
+  if(!force&&(x<0||y<0||x>=N||y>=N))return null;
+  return {x:clamp(x,0,N-1),y:clamp(y,0,N-1)};
+}
+const capture=(c,e)=>{try{c.setPointerCapture(e.pointerId);}catch(_){}};
+grid.addEventListener('pointerdown',e=>{
+  const c=cellAt(e);if(!c)return;
+  const onK=c.x===S.k.x&&c.y===S.k.y,onQ=c.x===S.q.x&&c.y===S.q.y;
+  drag=S.stage===2||(onQ&&!onK)?'q':'k';
+  setPlay(false);rate=14;capture(grid,e);hover=c;moveTok(drag,c.x,c.y);
+});
+grid.addEventListener('pointermove',e=>{
+  const c=cellAt(e,!!drag);
+  if(drag&&c)moveTok(drag,c.x,c.y);
+  if((c&&c.x)!==(hover&&hover.x)||(c&&c.y)!==(hover&&hover.y)){hover=c;dirty=true;}
+});
+['pointerup','pointercancel'].forEach(n=>grid.addEventListener(n,()=>{drag=null;}));
+grid.addEventListener('pointerleave',()=>{if(!drag){hover=null;dirty=true;}});
+grid.addEventListener('keydown',e=>{
+  const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(!d)return;
+  e.preventDefault();setPlay(false);const w=S.stage===2?'q':'k';rate=10;moveTok(w,S[w].x+d[0],S[w].y+d[1]);
+});
+function dialMove(e){
+  const p=local(e,dial),d=dials[dialDrag.i];if(!d)return;
+  const a=Math.atan2(d.y-p.y,p.x-d.x)/R,c=dialDrag.w==='q'?S.qc:S.kc;
+  const pt=S[dialDrag.w],t=(dialDrag.i?pt.y:pt.x)*omTarget();
+  c[dialDrag.i]=Math.round(wrap(a-t)/5)*5;dirty=true;
+}
+dial.addEventListener('pointerdown',e=>{
+  if(S.stage!==1&&S.stage!==5)return;
+  const p=local(e,dial);
+  const i=dials.findIndex(d=>Math.hypot(p.x-d.x,p.y-d.y)<d.r+24);if(i<0)return;
+  const d=dials[i],a=Math.atan2(d.y-p.y,p.x-d.x)/R,r=endCalc();
+  const dq=Math.abs(wrap(a-S.qc[i]-r.tq[i])),dk=Math.abs(wrap(a-S.kc[i]-r.tk[i]));
+  setPlay(false);dialDrag={i,w:dq<dk?'q':'k'};capture(dial,e);dialMove(e);
+});
+dial.addEventListener('pointermove',e=>{if(dialDrag)dialMove(e);});
+['pointerup','pointercancel'].forEach(n=>dial.addEventListener(n,()=>{dialDrag=null;}));
+window.addEventListener('resize',()=>{dirty=true;});
+if(window.ResizeObserver)new ResizeObserver(()=>{dirty=true;}).observe($('app'));
+
+// ---------- loop ----------
+function frame(t){
+  const dt=Math.min(.05,(t-last)/1000||0);last=t;
+  if(S.play){
+    clock+=dt*S.speed;
+    if(clock>=.9){clock=0;rate=6*Math.max(1,S.speed);autoStep();dirty=true;}
+  }
+  const goal={qx:S.q.x,qy:S.q.y,kx:S.k.x,ky:S.k.y,om:omTarget(),m:S.stage>=3?1:0};
+  const f=reduce?1:1-Math.exp(-dt*rate);
+  for(const k in goal){
+    const d=goal[k]-A[k];if(d===0)continue;
+    A[k]=Math.abs(d)<(k==='om'?.05:.002)?goal[k]:A[k]+d*f;dirty=true;
+  }
+  if(dirty){
+    dirty=false;const r=nowCalc();
+    drawGrid();drawDial(r);drawNumbers(r);if(S.stage===4)drawChart();words();
+  }
+  requestAnimationFrame(frame);
+}
+goto(1);
+requestAnimationFrame(frame);
 })();
 </script>
-
 <script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
 addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
 </html>

@@ -1,271 +1,423 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Self-Distillation Demo</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Self-distillation: one model, two views</title>
 <style>
-  body {
-    font-family: system-ui, -apple-system, sans-serif;
-    background: #ffffff;
-    color: #141414;
-    margin: 0;
-    padding: 16px;
-    display: flex;
-    justify-content: center;
-  }
-  .container {
-    width: 100%;
-    max-width: 600px;
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-  }
-  h1 {
-    font-size: 18px;
-    margin: 0 0 4px 0;
-  }
-  .subtitle {
-    font-size: 14px;
-    color: #444;
-    margin: 0 0 4px 0;
-  }
-  .card {
-    border: 1px solid #ddd;
-    border-radius: 8px;
-    padding: 16px;
-    background: #fafafa;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
-  .control-group {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .control-row {
-    display: flex;
-    justify-content: space-between;
-    font-size: 14px;
-    font-weight: 600;
-  }
-  input[type=range] {
-    width: 100%;
-    cursor: pointer;
-  }
-  .diagram {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-  .diagram-row {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-  @media(min-width: 600px) {
-    .diagram-row {
-      flex-direction: row;
-    }
-  }
-  .panel {
-    background: #ffffff;
-    border: 1px solid #ccc;
-    border-radius: 6px;
-    padding: 12px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    position: relative;
-    flex: 1;
-  }
-  .panel-title {
-    font-size: 14px;
-    font-weight: 700;
-    margin-bottom: 8px;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    align-self: flex-start;
-  }
-  svg {
-    width: 100%;
-    height: auto;
-    max-height: 150px;
-  }
-  .readout {
-    font-size: 14px;
-    line-height: 1.4;
-    background: #fff;
-    border-left: 4px solid #2f5bd3;
-    padding: 10px 14px;
-    border-radius: 0 6px 6px 0;
-    border-top: 1px solid #ddd;
-    border-right: 1px solid #ddd;
-    border-bottom: 1px solid #ddd;
-  }
-  .legend {
-    display: flex;
-    gap: 16px;
-    font-size: 14px;
-    justify-content: center;
-    margin-bottom: 2px;
-  }
-  .legend-item {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-weight: 500;
-  }
-  .dot {
-    width: 12px;
-    height: 12px;
-    border-radius: 3px;
-  }
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#141414;font:15px/1.45 system-ui,sans-serif}
+#app{max-width:1200px;margin:0 auto;padding:14px 16px 20px}
+h1{font-size:23px;line-height:1.2;margin:0 0 3px}
+p{margin:0}
+.sub{color:#555}
+.tour{background:#f6f6f4;border-radius:14px;padding:12px 14px;margin:12px 0}
+.nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:7px}
+.nav b{font-size:17px;flex:1 1 200px}
+button{font:inherit;font-size:14px;min-height:36px;padding:6px 13px;border:1px solid #bbb;border-radius:9px;background:#fff;color:#141414;cursor:pointer}
+button:hover{border-color:#141414}
+button:disabled{opacity:.4;cursor:default}
+button.main,button.on{background:#ffe600;border-color:#141414;font-weight:600}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+.lane{display:grid;grid-template-columns:minmax(0,1fr) 34px minmax(0,1fr) 34px minmax(0,1fr);margin-bottom:10px}
+.card{border:2px solid #e2e2de;border-radius:14px;padding:9px 11px;min-width:0;position:relative;transition:border-color .4s,box-shadow .4s;background:#fff}
+.card.hot{border-color:#ffe600;box-shadow:0 0 0 2px #ffe600}
+.card h2{font-size:15px;margin:0 0 4px;line-height:1.3}
+.tag{display:inline-block;border-radius:6px;padding:0 7px;margin-right:4px}
+.tag.t{background:#ffe600}
+.tag.s{background:#2f5bd3;color:#fff}
+.small{font-size:14px;color:#555}
+.off{border-style:dashed}
+.off>*{visibility:hidden}
+.card.off::after{content:attr(data-soon);position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#777;font-size:14px}
+.arr{display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:13px;color:#555}
+svg{display:block;max-width:100%}
+.quote{background:#fffbd0;border-radius:10px;padding:9px 11px;font-size:17px;margin:4px 0 8px}
+label{display:block;font-size:14px}
+input[type=range]{width:100%;accent-color:#2f5bd3;height:24px;margin:0}
+.bottom{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:12px}
+.hide{display:none!important}
+.row{display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin:6px 0}
+.legend{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:14px}
+.legend i{display:inline-block;width:18px;height:5px;border-radius:3px;margin-right:5px;vertical-align:middle}
+#live{margin-top:12px;padding:10px 14px;border-left:6px solid #ffe600;background:#fafaf8;border-radius:0 10px 10px 0;font-size:16px;min-height:48px}
+#foot{margin-top:10px;font-size:14px;color:#555}
+#pix{touch-action:pan-y;cursor:ew-resize;user-select:none;-webkit-user-select:none}
+#feedback{font-size:14px;margin-top:6px}
+@media(max-width:859px){
+ .lanes{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+ .lane{display:block}
+ .arr{flex-direction:row;height:36px;gap:8px}
+ .arr svg{transform:rotate(90deg)}
+ .off{display:none}
+}
+@media(max-width:599px){.lanes{display:block}.lane{margin-bottom:20px}#app{padding:12px}}
 </style>
 </head>
 <body>
+<div id="app">
+<h1>Self-distillation: how a model can teach itself</h1>
+<p class="sub">Try first: press <b>Next</b> to build the picture. From step 2 you can drag the ball in the video.</p>
 
-<div class="container">
-  <div>
-    <h1>Self-Distillation Mechanism</h1>
-    <div class="subtitle">Try dragging the slider to change the raw input noise and watch the student align with the teacher.</div>
-  </div>
-
-  <div class="card">
-    <div class="control-group">
-      <div class="control-row">
-        <label for="noiseSlider">Raw Input Noise Level</label>
-        <span id="noiseVal">0.40</span>
-      </div>
-      <input type="range" id="noiseSlider" min="0" max="1" step="0.05" value="0.4">
-    </div>
-
-    <div class="legend">
-      <div class="legend-item"><div class="dot" style="background:#ffe600; border:1px solid #b3a000;"></div> Teacher (Privileged View)</div>
-      <div class="legend-item"><div class="dot" style="background:#2f5bd3;"></div> Student (Raw View)</div>
-    </div>
-
-    <div class="diagram">
-      <div class="diagram-row">
-        <div class="panel">
-          <div class="panel-title" style="color:#998200">1. Teacher View (Clean)</div>
-          <svg id="teacherSvg" viewBox="0 0 200 110" width="200" height="110"></svg>
-        </div>
-        <div class="panel">
-          <div class="panel-title" style="color:#2f5bd3">2. Student View (Noisy)</div>
-          <svg id="studentSvg" viewBox="0 0 200 110" width="200" height="110"></svg>
-        </div>
-      </div>
-
-      <div class="panel">
-        <div class="panel-title" style="color:#141414">3. Distribution Alignment & Loss</div>
-        <svg id="lossSvg" viewBox="0 0 420 100" width="420" height="100"></svg>
-      </div>
-    </div>
-
-    <div class="readout" id="readoutText">
-      Loading explanation...
-    </div>
-  </div>
+<div class="tour">
+ <div class="nav"><b id="title"></b><span id="ind"></span>
+ <button id="back">Back</button><button id="next" class="main">Next</button></div>
+ <p id="cap"></p>
 </div>
 
+<div class="lanes">
+ <div class="lane">
+  <section class="card" id="tView" data-soon="Step 2: what the teacher sees">
+   <h2><span class="tag t">Teacher</span>sees <span id="tSees"></span></h2>
+   <div id="capBox"><div class="quote" id="caption"></div>
+   <label>Caption clarity: <span id="clarV"></span><input id="clar" type="range" min="0" max="100" value="100"></label>
+   <p class="small" id="word"></p></div>
+   <div id="rawBox"><svg id="tpix"></svg><p class="small">The same pixels the student gets. No extra help.</p></div>
+  </section>
+  <div class="arr" id="ta1"></div>
+  <section class="card" id="tModel"><h2><span class="tag t">Teacher</span>copy, frozen</h2><svg id="tw"></svg></section>
+  <div class="arr" id="ta2"></div>
+  <section class="card" id="tPred" data-soon="Step 3: the teacher's guess"><h2><span class="tag t">Teacher</span>next word: “to the ___”</h2><svg id="tp"></svg><p class="small" id="tScore"></p></section>
+ </div>
+ <div class="lane">
+  <section class="card" id="sView" data-soon="Step 2: what the student sees">
+   <h2><span class="tag s">Student</span>sees raw video</h2>
+   <svg id="pix" role="img" aria-label="Three video frames of five pixels. Drag the ball in any frame."></svg>
+   <p class="small" id="read"></p>
+   <div class="row" style="margin-bottom:0"><button id="flip">Flip the ball's direction</button></div>
+  </section>
+  <div class="arr" id="sa1"></div>
+  <section class="card" id="sModel"><h2><span class="tag s">Student</span>copy, <span id="sState">same weights</span></h2><svg id="sw"></svg><p class="small" id="wNote"></p></section>
+  <div class="arr" id="sa2"></div>
+  <section class="card" id="sPred" data-soon="Step 3: the student's guess"><h2><span class="tag s">Student</span>next word: “to the ___”</h2><svg id="sp"></svg><p class="small" id="sScore"></p></section>
+ </div>
+</div>
+
+<div class="bottom">
+ <section class="card" id="gapC"><h2>The gap between the two guesses (KL divergence)</h2><svg id="gap"></svg></section>
+ <section class="card" id="trainC"><h2>Student's probability for “right” while training</h2>
+  <svg id="chart"></svg>
+  <div class="legend"><span><i style="background:#ffe600;outline:1px solid #999"></i>teacher (target)</span><span><i id="stuKey" style="background:#2f5bd3"></i>student</span><span id="noKey"><i style="background:#e4572e"></i>without a clean view</span></div>
+  <p class="small" id="cRead"></p>
+  <div class="row"><button id="play" class="main">Play</button><button id="step">One step</button><button id="reset">Reset student</button></div>
+  <label>Speed: <span id="spV"></span> steps per second<input id="speed" type="range" min="1" max="12" value="4"></label>
+ </section>
+ <section class="card" id="cmpC"><h2>What if the teacher had no clean view?</h2>
+  <p class="small">Teacher sees:</p>
+  <div class="row"><button id="mClean">Clean caption</button><button id="mRaw">Same raw video</button></div>
+  <p style="margin-top:8px"><b>Predict:</b> a fresh student and its identical teacher both watch the raw video. What does training do?</p>
+  <div class="row" id="quiz"><button data-a="0">Student still improves</button><button data-a="1">Nothing changes</button><button data-a="2">Student gets worse</button></div>
+  <p id="feedback" aria-live="polite">Pick an answer to run the experiment.</p>
+ </section>
+</div>
+
+<div id="live"></div>
+<p id="foot">This toy has 16 weights and practises on one clip at a time. Real models train billions of weights on many clips. In other forms of self-distillation, the teacher is an earlier snapshot of the model or its own deeper layers, a bit like a chess player learning from yesterday's annotated games.</p>
+</div>
 <script>
-(function() {
-  const noiseSlider = document.getElementById('noiseSlider');
-  const noiseVal = document.getElementById('noiseVal');
-  const teacherSvg = document.getElementById('teacherSvg');
-  const studentSvg = document.getElementById('studentSvg');
-  const lossSvg = document.getElementById('lossSvg');
-  const readoutText = document.getElementById('readoutText');
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id);};
+var BLUE='#2f5bd3',RED='#e4572e',YEL='#ffe600',INK='#141414';
+var NOISE=[.12,.05,.18,.08,.03, .06,.15,.04,.11,.17, .09,.02,.14,.05,.1];
+var BASE=[-.1,.2,-.3,.1,.25, .3,-.2,.1,-.15,.2, -.25,.1,.15,-.3,.05];
+var WORDW=Math.log(4), LR=.25;
+var pos=[1,2,3], clarity=1, mode='clean', stage=1, playing=false, speed=4;
+var hoverStep=null, active=-1, dirty=true, flowUntil=0, lastStep=0, runSteps=0;
 
-  const trueDist = [0.1, 0.7, 0.2];
+function pixels(){
+  return NOISE.map(function(n,i){
+    var d=i%5-pos[Math.floor(i/5)];
+    return Math.min(1,n+Math.exp(-d*d/(2*.45*.45)));
+  });
+}
+function dot(a,b){var s=0;for(var i=0;i<a.length;i++)s+=a[i]*b[i];return s;}
+function sig(s){return 1/(1+Math.exp(-s));}
+/* Start weights: scaled so the untrained student gives exactly [0.4, 0.6] on the first clip */
+var W0=(function(){
+  var x=pixels(),k=(Math.log(2/3)-dot(BASE,x))/dot(x,x);
+  return BASE.map(function(b,i){return b+k*x[i];});
+})();
+var w=W0.slice(), wn=W0.slice(), step=0, hist=[], disp={t:.8,s:.4};
 
-  function update() {
-    const noise = parseFloat(noiseSlider.value);
-    noiseVal.textContent = noise.toFixed(2);
+function wordSignal(){return clarity*Math.max(-1,Math.min(1,(pos[2]-pos[0])/2));}
+function calc(){
+  var x=pixels(), ts=mode==='clean'?WORDW*wordSignal():dot(W0,x), ss=dot(w,x);
+  var t=sig(ts), s=sig(ss), a=t*Math.log(t/s), b=(1-t)*Math.log((1-t)/(1-s));
+  return {x:x,ts:ts,ss:ss,t:t,s:s,a:a,b:b,kl:Math.max(0,a+b),n:sig(dot(wn,x))};
+}
+function record(add){
+  var c=calc(),e={n:step,s:c.s,t:c.t,b:c.n};
+  if(add||!hist.length)hist.push(e);else hist[hist.length-1]=e;
+  if(hist.length>150)hist.shift();
+}
+function train(){
+  var c=calc(), base=sig(dot(W0,c.x));
+  for(var i=0;i<15;i++){
+    w[i]+=LR*(c.t-c.s)*c.x[i];
+    wn[i]+=LR*(base-c.n)*c.x[i];
+  }
+  step++;record(true);flow();
+}
+function resetStudent(){w=W0.slice();wn=W0.slice();step=0;hist=[];hoverStep=null;record(false);dirty=true;}
+function flow(){flowUntil=performance.now()+1100;dirty=true;}
+function inputChanged(){record(false);flow();}
+function setPlay(p){
+  if(p&&mode==='clean'&&step>0&&Math.abs(calc().t-calc().s)<.006)resetStudent();
+  playing=p;runSteps=0;lastStep=performance.now();dirty=true;
+}
+function setMode(m){mode=m;resetStudent();flow();}
 
-    const teacherProbs = [0.05, 0.85, 0.10];
-    
-    let s1 = trueDist[0] + (Math.random() - 0.5) * 0.15 * noise;
-    let s2 = trueDist[1] - noise * 0.35 + (Math.random() - 0.5) * 0.05;
-    let s3 = 1.0 - s1 - s2;
-    const sum = s1 + s2 + s3;
-    const studentProbs = [Math.max(0.02, s1/sum), Math.max(0.02, s2/sum), Math.max(0.02, s3/sum)];
-    const sum2 = studentProbs[0] + studentProbs[1] + studentProbs[2];
-    const normStudent = [studentProbs[0]/sum2, studentProbs[1]/sum2, studentProbs[2]/sum2];
-    
-    let divergence = 0;
-    for(let i=0; i<3; i++) {
-      divergence += Math.pow(teacherProbs[i] - normStudent[i], 2);
+function f(v,d){d=d===undefined?2:d;var s=Math.abs(v).toFixed(d);return (v<0&&Number(s)!==0?'−':'')+s;}
+function sg(v,d){var s=f(v,d);return s.charAt(0)==='−'?s:'+'+s;}
+function txt(x,y,s,o){o=o||{};return '<text x="'+x+'" y="'+y+'" font-size="'+(o.z||13)+'" fill="'+(o.c||INK)+'" text-anchor="'+(o.a||'start')+'" font-weight="'+(o.b?600:400)+'">'+s+'</text>';}
+function rect(x,y,W,h,c,e){return '<rect x="'+x+'" y="'+y+'" width="'+Math.max(0,W)+'" height="'+h+'" fill="'+c+'" '+(e||'')+'/>';}
+function line(x1,y1,x2,y2,c,k,e){return '<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="'+c+'" stroke-width="'+(k||1)+'" '+(e||'')+'/>';}
+function put(id,h,fn){
+  var el=$(id),W=Math.floor(el.parentNode.clientWidth-22);
+  if(id==='tpix')W=Math.floor(el.parentNode.clientWidth);
+  if(W<120)return;
+  el.setAttribute('width',W);el.setAttribute('height',h);el.innerHTML=fn(W);
+}
+var LAB=54, ROW=30, TOP=20;
+function drawPix(id,x,drag){
+  put(id,TOP+3*ROW+2,function(W){
+    var cw=(W-LAB-2)/5,o=txt(LAB,14,'← left',{c:'#555'})+txt(W-2,14,'right →',{c:'#555',a:'end'});
+    for(var r=0;r<3;r++){
+      o+=txt(0,TOP+r*ROW+20,'frame '+(r+1));
+      for(var c=0;c<5;c++){
+        var v=x[r*5+c],g=Math.round(35+v*215);
+        o+=rect(LAB+c*cw,TOP+r*ROW,cw-2,ROW-2,'rgb('+g+','+g+','+g+')','rx="4"');
+        o+=txt(LAB+c*cw+cw/2-1,TOP+r*ROW+19,f(v),{a:'middle',c:v>.45?INK:'#fff'});
+      }
+      if(drag){
+        var cx=LAB+(pos[r]+.5)*cw-1,cy=TOP+r*ROW+14;
+        o+='<ellipse cx="'+cx+'" cy="'+cy+'" rx="'+Math.min(20,cw/2)+'" ry="13" fill="none" stroke="#141414" stroke-width="5"/><ellipse cx="'+cx+'" cy="'+cy+'" rx="'+Math.min(20,cw/2)+'" ry="13" fill="none" stroke="'+YEL+'" stroke-width="3"/>';
+      }
     }
-    const klLoss = (divergence * 3.2).toFixed(3);
-
-    teacherSvg.innerHTML = renderBarChart(teacherProbs, '#ffe600', '#b3a000');
-    studentSvg.innerHTML = renderBarChart(normStudent, '#2f5bd3', '#1a357d');
-    lossSvg.innerHTML = renderLossChart(teacherProbs, normStudent, klLoss);
-
-    if (noise < 0.2) {
-      readoutText.textContent = `At very low noise (${noise.toFixed(2)}), the student's raw input is nearly as clear as the teacher's privileged view, resulting in minimal divergence (Loss: ${klLoss}).`;
-    } else if (noise < 0.6) {
-      readoutText.textContent = `With moderate noise (${noise.toFixed(2)}), the student's output distorts; self-distillation penalizes this divergence (Loss: ${klLoss}), forcing the student to bootstrap from the teacher's sharper insight.`;
-    } else {
-      readoutText.textContent = `At high noise (${noise.toFixed(2)}), the raw input heavily degrades the student's view, creating a large distribution gap (Loss: ${klLoss}) that requires strong self-distillation pressure to bridge.`;
+    return o;
+  });
+}
+function wColor(v){
+  var a=Math.min(1,Math.abs(v)/.6),t=v>0?[120,155,240]:[190,184,172];
+  return 'rgb('+t.map(function(k){return Math.round(250+(k-250)*a);}).join(',')+')';
+}
+function drawW(id,ws,useP,useW,mark){
+  put(id,TOP+3*ROW+54,function(W){
+    var cw=(W-LAB-2)/5,o=txt(0,14,'pixel weights',{c:'#555'}),y=TOP+3*ROW+5;
+    o+='<g opacity="'+(useP?1:.45)+'">';
+    for(var i=0;i<15;i++){
+      var r=Math.floor(i/5),c=i%5,ch=mark&&Math.abs(ws[i]-W0[i])>.03;
+      o+=rect(LAB+c*cw+1,TOP+r*ROW+1,cw-4,ROW-4,wColor(ws[i]),'rx="4" stroke="'+(ch?YEL:'#ddd')+'" stroke-width="'+(ch?3:1)+'"');
+      o+=txt(LAB+c*cw+cw/2-1,TOP+r*ROW+19,f(ws[i]),{a:'middle'});
+      if(!c)o+=txt(0,TOP+r*ROW+20,'frame '+(r+1));
     }
-  }
-
-  function renderBarChart(probs, color, borderCol) {
-    let svg = '';
-    const maxH = 60;
-    const labels = ['Class A', 'Class B', 'Class C'];
-    
-    svg += `<line x1="15" y1="85" x2="185" y2="85" stroke="#ccc" stroke-width="1.5" />`;
-
-    probs.forEach((p, i) => {
-      const x = 25 + i * 55;
-      const h = p * maxH * 1.1;
-      const y = 85 - h;
-      
-      svg += `<rect x="${x}" y="${y}" width="36" height="${h}" fill="${color}" stroke="${borderCol}" stroke-width="1" rx="3"/>`;
-      svg += `<text x="${x + 18}" y="${y - 6}" font-size="13" font-weight="600" text-anchor="middle" fill="#141414">${p.toFixed(2)}</text>`;
-      svg += `<text x="${x + 18}" y="100" font-size="13" font-weight="500" text-anchor="middle" fill="#333">${labels[i]}</text>`;
+    o+='</g><g opacity="'+(useW?1:.45)+'">'+rect(LAB+1,y,48,24,wColor(.6),'rx="4" stroke="#ddd"')+txt(LAB+25,y+17,f(WORDW),{a:'middle'})+txt(0,y+17,'word')+txt(LAB+56,y+17,'caption weight',{c:'#555'})+'</g>';
+    o+=rect(0,y+31,12,12,wColor(.6))+txt(17,y+42,'to “right”',{c:'#555'})+rect(92,y+31,12,12,wColor(-.6))+txt(109,y+42,'to “left”',{c:'#555'});
+    return o;
+  });
+}
+function drawPred(id,p,shown,color,target){
+  put(id,target===null?76:98,function(W){
+    var x0=42,bw=W-x0-46,o='';
+    [['right',p,shown],['left',1-p,1-shown]].forEach(function(k,i){
+      var y=6+i*36;
+      o+=txt(0,y+18,k[0],{z:14})+rect(x0,y,bw,26,'#eeeeeb','rx="6"')+rect(x0,y,bw*k[2],26,color,'rx="6"')+txt(W,y+18,f(k[1]),{z:15,b:1,a:'end'});
+      if(target!==null){
+        var tx=x0+bw*(i?1-target:target),sx=x0+bw*k[2],d=tx>sx?1:-1;
+        if(Math.abs(tx-sx)>12)o+=line(sx,y+13,tx-d*7,y+13,RED,3)+'<path d="M'+tx+' '+(y+13)+'l'+(-9*d)+' -6v12z" fill="'+RED+'"/>';
+        o+=line(tx,y-3,tx,y+29,INK,6)+line(tx,y-2,tx,y+28,YEL,3);
+      }
     });
+    if(target!==null)o+=line(x0+4,80,x0+4,94,INK,6)+line(x0+4,81,x0+4,93,YEL,3)+txt(x0+14,92,'teacher')+line(x0+76,87,x0+94,87,RED,3)+txt(x0+100,92,'gap');
+    return o;
+  });
+}
+function drawGap(c){
+  put('gap',164,function(W){
+    var s=function(p,q,v){return f(p)+' × ln('+f(p)+' / '+f(q)+') = '+sg(v,3);};
+    var bw=Math.min(W,520),o=txt(0,15,'teacher × ln(teacher / student)',{c:'#555'});
+    o+=txt(0,42,'right',{b:1})+txt(40,42,s(c.t,c.s,c.a),{z:14});
+    o+=txt(0,66,'left',{b:1})+txt(40,66,s(1-c.t,1-c.s,c.b),{z:14});
+    o+=line(0,78,bw,78,'#ccc')+txt(0,102,'Total gap = '+f(c.kl,3),{z:17,b:1});
+    o+=rect(0,113,bw,18,'#eeeeeb','rx="6"')+rect(0,113,bw*Math.min(1,c.kl),18,RED,'rx="6"');
+    o+=txt(0,150,'0: they agree',{c:'#555'})+txt(bw,150,'1 or more',{c:'#555',a:'end'});
+    return o;
+  });
+}
+var CH={l:34,r:10,t:10,h:178,b:38,max:20,min:0};
+function drawChart(){
+  put('chart',CH.h,function(W){
+    var h=CH.h-CH.t-CH.b,lo=hist[0].n,hi=Math.max(lo+20,step);
+    CH.min=lo;CH.max=hi;
+    var X=function(n){return CH.l+(n-lo)/(hi-lo)*(W-CH.l-CH.r);},Y=function(p){return CH.t+(1-p)*h;},o='';
+    [0,.5,1].forEach(function(p){o+=line(CH.l,Y(p),W-CH.r,Y(p),'#ddd')+txt(CH.l-6,Y(p)+4,p,{a:'end',c:'#555'});});
+    o+=txt(CH.l,CH.t+h+17,lo,{c:'#555'})+txt(W-CH.r,CH.t+h+17,hi,{a:'end',c:'#555'})+txt((CH.l+W)/2,CH.t+h+32,'training step',{a:'middle',c:'#555'});
+    var draw=function(k,c,sw){
+      var e=hist[hist.length-1];
+      return '<polyline fill="none" stroke="'+c+'" stroke-width="'+sw+'" stroke-linejoin="round" points="'+hist.map(function(q){return X(q.n)+','+Y(q[k]);}).join(' ')+'"/><circle cx="'+X(e.n)+'" cy="'+Y(e[k])+'" r="'+(sw+2)+'" fill="'+c+'"/>';
+    };
+    o+=line(CH.l,Y(hist[hist.length-1].t),W-CH.r,Y(hist[hist.length-1].t),YEL,2,'stroke-dasharray="5 4"')+draw('t',YEL,6);
+    if(mode==='clean')o+=draw('b',RED,2.5);
+    o+=draw('s',mode==='clean'?BLUE:RED,3);
+    if(hoverStep!==null)o+=line(X(hoverStep),CH.t,X(hoverStep),CH.t+h,'#888');
+    return o;
+  });
+}
+function arrows(now){
+  var on=now<flowUntil||playing,ph=(now/700)%1;
+  [['ta1','in'],['ta2','out'],['sa1','in'],['sa2','out']].forEach(function(a){
+    var e=$(a[0]);
+    if(!e.firstChild)e.innerHTML='<svg width="30" height="20" aria-hidden="true"></svg><span>'+a[1]+'</span>';
+    e.firstChild.innerHTML=line(2,10,22,10,'#999',2)+'<path d="M29 10l-9-6v12z" fill="#999"/>'+(on?'<circle cx="'+(4+ph*22)+'" cy="10" r="4.5" fill="'+(a[0].charAt(0)==='t'?YEL:BLUE)+'" stroke="#141414"/>':'');
+  });
+}
 
-    return svg;
+var T=['Copy one model','Give each copy a different view','Each copy guesses the next word','Measure the gap','Pull the student toward the teacher','The whole loop, and why the view matters'];
+var C=[
+ 'Take one pretrained model and duplicate it. Compare the two grids: every weight is identical, so neither copy is bigger or smarter. We call one the teacher and freeze it. The other is the student, and it will learn.',
+ 'Both copies get the same clip, but in different forms. The teacher reads a clean caption, while the student gets raw pixels: three frames, each a strip of five brightness values. The view is the only difference between them.',
+ 'Each copy turns its view into probabilities for the next word. This model already reads text well but is poor at reading pixels. So the same weights give a good guess from the caption and a weak one from the video.',
+ 'KL divergence turns the disagreement into one number. Each word contributes one row, and the rows add up to the gap. Zero would mean the student already concludes what the teacher concludes.',
+ 'Press Play. Each step nudges the student\'s pixel weights so that its guess moves toward the teacher\'s, and bright pixels get the biggest nudges. The teacher stays frozen, and the student never sees the caption.',
+ 'Everything is live: drag the ball, blur the caption, train again. Then use the last panel to remove the teacher\'s clean view. That shows where the extra knowledge comes from.'];
+
+function liveText(c){
+  var win=c.t>=.5?'right':'left',tp=Math.max(c.t,1-c.t),sp=c.t>=.5?c.s:1-c.s;
+  if(stage===1)return 'Right now the two copies hold the same 16 weights. The largest difference between them is 0.00.';
+  if(stage===2)return 'The caption gives the teacher a direction signal of '+sg(wordSignal())+' (+1 is right, −1 is left). The student has to work from 15 brightness values.';
+  var teacher=Math.abs(c.t-.5)<.03?'The teacher is unsure, at '+f(c.t)+' for “right”':'The teacher gives “'+win+'” '+f(tp);
+  if(stage===3)return teacher+'. The student, with the same weights but only pixels, gives “'+win+'” '+f(sp)+'.';
+  if(stage===4)return teacher+' and the student gives it '+f(sp)+'. The gap is '+f(c.kl,3)+'.';
+  if(mode==='raw'&&Math.abs(c.t-c.s)<.0005)return 'After '+step+' steps: same weights and same view, so both say “right” '+f(c.s)+'. The gap is 0.000, so there is nothing to learn from.';
+  if(Math.abs(c.t-c.s)<.01)return 'After '+step+' steps the student gives “'+win+'” '+f(sp)+' from pixels alone, matching the teacher\'s '+f(tp)+'. '+(tp<.6?'A vague teacher passes on its doubt.':'It no longer needs the caption for this clip.');
+  return 'Step '+step+': '+teacher.charAt(0).toLowerCase()+teacher.slice(1)+' and the student gives it '+f(sp)+'. The gap is '+f(c.kl,3)+(playing?', and training is closing it.':'. Press Play or One step to train.');
+}
+function captionText(){
+  var d=pos[2]-pos[0];
+  if(Math.abs(d)<.15)return '“A ball stays in place.”';
+  if(clarity<.25)return '“A ball moves somehow.”';
+  return '“A ball '+(Math.abs(d)<1.2?'drifts slightly':'rolls')+(clarity<.7?', maybe ':' ')+(d>0?'rightward':'leftward')+'.”';
+}
+function render(){
+  var c=calc(),raw=mode==='raw';
+  $('tSees').textContent=raw?'the same raw video':'a clean caption';
+  $('capBox').classList.toggle('hide',raw);$('rawBox').classList.toggle('hide',!raw);
+  $('caption').textContent=captionText();
+  $('clarV').textContent=Math.round(clarity*100)+'%';
+  $('word').textContent='Direction signal: '+sg(wordSignal())+' (+1 right, −1 left)';
+  if(raw)drawPix('tpix',c.x,false);
+  drawPix('pix',c.x,true);
+  drawW('tw',W0,stage<2||raw,stage<2||!raw,false);
+  drawW('sw',w,true,stage<2,true);
+  var moved=w.some(function(v,i){return Math.abs(v-W0[i])>.0005;});
+  $('sState').textContent=moved?'learning':'same weights';
+  $('wNote').textContent=moved?'Yellow outline: changed by more than 0.03.':'';
+  drawPred('tp',c.t,disp.t,YEL,null);
+  drawPred('sp',c.s,disp.s,'#8fa9ee',stage>=4?c.t:null);
+  $('tScore').textContent=(raw?'Pixels × weights add up to ':'Signal × caption weight = ')+f(c.ts)+', then softmax.';
+  $('sScore').textContent='Pixels × weights add up to '+f(c.ss)+', then softmax.';
+  if(stage>=4)drawGap(c);
+  if(stage>=5){
+    drawChart();
+    var h=null;hist.forEach(function(e){if(e.n===hoverStep)h=e;});
+    $('cRead').textContent=h?'Step '+h.n+': teacher '+f(h.t)+', student '+f(h.s):'Step '+step+': teacher '+f(c.t)+', student '+f(c.s);
+    $('noKey').classList.toggle('hide',raw);
+    $('stuKey').style.background=raw?RED:BLUE;
   }
+  $('play').textContent=playing?'Pause':'Play';
+  $('spV').textContent=speed;
+  $('mClean').className=raw?'':'on';$('mRaw').className=raw?'on':'';
+  $('mClean').setAttribute('aria-pressed',!raw);$('mRaw').setAttribute('aria-pressed',raw);
+  $('live').textContent=liveText(c);
+}
+function readDefault(){$('read').textContent='Drag a ball. 0 is dark, 1 is bright.';}
+function setStage(n){
+  stage=Math.max(1,Math.min(6,n));playing=false;
+  if(stage<6&&mode!=='clean')mode='clean',resetStudent();
+  if(stage<5)resetStudent();
+  $('title').textContent=T[stage-1];$('cap').textContent=C[stage-1];$('ind').textContent='Step '+stage+' of 6';
+  $('back').disabled=stage===1;$('next').disabled=stage===6;
+  [['tView',2],['sView',2],['ta1',2],['sa1',2],['tPred',3],['sPred',3],['ta2',3],['sa2',3]].forEach(function(a){$(a[0]).classList.toggle('off',stage<a[1]);});
+  [['gapC',4],['trainC',5],['cmpC',6]].forEach(function(a){$(a[0]).classList.toggle('hide',stage<a[1]);});
+  var hot={1:['tModel','sModel'],2:['tView','sView'],3:['tPred','sPred'],4:['gapC'],5:['sModel','trainC'],6:['cmpC']}[stage];
+  ['tModel','sModel','tView','sView','tPred','sPred','gapC','trainC','cmpC'].forEach(function(i){$(i).classList.toggle('hot',hot.indexOf(i)>=0);});
+  if(stage===3){disp.t=.5;disp.s=.5;}
+  flow();
+}
 
-  function renderLossChart(tProbs, sProbs, lossVal) {
-    let svg = '';
-    
-    svg += `<text x="15" y="20" font-size="13" font-weight="600" fill="#141414">Minimizing divergence between Teacher and Student outputs</text>`;
-    
-    const startX = 30;
-    const width = 360;
-    
-    svg += `<line x1="${startX}" y1="75" x2="${startX + width}" y2="75" stroke="#ccc" stroke-width="1.5"/>`;
-    
-    tProbs.forEach((tp, i) => {
-      const sp = sProbs[i];
-      const cx = startX + 60 + i * 120;
-      
-      svg += `<circle cx="${cx - 14}" cy="75" r="${tp * 30}" fill="#ffe600" stroke="#b3a000" stroke-width="1.5" opacity="0.9"/>`;
-      svg += `<circle cx="${cx + 14}" cy="75" r="${sp * 30}" fill="#2f5bd3" stroke="#1a357d" stroke-width="1.5" opacity="0.7"/>`;
-      
-      svg += `<text x="${cx}" y="45" font-size="13" font-weight="700" text-anchor="middle" fill="#141414">Class ${['A','B','C'][i]}</text>`;
-      svg += `<text x="${cx}" y="95" font-size="12" font-weight="500" text-anchor="middle" fill="#444">T:${tp.toFixed(2)} | S:${sp.toFixed(2)}</text>`;
-    });
+$('back').onclick=function(){setStage(stage-1);};
+$('next').onclick=function(){setStage(stage+1);};
+$('play').onclick=function(){setPlay(!playing);};
+$('step').onclick=function(){playing=false;train();};
+$('reset').onclick=function(){playing=false;resetStudent();};
+$('flip').onclick=function(){pos=pos.map(function(p){return 4-p;});inputChanged();};
+$('clar').oninput=function(){clarity=this.value/100;inputChanged();};
+$('speed').oninput=function(){speed=+this.value;dirty=true;};
+$('mClean').onclick=function(){playing=false;setMode('clean');};
+$('mRaw').onclick=function(){playing=false;setMode('raw');};
+Array.prototype.forEach.call($('quiz').children,function(b){
+  b.onclick=function(){
+    Array.prototype.forEach.call($('quiz').children,function(k){k.className=k===b?'on':'';});
+    setMode('raw');setPlay(true);
+    $('feedback').textContent=(b.dataset.a==='1'?'Correct. ':'Not this time: nothing changes. ')+'Identical weights and identical input give identical guesses, so the gap is zero and no weight moves. Choose “Clean caption” and press Play to see the difference.';
+  };
+});
 
-    svg += `<rect x="295" y="10" width="110" height="28" rx="4" fill="#2f5bd3" />`;
-    svg += `<text x="350" y="29" font-size="13" font-weight="bold" fill="#ffffff" text-anchor="middle">Loss: ${lossVal}</text>`;
+var px=$('pix');
+function where(e){
+  var r=px.getBoundingClientRect(),cw=(r.width-LAB-2)/5;
+  return {row:Math.max(0,Math.min(2,Math.floor((e.clientY-r.top-TOP)/ROW))),p:Math.max(0,Math.min(4,(e.clientX-r.left-LAB)/cw-.5))};
+}
+function readAt(q,row){
+  var i=row*5+Math.round(q.p),x=pixels();
+  $('read').textContent='Frame '+(row+1)+', pixel '+(i%5+1)+': '+f(x[i])+' × weight '+f(w[i])+' = '+f(x[i]*w[i]);
+}
+px.addEventListener('pointerdown',function(e){
+  var q=where(e);active=q.row;pos[active]=q.p;
+  try{px.setPointerCapture(e.pointerId);}catch(err){}
+  inputChanged();readAt(q,active);
+});
+px.addEventListener('pointermove',function(e){
+  var q=where(e);
+  if(active>=0){pos[active]=q.p;inputChanged();}
+  readAt(q,active>=0?active:q.row);
+});
+['pointerup','pointercancel','lostpointercapture'].forEach(function(n){px.addEventListener(n,function(){active=-1;});});
+px.addEventListener('pointerleave',function(){if(active<0)readDefault();});
+var ch=$('chart');
+function chartHover(e){
+  var r=ch.getBoundingClientRect(),n=Math.round(CH.min+(e.clientX-r.left-CH.l)/(r.width-CH.l-CH.r)*(CH.max-CH.min));
+  hoverStep=Math.max(CH.min,Math.min(step,n));dirty=true;
+}
+ch.addEventListener('pointermove',chartHover);
+ch.addEventListener('pointerdown',chartHover);
+ch.addEventListener('pointerleave',function(){hoverStep=null;dirty=true;});
+window.addEventListener('resize',function(){dirty=true;});
 
-    return svg;
+var wasFlow=true;
+function loop(now){
+  if(playing&&now-lastStep>=1000/speed){
+    lastStep=now;train();runSteps++;
+    var g=calc();
+    if((runSteps>=12&&Math.abs(g.t-g.s)<.005)||runSteps>=300){playing=false;}
+    dirty=true;
   }
-
-  noiseSlider.addEventListener('input', update);
-  update();
+  var c=calc();
+  ['t','s'].forEach(function(k){
+    var d=c[k]-disp[k];
+    if(Math.abs(d)>.0008){disp[k]+=d*.16;dirty=true;}else disp[k]=c[k];
+  });
+  var fl=playing||now<flowUntil;
+  if(fl||wasFlow)arrows(now);
+  wasFlow=fl;
+  if(dirty){dirty=false;render();}
+  requestAnimationFrame(loop);
+}
+readDefault();record(false);setStage(1);render();
+requestAnimationFrame(loop);
 })();
 </script>
-
 <script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
 addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
 </html>

@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Streaming Video Memory</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;background:#ffffff;color:#141414;font-family:system-ui,sans-serif;font-size:15px;line-height:1.45}
+#app{max-width:1000px;margin:0 auto;padding:14px 12px 20px}
+h1{font-size:22px;line-height:1.2;margin:0 0 4px}
+p{margin:0}
+.try{color:#555;margin-bottom:10px}
+.panel{border:1px solid #dcdcdc;border-radius:12px;padding:12px 14px;margin:10px 0}
+.tour{background:#f7f7f7;border-color:#ececec}
+.tourtop{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px}
+.tourtop h2{font-size:17px;margin:0;flex:1 1 220px}
+.count{color:#555;font-size:14px}
+button{font:inherit;min-height:38px;padding:6px 14px;border:1px solid #bdbdbd;border-radius:9px;background:#fff;color:#141414;cursor:pointer}
+button:hover{border-color:#141414}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+button.main{background:#ffe600;border-color:#d1bd00;font-weight:600}
+button:disabled{opacity:.4;cursor:default}
+.phases{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.phases span{padding:3px 10px;border-radius:20px;background:#f0f0f0;color:#555;font-size:14px}
+.phases span.on{background:#ffe600;color:#141414;font-weight:600}
+canvas{display:block;width:100%}
+#cv{touch-action:pan-y;cursor:pointer}
+.row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.live{border-left:5px solid #ffe600;background:#fffdea;padding:10px 12px;border-radius:0 10px 10px 0;margin:10px 0;min-height:64px}
+.read{font-size:14px;color:#444;min-height:42px;margin-top:6px}
+.key{font-size:14px;color:#555;margin:4px 0 0}
+label{display:flex;flex-direction:column;font-size:14px;flex:1 1 190px;min-width:0}
+input[type=range]{width:100%;accent-color:#2f5bd3;height:28px;margin:0}
+.speed{flex:0 1 170px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.grid2.one{grid-template-columns:1fr}
+h3{font-size:15px;margin:0 0 6px}
+.pol{margin-bottom:8px}
+.pol b{font-weight:600;font-size:14px}
+.cells{display:grid;grid-template-columns:repeat(12,1fr);gap:2px;margin-top:2px}
+.cells i{font-style:normal;text-align:center;font-size:14px;line-height:24px;border-radius:4px}
+.ok{background:#2f5bd3;color:#fff}.hid{background:#e4e4e4;color:#444}.bad{background:#e4572e;color:#fff}
+.num{color:#555}
+[hidden]{display:none!important}
+@media(max-width:700px){.grid2{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div id="app">
+<h1>Streaming video memory: track forever, remember a little</h1>
+<p class="try">Try first: press Next to walk through one frame, then tap any square in the current frame to see where it looks in memory.</p>
+
+<div class="panel tour">
+  <div class="tourtop">
+    <h2 id="stTitle"></h2><span class="count" id="stCount"></span>
+    <button id="back">Back</button><button id="next" class="main">Next</button>
+  </div>
+  <p id="stText"></p>
+  <div id="quiz" hidden>
+    <p style="margin:10px 0 8px"><b>Your guess:</b> with the prompt unpinned, what happens when the ball comes back on frame 9?</p>
+    <div class="row">
+      <button data-a="0">It is found right away</button>
+      <button data-a="1">It is lost for good</button>
+      <button data-a="2">It is found one frame late</button>
+    </div>
+    <p id="quizOut" style="margin-top:10px"></p>
+    <button id="replay" style="margin-top:8px" hidden>Replay with the prompt pinned</button>
+  </div>
+</div>
+
+<div class="phases" id="phases"><span>1 Encode frame</span><span>2 Read memory</span><span>3 Predict mask</span><span>4 Store and evict</span></div>
+<canvas id="cv" role="img" aria-label="Video strip, current frame, memory bank cards and predicted mask"></canvas>
+<p class="read" id="read"></p>
+<p class="live" id="live"></p>
+
+<div class="row">
+  <button id="play" class="main">Play</button>
+  <button id="step">Step</button>
+  <button id="restart">Restart video</button>
+  <label class="speed"><span id="spL"></span><input id="speed" type="range" min="0.5" max="3" step="0.25" value="1"></label>
+</div>
+<p class="key">Key: yellow dots show where the selected token looks. Black boxes mark tokens stored as “ball”. The pointer is one small arrow summarising the ball's colour.</p>
+
+<div class="panel" id="settings" hidden>
+  <h3>Change the memory or the video</h3>
+  <div class="row">
+    <button id="pin"></button>
+    <label><span id="nL"></span><input id="n" type="range" min="0" max="4" step="1"></label>
+    <label><span id="bL"></span><input id="beta" type="range" min="2" max="24" step="1"></label>
+    <label><span id="hL"></span><input id="hue" type="range" min="0" max="359" step="1"></label>
+    <button id="reset">Reset all</button>
+  </div>
+</div>
+
+<div class="panel" id="compare" hidden>
+  <div class="grid2" id="cmpGrid">
+    <div>
+      <h3>Cards held in memory</h3>
+      <canvas id="chart" role="img" aria-label="Chart of cards held: keeping every frame grows, the bank stays flat"></canvas>
+      <p class="key">A 3-hour video at 30 frames per second has 324,000 frames. Keeping everything means 324,000 cards; this bank still holds <span id="bankMax"></span>.</p>
+    </div>
+    <div id="polBox">
+      <h3>Does the tracker keep the ball?</h3>
+      <div id="pol"></div>
+      <p class="key">✓ tracked &nbsp; – hidden, and reported as hidden &nbsp; ✗ wrong</p>
+    </div>
+  </div>
+</div>
+</div>
+
+<script>
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id);};
+var C=10,R=6,K=60,T=12,END=T*4-0.001;
+var PX=[0,1,1,2,2,3,5,5,5,7,8,8],PY=[3,3,2,2,3,3,3,3,3,3,3,2],PH=[0,22,44,66,88,110,110,110,110,8,20,32];
+var KIND={bg:'background',wall:'the wall',decoy:'the blue block',ball:'the ball'};
+var cfg,posO,hueO,sim=[],sel=null,g=0,playing=false,target=null,onDone=null,speed=1,stage=0,free=false,lastT=-1,raf=0,last=0,L=null;
+
+function defaults(){cfg={pin:true,n:2,beta:14};posO={};hueO={};}
+
+/* ---------- the tiny video ---------- */
+function ballAt(t){return posO[t]||{x:PX[t],y:PY[t]};}
+function hueAt(t){return hueO[t]!==undefined?hueO[t]:PH[t];}
+function noise(t,i){var s=Math.sin(t*127.1+i*311.7)*43758.5453;return ((s-Math.floor(s))-0.5)*10;}
+function build(t){
+  var b=ballAt(t),dx=t<6?7:8,kind=[],hue=[],vec=[];
+  for(var i=0;i<K;i++){
+    var x=i%C,y=Math.floor(i/C),k='bg',h=170;
+    if(x>=dx&&x<dx+2&&y<2){k='decoy';h=240;}
+    if(x>=b.x&&x<b.x+2&&y>=b.y&&y<b.y+2){k='ball';h=hueAt(t);}
+    if(x===5||x===6){k='wall';h=290;}
+    h=(h+noise(t,i)+360)%360;
+    kind.push(k);hue.push(h);vec.push([Math.cos(h*Math.PI/180),Math.sin(h*Math.PI/180)]);
+  }
+  return {kind:kind,hue:hue,vec:vec};
+}
+function colour(kind,h){
+  h=Math.round(h);
+  if(kind==='ball')return 'hsl('+h+',85%,55%)';
+  if(kind==='decoy')return 'hsl('+h+',70%,62%)';
+  if(kind==='wall')return 'hsl('+h+',22%,62%)';
+  return 'hsl('+h+',28%,88%)';
+}
+
+/* ---------- cross-attention: weight = softmax(beta * q.k), output = sum(weight * label) ---------- */
+function attend(q,bank,beta){
+  var s=[],m=-1e9,i,j,v;
+  for(j=0;j<bank.length;j++){
+    var c=bank[j],a=[];
+    for(i=0;i<K;i++){v=beta*(q[0]*c.vec[i][0]+q[1]*c.vec[i][1]);a.push(v);if(v>m)m=v;}
+    if(c.ptr){v=beta*(q[0]*c.ptr[0]+q[1]*c.ptr[1]);a.push(v);if(v>m)m=v;}
+    s.push(a);
+  }
+  var z=0;
+  s.forEach(function(a){for(var i=0;i<a.length;i++){a[i]=Math.exp(a[i]-m);z+=a[i];}});
+  var A=[],O=[],p=0,top=0;
+  s.forEach(function(a,j){
+    var sa=0,so=0;
+    for(var i=0;i<a.length;i++){
+      a[i]/=z;sa+=a[i];if(a[i]>top)top=a[i];
+      if(i===K||bank[j].label[i])so+=a[i];
+    }
+    A.push(sa);O.push(so);p+=so;
+  });
+  return {w:s,A:A,O:O,p:p,top:top};
+}
+function simulate(c){
+  var bank=[],out=[];
+  for(var t=0;t<T;t++){
+    var f=build(t),p=[],i;
+    for(i=0;i<K;i++)p.push(t===0?(f.kind[i]==='ball'?1:0):attend(f.vec[i],bank,c.beta).p);
+    var label=p.map(function(v){return v>=0.5?1:0;}),n=0,px=0,py=0,truth=0,inter=0;
+    for(i=0;i<K;i++){
+      if(label[i]){n++;px+=f.vec[i][0];py+=f.vec[i][1];}
+      if(f.kind[i]==='ball'){truth++;if(label[i])inter++;}
+    }
+    var card={t:t,kind:f.kind,hue:f.hue,vec:f.vec,label:label,n:n,ptr:n?[px/n,py/n]:null,pinned:t===0&&c.pin};
+    var before=bank,after=bank.concat([card]),ev=null;
+    if(after.filter(function(e){return !e.pinned;}).length>c.n){
+      for(i=0;i<after.length;i++)if(!after[i].pinned){ev=after[i];break;}
+      after=after.filter(function(e){return e!==ev;});
+    }
+    var st=truth===0?(n===0?'hid':'bad'):(inter/(truth+n-inter)>=0.5?'ok':'bad');
+    out.push({f:f,p:p,n:n,truth:truth,vis:Math.max.apply(null,p),card:card,before:before,after:after,ev:ev,status:st});
+    bank=after;
+  }
+  return out;
+}
+
+/* ---------- time ---------- */
+function curT(){return Math.min(T-1,Math.floor(g/4));}
+function curP(){return g-4*curT();}
+function phaseIdx(){return Math.max(0,Math.min(3,Math.ceil(curP()-0.005)-1));}
+function selIdx(){if(sel!==null)return sel;var b=ballAt(curT());return b.y*C+b.x;}
+function kick(){if(!raf){last=0;raf=requestAnimationFrame(loop);}}
+function loop(now){
+  raf=0;
+  if(!playing&&target===null)return;
+  var dt=last?Math.min(0.05,(now-last)/1000):0.016;last=now;
+  g+=dt*speed*0.95;
+  var lim=target===null?END:target;
+  if(g>=lim){
+    g=lim;playing=false;target=null;
+    var f=onDone;onDone=null;if(f)f();
+  }
+  render();
+  if(playing||target!==null)raf=requestAnimationFrame(loop);
+}
+function halt(){playing=false;target=null;onDone=null;}
+function runTo(from,to,done){halt();g=from;target=to;onDone=done||null;kick();render();}
+
+/* ---------- drawing helpers ---------- */
+var cv=$('cv'),x=cv.getContext('2d'),base=1;
+function ease(v){v=Math.max(0,Math.min(1,v));return v*v*(3-2*v);}
+function lerp(a,b,v){return a+(b-a)*v;}
+function fit(c,w,h){
+  var d=window.devicePixelRatio||1,W=Math.round(w*d),H=Math.round(h*d);
+  if(c.width!==W||c.height!==H){c.width=W;c.height=H;c.style.height=h+'px';}
+  var k=c.getContext('2d');k.setTransform(d,0,0,d,0,0);k.clearRect(0,0,w,h);return k;
+}
+function txt(k,s,px,py,size,col,weight,align){
+  k.font=(weight||400)+' '+size+'px system-ui,sans-serif';k.fillStyle=col||'#141414';
+  k.textAlign=align||'left';k.textBaseline='alphabetic';k.fillText(s,px,py);
+}
+function rr(k,a,b,w,h,r){
+  k.beginPath();k.moveTo(a+r,b);k.arcTo(a+w,b,a+w,b+h,r);k.arcTo(a+w,b+h,a,b+h,r);
+  k.arcTo(a,b+h,a,b,r);k.arcTo(a,b,a+w,b,r);k.closePath();
+}
+function layout(){
+  var W=cv.clientWidth||300,wide=W>=620,slots=(cfg.pin?1:0)+cfg.n,tw=W/T;
+  var th=Math.min(42,(tw-5)*0.6),top=24+th+22+12;
+  var cell=wide?Math.min(30,Math.floor(W*0.044)):Math.min(34,Math.floor((W-6)/10));
+  var gh=cell*R,o={W:W,wide:wide,slots:slots,tw:tw,th:th,cell:cell,gh:gh,gw:cell*C,cardH:72,pitch:80};
+  o.fx=3;o.fy=top+24;
+  if(wide){
+    o.my=o.fy+gh+42;o.bw=Math.min(400,W-o.gw-73);o.bx=W-o.bw-4;o.by=o.fy;
+    o.H=Math.max(o.my+gh+8,o.by+5*o.pitch+26);
+    o.ty=o.by+Math.max(1,slots)*o.pitch+14;
+  }else{
+    o.bx=28;o.bw=W-32;o.by=o.fy+gh+44;
+    o.ty=o.by+Math.max(1,slots)*o.pitch+14;
+    o.my=o.ty+42;o.H=o.my+gh+8;
+  }
+  o.mx=3;return o;
+}
+function slotY(i){return L.by+i*L.pitch;}
+
+var VIEW=[['strip','frame'],['strip','frame','bank'],['frame','bank','mask'],['strip','bank','mask','frame'],null,null];
+var FOCUS=['frame','bank','mask','bank',null,null];
+function vis(n){var v=VIEW[stage];return free||!v||v.indexOf(n)>=0?1:0.22;}
+function glow(n,a,b,w,h){
+  if(free||FOCUS[stage]!==n)return;
+  x.globalAlpha=1;x.strokeStyle='#ffe600';x.lineWidth=5;rr(x,a,b,w,h,8);x.stroke();
+}
+
+function drawStrip(t,p,S){
+  base=vis('strip');x.globalAlpha=base;
+  txt(x,'The video (underlined = kept in memory)',0,15,14,'#141414',600);
+  var bank=p>3.5?S.after:S.before;
+  for(var i=0;i<T;i++){
+    var a=i*L.tw+2,w=L.tw-5,y=24,inB=null;
+    bank.forEach(function(c){if(c.t===i)inB=c;});
+    if(i>t){
+      x.globalAlpha=base;x.fillStyle='#f1f1f1';x.fillRect(a,y,w,L.th);
+    }else{
+      x.globalAlpha=base*(i===t||inB?1:0.3);
+      var f=sim[i].f,cw=w/C,ch=L.th/R;
+      for(var k=0;k<K;k++){x.fillStyle=colour(f.kind[k],f.hue[k]);x.fillRect(a+(k%C)*cw,y+Math.floor(k/C)*ch,cw+0.4,ch+0.4);}
+    }
+    x.globalAlpha=base;
+    if(i===t){x.strokeStyle='#141414';x.lineWidth=2.5;x.strokeRect(a-0.5,y-0.5,w+1,L.th+1);}
+    txt(x,String(i),a+w/2,y+L.th+16,13,i>t?'#777':'#141414',i===t?700:400,'center');
+    if(inB){x.fillStyle=inB.pinned?'#e6cf00':'#2f5bd3';x.fillRect(a,y+L.th+20,w,4);}
+  }
+}
+function drawFrame(t,p,S){
+  base=vis('frame');
+  var e=ease(p*2),gap=2*ease(p*2-1),off=(1-e)*70,s=selIdx(),c=L.cell,i;
+  x.globalAlpha=base;
+  txt(x,'Current frame '+t+': 60 tokens',L.fx,L.fy-9,14,'#141414',600);
+  glow('frame',L.fx-1,L.fy-1,L.gw+2,L.gh+2);
+  x.save();x.beginPath();x.rect(0,L.fy-3,L.gw+L.fx+4,L.gh+6);x.clip();
+  x.globalAlpha=base*(0.15+0.85*e);
+  for(i=0;i<K;i++){
+    x.fillStyle=colour(S.f.kind[i],S.f.hue[i]);
+    x.fillRect(L.fx+off+(i%C)*c+gap/2,L.fy+Math.floor(i/C)*c+gap/2,c-gap+0.3*(gap?0:1),c-gap+0.3*(gap?0:1));
+  }
+  var b=ballAt(t);
+  x.setLineDash(S.truth===0?[5,4]:[]);x.strokeStyle='#141414';x.lineWidth=S.truth===0?2:1;
+  x.strokeRect(L.fx+off+b.x*c+1,L.fy+b.y*c+1,2*c-2,2*c-2);x.setLineDash([]);
+  if(p>=1){
+    var sx=L.fx+(s%C)*c,sy=L.fy+Math.floor(s/C)*c;
+    x.strokeStyle='#141414';x.lineWidth=5;x.strokeRect(sx+1,sy+1,c-2,c-2);
+    x.strokeStyle='#ffe600';x.lineWidth=2.5;x.strokeRect(sx+1,sy+1,c-2,c-2);
+  }
+  x.restore();
+}
+function drawCard(card,a,y,alpha,att,j,red){
+  var w=L.bw,h=L.cardH,i,m=8;
+  x.globalAlpha=alpha;
+  rr(x,a,y,w,h,9);x.fillStyle=red?'#fdeae5':card.pinned?'#fffbd1':'#f4f7ff';x.fill();
+  x.strokeStyle=red?'#e4572e':card.pinned?'#d1bd00':'#2f5bd3';x.lineWidth=1.5;x.stroke();
+  for(i=0;i<K;i++){
+    var cx=a+9+(i%C)*m,cy=y+12+Math.floor(i/C)*m;
+    x.fillStyle=colour(card.kind[i],card.hue[i]);x.fillRect(cx,cy,m,m);
+  }
+  x.strokeStyle='#141414';x.lineWidth=1.3;
+  for(i=0;i<K;i++)if(card.label[i])x.strokeRect(a+9+(i%C)*m+0.5,y+12+Math.floor(i/C)*m+0.5,m-1,m-1);
+  if(att){
+    for(i=0;i<K;i++){
+      var q=att.w[j][i]/att.top;
+      if(q>0.04){
+        x.beginPath();x.arc(a+13+(i%C)*m,y+16+Math.floor(i/C)*m,1+2.6*Math.sqrt(q),0,7);
+        x.fillStyle='#ffe600';x.fill();x.strokeStyle='#141414';x.lineWidth=0.8;x.stroke();
+      }
+    }
+  }
+  var tx=a+98;
+  txt(x,'Mem '+card.t+(card.pinned?' pinned':''),tx,y+22,14,'#141414',700);
+  if(red)txt(x,'discarded',tx,y+42,13,'#b93a15',600);
+  else if(att){
+    txt(x,'attention '+Math.round(att.A[j]*100)+'%',tx,y+42,13);
+    txt(x,'on ball '+att.O[j].toFixed(2),tx,y+60,13);
+  }else{
+    txt(x,card.n?card.n+' ball tokens':'no ball seen',tx,y+42,13,'#444');
+    txt(x,card.pinned?'the prompt':'recent frame',tx,y+60,13,'#444');
+  }
+  var ox=a+w-30,oy=y+27;
+  x.beginPath();x.arc(ox,oy,16,0,7);x.fillStyle='#fff';x.fill();x.strokeStyle='#bbb';x.lineWidth=1;x.stroke();
+  if(card.ptr){
+    var ux=card.ptr[0],uy=-card.ptr[1],ex=ox+ux*13,ey=oy+uy*13;
+    x.strokeStyle=x.fillStyle='#141414';x.lineWidth=2;x.beginPath();x.moveTo(ox,oy);x.lineTo(ex,ey);x.stroke();
+    x.beginPath();x.moveTo(ex+ux*3,ey+uy*3);x.lineTo(ex-ux*4-uy*4,ey-uy*4+ux*4);x.lineTo(ex-ux*4+uy*4,ey-uy*4-ux*4);x.fill();
+  }
+  txt(x,card.ptr?'pointer':'none',ox,y+61,13,'#444',400,'center');
+}
+function drawBank(t,p,S,att){
+  base=vis('bank');x.globalAlpha=base;
+  txt(x,'Memory bank: '+L.slots+(L.slots===1?' slot':' slots'),L.bx,L.by-9,14,'#141414',600);
+  for(var i=0;i<L.slots;i++){
+    x.globalAlpha=base;rr(x,L.bx,slotY(i),L.bw,L.cardH,9);x.setLineDash([5,5]);x.strokeStyle='#bdbdbd';x.lineWidth=1.3;x.stroke();x.setLineDash([]);
+    txt(x,i===0&&cfg.pin?'empty: pinned prompt slot':'empty: recent slot',L.bx+14,slotY(i)+42,13,'#666');
+  }
+  if(!L.slots)txt(x,'No slots: nothing is remembered',L.bx,L.by+30,14,'#b93a15',600);
+  var show=att&&p>1.4&&p<=3.05?att:null,e=ease((p-3)*1.25);
+  if(p<=3){
+    S.before.forEach(function(c,j){drawCard(c,L.bx,slotY(j),base,show,j,false);});
+  }else{
+    S.before.forEach(function(c,j){
+      if(c===S.ev){if(e<1)drawCard(c,L.bx+e*110,slotY(j),base*(1-e),null,j,true);return;}
+      drawCard(c,L.bx,lerp(slotY(j),slotY(S.after.indexOf(c)),e),base,null,j,false);
+    });
+    var k=S.after.indexOf(S.card);
+    if(k>=0)drawCard(S.card,lerp(L.wide?L.mx:L.bx,L.bx,e),lerp(L.my,slotY(k),e),base*(0.3+0.7*e),null,k,false);
+  }
+  var gone=null;
+  for(i=0;i<=t;i++)if(sim[i].ev&&(i<t||p>3.5))gone=sim[i].ev;
+  x.globalAlpha=base;
+  txt(x,gone?'Last discarded: Mem '+gone.t:'Nothing discarded yet',L.bx,L.ty,14,gone?'#b93a15':'#666',gone?600:400);
+  glow('bank',L.bx-2,L.by-2,L.bw+4,Math.max(1,L.slots)*L.pitch-4);
+}
+function beamPts(s,j){
+  var c=L.cell,ax=L.fx+(s%C+0.5)*c,ay=L.fy+(Math.floor(s/C)+0.5)*c,bx=L.bx,by=slotY(j)+L.cardH/2,pts=[],i,u,v;
+  if(L.wide){
+    var mx=(Math.max(ax,L.fx+L.gw)+bx)/2;
+    for(i=0;i<=40;i++){u=i/40;v=1-u;pts.push([v*v*v*ax+3*v*v*u*mx+3*v*u*u*mx+u*u*u*bx,v*v*v*ay+3*v*v*u*ay+3*v*u*u*by+u*u*u*by]);}
+  }else{
+    var gx=12,gy=L.fy+L.gh+12;
+    for(i=0;i<=16;i++){u=i/16;v=1-u;pts.push([v*v*ax+2*v*u*gx+u*u*gx,v*v*ay+2*v*u*(ay+gy)/2+u*u*gy]);}
+    for(i=1;i<=18;i++)pts.push([gx,lerp(gy,by,i/18)]);
+    for(i=1;i<=6;i++)pts.push([lerp(gx,bx,i/6),by]);
+  }
+  return pts;
+}
+function drawBeams(p,S,att){
+  if(!att||p<=1||p>=3.3)return;
+  var alpha=vis('bank')*(p>3?1-(p-3)/0.3:1),out=ease((p-1)*2),back=(p-1.5)*2,s=selIdx();
+  S.before.forEach(function(c,j){
+    var pts=beamPts(s,j),n=Math.max(2,Math.round(out*pts.length)),w=1.5+10*att.A[j];
+    [[w+2,'#8a7c00'],[w,'#ffe600']].forEach(function(q){
+      x.globalAlpha=alpha*0.9;x.lineWidth=q[0];x.strokeStyle=q[1];x.lineJoin='round';
+      x.beginPath();x.moveTo(pts[0][0],pts[0][1]);for(var i=1;i<n;i++)x.lineTo(pts[i][0],pts[i][1]);x.stroke();
+    });
+    if(back>0&&back<1){
+      var o=pts[Math.round((1-ease(back))*(pts.length-1))];
+      x.globalAlpha=alpha;x.beginPath();x.arc(o[0],o[1],4+5*Math.sqrt(att.O[j]),0,7);x.fillStyle='#2f5bd3';x.fill();
+      x.strokeStyle='#fff';x.lineWidth=2;x.stroke();
+    }
+  });
+  x.globalAlpha=1;
+}
+function short(v){return v>=0.995?'1':v<0.005?'0':v.toFixed(2).slice(1);}
+function drawMask(t,p,S){
+  base=vis('mask');x.globalAlpha=base;
+  txt(x,t===0?'Mask from the prompt (1 = ball)':'Predicted mask (0 = no, 1 = ball)',L.mx,L.my-9,14,'#141414',600);
+  var c=L.cell,rev=(p-2)*1.15*C,s=selIdx();
+  for(var i=0;i<K;i++){
+    var cx=L.mx+(i%C)*c,cy=L.my+Math.floor(i/C)*c,v=S.p[i],a=Math.max(0,Math.min(1,rev-(i%C)));
+    x.globalAlpha=base;x.fillStyle='#f6f6f6';x.fillRect(cx+1,cy+1,c-2,c-2);
+    if(a>0){
+      x.globalAlpha=base*a;
+      x.fillStyle='rgb(255,'+Math.round(lerp(255,230,v))+','+Math.round(lerp(255,0,v))+')';x.fillRect(cx+1,cy+1,c-2,c-2);
+      x.strokeStyle=v>=0.5?'#141414':'#dddddd';x.lineWidth=v>=0.5?1.5:1;x.strokeRect(cx+1.5,cy+1.5,c-3,c-3);
+      txt(x,short(v),cx+c/2,cy+c/2+5,13,v<0.005?'#777':'#141414',v>=0.5?700:400,'center');
+      if(i===s){x.strokeStyle='#2f5bd3';x.lineWidth=2.5;x.strokeRect(cx+1,cy+1,c-2,c-2);}
+    }
+  }
+  x.globalAlpha=1;
+  glow('mask',L.mx-1,L.my-1,L.gw+2,L.gh+2);
+}
+function drawChart(){
+  var c=$('chart'),w=c.clientWidth;if(!w)return;
+  var h=180,k=fit(c,w,h),t=curT(),l=30,r=w-12,b=h-36,tp=12;
+  var X=function(i){return lerp(l,r,i/(T-1));},Y=function(v){return lerp(b,tp,v/12);};
+  [0,4,8,12].forEach(function(v){
+    k.strokeStyle='#e6e6e6';k.lineWidth=1;k.beginPath();k.moveTo(l,Y(v));k.lineTo(r,Y(v));k.stroke();
+    txt(k,String(v),l-7,Y(v)+5,13,'#555',400,'right');
+  });
+  [0,3,6,9,11].forEach(function(i){txt(k,String(i),X(i),b+16,13,'#555',400,'center');});
+  txt(k,'frame number',(l+r)/2,h-4,13,'#555',400,'center');
+  function line(fn,col){
+    k.strokeStyle=col;k.lineWidth=3;k.beginPath();
+    for(var i=0;i<T;i++){if(i)k.lineTo(X(i),Y(fn(i)));else k.moveTo(X(i),Y(fn(i)));}
+    k.stroke();k.fillStyle=col;k.beginPath();k.arc(X(t),Y(fn(t)),6,0,7);k.fill();
+  }
+  line(function(i){return i+1;},'#e4572e');
+  line(function(i){return sim[i].after.length;},'#2f5bd3');
+  txt(k,'keep every frame: '+(t+1),l+8,tp+12,14,'#b93a15',600);
+  txt(k,'streaming bank: '+sim[t].after.length,r,Math.min(b-6,Y(sim[11].after.length)+(sim[11].after.length>2?19:-9)),14,'#2f5bd3',600,'right');
+}
+
+/* ---------- words ---------- */
+function names(b){return b.length?b.map(function(c){return 'Mem '+c.t;}).join(', '):'nothing';}
+function tokName(i){return 'column '+(i%C+1)+', row '+(Math.floor(i/C)+1);}
+function liveText(t,S,att){
+  var ph=phaseIdx(),s=selIdx();
+  if(ph===0)return 'Frame '+t+' arrives and becomes 60 tokens. Memory holds '+names(S.before)+'. No other frame is loaded.';
+  if(t===0){
+    if(ph===1)return 'Frame 0 has nothing to read: the memory bank is still empty.';
+    if(ph===2)return 'The user marks the ball, so '+S.n+' tokens get the label 1. This is the prompt that defines what to track.';
+    return S.after.length?'Frame 0 is stored as Mem 0'+(cfg.pin?' and pinned, so it can never be evicted.':', but it is not pinned, so it can be evicted later.'):'Mem 0 has no slot to go to, so even the prompt is forgotten.';
+  }
+  if(ph===1){
+    if(!S.before.length)return 'The memory bank is empty, so the tokens have nothing to compare themselves with.';
+    var b=0;att.A.forEach(function(v,j){if(v>att.A[b])b=j;});
+    return 'The token at '+tokName(s)+' ('+KIND[S.f.kind[s]]+') compares its colour with everything in memory. It looks most at Mem '+S.before[b].t+': '+Math.round(att.A[b]*100)+'% of its attention.';
+  }
+  if(ph===2){
+    if(!S.before.length)return 'With no memory, every mask value is 0. The tracker does not know what to look for.';
+    var sum=att.O.map(function(v){return v.toFixed(2);}).join(' + ');
+    var end=S.status==='ok'?S.n+' tokens pass 0.5, and the ball is tracked.':S.status==='hid'?'No token passes 0.5, so the ball is correctly reported as hidden.':S.truth?'The ball is in view, but the mask misses it: tracking has failed here.':'The ball is hidden, but some tokens are marked as ball by mistake.';
+    return 'Selected token: '+sum+' ≈ '+att.p.toFixed(2)+', adding the “on ball” attention from each card. Visibility score (highest mask value): '+S.vis.toFixed(2)+'. '+end;
+  }
+  if(S.ev===S.card)return 'There are no recent slots, so frame '+t+' is not stored. The bank holds '+names(S.after)+'.';
+  return 'Frame '+t+' is stored as Mem '+t+'. '+(S.ev?'The recent slots were full, so the oldest unpinned card, Mem '+S.ev.t+', is discarded. ':'There was a free slot, so nothing is discarded. ')+'The bank now holds '+names(S.after)+'.';
+}
+function set(id,s){var e=$(id);if(e.textContent!==s)e.textContent=s;}
+
+function render(){
+  var t=curT(),p=curP(),S=sim[t];
+  if(t!==lastT){sel=null;lastT=t;set('read','Tap or hover over a square to read its exact values. Drag the ball to move it.');}
+  L=layout();x=fit(cv,L.W,L.H);
+  var att=t>0&&S.before.length?attend(S.f.vec[selIdx()],S.before,cfg.beta):null;
+  drawStrip(t,p,S);drawFrame(t,p,S);drawMask(t,p,S);drawBank(t,p,S,att);drawBeams(p,S,att);
+  x.globalAlpha=1;
+  set('live',liveText(t,S,att));
+  var ph=phaseIdx(),sp=$('phases').children;
+  for(var i=0;i<4;i++)sp[i].className=i===ph?'on':'';
+  set('play',playing?'Pause':'Play');
+  $('hue').value=hueAt(t);set('hL','Ball hue in frame '+t+': '+hueAt(t)+'°');
+  if(!$('compare').hidden)drawChart();
+}
+function polRow(name,s){
+  return '<div class="pol"><b>'+name+'</b><div class="cells">'+s.map(function(o){
+    return '<i class="'+o.status+'">'+(o.status==='ok'?'✓':o.status==='hid'?'–':'✗')+'</i>';}).join('')+'</div></div>';
+}
+function refresh(){
+  sim=simulate(cfg);
+  $('n').value=cfg.n;$('beta').value=cfg.beta;
+  set('nL','Recent slots: '+cfg.n);set('bL','Attention sharpness: '+cfg.beta);
+  set('pin',cfg.pin?'Prompt is pinned: unpin it':'Prompt is not pinned: pin it');
+  var m=(cfg.pin?1:0)+cfg.n;set('bankMax','at most '+m);
+  var nums='<div class="cells num">';for(var i=0;i<T;i++)nums+='<i>'+i+'</i>';
+  $('pol').innerHTML='<span class="key">Frame number</span>'+nums+'</div>'+
+    polRow('Your settings now',sim)+
+    polRow('Recent only (2 slots, no pin)',simulate({pin:false,n:2,beta:cfg.beta}))+
+    polRow('Pinned prompt only (0 recent slots)',simulate({pin:true,n:0,beta:cfg.beta}));
+  render();
+}
+
+/* ---------- the tour ---------- */
+var ST=[
+ {h:'One frame at a time',c:'Loading a whole video at once fills the GPU memory. So the network opens just one frame and cuts it into tokens, here 60 squares, each described only by its colour direction. Our job is to follow the ball that the user marks in frame 0.',go:function(){runTo(0,1);}},
+ {h:'Ask the memory',c:'We jump to frame 3, where the bank already holds Mem 0, Mem 1 and Mem 2. Each token of the new frame is a query, and the stored tokens and pointers are the keys and values. Thicker beams mean more attention; tap another square to ask from there.',go:function(){runTo(13,14);}},
+ {h:'Turn the answers into a mask',c:'Each stored token has a label: ball or not ball. A new token adds up the attention that landed on “ball”, and that sum is its mask value. If no value is high, the ball is probably hidden, which is what the visibility score reports.',go:function(){runTo(14,15);}},
+ {h:'Store the new, drop the old',c:'Frame 3 and its mask become a new card, Mem 3. The recent slots are full, so the oldest unpinned card, Mem 1, leaves: first in, first out. Mem 0 stays because the user\'s prompt is pinned, and the bank stays the same size.',go:function(){runTo(15,15.999);}},
+ {h:'Predict: is the pin needed?',c:'The ball now hides behind the wall in frames 6, 7 and 8, but the bank has only 2 recent slots. Suppose we unpin Mem 0, so that it can be evicted like any other card.',go:function(){halt();g=23;render();}},
+ {h:'The whole system, live',c:'Recent cards follow the ball as its colour changes; the pinned card brings it back after it hides. Change the slots, unpin the prompt, or drag the ball, and every number is recomputed. The rows at the bottom show what breaks when either kind of memory is missing.',go:function(){halt();g=0;playing=true;kick();render();}}
+];
+function goStage(i){
+  stage=Math.max(0,Math.min(ST.length-1,i));free=false;halt();defaults();sel=null;lastT=-1;
+  set('stTitle',ST[stage].h);set('stText',ST[stage].c);set('stCount','Step '+(stage+1)+' of '+ST.length);
+  $('back').disabled=stage===0;$('next').disabled=stage===ST.length-1;
+  $('quiz').hidden=stage!==4;set('quizOut','');$('replay').hidden=true;
+  $('settings').hidden=stage!==5;
+  $('compare').hidden=!(stage===0||stage===3||stage===5);
+  $('polBox').hidden=stage!==5;$('cmpGrid').className=stage===5?'grid2':'grid2 one';
+  refresh();ST[stage].go();
+}
+$('back').onclick=function(){goStage(stage-1);};
+$('next').onclick=function(){goStage(stage+1);};
+
+Array.prototype.forEach.call(document.querySelectorAll('[data-a]'),function(b){
+  b.onclick=function(){
+    var right=b.getAttribute('data-a')==='1';
+    cfg.pin=false;refresh();$('replay').hidden=true;
+    set('quizOut','You picked “'+b.textContent+'”. Watch which cards are left when frame 9 arrives.');
+    runTo(24,39,function(){
+      set('quizOut',(right?'Correct. ':'Not quite: it is lost for good. ')+'The bank holds only '+names(sim[9].before)+', and neither contains the ball, so every mask value is 0. Each new card also says “no ball”, so it cannot recover.');
+      $('replay').hidden=false;
+    });
+  };
+});
+$('replay').onclick=function(){
+  cfg.pin=true;refresh();
+  set('quizOut','Same video, but now Mem 0 is pinned. Watch frame 9 again.');
+  runTo(24,39,function(){set('quizOut','Found again: Mem 0 still shows the ball, so frame 9 can match it, with a visibility score of '+sim[9].vis.toFixed(2)+'.');});
+};
+
+/* ---------- controls ---------- */
+$('play').onclick=function(){
+  if(playing){halt();render();return;}
+  halt();free=true;if(g>=END-0.01)g=0;playing=true;kick();render();
+};
+$('step').onclick=function(){
+  var a=g>=END-0.01?0:g;free=true;
+  var n=Math.floor(a+0.01)+1;runTo(a,n%4===0?n-0.001:n);
+};
+$('restart').onclick=function(){halt();free=true;g=0;playing=true;kick();render();};
+function spd(){speed=+$('speed').value;set('spL','Speed: '+speed+'×');}
+$('speed').oninput=spd;
+function edited(){if(!playing){halt();g=curT()*4+3;}free=true;refresh();}
+$('pin').onclick=function(){cfg.pin=!cfg.pin;edited();};
+$('n').oninput=function(){cfg.n=+this.value;edited();};
+$('beta').oninput=function(){cfg.beta=+this.value;edited();};
+$('hue').oninput=function(){hueO[curT()]=+this.value;edited();};
+$('reset').onclick=function(){defaults();sel=null;edited();};
+
+/* ---------- pointer: tap a token, drag the ball, hover to read ---------- */
+function at(e){var r=cv.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top];}
+function cellIn(m,ox,oy,c){
+  var a=Math.floor((m[0]-ox)/c),b=Math.floor((m[1]-oy)/c);
+  return a>=0&&a<C&&b>=0&&b<R?b*C+a:-1;
+}
+function onBall(i){var b=ballAt(curT()),a=i%C,r=Math.floor(i/C);return i>=0&&a>=b.x&&a<b.x+2&&r>=b.y&&r<b.y+2;}
+var drag=null;
+function readout(m){
+  var t=curT(),p=curP(),S=sim[t],i=cellIn(m,L.fx,L.fy,L.cell);
+  if(i>=0){
+    var v=S.f.vec[i];
+    set('read','Frame token at '+tokName(i)+': '+KIND[S.f.kind[i]]+', hue '+Math.round(S.f.hue[i])+'°, vector ('+v[0].toFixed(2)+', '+v[1].toFixed(2)+').');return;
+  }
+  i=cellIn(m,L.mx,L.my,L.cell);
+  if(i>=0&&p>=2.9){set('read','Mask value at '+tokName(i)+': '+S.p[i].toFixed(3)+(S.p[i]>=0.5?' (marked as ball).':' (not ball).'));return;}
+  if(p<=3.05&&t>0&&S.before.length){
+    var att=attend(S.f.vec[selIdx()],S.before,cfg.beta);
+    S.before.forEach(function(c,j){
+      var k=cellIn(m,L.bx+9,slotY(j)+12,8);
+      if(k>=0)set('read','Mem '+c.t+', token at '+tokName(k)+': stored as '+(c.label[k]?'ball (1)':'not ball (0)')+', receives '+(att.w[j][k]*100).toFixed(1)+'% of the selected token\'s attention.');
+    });
+  }
+}
+cv.addEventListener('touchstart',function(e){
+  if(!L||!e.touches.length)return;
+  if(onBall(cellIn(at(e.touches[0]),L.fx,L.fy,L.cell)))e.preventDefault();
+},{passive:false});
+cv.addEventListener('pointerdown',function(e){
+  if(!L)return;
+  var m=at(e),i=cellIn(m,L.fx,L.fy,L.cell),t=curT();
+  if(m[1]>=18&&m[1]<24+L.th+24){
+    var k=Math.max(0,Math.min(T-1,Math.floor(m[0]/L.tw)));
+    halt();free=true;g=k*4+3;render();return;
+  }
+  if(i<0){readout(m);return;}
+  halt();free=true;sel=i;g=t*4+3;
+  if(onBall(i)){
+    var b=ballAt(t);drag={dx:i%C-b.x,dy:Math.floor(i/C)-b.y};sel=null;
+    try{cv.setPointerCapture(e.pointerId);}catch(err){}
+  }
+  render();readout(m);
+});
+cv.addEventListener('pointermove',function(e){
+  if(!L)return;
+  var m=at(e);
+  if(drag){
+    var nx=Math.max(0,Math.min(C-2,Math.floor((m[0]-L.fx)/L.cell)-drag.dx)),ny=Math.max(0,Math.min(R-2,Math.floor((m[1]-L.fy)/L.cell)-drag.dy));
+    var b=ballAt(curT());
+    if(nx!==b.x||ny!==b.y){posO[curT()]={x:nx,y:ny};refresh();}
+  }
+  cv.style.cursor=drag?'grabbing':onBall(cellIn(m,L.fx,L.fy,L.cell))?'grab':'pointer';
+  readout(m);
+});
+function drop(){drag=null;}
+cv.addEventListener('pointerup',drop);cv.addEventListener('pointercancel',drop);
+window.addEventListener('resize',function(){render();});
+if(window.ResizeObserver){
+  var lw=0;new ResizeObserver(function(){var w=$('app').clientWidth;if(w!==lw){lw=w;requestAnimationFrame(render);}}).observe($('app'));
+}
+spd();goStage(0);
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

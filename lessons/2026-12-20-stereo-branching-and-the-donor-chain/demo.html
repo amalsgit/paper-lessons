@@ -1,313 +1,429 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Latent Hole Filling & Disocclusion</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      background: #ffffff;
-      color: #141414;
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      font-size: 15px;
-      line-height: 1.4;
-      padding: 12px;
-      display: flex;
-      justify-content: center;
-    }
-    .container {
-      width: 100%;
-      max-width: 760px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-    header h1 {
-      font-size: 17px;
-      font-weight: 700;
-      margin-bottom: 2px;
-    }
-    header p {
-      font-size: 14px;
-      color: #555555;
-    }
-    .controls {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-      background: #f7f7f9;
-      padding: 10px 14px;
-      border-radius: 8px;
-      border: 1px solid #e1e4e8;
-    }
-    @media (max-width: 600px) {
-      .controls { grid-template-columns: 1fr; }
-    }
-    .ctrl-group {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-    .label-row {
-      display: flex;
-      justify-content: space-between;
-      font-size: 13px;
-      font-weight: 600;
-    }
-    .val-readout {
-      color: #2f5bd3;
-      font-weight: 700;
-    }
-    input[type=range] {
-      width: 100%;
-      accent-color: #2f5bd3;
-      cursor: pointer;
-    }
-    canvas {
-      width: 100%;
-      height: 200px;
-      display: block;
-      background: #ffffff;
-      border: 1px solid #d0d7de;
-      border-radius: 8px;
-    }
-    .explanation {
-      min-height: 40px;
-      font-size: 14px;
-      padding: 8px 12px;
-      border-left: 4px solid #ffe600;
-      background: #fffdf0;
-      border-radius: 0 6px 6px 0;
-      display: flex;
-      align-items: center;
-    }
-    .legend {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 16px;
-      font-size: 13px;
-      margin-top: -4px;
-    }
-    .legend-item {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .swatch {
-      width: 14px;
-      height: 14px;
-      border-radius: 3px;
-      border: 1px solid #141414;
-    }
-    .sw-bg { background: #e6edfc; border-color: #2f5bd3; }
-    .sw-fg { background: #ffe600; }
-    .sw-hole { background: #fff1f0; border-color: #cf222e; border-style: dashed; }
-    .sw-guess { background: #d7e4ff; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Filling the holes a second eye reveals</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#141414;font:16px/1.45 system-ui,sans-serif}
+#root{max-width:1040px;margin:0 auto;padding:14px 12px}
+h1{font-size:22px;line-height:1.25;margin:0 0 4px}
+p{margin:0}
+.sub{font-size:15px;color:#444;margin-bottom:12px}
+.tour{background:#f5f5f3;border-radius:12px;padding:12px 14px;margin-bottom:10px}
+.bar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:6px}
+.bar strong{flex:1 1 190px;font-size:17px}
+#count{font-size:14px;color:#555}
+button{font:15px system-ui,sans-serif;color:#141414;background:#fff;border:1px solid #aaa;border-radius:8px;padding:7px 12px;min-height:38px;cursor:pointer}
+button:hover{border-color:#141414}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+button.key,button.on{background:#ffe600;border-color:#141414}
+button:disabled{opacity:.4;cursor:default}
+#caption{font-size:15px}
+.panels{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.panel{border:1px solid #ddd;border-radius:12px;padding:10px;min-width:0}
+.panel h2{font-size:15px;line-height:1.3;margin:0 0 4px}
+canvas{display:block;width:100%;touch-action:pan-y}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px;margin:8px 2px}
+.legend i{display:inline-block;width:16px;height:16px;border-radius:4px;vertical-align:-3px;margin-right:5px}
+.controls{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;margin:8px 2px}
+.controls label{font-size:15px;display:flex;flex-direction:column;flex:1 1 220px;max-width:340px}
+input[type=range]{width:100%;height:28px;accent-color:#2f5bd3;margin:0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#explain{border-left:5px solid #ffe600;padding:6px 12px;margin:10px 0;font-size:16px}
+#readout{font-size:14px;color:#555;min-height:21px;margin:4px 2px}
+.box{border:1px solid #ddd;border-radius:12px;padding:10px 12px;margin-top:10px}
+.box h2{font-size:15px;margin:0 0 6px}
+#chalOut{margin-top:8px;font-size:15px}
+table{border-collapse:collapse;font-size:14px;width:100%;margin-top:8px}
+th,td{text-align:left;padding:5px 6px;border-top:1px solid #ddd;vertical-align:top}
+.note{font-size:14px;color:#555;margin-top:6px}
+[hidden]{display:none!important}
+@media(max-width:599px){.panels{grid-template-columns:1fr}.controls label{max-width:none;flex-basis:100%}}
+</style>
 </head>
 <body>
-  <div class="container">
-    <header>
-      <h1>Latent Hole Filling & Disocclusion</h1>
-      <p>Horizontal parallax exposes hidden background cells ("holes") that require initial guesses.</p>
-    </header>
+<div id="root">
+<h1>Filling the holes a second eye reveals</h1>
+<p class="sub">Try first: drag the dark object in the right view sideways, and watch what opens up behind it.</p>
 
-    <div class="controls">
-      <div class="ctrl-group">
-        <div class="label-row">
-          <span>Horizontal Disparity (Shift Left)</span>
-          <span class="val-readout" id="dispVal">2 cells</span>
-        </div>
-        <input type="range" id="dispSlider" min="0" max="3" value="2" step="1">
-      </div>
-      <div class="ctrl-group">
-        <div class="label-row">
-          <span>StereoGraft Hole Filling Step</span>
-          <span class="val-readout" id="stepVal">2. Copy Rightward BG</span>
-        </div>
-        <input type="range" id="stepSlider" min="0" max="2" value="1" step="1">
-      </div>
-    </div>
+<div class="tour">
+  <div class="bar"><strong id="stTitle"></strong><span id="count"></span>
+    <span class="row"><button id="back">Back</button><button id="next" class="key">Next</button></span></div>
+  <p id="caption"></p>
+</div>
 
-    <canvas id="gridCanvas"></canvas>
+<div class="panels">
+  <div class="panel"><h2 id="tL"></h2><canvas id="cL" role="img" aria-label="Left panel grid"></canvas></div>
+  <div class="panel"><h2 id="tR"></h2><canvas id="cR" role="img" aria-label="Right view grid"></canvas></div>
+</div>
+<div class="legend">
+  <span><i style="background:#1f3f9f;border:3px solid #141414"></i>near object</span>
+  <span><i style="background:#b9c3df"></i>background (darker blue = higher value)</span>
+  <span><i style="background:#fff;border:3px solid #ffe600;box-shadow:0 0 0 1px #999"></i>hole</span>
+</div>
+<p id="readout">Point at or tap a cell for its exact value. Tapping a background cell also changes it.</p>
 
-    <div class="legend">
-      <div class="legend-item"><div class="swatch sw-bg"></div> Background Cell</div>
-      <div class="legend-item"><div class="swatch sw-fg"></div> Foreground Latent</div>
-      <div class="legend-item"><div class="swatch sw-hole"></div> Disoccluded Hole</div>
-      <div class="legend-item"><div class="swatch sw-guess"></div> Borrowed Guess + Noise</div>
-    </div>
-
-    <div class="explanation" id="readoutText"></div>
+<div class="controls">
+  <label><span id="dLab"></span><input id="d" type="range" min="0" max="3" step="1" value="2"></label>
+  <label id="sWrap"><span id="sLab"></span><input id="s" type="range" min="0.1" max="0.9" step="0.05" value="0.4"></label>
+  <label id="spWrap"><span id="spLab"></span><input id="sp" type="range" min="1" max="10" step="1" value="5"></label>
+  <div class="row">
+    <button id="replay">Replay the copy</button>
+    <button id="play" class="key">Play</button>
+    <button id="step">One step</button>
+    <button id="restart">Restart</button>
+    <button id="noise">New noise</button>
   </div>
+</div>
 
-  <script>
-  (function() {
-    const dispSlider = document.getElementById('dispSlider');
-    const stepSlider = document.getElementById('stepSlider');
-    const dispVal = document.getElementById('dispVal');
-    const stepVal = document.getElementById('stepVal');
-    const readoutText = document.getElementById('readoutText');
-    const canvas = document.getElementById('gridCanvas');
-    const ctx = canvas.getContext('2d');
+<p id="explain" aria-live="polite"></p>
 
-    const stepLabels = [
-      "0. Empty Holes (Raw Warping)",
-      "1. Copy Nearest Right BG",
-      "2. Add Scaled Gaussian Noise"
-    ];
+<div class="box" id="chal">
+  <h2>Predict: which first guess suits the hole best?</h2>
+  <div class="row"><button data-m="left">Copy the nearest cell on the left</button><button data-m="right">Copy the nearest background on the right</button><button data-m="zero">Just write 0</button></div>
+  <p id="chalOut"></p>
+</div>
 
-    const COLS = 10;
-    const ROWS = 3;
-    const FG_START = 4;
-    const FG_WIDTH = 3; // occupies cols 4, 5, 6 initially
+<div class="box" id="cmp">
+  <h2>What should the left panel do wrong?</h2>
+  <div class="row"><button data-w="zero">Leave holes at 0</button><button data-w="left">Copy the object instead</button><button data-w="nonoise">Copy, but add no noise</button></div>
+  <table><thead><tr><th>Finished hole cells</th><th>Without</th><th>With</th></tr></thead><tbody>
+  <tr><td>Gap between hole average and background average</td><td id="wA"></td><td id="rA"></td></tr>
+  <tr><td>Difference between neighbouring hole cells (<span id="ref"></span> in the real background)</td><td id="wV"></td><td id="rV"></td></tr></tbody></table>
+</div>
 
-    function draw() {
-      const d = parseInt(dispSlider.value, 10);
-      const stage = parseInt(stepSlider.value, 10);
+<div class="box" id="detail"><h2 id="tD"></h2><canvas id="cD" role="img" aria-label="Detail chart for the selected hole cell"></canvas><p class="note" id="note"></p></div>
+</div>
 
-      dispVal.textContent = d === 1 ? "1 cell" : d + " cells";
-      stepVal.textContent = stepLabels[stage];
+<script>
+(function(){
+"use strict";
+var $=function(i){return document.getElementById(i);};
+var ROWS=4,COLS=9,OC=3,OW=3,N=20,TEX=0.2;
+var YEL="#ffe600",BLUE="#2f5bd3",RED="#e4572e",INK="#141414";
+var bg=[[.1,.3,0,.2,.1,.3,.2,0,.1],[.7,.5,.8,0,0,0,.7,.9,.6],[-.8,-.6,-.9,0,0,0,-.7,-.9,-.6],[0,-.2,.1,-.1,0,-.2,-.1,.1,0]];
+var objV=[null,[1.6,1.7,1.5],[1.5,1.6,1.7],null];
+function covered(r,c){return (r===1||r===2)&&c>=OC&&c<OC+OW;}
+function gauss(){var u=1-Math.random(),v=Math.random();return Math.max(-2.5,Math.min(2.5,Math.sqrt(-2*Math.log(u))*Math.cos(6.2831853*v)));}
+var epsB=[],epsO=[null,[],[],null];
+function roll(){
+  epsB=[];
+  for(var r=0;r<ROWS;r++){epsB.push([]);for(var c=0;c<COLS;c++)epsB[r].push(gauss());}
+  epsO=[null,[gauss(),gauss(),gauss()],[gauss(),gauss(),gauss()],null];
+}
+roll();
+[.6,-.9,.5].forEach(function(v,i){epsB[1][OC+i]=v;});
+[-.7,.8,-.4].forEach(function(v,i){epsB[2][OC+i]=v;});
 
-      if (d === 0) {
-        readoutText.innerHTML = "<strong>Aligned View:</strong> Foreground and background align directly; no hidden areas are exposed.";
-      } else if (stage === 0) {
-        readoutText.innerHTML = `<strong>Disocclusion:</strong> Foreground shifted left by ${d} cells, leaving ${d * 2} vacant latent cells with no incoming data.`;
-      } else if (stage === 1) {
-        readoutText.innerHTML = `<strong>Principled Guess:</strong> StereoGraft borrows clean background predictions from Col 7 (nearest right valid neighbor).`;
-      } else {
-        readoutText.innerHTML = `<strong>Noise Mixing:</strong> The borrowed guess is injected with scaled Gaussian noise so diffusion can synthesize natural textures.`;
-      }
+var S={stage:1,d:2,dA:0,sig:.4,prog:0,play:false,speed:5,pick:null,without:"left",sel:{r:1,c:5},fly:1};
+var R,W,shown={};
 
-      const rect = canvas.getBoundingClientRect();
-      const dpr = window.devicePixelRatio || 1;
-      canvas.width = rect.width * dpr;
-      canvas.height = rect.height * dpr;
-      ctx.resetTransform();
-      ctx.scale(dpr, dpr);
-
-      const W = rect.width;
-      const H = rect.height;
-      const padX = 14;
-      const padY = 22;
-      const cellW = (W - 2 * padX) / COLS;
-      const cellH = (H - 2 * padY - 14) / ROWS;
-
-      ctx.clearRect(0, 0, W, H);
-
-      // Col header indices
-      ctx.fillStyle = "#888888";
-      ctx.font = "12px system-ui";
-      ctx.textAlign = "center";
-      for (let c = 0; c < COLS; c++) {
-        ctx.fillText(`Col ${c}`, padX + c * cellW + cellW / 2, padY - 6);
-      }
-
-      const fgNewStart = FG_START - d;
-      const fgNewEnd = fgNewStart + FG_WIDTH - 1;
-      const holeStart = fgNewEnd + 1;
-      const holeEnd = FG_START + FG_WIDTH - 1;
-
-      for (let r = 0; r < ROWS; r++) {
-        for (let c = 0; c < COLS; c++) {
-          const x = padX + c * cellW;
-          const y = padY + r * cellH;
-          const isFgRow = (r === 1 || r === 2);
-          const isFgCell = isFgRow && (c >= fgNewStart && c <= fgNewEnd);
-          const isHole = isFgRow && (d > 0) && (c >= holeStart && c <= holeEnd);
-
-          if (isFgCell) {
-            ctx.fillStyle = "#ffe600";
-            ctx.fillRect(x + 2, y + 2, cellW - 4, cellH - 4);
-            ctx.strokeStyle = "#141414";
-            ctx.lineWidth = 1.5;
-            ctx.strokeRect(x + 2, y + 2, cellW - 4, cellH - 4);
-
-            ctx.fillStyle = "#141414";
-            ctx.font = "bold 13px system-ui";
-            ctx.fillText("FG", x + cellW / 2, y + cellH / 2 + 5);
-          } else if (isHole) {
-            if (stage === 0) {
-              ctx.fillStyle = "#fff1f0";
-              ctx.fillRect(x + 2, y + 2, cellW - 4, cellH - 4);
-              ctx.strokeStyle = "#cf222e";
-              ctx.setLineDash([4, 3]);
-              ctx.lineWidth = 1.5;
-              ctx.strokeRect(x + 2, y + 2, cellW - 4, cellH - 4);
-              ctx.setLineDash([]);
-
-              ctx.fillStyle = "#cf222e";
-              ctx.font = "bold 12px system-ui";
-              ctx.fillText("HOLE", x + cellW / 2, y + cellH / 2 + 4);
-            } else {
-              ctx.fillStyle = "#d7e4ff";
-              ctx.fillRect(x + 2, y + 2, cellW - 4, cellH - 4);
-              ctx.strokeStyle = "#2f5bd3";
-              ctx.lineWidth = 1.5;
-              ctx.strokeRect(x + 2, y + 2, cellW - 4, cellH - 4);
-
-              if (stage === 2) {
-                // Draw pseudo-noise speckles
-                for (let i = 0; i < 18; i++) {
-                  const seed = (r * 11 + c * 37 + i * 17);
-                  const nx = x + 6 + (Math.sin(seed) * 0.5 + 0.5) * (cellW - 12);
-                  const ny = y + 6 + (Math.cos(seed) * 0.5 + 0.5) * (cellH - 12);
-                  ctx.fillStyle = i % 2 === 0 ? "#141414" : "#ffffff";
-                  ctx.beginPath();
-                  ctx.arc(nx, ny, 1.5, 0, Math.PI * 2);
-                  ctx.fill();
-                }
-              }
-
-              ctx.fillStyle = "#2f5bd3";
-              ctx.font = "bold 12px system-ui";
-              ctx.fillText(stage === 1 ? "Copied" : "Guess+σ", x + cellW / 2, y + cellH / 2 + 4);
-            }
-          } else {
-            // Standard Background
-            ctx.fillStyle = "#e6edfc";
-            ctx.fillRect(x + 2, y + 2, cellW - 4, cellH - 4);
-            ctx.strokeStyle = "#b8ccf7";
-            ctx.lineWidth = 1;
-            ctx.strokeRect(x + 2, y + 2, cellW - 4, cellH - 4);
-
-            ctx.fillStyle = "#2f5bd3";
-            ctx.font = "12px system-ui";
-            ctx.fillText(c === 7 && isFgRow && d > 0 ? "BG (Ref)" : "BG", x + cellW / 2, y + cellH / 2 + 4);
-          }
-        }
-      }
-
-      // Draw borrowing trajectory arrow when holes exist and stage >= 1
-      if (d > 0 && stage >= 1) {
-        const sourceX = padX + 7 * cellW + 6;
-        const targetX = padX + holeEnd * cellW - 2;
-        const arrowY = padY + 1.5 * cellH;
-
-        ctx.strokeStyle = "#2f5bd3";
-        ctx.fillStyle = "#2f5bd3";
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.moveTo(sourceX, arrowY);
-        ctx.lineTo(targetX, arrowY);
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.moveTo(targetX, arrowY);
-        ctx.lineTo(targetX + 6, arrowY - 4);
-        ctx.lineTo(targetX + 6, arrowY + 4);
-        ctx.closePath();
-        ctx.fill();
-      }
+function rowMean(r){var s=0,n=0;for(var c=0;c<COLS;c++)if(!covered(r,c)){s+=bg[r][c];n++;}return s/n;}
+// Toy denoiser: exact best clean prediction when clean cells ~ Normal(m, TEX^2)
+function denoise(x,sg,m){var a=1-sg,vr=a*a*TEX*TEX+sg*sg;return m+a*TEX*TEX/vr*(x-a*m);}
+function integrate(x,s0,pred){
+  var t=[x],h=s0/N;
+  for(var k=0;k<N;k++){var sg=s0-k*h,v=(x-pred(x,sg))/sg;x=x-h*v;t.push(x);}
+  return t;
+}
+function compute(mode){
+  var out={mode:mode,base:[],obj:[null,[],[],null]},s0=S.sig;
+  for(var r=0;r<ROWS;r++){out.base.push([]);for(var c=0;c<COLS;c++)(function(r,c){
+    var e=epsB[r][c];
+    if(covered(r,c)){
+      var g=mode==="left"?objV[r][OW-1]:mode==="zero"?0:bg[r][OC+OW];
+      var x=mode==="zero"?0:mode==="nonoise"?g:(1-s0)*g+s0*e,m=rowMean(r);
+      out.base[r].push({clean:g,eps:e,t:integrate(x,s0,function(x,sg){return denoise(x,sg,m);})});
+    }else{
+      var v=bg[r][c];
+      out.base[r].push({clean:v,eps:e,t:integrate((1-s0)*v+s0*e,s0,function(){return v;})});
     }
+  })(r,c);}
+  [1,2].forEach(function(r){objV[r].forEach(function(v,k){
+    out.obj[r].push({clean:v,t:integrate((1-s0)*v+s0*epsO[r][k],s0,function(){return v;})});
+  });});
+  return out;
+}
+function at(t){var k=Math.min(N-1,Math.floor(S.prog)),f=S.prog-k;return t[k]+(t[k+1]-t[k])*f;}
+function val(cell){return S.stage<4?cell.clean:S.stage===4?cell.t[0]:at(cell.t);}
+function isHole(r,c){return covered(r,c)&&c>=OC+OW-S.d;}
+function f1(v){var s=v.toFixed(1);return s==="-0.0"?"0.0":s;}
+function f2(v){var s=v.toFixed(2);return (s==="-0.00"?"0.00":s).replace("-","\u2212");}
 
-    dispSlider.addEventListener('input', draw);
-    stepSlider.addEventListener('input', draw);
-    window.addEventListener('resize', draw);
-    draw();
-  })();
-  </script>
+function recompute(){
+  R=compute(S.stage===2&&S.pick?S.pick:"right");
+  W=compute(S.without);
+  if(!isHole(S.sel.r,S.sel.c))S.sel={r:S.sel.r===2?2:1,c:OC+OW-1};
+}
+
+/* ---------- drawing ---------- */
+function setup(cv,h){
+  var w=Math.max(200,cv.clientWidth),q=window.devicePixelRatio||1;
+  cv.style.height=h+"px";
+  if(cv.width!==Math.round(w*q)||cv.height!==Math.round(h*q)){cv.width=Math.round(w*q);cv.height=Math.round(h*q);}
+  var g=cv.getContext("2d");g.setTransform(q,0,0,q,0,0);g.clearRect(0,0,w,h);return {g:g,w:w,h:h};
+}
+function txt(g,s,x,y,o){
+  o=o||{};g.font=(o.b?"600 ":"")+(o.z||13)+"px system-ui,sans-serif";g.textAlign=o.a||"left";g.textBaseline=o.v||"middle";
+  if(o.halo){g.strokeStyle="#fff";g.lineWidth=4;g.lineJoin="round";g.strokeText(s,x,y);}
+  g.fillStyle=o.c||INK;g.fillText(s,x,y);
+}
+function line(g,a,b,c,d,col,w,dash){g.strokeStyle=col;g.lineWidth=w||1;g.setLineDash(dash||[]);g.beginPath();g.moveTo(a,b);g.lineTo(c,d);g.stroke();g.setLineDash([]);}
+function shade(v){
+  var t=Math.max(0,Math.min(1,(v+1.8)/3.6));
+  function m(a,b){return Math.round(a+(b-a)*t);}
+  return {f:"rgb("+m(245,25)+","+m(247,55)+","+m(251,150)+")",t:t>.6?"#fff":INK};
+}
+function cellBox(g,x,y,w,h,v,q){
+  if(q){
+    g.fillStyle="#fff";g.fillRect(x,y,w,h);
+    txt(g,"?",x+w/2,y+h/2,{a:"center",z:16,b:1});
+  }else{
+    var s=shade(v);g.fillStyle=s.f;g.fillRect(x,y,w,h);
+    txt(g,f1(v),x+w/2,y+h/2,{a:"center",c:s.t});
+  }
+  g.strokeStyle="#fff";g.lineWidth=1;g.strokeRect(x+.5,y+.5,w-1,h-1);
+}
+function bird(g,ox,cw,H,right){
+  var ey=18,wy=H-32,D=wy-ey,b=2.5,xL=3.25,xR=5.75,d=S.dA;
+  var z=1/(1+d/b),oy=ey+D*z;
+  function p(w){return xL+(w-xL)*z;}
+  var X=function(u){return ox+u*cw;},e=right?xR:xL,sh=right?d:0;
+  g.fillStyle="#eeeeec";g.beginPath();g.moveTo(X(p(3)),oy);g.lineTo(X(p(6)),oy);g.lineTo(X(6-sh),wy);g.lineTo(X(3-sh),wy);g.fill();
+  g.fillStyle="#b9c3df";g.fillRect(ox,wy,cw*COLS,10);
+  g.fillStyle="#8b8b88";g.fillRect(X(3-sh),wy,cw*3,10);
+  if(right&&d>.02){g.fillStyle=YEL;g.fillRect(X(6-d),wy,cw*d,10);g.strokeStyle=INK;g.lineWidth=1;g.strokeRect(X(6-d),wy,cw*d,10);}
+  line(g,X(e),ey,X(3-sh),wy,BLUE,1.5);line(g,X(e),ey,X(6-sh),wy,BLUE,1.5);
+  g.fillStyle=INK;g.fillRect(X(p(3)),oy-5,X(p(6))-X(p(3)),8);
+  [[xL,!right,"left eye","right",-10],[xR,right,"right eye","left",10]].forEach(function(q){
+    g.beginPath();g.arc(X(q[0]),ey,6,0,7);g.fillStyle=q[1]?BLUE:"#ccc";g.fill();
+    txt(g,q[2],X(q[0])+q[4],ey,{a:q[3],c:q[1]?INK:"#666",b:q[1],halo:1});
+  });
+  txt(g,"object",X(p(3))-7,Math.min(oy-4,wy-14),{a:"right",halo:1});
+  if(right&&d>.4)txt(g,"newly visible",X(6)+5,wy-10,{b:1,halo:1});
+  txt(g,"background wall, seen from above",ox+cw*COLS/2,wy+21,{a:"center",c:"#555"});
+}
+function arrow(g,x1,x2,y,col){
+  var s=x2>x1?1:-1;line(g,x1,y,x2,y,col,2);
+  g.fillStyle=col;g.beginPath();g.moveTo(x2+s*3,y);g.lineTo(x2-s*6,y-4);g.lineTo(x2-s*6,y+4);g.fill();
+}
+function drawPanel(cv,right){
+  var six=S.stage===6,bh=six?4:140;
+  var cw0=Math.max(200,cv.clientWidth),cw=Math.min(48,Math.floor((cw0-4)/COLS)),ch=Math.min(36,cw);
+  var q=setup(cv,bh+ch*ROWS+22),g=q.g,ox=Math.round((q.w-cw*COLS)/2),oy=bh;
+  cv._g={ox:ox,oy:oy,cw:cw,ch:ch};
+  var warped=right||six,sh=warped?S.dA:0,key=right?"R":six?"W":"L",res=right?R:six?W:null,r,c,k;
+  if(!six)bird(g,ox,cw,bh,right);
+  var filled=warped&&(S.stage>=3||(S.stage===2&&S.pick)),flying=S.stage<4&&S.fly<1;
+  for(r=0;r<ROWS;r++)for(c=0;c<COLS;c++){
+    if(covered(r,c)&&!warped)continue;
+    cellBox(g,ox+c*cw,oy+r*ch,cw,ch,res?smooth(key+r+c,val(res.base[r][c])):bg[r][c],covered(r,c)&&(!filled||flying));
+  }
+  if(warped&&S.stage>=2)for(r=1;r<=2;r++)for(c=OC;c<OC+OW;c++)if(c>=OC+OW-S.d){
+    var col=six&&!right?RED:YEL;
+    g.strokeStyle=col===YEL?"#777":col;g.lineWidth=1;g.strokeRect(ox+c*cw+.5,oy+r*ch+.5,cw-1,ch-1);
+    g.strokeStyle=col;g.lineWidth=3;g.strokeRect(ox+c*cw+2.5,oy+r*ch+2.5,cw-5,ch-5);
+    if(S.stage>=4&&S.sel.r===r&&S.sel.c===c){g.strokeStyle=INK;g.lineWidth=2;g.setLineDash([4,3]);g.strokeRect(ox+c*cw+2,oy+r*ch+2,cw-4,ch-4);g.setLineDash([]);}
+  }
+  for(r=1;r<=2;r++)for(k=0;k<OW;k++)
+    cellBox(g,ox+(OC+k-sh)*cw,oy+r*ch,cw,ch,res?smooth(key+"o"+r+k,val(res.obj[r][k])):objV[r][k]);
+  g.strokeStyle=INK;g.lineWidth=3;g.strokeRect(ox+(OC-sh)*cw+1,oy+ch+1,OW*cw-2,2*ch-2);
+  if(right&&filled&&S.stage<4&&S.d>0&&R.mode!=="zero"){
+    var src=R.mode==="left"?OC+OW-1-S.d:OC+OW,far=R.mode==="left"?OC+OW-1:OC+OW-S.d,ac=R.mode==="left"?RED:INK;
+    var e=S.fly*S.fly*(3-2*S.fly);
+    for(r=1;r<=2;r++){
+      g.strokeStyle=R.mode==="left"?RED:BLUE;g.lineWidth=3;g.strokeRect(ox+src*cw+2,oy+r*ch+2,cw-4,ch-4);
+      if(flying)for(c=OC+OW-S.d;c<OC+OW;c++){
+        var x=ox+(src+(c-src)*e)*cw,v=R.base[r][c].clean;
+        cellBox(g,x+3,oy+r*ch+3,cw-6,ch-6,v);g.strokeStyle=ac;g.lineWidth=2;g.strokeRect(x+3,oy+r*ch+3,cw-6,ch-6);
+      }else arrow(g,ox+(src+.5)*cw,ox+(far+.5)*cw,oy+(r+1)*ch-6,ac);
+    }
+  }
+  for(c=0;c<COLS;c++)txt(g,String(c+1),ox+(c+.5)*cw,oy+ROWS*ch+12,{a:"center",c:"#666"});
+}
+var moving=false;
+function smooth(id,v){
+  var o=shown[id];
+  if(o===undefined||S.play||Math.abs(v-o)<.01){shown[id]=v;return v;}
+  moving=true;o+=(v-o)*.25;shown[id]=o;return o;
+}
+function drawMix(){
+  var q=setup($("cD"),178),g=q.g,c=R.base[S.sel.r][S.sel.c],s=S.sig,L=14,U=(q.w-2*L)/5,X=function(v){return L+(v+2.5)*U;};
+  var a=(1-s)*c.clean,b=s*c.eps;
+  line(g,X(0),0,X(0),154,"#aaa",1);
+  [["Kept guess: "+f2(1-s)+" \u00d7 "+f2(c.clean)+" = "+f2(a),0,a,BLUE],
+   ["Added noise: "+f2(s)+" \u00d7 "+f2(c.eps)+" = "+f2(b),a,a+b,"#8b8b88"],
+   ["Starting value: "+f2(a+b),0,a+b,YEL]].forEach(function(r,i){
+    var y=i*50;txt(g,r[0],L,y+11,{z:14,halo:1,b:i===2});
+    var x=Math.min(X(r[1]),X(r[2])),w=Math.max(2,Math.abs(X(r[2])-X(r[1])));
+    g.fillStyle=r[3];g.fillRect(x,y+23,w,18);g.strokeStyle=INK;g.lineWidth=1;g.strokeRect(x,y+23,w,18);
+  });
+  [-2,-1,0,1,2].forEach(function(v){txt(g,String(v).replace("-","\u2212"),X(v),166,{a:"center",c:"#555"});});
+}
+function drawTraj(){
+  var q=setup($("cD"),210),g=q.g,L=34,T=24,B=166,Rr=q.w-12,r=S.sel.r,m=rowMean(r),six=S.stage===6,ls=[];
+  if(six){ls.push([W.base[r][S.sel.c].t,RED,2.5]);}
+  else for(var c=OC+OW-S.d;c<OC+OW;c++)if(c!==S.sel.c)ls.push([R.base[r][c].t,BLUE,1.5]);
+  ls.push([R.base[r][S.sel.c].t,six?BLUE:YEL,3]);
+  var lo=m-.5,hi=m+.5;ls.forEach(function(l){l[0].forEach(function(v){lo=Math.min(lo,v);hi=Math.max(hi,v);});});
+  lo-=.1;hi+=.1;
+  var X=function(k){return L+(Rr-L)*k/N;},Y=function(v){return B-(v-lo)/(hi-lo)*(B-T);};
+  g.fillStyle="#ececea";g.fillRect(L,Y(m+TEX),Rr-L,Y(m-TEX)-Y(m+TEX));
+  for(var v=Math.ceil(lo*2)/2;v<=hi;v+=.5){line(g,L,Y(v),Rr,Y(v),"#ddd",1);txt(g,f1(v).replace("-","\u2212"),L-5,Y(v),{a:"right",c:"#555"});}
+  txt(g,"cell value",2,9,{c:"#555"});
+  if(S.d>0)ls.forEach(function(l){
+    function path(){g.beginPath();l[0].forEach(function(v,k){if(k)g.lineTo(X(k),Y(v));else g.moveTo(X(k),Y(v));});g.stroke();}
+    if(l[1]===YEL){g.strokeStyle=INK;g.lineWidth=5;path();}
+    g.strokeStyle=l[1];g.lineWidth=l[2];path();
+    g.beginPath();g.arc(X(S.prog),Y(at(l[0])),5,0,7);g.fillStyle=l[1];g.fill();g.strokeStyle=INK;g.lineWidth=1.5;g.stroke();
+  });
+  line(g,X(S.prog),T,X(S.prog),B,"#777",1,[4,3]);
+  txt(g,"noise level "+f2(S.sig),L,B+14,{c:"#555"});txt(g,"0 (clean)",Rr,B+14,{a:"right",c:"#555"});
+  txt(g,"sampling steps \u2192",(L+Rr)/2,B+34,{a:"center",c:"#555"});
+}
+
+/* ---------- words ---------- */
+var ST=[
+["Two eyes, one scene","The left view is known. We want the view from an eye further right. Because the object is nearer than the wall, it lands further left in the new view, while the distant wall stays put here."],
+["The shift uncovers holes","The right eye sees past the object\u2019s right edge to a strip of wall the left eye never saw. This is a disocclusion. No left-view cell lands there, so the grid has holes, marked in yellow."],
+["Borrow the background on the right","Each hole copies the clean prediction from the nearest valid background cell to its right. The hole is uncovered wall, so wall is the sensible guess. The cell on its left belongs to the object."],
+["Mix in the right amount of noise","Sampling is partway through, so the rest of the grid is still noisy. The guess is blended with bell-curve noise at the same noise level. Now the hole looks like what the model expects at this step."],
+["Let the sampler paint","The sampler follows its velocity field step by step, removing noise. The guess sets the general tone, and the noise gives each hole cell its own path. Copies of one value become varied texture."],
+["The whole mechanism, with and without","Both panels use the same scene and the same sampler. Only the way the holes were started differs. Break one ingredient on the left, then change the shift and noise level."]];
+var CH={left:"Not this one. The left neighbour is the object, so the object gets smeared across the wall (orange arrows).",
+right:"Yes. The hole is uncovered wall, and the nearest wall on that side is a close match.",
+zero:"Not this one. 0 ignores the scene, so it matches neither row\u2019s background."};
+var WN={zero:"holes left at 0",left:"object copied into holes",nonoise:"copy with no noise"};
+function cells(n){return n+(n===1?" cell":" cells");}
+function stats(res){
+  if(!S.d)return null;var a=0,v=0,n=0;
+  [1,2].forEach(function(r){var s=0;for(var c=OC+OW-S.d;c<OC+OW;c++){var x=res.base[r][c].t[N];s+=x;if(c>OC+OW-S.d){v+=Math.abs(x-res.base[r][c-1].t[N]);n++;}}a+=Math.abs(s/S.d-rowMean(r));});
+  return {a:a/2,v:n?v/n:null};
+}
+function explain(){
+  var d=S.d,c=R.base[S.sel.r][S.sel.c],nm="Row "+(S.sel.r+1)+", column "+(S.sel.c+1),sg=S.sig*(1-S.prog/N);
+  if(!d)return "With a shift of 0 the object covers the same wall in both views, so there are no holes. Increase the shift to open some.";
+  if(S.stage===1)return "The object moved "+cells(d)+" left and the wall moved 0. That uncovers "+cells(d)+" of wall on its right in each row it occupies.";
+  if(S.stage===2)return "A shift of "+d+" leaves "+cells(d)+" empty in each of 2 rows: "+2*d+" holes in total."+(S.pick?" They now show your chosen guess.":"");
+  if(S.stage===3)return "Row 2\u2019s holes copy "+f2(bg[1][6])+" and row 3\u2019s copy "+f2(bg[2][6])+", both from column 7. Tap a column 7 cell in one of those rows to change what is copied.";
+  if(S.stage===4)return nm+" keeps "+Math.round((1-S.sig)*100)+"% of its guess "+f2(c.clean)+" and adds "+f2(S.sig)+" \u00d7 noise "+f2(c.eps)+", so it starts at "+f2(c.t[0])+".";
+  if(S.stage===5)return nm+" is at "+f2(at(c.t))+" with noise level "+f2(sg)+". It started at "+f2(c.t[0])+" from a guess of "+f2(c.clean)+(S.prog>=N?" and has finished.":".");
+  var a=stats(W),b=stats(R);
+  if(S.without==="nonoise")return d>1?"Without noise, neighbouring holes in a row stay identical (difference "+f2(a.v)+"), leaving a flat patch. With noise they differ by "+f2(b.v)+".":"With only one hole per row there are no neighbours to compare. Set the shift to 2 or 3 to see the flat patch.";
+  return "Finished holes end "+f2(a.a)+" from the background average on the left panel, and "+f2(b.a)+" with the full method. "+(S.sig<=.3?"Little noise is left, so the sampler has little room to fix a bad start.":S.sig>=.7?"At this high noise level the sampler can repair much of a bad start.":"Lower the noise level to see a bad start do more damage.");
+}
+function set(id,s){var e=$(id);if(e.textContent!==s)e.textContent=s;}
+function show(id,b){$(id).hidden=!b;}
+function words(){
+  var s=S.stage,i;
+  set("stTitle",ST[s-1][0]);set("count","Step "+s+" of 6");set("caption",ST[s-1][1]);
+  $("back").disabled=s===1;$("next").disabled=s===6;
+  set("tL",s===6?"Without: "+WN[S.without]:"Left view: clean prediction (known)");
+  set("tR",s===6?"With: background guess + matched noise":s<4?"Right view: being built":"Right view: noise level "+f2(s===4?S.sig:S.sig*(1-S.prog/N)));
+  set("dLab","Object shift (disparity): "+cells(S.d)+" left");set("sLab","Noise level at this step: "+f2(S.sig));set("spLab","Playback speed: "+S.speed+" steps per second");
+  show("sWrap",s>=4);show("spWrap",s>=5);show("replay",s===3);
+  ["play","step","restart"].forEach(function(b){show(b,s>=5);});show("noise",s>=4);
+  show("chal",s===2);show("cmp",s===6);show("detail",s>=4&&S.d>0);
+  set("play",S.play?"Pause":"Play");
+  set("chalOut",S.pick?CH[S.pick]:"");
+  var b=document.querySelectorAll("[data-m]");for(i=0;i<b.length;i++)b[i].className=b[i].getAttribute("data-m")===S.pick?"on":"";
+  b=document.querySelectorAll("[data-w]");for(i=0;i<b.length;i++)b[i].className=b[i].getAttribute("data-w")===S.without?"on":"";
+  if(s===6){
+    var a=stats(W),r=stats(R),z=function(v){return v===null?"needs 2+ holes":f2(v);};
+    set("wA",a?f2(a.a):"no holes");set("rA",r?f2(r.a):"no holes");set("wV",a?z(a.v):"no holes");set("rV",r?z(r.v):"no holes");
+    var t=0;[1,2].forEach(function(q){[0,1,6,7].forEach(function(c){t+=Math.abs(bg[q][c]-bg[q][c+1]);});});set("ref",f2(t/8));
+  }
+  var nm="row "+(S.sel.r+1)+", column "+(S.sel.c+1);
+  set("tD",s===4?"The blend for "+nm:"Path of "+nm+(s===6?" (blue: with, orange: without)":" (yellow); other holes in its row (blue)"));
+  set("note",s===4?"Start = (1 \u2212 noise level) \u00d7 guess + noise level \u00d7 noise. Tap another hole to inspect it.":"Grey band: typical background values for this row. A real model learns its velocity field. This toy computes one from the row\u2019s background average and a fixed texture spread of 0.20.");
+  set("explain",explain());
+}
+
+/* ---------- loop ---------- */
+var queued=false,last=0;
+function kick(){if(!queued){queued=true;requestAnimationFrame(tick);}}
+function tick(now){
+  queued=false;var dt=last?Math.min(.05,(now-last)/1000):.016;last=now;moving=false;
+  if(Math.abs(S.d-S.dA)>.005){S.dA+=(S.d-S.dA)*Math.min(1,dt*7);moving=true;}else S.dA=S.d;
+  if(S.fly<1){S.fly=Math.min(1,S.fly+dt/1.1);moving=true;}
+  if(S.play){S.prog=Math.min(N,S.prog+dt*S.speed);if(S.prog>=N)S.play=false;moving=true;}
+  words();
+  drawPanel($("cL"),false);drawPanel($("cR"),true);
+  if(S.stage>=4&&S.d>0){if(S.stage===4)drawMix();else drawTraj();}
+  if(moving||S.play)kick();else last=0;
+}
+function update(){recompute();kick();}
+function go(n){
+  S.stage=Math.max(1,Math.min(6,n));S.play=false;S.fly=S.stage===3?0:1;S.prog=S.stage===6?N:0;
+  if(S.stage===1)S.dA=0;
+  update();
+}
+
+/* ---------- input ---------- */
+$("back").onclick=function(){go(S.stage-1);};
+$("next").onclick=function(){go(S.stage+1);};
+$("d").oninput=function(){S.d=+this.value;update();};
+$("s").oninput=function(){S.sig=+this.value;update();};
+$("sp").oninput=function(){S.speed=+this.value;kick();};
+$("replay").onclick=function(){S.fly=0;kick();};
+$("play").onclick=function(){if(!S.play&&S.prog>=N)S.prog=0;S.play=!S.play;kick();};
+$("step").onclick=function(){S.play=false;S.prog=S.prog>=N?0:Math.min(N,Math.floor(S.prog+1e-6)+1);kick();};
+$("restart").onclick=function(){S.play=false;S.prog=0;kick();};
+$("noise").onclick=function(){roll();update();};
+Array.prototype.forEach.call(document.querySelectorAll("[data-m]"),function(b){b.onclick=function(){
+  S.pick=b.getAttribute("data-m");if(!S.d){S.d=2;$("d").value=2;}S.fly=0;update();};});
+Array.prototype.forEach.call(document.querySelectorAll("[data-w]"),function(b){b.onclick=function(){
+  S.without=b.getAttribute("data-w");S.prog=0;S.play=true;update();};});
+
+function hit(cv,right,e){
+  var q=cv._g;if(!q)return null;
+  var b=cv.getBoundingClientRect(),x=(e.clientX-b.left-q.ox)/q.cw,r=Math.floor((e.clientY-b.top-q.oy)/q.ch),c=Math.floor(x);
+  if(r<0||r>=ROWS||c<0||c>=COLS)return null;
+  var w=right||S.stage===6,o=OC-(w?S.d:0);
+  if((r===1||r===2)&&c>=o&&c<o+OW)return {k:"obj",r:r,c:c,i:c-o,w:w};
+  return {k:covered(r,c)?"hole":"bg",r:r,c:c,w:w};
+}
+function read(h,right){
+  if(!h)return;
+  var res=right?R:W,s="Row "+(h.r+1)+", column "+(h.c+1)+": ";
+  if(h.k==="hole"&&(S.stage===1||(S.stage===2&&!S.pick)))s+="hole, no value arrives from the left view";
+  else if(h.k==="obj")s+="object, "+f2(h.w?val(res.obj[h.r][h.i]):objV[h.r][h.i])+(h.w&&h.c<OC?" (it hides the wall cell here because it is nearer)":"");
+  else s+=(h.k==="hole"?"filled hole, ":"background, ")+f2(h.w?val(res.base[h.r][h.c]):bg[h.r][h.c]);
+  set("readout",s+".");
+}
+[["cL",false],["cR",true]].forEach(function(p){
+  var cv=$(p[0]),right=p[1],drag=null;
+  cv.addEventListener("pointerdown",function(e){
+    var h=hit(cv,right,e);if(!h)return;
+    if(h.k==="obj"&&h.w){drag={x:e.clientX,d:S.d};try{cv.setPointerCapture(e.pointerId);}catch(_){}}
+    read(h,right);
+  });
+  cv.addEventListener("pointermove",function(e){
+    if(drag){
+      var d=Math.max(0,Math.min(3,Math.round(drag.d-(e.clientX-drag.x)/cv._g.cw)));
+      if(d!==S.d){S.d=d;$("d").value=d;update();}
+      return;
+    }
+    var h=hit(cv,right,e);cv.style.cursor=!h?"default":h.k==="obj"?(h.w?"ew-resize":"default"):"pointer";read(h,right);
+  });
+  function end(){drag=null;}
+  cv.addEventListener("pointerup",end);cv.addEventListener("pointercancel",end);
+  cv.addEventListener("click",function(e){
+    var h=hit(cv,right,e);if(!h)return;
+    if(h.k==="hole"){S.sel={r:h.r,c:h.c};update();}
+    else if(h.k==="bg"){var v=Math.round((bg[h.r][h.c]+.3)*10)/10;bg[h.r][h.c]=v>1.05?-.9:v;update();}
+    read(h,right);
+  });
+});
+var lw=0;
+function resized(){var w=$("root").clientWidth;if(w!==lw){lw=w;kick();}}
+window.addEventListener("resize",resized);
+if(window.ResizeObserver)new ResizeObserver(resized).observe($("root"));
+go(1);
+})();
+</script>
 <script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
 addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
 </html>

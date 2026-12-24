@@ -1,399 +1,484 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Memory Attention in Video Object Tracking</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Memory Attention</title>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    background: #ffffff;
-    color: #141414;
-    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    font-size: 14px;
-    line-height: 1.4;
-    padding: 12px;
-  }
-  .container { max-width: 900px; margin: 0 auto; }
-  header { margin-bottom: 12px; }
-  h1 { font-size: 17px; font-weight: 700; margin-bottom: 4px; }
-  p.instruct { font-size: 14px; color: #444; }
-
-  .controls {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-    background: #f8f9fa;
-    border: 1px solid #e2e8f0;
-    border-radius: 8px;
-    padding: 10px 14px;
-    margin-bottom: 12px;
-  }
-  .control-group { display: flex; flex-direction: column; gap: 4px; }
-  .control-group label {
-    font-size: 13px;
-    font-weight: 600;
-    display: flex;
-    justify-content: space-between;
-  }
-  input[type="range"] { accent-color: #2f5bd3; cursor: pointer; }
-
-  .panels {
-    display: grid;
-    grid-template-columns: 1fr 1.1fr;
-    gap: 12px;
-    margin-bottom: 12px;
-  }
-  @media (max-width: 650px) {
-    .controls { grid-template-columns: 1fr; }
-    .panels { grid-template-columns: 1fr; }
-  }
-
-  .card {
-    background: #ffffff;
-    border: 1px solid #e2e8f0;
-    border-radius: 8px;
-    padding: 12px;
-  }
-  .card-title {
-    font-size: 14px;
-    font-weight: 700;
-    margin-bottom: 8px;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-  .badge {
-    display: inline-block;
-    padding: 2px 6px;
-    border-radius: 4px;
-    font-size: 12px;
-    font-weight: 600;
-  }
-  .badge-yellow { background: #ffe600; color: #141414; }
-  .badge-blue { background: #2f5bd3; color: #ffffff; }
-
-  .filmstrip {
-    display: flex;
-    gap: 6px;
-    justify-content: space-between;
-    margin-top: 6px;
-  }
-  .frame-thumb {
-    flex: 1;
-    border: 2px solid #e2e8f0;
-    border-radius: 6px;
-    padding: 4px;
-    text-align: center;
-    position: relative;
-    background: #fff;
-    min-width: 0;
-  }
-  .frame-thumb.current { border-color: #ffe600; background: #fffde6; }
-  .frame-thumb.in-bank { border-color: #2f5bd3; background: #eef2fb; }
-  .frame-canvas {
-    width: 100%;
-    height: 48px;
-    display: block;
-    background: #fafafa;
-    border-radius: 4px;
-  }
-  .frame-lbl { font-size: 11px; font-weight: 600; margin-top: 4px; white-space: nowrap; }
-  .frame-role { font-size: 10px; font-weight: 700; }
-
-  .math-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    font-size: 13px;
-    padding: 4px 0;
-    border-bottom: 1px dashed #e2e8f0;
-  }
-  .bar-wrap {
-    flex: 1;
-    height: 10px;
-    background: #e2e8f0;
-    border-radius: 5px;
-    margin: 0 8px;
-    overflow: hidden;
-  }
-  .bar-fill { height: 100%; background: #2f5bd3; border-radius: 5px; }
-
-  .meter-container { margin-top: 8px; }
-  .meter-lbl {
-    display: flex;
-    justify-content: space-between;
-    font-size: 13px;
-    font-weight: 600;
-    margin-bottom: 3px;
-  }
-  .meter-bar {
-    height: 16px;
-    background: #e2e8f0;
-    border-radius: 8px;
-    overflow: hidden;
-    position: relative;
-  }
-  .meter-fill {
-    height: 100%;
-    background: #ffe600;
-    transition: width 0.15s ease;
-  }
-
-  .readout {
-    background: #f8f9fa;
-    border-left: 4px solid #2f5bd3;
-    padding: 10px 12px;
-    font-size: 13px;
-    border-radius: 0 6px 6px 0;
-  }
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#141414;font:16px/1.5 system-ui,sans-serif}
+#app{max-width:1080px;margin:0 auto;padding:16px}
+h1{font-size:24px;line-height:1.2;margin:0 0 4px}
+p{margin:0}
+.lead{color:#444;margin-bottom:12px}
+.tour{background:#f6f6f4;border-radius:14px;padding:12px 16px;margin-bottom:14px}
+.nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.nav b{flex:1;min-width:150px}
+button{font:inherit;font-size:15px;padding:7px 14px;min-height:38px;border-radius:10px;border:1px solid #bbb;background:#fff;color:#141414;cursor:pointer}
+button:hover{border-color:#141414}
+button:disabled{opacity:.4;cursor:default}
+button.key,button.on{background:#ffe600;border-color:#141414}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+#cap{min-height:72px}
+canvas{display:block;width:100%}
+.legend{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;color:#444;margin:8px 0}
+.legend i{display:inline-block;width:15px;height:15px;border-radius:4px;margin-right:6px;vertical-align:-2px}
+#say{border-left:6px solid #ffe600;background:#fffde6;border-radius:8px;padding:10px 14px;margin:8px 0;min-height:70px}
+#tip{font-size:14px;color:#555;min-height:42px}
+.panel{border:1px solid #ddd;border-radius:14px;padding:12px 16px;margin-top:12px}
+.panel h2{font-size:17px;margin:0 0 6px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:12px 28px}
+.controls label{display:block;font-size:15px}
+input[type=range]{width:100%;height:28px;accent-color:#2f5bd3;margin:0}
+input[type=checkbox]{width:20px;height:20px;vertical-align:-4px;accent-color:#2f5bd3}
+.vec{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;max-width:520px;margin:3px 0 10px}
+.vec div{text-align:center;border-radius:7px;padding:3px 1px;font-size:14px;border:1px solid #ddd}
+.vec small{display:block;font-size:13px;line-height:1.2;color:#444}
+.vec .hot{border:2px solid #141414}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{text-align:left;font-weight:600;color:#555}
+th,td{padding:4px 6px 4px 0;border-bottom:1px solid #eee}
+.bar{height:12px;border-radius:3px;background:#ffe600;border:1px solid #8a7d00;min-width:2px}
+.note{font-size:14px;color:#555;margin-top:12px}
+[hidden]{display:none!important}
+@media(max-width:599px){#app{padding:14px}.controls{grid-template-columns:1fr}.kcol{display:none}#cap{min-height:120px}.panel{padding:12px}}
 </style>
 </head>
 <body>
-<div class="container">
-  <header>
-    <h1>Memory Attention: Conditioning Frames via Cross-Attention</h1>
-    <p class="instruct">Scrub video frames and change memory bank capacity to see past Keys/Values condition the current Query.</p>
-  </header>
+<div id="app">
+<h1>Memory attention: asking the past</h1>
+<p class="lead">We are tracking the orange cat through a video. Try first: press <b>Next</b>, then click any patch of the current frame to see where it looks.</p>
 
+<div class="tour">
+  <div class="nav"><b id="stage"></b><button id="back">Back</button><button id="next" class="key">Next</button></div>
+  <p id="cap"></p>
+</div>
+
+<div id="wrap"><canvas id="cv" role="img" aria-label="Past frames in a memory bank above, the current frame and its results below, joined by attention beams"></canvas></div>
+<div class="legend">
+  <span><i style="background:#ffe600;border:1px solid #8a7d00"></i>more yellow = more attention, or stronger target evidence</span>
+  <span><i style="border:3px solid #2f5bd3"></i>remembered as target (value +1)</span>
+  <span><i style="border:3px solid #2f5bd3;border-radius:50%"></i>object pointer: one summary of the target</span>
+</div>
+<div id="say" aria-live="polite"></div>
+<p id="tip"></p>
+
+<div class="row" id="ask"><span>Patch that asks:</span>
+  <button data-q="cat">Our cat</button><button data-q="grey">Grey cat</button><button data-q="chair">Chair</button><button data-q="bg">Background</button>
+</div>
+
+<div class="panel" data-min="2">
   <div class="controls">
-    <div class="control-group">
-      <label>Current Video Frame: <span id="frameVal">Frame 3 (Occluded)</span></label>
-      <input type="range" id="frameSlider" min="1" max="5" value="3" step="1">
+    <div>
+      <label for="t">Current frame: <b id="tv"></b> of 8</label>
+      <input type="range" id="t" min="2" max="8" step="1" value="6">
+      <div class="row"><button id="play">Play video</button><button id="speed">Speed: 1×</button></div>
     </div>
-    <div class="control-group">
-      <label>Memory Bank Capacity: <span id="memVal">2 Frames</span></label>
-      <input type="range" id="memSlider" min="0" max="4" value="2" step="1">
+    <div>
+      <label for="n">Recent frames kept in memory: <b id="nv"></b></label>
+      <input type="range" id="n" min="0" max="7" step="1" value="6">
+      <label data-min="5"><input type="checkbox" id="pin"> Always keep frame 1, where the user marked the cat</label>
     </div>
+    <div data-min="5">
+      <label for="fur">Our cat's fur in the current frame: <b id="fv"></b></label>
+      <input type="range" id="fur" min="-1" max="1" step="0.1" value="1">
+    </div>
+    <div data-min="5" class="row"><button id="reset">Reset everything</button></div>
   </div>
+</div>
 
-  <div class="panels">
-    <!-- Left Panel: Frames Timeline -->
-    <div class="card">
-      <div class="card-title">
-        Video Stream &amp; Memory Bank
-      </div>
-      <p style="font-size:12px; color:#555; margin-bottom:6px;">
-        Past frames store <span class="badge badge-blue">Keys &amp; Values</span>. The active frame emits <span class="badge badge-yellow">Query (Q)</span>.
-      </p>
-      <div class="filmstrip" id="filmstrip"></div>
-      <div style="margin-top:12px; font-size:12px; color:#444;">
-        Target: <b style="color:#d97706">Cat</b> moving behind an obstacle in Frame 3.
-      </div>
-    </div>
+<div class="panel" data-min="5">
+  <h2>Predict, then reveal</h2>
+  <p>The cat is hidden in frames 3, 4 and 5, and returns in frame 6. If memory keeps only the last 3 frames, what happens in frame 6?</p>
+  <div class="row" style="margin-top:8px"><button data-g="0">It is still found</button><button data-g="1">It is lost</button><button data-g="2">The grey cat is chosen</button></div>
+  <p id="ans" style="margin-top:8px" aria-live="polite"></p>
+</div>
 
-    <!-- Right Panel: Cross-Attention Computation -->
-    <div class="card">
-      <div class="card-title">Cross-Attention Mechanism</div>
-      <div id="attnSection">
-        <div style="font-size:12px; color:#555; margin-bottom:6px;">
-          Weights: <b>&alpha;<sub>i</sub> = Softmax(Q &middot; K<sub>i</sub> / &radic;d)</b>
-        </div>
-        <div id="attnRows"></div>
-      </div>
-
-      <div class="meter-container">
-        <div class="meter-lbl">
-          <span>Target Tracking Confidence:</span>
-          <span id="confVal">68%</span>
-        </div>
-        <div class="meter-bar">
-          <div class="meter-fill" id="confFill" style="width: 68%;"></div>
-        </div>
-      </div>
-      <div style="display:flex; justify-content:space-between; font-size:11px; color:#666; margin-top:2px;">
-        <span>0% (Lost Object)</span>
-        <span id="breakdownText">Raw: 15% | Memory Context: +53%</span>
-        <span>100% (Locked)</span>
-      </div>
-    </div>
-  </div>
-
-  <div class="readout" id="liveReadout">Loading explanation...</div>
+<div class="panel" data-min="3">
+  <h2>The numbers for the asking patch</h2>
+  <div id="math"></div>
+</div>
+<p class="note">A tiny model with real arithmetic. Its projections are set by hand (queries and keys multiply the look features by 2.4); a real model learns them, uses much longer vectors and position information, and stacks several such blocks with self-attention.</p>
 </div>
 
 <script>
-(function() {
-  const FRAME_META = [
-    { num: 1, name: "Visible", vis: 1.0, objX: 25, occ: false },
-    { num: 2, name: "Moving", vis: 0.9, objX: 45, occ: false },
-    { num: 3, name: "Behind Tree", vis: 0.15, objX: 50, occ: true },
-    { num: 4, name: "Peeking", vis: 0.65, objX: 62, occ: false },
-    { num: 5, name: "Reappeared", vis: 1.0, objX: 80, occ: false }
-  ];
+(function(){
+"use strict";
+var $=function(id){return document.getElementById(id);};
+var cv=$("cv"),ctx=cv.getContext("2d"),wrap=$("wrap");
+var P=18,S=2.4,ORANGE=[0,6,7,-1,-1,-1,10,11,5],GREY=[0,16,17,16,15,14,13,14,15];
+var CH=["cat shape","orange","wood","plain"];
+var NAMES={cat:"our cat",grey:"grey cat",chair:"chair",bg:"background"};
+var stage=1,t=6,N=6,pin=false,fur=1,pos=null,sel="cat",playing=false,speed=1,acc=0;
+var M=null,G=null,W=800,timer=null,drag=false;
+var shown=new Float32Array(9*(P+1)),al={mem:.3,beam:0,out:.15};
+var still=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  const frameSlider = document.getElementById('frameSlider');
-  const memSlider = document.getElementById('memSlider');
-  const frameVal = document.getElementById('frameVal');
-  const memVal = document.getElementById('memVal');
-  const filmstrip = document.getElementById('filmstrip');
-  const attnRows = document.getElementById('attnRows');
-  const confVal = document.getElementById('confVal');
-  const confFill = document.getElementById('confFill');
-  const breakdownText = document.getElementById('breakdownText');
-  const liveReadout = document.getElementById('liveReadout');
-
-  function drawThumb(canvas, meta) {
-    const ctx = canvas.getContext('2d');
-    const w = canvas.width = canvas.clientWidth * 2;
-    const h = canvas.height = canvas.clientHeight * 2;
-    ctx.clearRect(0, 0, w, h);
-
-    // Target object (orange circle)
-    const objX = (meta.objX / 100) * w;
-    const objY = h * 0.6;
-    ctx.beginPath();
-    ctx.arc(objX, objY, h * 0.22, 0, Math.PI * 2);
-    ctx.fillStyle = "#f59e0b";
-    ctx.fill();
-    ctx.strokeStyle = "#b45309";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    // Ears
-    ctx.beginPath();
-    ctx.moveTo(objX - 6, objY - 8); ctx.lineTo(objX - 3, objY - 16); ctx.lineTo(objX, objY - 8);
-    ctx.moveTo(objX, objY - 8); ctx.lineTo(objX + 3, objY - 16); ctx.lineTo(objX + 6, objY - 8);
-    ctx.fillStyle = "#f59e0b"; ctx.fill();
-
-    // Obstacle (Tree/wall on frame 3)
-    if (meta.occ) {
-      ctx.fillStyle = "#64748b";
-      ctx.fillRect(w * 0.35, h * 0.15, w * 0.35, h * 0.85);
-      ctx.fillStyle = "#334155";
-      ctx.font = `${h * 0.2}px system-ui`;
-      ctx.fillText("Tree", w * 0.4, h * 0.5);
-    }
+/* ---------- the model ---------- */
+function isChair(i){return i===2||i===3||i===8||i===9;}
+function build(f,p,fr){
+  var a=[];
+  for(var i=0;i<P;i++){
+    var j=.06*Math.sin(f*7.3+i*3.1),k,x;
+    if(isChair(i)){k="chair";x=[0,.3+j,1,0];}
+    else if(i===p){k="cat";x=[1,fr+j,0,0];}
+    else if(i===GREY[f]){k="grey";x=[1,-1+j,0,0];}
+    else{k="bg";x=[0,j,0,1];}
+    a.push({k:k,x:x});
   }
-
-  function update() {
-    const currT = parseInt(frameSlider.value, 10);
-    const capacity = parseInt(memSlider.value, 10);
-
-    const currMeta = FRAME_META[currT - 1];
-    frameVal.textContent = `Frame ${currT} (${currMeta.name})`;
-    memVal.textContent = `${capacity} Past Frame${capacity === 1 ? '' : 's'}`;
-
-    // Determine bank frames: previous frames up to capacity
-    const bankStart = Math.max(1, currT - capacity);
-    const bankFrames = [];
-    for (let f = bankStart; f < currT; f++) {
-      bankFrames.push(FRAME_META[f - 1]);
-    }
-
-    // Build Filmstrip
-    filmstrip.innerHTML = '';
-    FRAME_META.forEach(meta => {
-      const isCurr = meta.num === currT;
-      const inBank = bankFrames.some(b => b.num === meta.num);
-
-      const div = document.createElement('div');
-      div.className = `frame-thumb ${isCurr ? 'current' : ''} ${inBank ? 'in-bank' : ''}`;
-
-      const cvs = document.createElement('canvas');
-      cvs.className = 'frame-canvas';
-      div.appendChild(cvs);
-
-      const lbl = document.createElement('div');
-      lbl.className = 'frame-lbl';
-      lbl.textContent = `F${meta.num}`;
-      div.appendChild(lbl);
-
-      const role = document.createElement('div');
-      role.className = 'frame-role';
-      if (isCurr) {
-        role.innerHTML = `<span style="color:#a16207;">Query (Q)</span>`;
-      } else if (inBank) {
-        role.innerHTML = `<span style="color:#2f5bd3;">Mem [K,V]</span>`;
-      } else {
-        role.innerHTML = `<span style="color:#94a3b8;">Unused</span>`;
-      }
-      div.appendChild(role);
-      filmstrip.appendChild(div);
-
-      drawThumb(cvs, meta);
+  return a;
+}
+function bank(s){
+  var b=[];
+  for(var f=1;f<s;f++) if(f>=s-N||(pin&&f===1)) b.push(f);
+  return b;
+}
+function attend(x,toks){
+  var q=x.map(function(v){return v*S;});
+  if(!toks.length) return {q:q,sc:[],w:[],out:0};
+  var sc=toks.map(function(o){
+    var d=0;for(var i=0;i<4;i++)d+=q[i]*o.x[i]*S;
+    return d/Math.sqrt(4);
+  });
+  var m=Math.max.apply(null,sc),e=sc.map(function(v){return Math.exp(v-m);});
+  var z=e.reduce(function(a,b){return a+b;},0),w=e.map(function(v){return v/z;}),out=0;
+  w.forEach(function(v,i){out+=v*toks[i].v;});
+  return {q:q,sc:sc,w:w,out:out};
+}
+function run(){
+  var store=[],r=null;
+  for(var s=1;s<=t;s++){
+    var now=s===t,cells=build(s,now?curPos():ORANGE[s],now?fur:1),toks=[];
+    bank(s).forEach(function(f){toks=toks.concat(store[f]);});
+    var att=cells.map(function(c){return attend(c.x,toks);});
+    if(now){r={cells:cells,toks:toks,att:att,bank:bank(s),store:store};break;}
+    // Memory of a frame: its look features plus the mask the model itself decided on
+    var mem=[],sum=[0,0,0,0],cnt=0;
+    cells.forEach(function(c,i){
+      var on=s===1?c.k==="cat":att[i].out>0;
+      mem.push({f:s,i:i,k:c.k,x:c.x,v:on?1:-1});
+      if(on){cnt++;c.x.forEach(function(v,d){sum[d]+=v;});}
     });
-
-    // Cross-attention math
-    // Q is the target query from current frame. If occluded, Q is noisy/low visibility.
-    // Keys (K) represent past frame identity; Values (V) represent past target feature clarity.
-    attnRows.innerHTML = '';
-    let retrievedValue = 0;
-
-    if (bankFrames.length === 0) {
-      attnRows.innerHTML = `
-        <div style="font-size:13px; color:#64748b; padding:12px 0; text-align:center;">
-          Memory bank is empty. No historical Keys/Values to query.
-        </div>`;
-    } else {
-      // Unnormalized similarity scores S_i = Q . K_i
-      // Prioritize clear past frames that match the cat query
-      const similarities = bankFrames.map(b => (b.vis * 1.5) + (currMeta.vis * 0.5));
-      const expScores = similarities.map(s => Math.exp(s));
-      const sumExp = expScores.reduce((a, b) => a + b, 0);
-      const alpha = expScores.map(e => e / sumExp);
-
-      bankFrames.forEach((bf, idx) => {
-        const weight = alpha[idx];
-        const pct = Math.round(weight * 100);
-        retrievedValue += weight * bf.vis;
-
-        const row = document.createElement('div');
-        row.className = 'math-row';
-        row.innerHTML = `
-          <span style="font-weight:600; color:#2f5bd3; width:45px;">Mem F${bf.num}</span>
-          <div class="bar-wrap">
-            <div class="bar-fill" style="width:${pct}%;"></div>
-          </div>
-          <span style="font-family:monospace; font-size:12px; width:80px; text-align:right;">
-            &alpha; = ${weight.toFixed(2)} (${pct}%)
-          </span>
-        `;
-        attnRows.appendChild(row);
-      });
-    }
-
-    // Blend: Conditioned Feature = Current Raw + Retrieved Context
-    const rawScore = currMeta.vis * 100;
-    let finalConfidence;
-    if (bankFrames.length === 0) {
-      finalConfidence = Math.round(rawScore);
-      breakdownText.textContent = `Raw observation: ${Math.round(rawScore)}% | Memory boost: 0%`;
-    } else {
-      const memoryBoost = retrievedValue * 55;
-      finalConfidence = Math.min(99, Math.round((currMeta.vis * 45) + memoryBoost));
-      breakdownText.textContent = `Raw: ${Math.round(currMeta.vis * 45)}% + Memory Context: ${Math.round(memoryBoost)}%`;
-    }
-
-    confVal.textContent = `${finalConfidence}%`;
-    confFill.style.width = `${finalConfidence}%`;
-
-    // Dynamic Live Readout
-    if (currT === 3) {
-      if (capacity === 0) {
-        liveReadout.innerHTML = `<b>Frame 3 is occluded:</b> Without memory (Capacity = 0), current features lack target details, plunging tracking confidence to <b>${finalConfidence}%</b>.`;
-      } else {
-        liveReadout.innerHTML = `<b>Frame 3 is occluded:</b> The current Query searches past Keys, routing cross-attention weights to prior visible memories to reconstruct target features at <b>${finalConfidence}%</b> confidence.`;
-      }
-    } else if (currT === 4) {
-      if (capacity === 0) {
-        liveReadout.innerHTML = `<b>Frame 4 reappearing:</b> Only partially visible (${finalConfidence}%). Without past context, identity recovery remains shaky.`;
-      } else {
-        liveReadout.innerHTML = `<b>Frame 4 reappearing:</b> Memory attention correlates the emerging cat with past unoccluded frames, rapidly re-anchoring tracking confidence to <b>${finalConfidence}%</b>.`;
-      }
-    } else {
-      if (capacity > 0) {
-        liveReadout.innerHTML = `<b>Frame ${currT} clear:</b> High current visibility combines with historical Value features to keep tracking confidence rock-solid at <b>${finalConfidence}%</b>.`;
-      } else {
-        liveReadout.innerHTML = `<b>Frame ${currT} clear:</b> The object is visible directly, but operates entirely without historical memory conditioning.`;
-      }
-    }
+    if(cnt) mem.push({f:s,i:P,k:"pointer",x:sum.map(function(v){return v/cnt;}),v:1});
+    store[s]=mem;
   }
+  return r;
+}
+function curPos(){return pos===null?ORANGE[t]:pos;}
+function selIdx(){
+  if(typeof sel==="number") return sel;
+  if(sel==="cat") return curPos()<0?8:curPos();
+  if(sel==="grey") return GREY[t];
+  if(sel==="chair") return 3;
+  return curPos()===0?12:0;
+}
+/* ---------- text ---------- */
+function pct(v){return v>0&&v<.01?"<1%":Math.round(v*100)+"%";}
+function sg(v,d){var s=v.toFixed(d===undefined?2:d);if(+s===0)return (0).toFixed(d===undefined?2:d);return v>0?"+"+s:s.replace("-","−");}
+function tokName(o){return o.i===P?"frame "+o.f+" pointer":"frame "+o.f+" "+(o.k==="cat"?"orange cat":NAMES[o.k]);}
+var CAPS=[
+ ["The problem","The current frame arrives on its own. Each square is a patch, described by a few numbers about how it looks. Those numbers can say “cat here”, but nothing in them says which cat we were asked to follow."],
+ ["The memory bank","Past frames are stored above. Each remembered patch has a key (how it looked) and a value (was it the target?). Each frame where the target was seen also adds an object pointer, one token that sums the target up."],
+ ["The query searches the keys","The outlined patch of the current frame sends out a query. It is compared with every key in memory, and softmax turns the scores into attention weights that add up to 100%. Similar looks get the thick beams."],
+ ["The values come back","Each memory now returns its value, scaled by its weight. The weighted sum is added to the patch's own features, so the patch keeps what it saw and gains what history knows. Compare the two result grids."],
+ ["The whole mechanism","Every patch asks at once, and each frame's answer becomes a memory for later frames. Play the video, shrink the memory, change the fur, or drag our cat to another patch."]
+];
+function verdict(){
+  var vis=curPos()>=0,hit=[];
+  M.att.forEach(function(a,i){if(a.out>0)hit.push(i);});
+  if(!M.toks.length) return {bad:true,s:"No memory: no idea"};
+  if(vis&&hit.indexOf(curPos())>=0) return {bad:false,s:"Target found: "+sg(M.att[curPos()].out)};
+  if(vis) return {bad:true,s:"Target lost: "+sg(M.att[curPos()].out)};
+  return {bad:false,s:"Hidden: none marked"};
+}
+function explain(){
+  var i=selIdx(),c=M.cells[i],a=M.att[i],vis=curPos()>=0,name=NAMES[c.k];
+  if(stage===1) return vis?"Frame "+t+" shows two cats. Without memory every patch has target evidence 0.0, so neither cat can be picked.":"In frame "+t+" our cat is hidden behind the chair. The frame alone cannot even tell us that a cat is missing.";
+  if(!M.toks.length) return "The memory bank is empty, so there is nothing to ask. Every patch keeps target evidence 0.0.";
+  if(stage===2){
+    var seen=M.bank.filter(function(f){return M.store[f].some(function(o){return o.v>0;});});
+    return "Frame "+t+" can look back at "+M.bank.length+" stored frame"+(M.bank.length>1?"s":"")+", or "+M.toks.length+" memory tokens. The target is marked in "+(seen.length?"frame"+(seen.length>1?"s ":" ")+seen.join(", "):"none of them")+".";
+  }
+  var b=0;a.w.forEach(function(w,j){if(w>a.w[b])b=j;});
+  var plus=0;a.w.forEach(function(w,j){if(M.toks[j].v>0)plus+=w;});
+  var top="The "+name+" patch gives its largest weight, "+pct(a.w[b])+", to the "+tokName(M.toks[b])+". ";
+  if(c.k==="cat"&&a.w[b]<.1) top="The our-cat patch finds no good match: its largest weight is only "+pct(a.w[b])+", so attention is smeared over "+M.toks.length+" tokens. ";
+  top=top.replace("The our cat patch","Our cat's patch").replace("The our-cat patch","Our cat's patch");
+  if(stage===3) return top+"All "+M.toks.length+" weights add up to 100%.";
+  var end="In total "+pct(plus)+" lands on memories marked as target, giving evidence "+sg(a.out)+(a.out>0?": this patch is the target.":": not the target.");
+  if(c.k==="cat"&&a.out<=0) end+=" That is a mistake, and it will be stored as a memory too.";
+  if(!vis) end+=" Our cat is hidden, so marking nothing is correct.";
+  return top+end;
+}
+function tint(v,max){var a=Math.min(1,Math.abs(v)/max)*.4;return v>=0?"rgba(47,91,211,"+a+")":"rgba(228,87,46,"+a+")";}
+function vec(a,max,last){
+  var h='<div class="vec">';
+  a.forEach(function(v,i){h+='<div style="background:'+tint(v,max)+'">'+sg(v)+"<small>"+CH[i]+"</small></div>";});
+  if(last!==undefined) h+='<div class="hot" style="background:'+(last>0?"#ffe600":"#eee")+'">'+sg(last)+"<small>target?</small></div>";
+  return h+"</div>";
+}
+function math(){
+  var i=selIdx(),c=M.cells[i],a=M.att[i],v=stage>=4;
+  var h="<p><b>Own features x</b> ("+NAMES[c.k]+", before memory)</p>"+vec(c.x,1.2,0)+"<p><b>Query q</b> = 2.4 × the look features</p>"+vec(a.q,3);
+  if(!M.toks.length){$("math").innerHTML=h+"<p>The bank is empty: no keys to compare with, so nothing is added.</p>";return;}
+  var o=a.w.map(function(w,j){return j;}).sort(function(x,y){return a.w[y]-a.w[x];}),rest=0;
+  h+='<p><b>Best matching memory tokens</b></p><table><tr><th>Token</th><th class="kcol">Key k ('+CH.join(", ")+')</th><th>q·k ÷ √4</th><th style="width:24%">Weight</th>'+(v?"<th>Value</th>":"")+"</tr>";
+  o.forEach(function(j,r){
+    if(r>3){rest+=a.w[j];return;}
+    var k=M.toks[j];
+    h+="<tr><td>"+tokName(k)+'</td><td class="kcol">'+k.x.map(function(z){return sg(z*S,1);}).join(", ")+"</td><td>"+sg(a.sc[j])+"</td><td>"+pct(a.w[j])+'<div class="bar" style="width:'+a.w[j]*100+'%"></div></td>'+(v?"<td>"+(k.v>0?"+1":"−1")+"</td>":"")+"</tr>";
+  });
+  h+="<tr><td>"+Math.max(0,o.length-4)+' others</td><td class="kcol"></td><td></td><td>'+pct(rest)+" in total</td>"+(v?"<td>mixed</td>":"")+"</tr></table>";
+  if(v){
+    var p=0;a.w.forEach(function(w,j){if(M.toks[j].v>0)p+=w;});
+    h+='<p style="margin-top:10px"><b>Weighted sum of values</b> = '+p.toFixed(2)+" × (+1) + "+(1-p).toFixed(2)+" × (−1) = <b>"+sg(a.out)+'</b></p><p style="margin-top:8px"><b>x + memory</b>: look features unchanged, “target?” filled in</p>'+vec(c.x,1.2,a.out);
+  }
+  $("math").innerHTML=h;
+}
+function furName(){return fur>.6?"orange":fur>.2?"dull orange":fur>-.2?"in between":fur>-.7?"mostly grey":"grey, like the other cat";}
+function update(){
+  M=run();
+  $("stage").textContent="Step "+stage+" of 5: "+CAPS[stage-1][0];
+  $("cap").textContent=CAPS[stage-1][1];
+  $("back").disabled=stage===1;$("next").disabled=stage===5;
+  document.querySelectorAll("[data-min]").forEach(function(e){e.hidden=stage<+e.dataset.min;});
+  $("t").value=t;$("n").value=N;$("pin").checked=pin;$("fur").value=fur;
+  $("tv").textContent=t;$("nv").textContent=N;$("fv").textContent=furName();
+  $("play").textContent=playing?"Pause video":"Play video";
+  $("speed").textContent="Speed: "+speed+"×";
+  var k=M.cells[selIdx()].k;
+  document.querySelectorAll("[data-q]").forEach(function(b){b.classList.toggle("on",b.dataset.q===k);});
+  $("say").textContent=explain();
+  math();
+  tipDefault();
+}
+function tipDefault(){$("tip").textContent="Point at or tap a patch for its exact numbers."+(curPos()>=0?" Our cat can be dragged to another patch.":"");}
+/* ---------- drawing ---------- */
+function layout(){
+  var ph=W<600,per=ph?3:7,gap=ph?8:10,tw=(W-gap*(per-1))/per,mc=tw/6,rh=20+mc*3+34,g={ph:ph,mc:mc,tw:tw,tiles:[]};
+  for(var f=1;f<=7;f++) g.tiles[f]={x:((f-1)%per)*(tw+gap),y:28+Math.floor((f-1)/per)*rh+20};
+  var y=28+Math.ceil(7/per)*rh+(ph?34:52),c=ph?Math.min(52,(W-4)/6):Math.min(52,(W-48)/18);
+  g.c=c;
+  if(ph){
+    var h=c*3+66;
+    g.cur={x:2,y:y};g.out={x:2,y:y+h};g.no={x:2,y:y+2*h};g.h=y+2*h+c*3+30;
+  }else{
+    g.cur={x:2,y:y};g.no={x:(W-6*c)/2,y:y};g.out={x:W-6*c-2,y:y};g.h=y+c*3+32;
+  }
+  return g;
+}
+function resize(){
+  var w=Math.floor(wrap.clientWidth);if(!w)return;
+  W=w;G=layout();
+  var d=window.devicePixelRatio||1;
+  cv.width=Math.round(W*d);cv.height=Math.round(G.h*d);cv.style.height=G.h+"px";
+  ctx.setTransform(d,0,0,d,0,0);
+}
+function text(s,x,y,o){
+  o=o||{};ctx.font=(o.b?"600 ":"")+(o.s||13)+"px system-ui,sans-serif";
+  ctx.textAlign=o.a||"left";ctx.textBaseline="alphabetic";
+  ctx.lineWidth=4;ctx.lineJoin="round";ctx.strokeStyle="#fff";
+  if(!o.plain)ctx.strokeText(s,x,y);
+  ctx.fillStyle=o.c||"#141414";ctx.fillText(s,x,y);
+}
+function cat(x,y,c,f){
+  var m=(f+1)/2,mix=function(a,b){return Math.round(a+(b-a)*m);},r=c*.3,X=x+c/2,Y=y+c*.56;
+  ctx.fillStyle="rgb("+mix(141,240)+","+mix(149,130)+","+mix(163,30)+")";
+  ctx.beginPath();ctx.moveTo(X-r,Y-r*.2);ctx.lineTo(X-r*.85,Y-r*1.35);ctx.lineTo(X-r*.1,Y-r*.7);
+  ctx.lineTo(X+r*.1,Y-r*.7);ctx.lineTo(X+r*.85,Y-r*1.35);ctx.lineTo(X+r,Y-r*.2);ctx.fill();
+  ctx.beginPath();ctx.ellipse(X,Y,r*1.05,r*.9,0,0,7);ctx.fill();
+  ctx.fillStyle="#141414";
+  [-1,1].forEach(function(s){ctx.beginPath();ctx.arc(X+s*r*.4,Y-r*.1,Math.max(1,r*.13),0,7);ctx.fill();});
+}
+function chair(x,y,c){
+  ctx.fillStyle="#a9805b";
+  ctx.fillRect(x+2.15*c,y+.15*c,1.7*c,1.2*c);
+  ctx.fillStyle="#8a6443";
+  ctx.fillRect(x+2.05*c,y+1.3*c,1.9*c,.3*c);
+  ctx.fillRect(x+2.15*c,y+1.6*c,.2*c,.4*c);ctx.fillRect(x+3.65*c,y+1.6*c,.2*c,.4*c);
+}
+function scene(x,y,c,cells,heat){
+  var i,X,Y;
+  for(i=0;i<P;i++){
+    X=x+(i%6)*c;Y=y+Math.floor(i/6)*c;
+    ctx.fillStyle=i<6?"#f5f6f8":"#ecedef";ctx.fillRect(X,Y,c,c);
+    if(heat){ctx.fillStyle="rgba(255,230,0,"+Math.min(1,Math.sqrt(Math.max(0,heat(i)))*1.4)+")";ctx.fillRect(X,Y,c,c);}
+  }
+  chair(x,y,c);
+  ctx.strokeStyle="#d3d5d9";ctx.lineWidth=1;
+  for(i=0;i<P;i++){
+    X=x+(i%6)*c;Y=y+Math.floor(i/6)*c;ctx.strokeRect(X,Y,c,c);
+    if(cells[i].k==="cat"||cells[i].k==="grey") cat(X,Y,c,cells[i].x[1]);
+  }
+}
+function box(x,y,c,i,col,w){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.strokeRect(x+(i%6)*c+w/2,y+Math.floor(i/6)*c+w/2,c-w,c-w);}
+function result(p,title,val,foot,bad){
+  var c=G.c;
+  text(title,p.x,p.y-9,{s:14,b:1});
+  for(var i=0;i<P;i++){
+    var X=p.x+(i%6)*c,Y=p.y+Math.floor(i/6)*c,v=val(i),k=M.cells[i];
+    ctx.fillStyle=v>0?"rgba(255,230,0,"+(.25+.75*v)+")":v<0?"#e9eaec":"#fff";
+    ctx.fillRect(X,Y,c,c);
+    if(k.k==="cat"||k.k==="grey"){var g=ctx.globalAlpha;ctx.globalAlpha=g*.35;cat(X,Y,c,k.x[1]);ctx.globalAlpha=g;}
+    ctx.strokeStyle="#cfd1d5";ctx.lineWidth=1;ctx.strokeRect(X,Y,c,c);
+    text(sg(v,1),X+c/2,Y+c/2+5,{a:"center",plain:1,c:v>0?"#141414":"#555",b:v>0});
+    if(v>0) box(p.x,p.y,c,i,"#141414",2);
+  }
+  text(foot,p.x,p.y+3*c+20,{s:14,b:1,c:bad?"#c23f1a":"#141414"});
+}
+function tokXY(o){
+  var q=G.tiles[o.f];
+  return o.i===P?[q.x+8,q.y+3*G.mc+13]:[q.x+(o.i%6+.5)*G.mc,q.y+(Math.floor(o.i/6)+.5)*G.mc];
+}
+function draw(now){
+  if(!G)return;
+  ctx.clearRect(0,0,W,G.h);
+  var si=selIdx(),f,q,mc=G.mc;
+  ctx.globalAlpha=al.mem;
+  text(G.ph?"Memory bank (keys + values)":"Memory bank: past frames supply the keys and values",0,16,{s:15,b:1});
+  for(f=1;f<=7;f++){
+    q=G.tiles[f];var inB=M.bank.indexOf(f)>=0;
+    ctx.globalAlpha=al.mem;
+    text("frame "+f+(pin&&f===1?" kept":""),q.x,q.y-6,{c:inB?"#141414":"#666"});
+    if(f>=t){
+      ctx.setLineDash([4,4]);ctx.strokeStyle="#bbb";ctx.lineWidth=1;ctx.strokeRect(q.x+.5,q.y+.5,G.tw-1,mc*3-1);ctx.setLineDash([]);
+      text(f===t?"now":"not yet",q.x+G.tw/2,q.y+mc*1.5+5,{a:"center",c:"#666"});
+      continue;
+    }
+    ctx.globalAlpha=al.mem*(inB?1:.25);
+    (function(ff){scene(q.x,q.y,mc,M.store[ff],function(i){return shown[ff*(P+1)+i]*al.beam;});})(f);
+    ctx.globalAlpha=al.mem;
+    if(!inB){text("forgotten",q.x,q.y+mc*3+18,{c:"#666"});continue;}
+    var tot=0,ptr=false;
+    M.store[f].forEach(function(o){
+      if(o.i===P)ptr=true;else if(o.v>0)box(q.x,q.y,mc,o.i,"#2f5bd3",2.5);
+    });
+    M.att[si].w.forEach(function(w,j){if(M.toks[j].f===f)tot+=w;});
+    if(ptr){
+      ctx.beginPath();ctx.arc(q.x+8,q.y+mc*3+13,6,0,7);ctx.fillStyle="#fff";ctx.fill();
+      ctx.fillStyle="rgba(255,230,0,"+Math.min(1,Math.sqrt(shown[f*(P+1)+P])*1.4*al.beam)+")";ctx.fill();
+      ctx.strokeStyle="#2f5bd3";ctx.lineWidth=2.5;ctx.stroke();
+    }
+    if(stage>=3) text("gets "+pct(tot),q.x+20,q.y+mc*3+18,{b:tot>.3});
+  }
+  ctx.globalAlpha=1;
+  scene(G.cur.x,G.cur.y,G.c,M.cells);
+  // beams between the asking patch and the memory tokens
+  var sx=G.cur.x+(si%6+.5)*G.c,sy=G.cur.y+(Math.floor(si/6)+.5)*G.c;
+  if(al.beam>.02) M.toks.forEach(function(o){
+    var w=shown[o.f*(P+1)+o.i];if(w<.02)return;
+    var e=tokXY(o),my=(sy+e[1])/2;
+    var path=function(){ctx.beginPath();ctx.moveTo(sx,sy);ctx.bezierCurveTo(sx,my,e[0],my,e[0],e[1]);};
+    ctx.globalAlpha=al.beam*Math.min(1,.35+w*2);
+    ctx.lineWidth=2.5+w*12;ctx.strokeStyle="#8a7d00";path();ctx.stroke();
+    ctx.lineWidth=1+w*12;ctx.strokeStyle="#ffe600";path();ctx.stroke();
+    var u=still?.5:(now/1500)%(stage>=4?2:1),back=u>1,s=back?2-u:u;
+    s=s*s*(3-2*s);
+    var r=1-s,bx=r*r*r*sx+3*r*r*s*sx+3*r*s*s*e[0]+s*s*s*e[0],by=r*r*r*sy+3*r*r*s*my+3*r*s*s*my+s*s*s*e[1];
+    ctx.beginPath();ctx.arc(bx,by,4+w*3,0,7);
+    ctx.fillStyle=back?(o.v>0?"#2f5bd3":"#777"):"#141414";ctx.fill();
+  });
+  ctx.globalAlpha=1;
+  box(G.cur.x,G.cur.y,G.c,si,"#141414",3);
+  text("Now: frame "+t+" (queries)",G.cur.x,G.cur.y-9,{s:14,b:1});
+  text("Outlined patch is asking",G.cur.x,G.cur.y+3*G.c+20,{s:14,c:"#444"});
+  result(G.no,"Without memory",function(){return 0;},"0.0 everywhere: no idea",true);
+  ctx.globalAlpha=al.out;
+  if(stage>=4){var vd=verdict();result(G.out,"With memory",function(i){return M.att[i].out;},vd.s,vd.bad);}
+  else result(G.out,"With memory",function(){return 0;},"Filled in at step 4",false);
+  ctx.globalAlpha=1;
+}
+/* ---------- loop ---------- */
+var last=0;
+function loop(now){
+  var dt=Math.min(100,now-last);last=now;
+  if(playing){acc+=dt*speed;if(acc>2000){acc=0;setT(t>=8?2:t+1);update();}}
+  var k=still?1:1-Math.exp(-dt/130),goal=new Float32Array(shown.length),a=M.att[selIdx()];
+  M.toks.forEach(function(o,j){goal[o.f*(P+1)+o.i]=a.w[j];});
+  for(var i=0;i<shown.length;i++)shown[i]+=(goal[i]-shown[i])*k;
+  al.mem+=((stage>=2?1:.3)-al.mem)*k;
+  al.beam+=((stage>=3?1:0)-al.beam)*k;
+  al.out+=((stage>=4?1:.3)-al.out)*k;
+  draw(now);
+  requestAnimationFrame(loop);
+}
+/* ---------- input ---------- */
+function setT(v){t=v;pos=null;drag=false;}
+function stop(){playing=false;if(timer){clearInterval(timer);timer=null;}}
+function go(s){stage=Math.max(1,Math.min(5,s));update();}
+$("back").onclick=function(){go(stage-1);};
+$("next").onclick=function(){go(stage+1);};
+$("t").oninput=function(){stop();setT(+this.value);update();};
+$("n").oninput=function(){if(timer)stop();N=+this.value;update();};
+$("pin").onchange=function(){if(timer)stop();pin=this.checked;update();};
+$("fur").oninput=function(){fur=+this.value;if(curPos()>=0)sel="cat";update();};
+$("play").onclick=function(){var p=playing;stop();playing=!p;acc=0;if(playing)sel="cat";update();};
+$("speed").onclick=function(){speed=speed===1?2:speed===2?.5:1;update();};
+$("reset").onclick=function(){stop();setT(6);N=6;pin=false;fur=1;sel="cat";speed=1;$("ans").textContent="";update();};
+document.querySelectorAll("[data-q]").forEach(function(b){b.onclick=function(){sel=b.dataset.q;update();};});
+document.querySelectorAll("[data-g]").forEach(function(b){b.onclick=function(){
+  stop();setT(6);N=6;pin=false;fur=1;sel="cat";update();
+  $("ans").textContent="Shrinking the memory to 3 frames…";
+  var g=+b.dataset.g;
+  timer=setInterval(function(){
+    if(N>3){N--;update();return;}
+    stop();
+    var a=M.att[curPos()];
+    $("ans").textContent=(g===1?"Correct. ":"Not quite. ")+"It is lost, with evidence "+sg(a.out)+": frames 3 to 5 show only the chair and the grey cat, so no key looks like our cat and the best weight is just "+pct(Math.max.apply(null,a.w))+". Slide the memory to 4 and frame 2 brings it back.";
+  },600);
+};});
+function at(e){
+  var r=cv.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top];
+}
+function cellAt(p,o,c){
+  var x=Math.floor((p[0]-o.x)/c),y=Math.floor((p[1]-o.y)/c);
+  return x>=0&&x<6&&y>=0&&y<3?y*6+x:-1;
+}
+function readout(p){
+  var i=cellAt(p,G.cur,G.c),a=M.att[selIdx()],s="";
+  if(i>=0){
+    s="Current patch, "+NAMES[M.cells[i].k]+": "+CH.map(function(n,d){return n+" "+sg(M.cells[i].x[d]);}).join(", ")+".";
+  }else if((i=cellAt(p,G.no,G.c))>=0){
+    s="Without memory, "+NAMES[M.cells[i].k]+": target evidence 0.00.";
+  }else if((i=cellAt(p,G.out,G.c))>=0&&stage>=4){
+    s="With memory, "+NAMES[M.cells[i].k]+": target evidence "+sg(M.att[i].out)+".";
+  }else if(stage>=2){
+    M.toks.forEach(function(o,j){
+      var q=G.tiles[o.f],e=tokXY(o);
+      var hit=o.i===P?Math.hypot(p[0]-e[0],p[1]-e[1])<11:cellAt(p,q,G.mc)===o.i;
+      if(hit) s="Memory, "+tokName(o)+": "+(stage>=3?"score "+sg(a.sc[j])+", weight "+(a.w[j]*100).toFixed(1)+"%, ":"")+"value "+(o.v>0?"+1 (target)":"−1 (not target)")+".";
+    });
+  }
+  if(s)$("tip").textContent=s;else tipDefault();
+}
+cv.addEventListener("pointerdown",function(e){
+  var p=at(e),i=cellAt(p,G.cur,G.c);
+  if(i>=0){
+    var k=M.cells[i].k;
+    sel=k==="cat"||k==="grey"?k:i;
+    if(k==="cat"){stop();drag=true;try{cv.setPointerCapture(e.pointerId);}catch(x){}}
+    update();
+  }
+  readout(p);
+});
+cv.addEventListener("pointermove",function(e){
+  var p=at(e),i=cellAt(p,G.cur,G.c);
+  if(drag&&i>=0&&i!==curPos()&&!isChair(i)&&i!==GREY[t]){pos=i;sel="cat";update();}
+  cv.style.cursor=drag?"grabbing":i>=0?(i===curPos()?"grab":"pointer"):"default";
+  readout(p);
+});
+["pointerup","pointercancel"].forEach(function(n){cv.addEventListener(n,function(){drag=false;});});
+cv.addEventListener("pointerleave",function(){if(!drag)tipDefault();});
+// Dragging the cat must not scroll the page; touches elsewhere still scroll
+cv.addEventListener("touchstart",function(e){
+  var i=cellAt(at(e.touches[0]),G.cur,G.c);
+  if(i>=0&&i===curPos()&&e.cancelable)e.preventDefault();
+},{passive:false});
+window.addEventListener("resize",resize);
+if(window.ResizeObserver)new ResizeObserver(function(){if(Math.floor(wrap.clientWidth)!==W)resize();}).observe(wrap);
 
-  frameSlider.addEventListener('input', update);
-  memSlider.addEventListener('input', update);
-  window.addEventListener('resize', update);
-  update();
+update();resize();requestAnimationFrame(loop);
 })();
 </script>
 <script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');

@@ -1,324 +1,568 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Flow Matching Demo</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: #ffffff;
-      color: #141414;
-      font-size: 15px;
-      line-height: 1.4;
-      padding: 14px;
-      max-width: 900px;
-      margin: 0 auto;
-    }
-    h1 { font-size: 18px; font-weight: 700; margin-bottom: 2px; }
-    p.subtitle { font-size: 14px; color: #555; margin-bottom: 12px; }
-    .layout {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 16px;
-      align-items: start;
-    }
-    @media (max-width: 680px) {
-      .layout { grid-template-columns: 1fr; }
-    }
-    .panel {
-      border: 1px solid #e0e0e0;
-      border-radius: 8px;
-      padding: 12px;
-      background: #fff;
-    }
-    canvas {
-      display: block;
-      width: 100%;
-      height: 280px;
-      border-radius: 6px;
-      background: #fafafa;
-      border: 1px solid #eee;
-    }
-    .controls {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      margin-top: 10px;
-    }
-    .control-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 14px;
-    }
-    .slider-wrap {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      width: 60%;
-    }
-    input[type=range] {
-      flex: 1;
-      accent-color: #2f5bd3;
-      cursor: pointer;
-    }
-    .val-badge {
-      font-variant-numeric: tabular-nums;
-      font-weight: 600;
-      min-width: 38px;
-      text-align: right;
-    }
-    button {
-      background: #f0f0f0;
-      border: 1px solid #ccc;
-      padding: 6px 12px;
-      border-radius: 6px;
-      font-size: 14px;
-      cursor: pointer;
-      font-weight: 600;
-      color: #141414;
-    }
-    button:hover { background: #e5e5e5; }
-    .readout {
-      margin-top: 10px;
-      padding: 10px;
-      border-radius: 6px;
-      background: #f7f7f7;
-      border-left: 4px solid #ffe600;
-      font-size: 14px;
-      min-height: 40px;
-    }
-    .math-card {
-      margin-bottom: 8px;
-      padding: 8px 10px;
-      background: #fbfbfb;
-      border: 1px solid #eee;
-      border-radius: 6px;
-      font-size: 13.5px;
-    }
-    .math-title { font-weight: 700; margin-bottom: 2px; font-size: 13px; text-transform: uppercase; color: #555; }
-    .hl-blue { color: #2f5bd3; font-weight: 600; }
-    .hl-yellow { background: #ffe600; padding: 1px 4px; border-radius: 3px; font-weight: 600; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flow Matching: learning which way to push noise</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#141414;font:16px/1.5 system-ui,sans-serif}
+main{max-width:1160px;margin:0 auto;padding:16px}
+h1{font-size:24px;line-height:1.25;margin:0 0 4px}
+p{margin:0}
+.intro{color:#444;margin-bottom:12px}
+.nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.nav .where{font-weight:650;flex:1 1 170px}
+.bar{display:flex;gap:4px;margin-bottom:10px}
+.bar i{flex:1;height:6px;border-radius:3px;background:#e6e6e6;transition:background .4s}
+.bar i.on{background:#ffe600;box-shadow:inset 0 0 0 1px #c9b500}
+button{font:600 15px system-ui,sans-serif;min-height:40px;padding:6px 14px;border-radius:10px;border:1px solid #bbb;background:#fff;color:#141414;cursor:pointer}
+button:hover{background:#f4f4f4}
+button.key{background:#ffe600;border-color:#c9b500}
+button.sel{border-color:#2f5bd3;box-shadow:inset 0 0 0 1px #2f5bd3}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+.caption{min-height:76px;margin-bottom:10px;max-width:900px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:14px;align-items:start}
+.panel{border:1px solid #e2e2e2;border-radius:14px;padding:10px;min-width:0}
+canvas{display:block;width:100%}
+#main{cursor:default}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px;color:#333;margin-top:8px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend b{width:14px;height:14px;border-radius:7px;border:1px solid #555;display:inline-block}
+.side h2{font-size:15px;margin:0 0 6px}
+table{border-collapse:separate;border-spacing:3px;width:100%;font-size:14px}
+th{font-weight:500;text-align:left;line-height:1.3}
+thead th{color:#555;text-align:center;font-size:14px}
+td{width:70px;text-align:center;border-radius:6px;padding:5px 2px;font-variant-numeric:tabular-nums;font-weight:600}
+tr.hot th{font-weight:700;box-shadow:inset 4px 0 #ffe600;padding-left:9px}
+.calc{font-size:14px;margin:8px 0;color:#333}
+.controls{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-top:12px}
+.controls label{display:flex;flex-direction:column;font-size:14px;flex:1 1 150px;max-width:260px}
+input[type=range]{width:100%;height:28px;accent-color:#2f5bd3;margin:0}
+.live{margin-top:12px;background:#f6f6f6;border-left:5px solid #ffe600;border-radius:8px;padding:10px 14px;min-height:68px}
+.quiz{margin-top:12px;border:1px solid #e2e2e2;border-radius:14px;padding:12px}
+.quiz div{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+[hidden]{display:none!important}
+@media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}main{padding:12px}.controls label{max-width:none}}
+</style>
 </head>
 <body>
-  <h1>Flow Matching: Straight-Line Velocity Field</h1>
-  <p class="subtitle">Drag time <strong>t</strong> or the data target to watch how Flow Matching points directly from noise to data.</p>
-
-  <div class="layout">
-    <div class="panel">
-      <canvas id="canvas" width="400" height="280"></canvas>
-      <div class="controls">
-        <div class="control-row">
-          <label for="timeSlider"><strong>Time (t):</strong></label>
-          <div class="slider-wrap">
-            <input id="timeSlider" type="range" min="0" max="1" step="0.01" value="0.4">
-            <span class="val-badge" id="tVal">0.40</span>
-          </div>
-        </div>
-        <div class="control-row">
-          <label for="targetSlider"><strong>Target Data y₁:</strong></label>
-          <div class="slider-wrap">
-            <input id="targetSlider" type="range" min="-2.2" max="2.2" step="0.1" value="1.8">
-            <span class="val-badge" id="targetVal">+1.8</span>
-          </div>
-        </div>
-        <div class="control-row" style="justify-content: flex-end;">
-          <button id="btnRand">🎲 Sample New Noise x₀</button>
-        </div>
-      </div>
-      <div class="readout" id="explanation">Loading...</div>
-    </div>
-
-    <div class="panel">
-      <div class="math-card">
-        <div class="math-title">Step 1: Endpoints</div>
-        Noise <span class="hl-blue">x₀</span> = [<span id="mX0">-2.0, -1.5</span>]<br>
-        Target Data <strong>x₁</strong> = [<span id="mX1">+2.0, +1.8</span>]
-      </div>
-      <div class="math-card">
-        <div class="math-title">Step 2: Linear Interpolation (xₜ)</div>
-        Formula: <em>xₜ = (1 - t)x₀ + t x₁</em><br>
-        State at <span id="mTime">t = 0.40</span>: <span class="hl-yellow" id="mXt">[ -0.40, -0.18 ]</span>
-      </div>
-      <div class="math-card">
-        <div class="math-title">Step 3: Target Velocity (v)</div>
-        Formula: <em>v = dxₜ/dt = x₁ - x₀</em><br>
-        True Velocity: <strong>v</strong> = [<span id="mV">+4.00, +3.30</span>]<br>
-        <span style="font-size:12.5px; color:#666;">Notice: v is completely straight & constant for all t along this path!</span>
-      </div>
-      <div class="math-card" style="border-left: 3px solid #2f5bd3;">
-        <div class="math-title">Step 4: Neural Net Training</div>
-        Input to NN: <code>(xₜ, t)</code><br>
-        Loss: <code>|| NN(xₜ, t) - (x₁ - x₀) ||²</code><br>
-        The model learns to steer whatever state it visits directly toward true data.
-      </div>
-    </div>
+<main>
+<h1>Flow Matching: learning which way to push noise</h1>
+<p class="intro">Try first: drag the grey noise dot or the blue data dot, then press Play.</p>
+<div class="nav">
+  <button id="back">Back</button>
+  <span class="where" id="where"></span>
+  <button id="next" class="key">Next</button>
+</div>
+<div class="bar" id="bar" aria-hidden="true"></div>
+<p class="caption" id="caption"></p>
+<div class="grid">
+  <div class="panel">
+    <div id="wrap"><canvas id="main" role="img" aria-label="Map of noise points, data points and velocity arrows"></canvas></div>
+    <div class="legend" id="legend"></div>
   </div>
+  <div class="panel side">
+    <h2 id="sideTitle"></h2>
+    <div id="table"></div>
+    <p class="calc" id="calc"></p>
+    <canvas id="chart" role="img" aria-label="Loss curve"></canvas>
+  </div>
+</div>
+<div class="quiz" id="quiz">
+  <strong>Your prediction: the network must give one arrow at the crossing point. After training, what will it be?</strong>
+  <div>
+    <button data-pick="one">It picks line A or line B</button>
+    <button data-pick="avg">The average of both arrows</button>
+    <button data-pick="zero">No arrow: they cancel to zero</button>
+  </div>
+  <p id="answer">Pick one to watch the loss decide.</p>
+</div>
+<div class="controls">
+  <button id="play" class="key">Play</button>
+  <button id="step">One nudge</button>
+  <button id="random">New random pair</button>
+  <button id="lesson">Load lesson numbers</button>
+  <button id="retrain">Retrain from scratch</button>
+  <button id="noise">New noise dots</button>
+  <button id="dClusters">Data: two groups</button>
+  <button id="dRing">Data: a ring</button>
+  <label id="tBox"><span>Time t = <b id="tOut"></b> (0 noise, 1 data)</span><input type="range" id="t" min="0" max="1" step="0.01" value="0.5"></label>
+  <label id="nBox"><span>Steps from noise to data: <b id="nOut"></b></span><input type="range" id="n" min="1" max="30" step="1" value="12"></label>
+  <label id="sBox"><span>Animation speed: <b id="sOut"></b></span><input type="range" id="speed" min="0.25" max="3" step="0.25" value="1"></label>
+</div>
+<p class="live" id="live"></p>
+</main>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const YEL="#ffe600",BLU="#2f5bd3",RED="#e4572e",INK="#141414",GRY="#8a8a8a";
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const f=v=>(Math.abs(v)<0.005?0:v).toFixed(2);
+const pt=p=>"("+f(p[0])+", "+f(p[1])+")";
+const ease=u=>u*u*(3-2*u);
 
-  <script>
-  (() => {
-    const canvas = document.getElementById('canvas');
-    const ctx = canvas.getContext('2d');
-    const tSlider = document.getElementById('timeSlider');
-    const targetSlider = document.getElementById('targetSlider');
-    const btnRand = document.getElementById('btnRand');
+/* ---------- random numbers and data ---------- */
+let seed=20;
+function rnd(){seed=(seed+0x6D2B79F5)|0;let r=Math.imul(seed^(seed>>>15),1|seed);r=(r+Math.imul(r^(r>>>7),61|r))^r;return((r^(r>>>14))>>>0)/4294967296;}
+function gauss(){return Math.sqrt(-2*Math.log(1-rnd()))*Math.cos(2*Math.PI*rnd());}
+function makeData(kind){
+  const d=[];
+  for(let i=0;i<24;i++){
+    if(kind==="ring"){const a=i/24*2*Math.PI;d.push([8+4*Math.cos(a),4*Math.sin(a)]);}
+    else d.push([10+0.55*gauss(),(i%2?4:-4)+0.55*gauss()]);
+  }
+  return d;
+}
+const groupData=makeData("groups"),ringData=makeData("ring");
+let kind="groups",data=groupData;
 
-    const tVal = document.getElementById('tVal');
-    const targetVal = document.getElementById('targetVal');
-    const explanation = document.getElementById('explanation');
-
-    const mX0 = document.getElementById('mX0');
-    const mX1 = document.getElementById('mX1');
-    const mTime = document.getElementById('mTime');
-    const mXt = document.getElementById('mXt');
-    const mV = document.getElementById('mV');
-
-    let x0 = { x: -2.0, y: -1.2 };
-    let x1 = { x: 2.2, y: parseFloat(targetSlider.value) };
-
-    function randNoise() {
-      x0 = {
-        x: Number((Math.random() * 2 - 3).toFixed(2)),
-        y: Number((Math.random() * 4 - 2).toFixed(2))
-      };
-      render();
+/* ---------- a real tiny network: 3 inputs, 32 tanh, 32 tanh, 2 outputs ---------- */
+const H=32,oW1=0,oB1=3*H,oW2=oB1+H,oB2=oW2+H*H,oW3=oB2+H,oB3=oW3+2*H,NP=oB3+2,OUT=5,MAX=2000,B=64;
+let P,P0,M,V,G=new Float64Array(NP),steps,hist,floorLoss,sample;
+const h1=new Float64Array(H),h2=new Float64Array(H),e1=new Float64Array(H),e2=new Float64Array(H);
+function forward(W,x,y,t){
+  const a=(x-5)/5,b=y/4,c=2*t-1;
+  for(let i=0;i<H;i++)h1[i]=Math.tanh(W[3*i]*a+W[3*i+1]*b+W[3*i+2]*c+W[oB1+i]);
+  for(let j=0;j<H;j++){let s=W[oB2+j];const r=oW2+j*H;for(let i=0;i<H;i++)s+=W[r+i]*h1[i];h2[j]=Math.tanh(s);}
+  let u=W[oB3],v=W[oB3+1];
+  for(let j=0;j<H;j++){u+=W[oW3+j]*h2[j];v+=W[oW3+H+j]*h2[j];}
+  return [u*OUT,v*OUT];
+}
+function resetNet(){
+  P=new Float64Array(NP);M=new Float64Array(NP);V=new Float64Array(NP);
+  for(let i=0;i<oB1;i++)P[i]=gauss()*0.8;
+  for(let i=oB1;i<oW2;i++)P[i]=gauss()*0.4;
+  for(let i=oW2;i<oB2;i++)P[i]=gauss()/Math.sqrt(H);
+  for(let i=oW3;i<oB3;i++)P[i]=gauss()/Math.sqrt(H);
+  P0=P.slice();steps=0;hist=[];sample=null;trajDirty=true;
+  floorLoss=bestLoss();
+}
+function trainStep(){
+  G.fill(0);let loss=0;
+  for(let b=0;b<B;b++){
+    const a=[gauss(),gauss()],d=data[Math.floor(rnd()*data.length)],t=rnd();
+    const x=[(1-t)*a[0]+t*d[0],(1-t)*a[1]+t*d[1]],v=[d[0]-a[0],d[1]-a[1]];
+    const o=forward(P,x[0],x[1],t);
+    const l=((o[0]-v[0])**2+(o[1]-v[1])**2)/2;loss+=l/B;
+    if(b===0)sample={x0:a,x1:d,t,xt:x,v,g:o,l};
+    e1.fill(0);e2.fill(0);
+    for(let k=0;k<2;k++){
+      const q=(o[k]-v[k])/OUT/B,r=oW3+k*H;G[oB3+k]+=q;
+      for(let j=0;j<H;j++){G[r+j]+=q*h2[j];e2[j]+=q*P[r+j];}
     }
+    for(let j=0;j<H;j++){
+      const q=e2[j]*(1-h2[j]*h2[j]),r=oW2+j*H;G[oB2+j]+=q;
+      for(let i=0;i<H;i++){G[r+i]+=q*h1[i];e1[i]+=q*P[r+i];}
+    }
+    const c0=(x[0]-5)/5,c1=x[1]/4,c2=2*t-1;
+    for(let i=0;i<H;i++){
+      const q=e1[i]*(1-h1[i]*h1[i]);G[3*i]+=q*c0;G[3*i+1]+=q*c1;G[3*i+2]+=q*c2;G[oB1+i]+=q;
+    }
+  }
+  steps++;
+  const lr=0.01*(1-0.9*Math.min(1,steps/MAX)),m1=1-Math.pow(0.9,steps),m2=1-Math.pow(0.999,steps);
+  for(let i=0;i<NP;i++){
+    M[i]=0.9*M[i]+0.1*G[i];V[i]=0.999*V[i]+0.001*G[i]*G[i];
+    P[i]-=lr*(M[i]/m1)/(Math.sqrt(V[i]/m2)+1e-8);
+  }
+  const prev=hist.length?hist[hist.length-1]:loss;
+  hist.push(hist.length?prev*0.95+loss*0.05:loss);
+  trajDirty=true;
+}
+/* Lowest loss any network could reach: the exact average arrow, known in closed form for this data */
+function bestLoss(){
+  let s=0;const K=3000,w=new Array(data.length);
+  for(let k=0;k<K;k++){
+    const a=[gauss(),gauss()],d=data[k%data.length],t=rnd()*0.995,q=1-t;
+    const x=q*a[0]+t*d[0],y=q*a[1]+t*d[1];let mx=-Infinity;
+    for(let j=0;j<data.length;j++){w[j]=-((x-t*data[j][0])**2+(y-t*data[j][1])**2)/(2*q*q);mx=Math.max(mx,w[j]);}
+    let z=0,mxx=0,my=0;
+    for(let j=0;j<data.length;j++){const e=Math.exp(w[j]-mx);z+=e;mxx+=e*data[j][0];my+=e*data[j][1];}
+    s+=(((mxx/z-x)/q-d[0]+a[0])**2+((my/z-y)/q-d[1]+a[1])**2)/2/K;
+  }
+  return s;
+}
 
-    btnRand.addEventListener('click', randNoise);
-    tSlider.addEventListener('input', render);
-    targetSlider.addEventListener('input', () => {
-      x1.y = parseFloat(targetSlider.value);
-      render();
+/* ---------- state ---------- */
+let stage=0,playing=false,speed=1,t=0.5,ap=1,acc=0,dirty=true,trajDirty=true;
+let x0=[2,1],x1=[10,5],guess=[5,-2],gHist=[];
+const C={A0:[0,-4/3],A1:[10,4],B0:[0,4/3],B1:[10,-4],x:[2.5,0],t:0.25,vA:[10,16/3],vB:[10,-16/3]};
+let cGuess=[3,4],cHist=[],pick=null;
+let crowd=[],start=[-0.5,1],nSteps=12,trajs=null,frame=0;
+function newCrowd(){crowd=[];for(let i=0;i<48;i++)crowd.push([gauss(),gauss(),Math.floor(rnd()*24)]);trajDirty=true;}
+newCrowd();resetNet();
+const vel=()=>[x1[0]-x0[0],x1[1]-x0[1]];
+const xt=()=>[(1-t)*x0[0]+t*x1[0],(1-t)*x0[1]+t*x1[1]];
+const mse=(a,b)=>((a[0]-b[0])**2+(a[1]-b[1])**2)/2;
+const cLoss=g=>(mse(g,C.vA)+mse(g,C.vB))/2;
+gHist=[mse(guess,vel())];cHist=[cLoss(cGuess)];
+
+const STAGES=[
+ {n:"Blend noise and data",c:"Pretend an image is just two numbers, so every image is one dot on this map. Take a real image x₁ and a random noise sample x₀, then mix them: at time t you stand at xₜ, a fraction t of the way along the straight line. This half-noisy blend is what the network will be shown.",
+  l:[[GRY,"noise x₀ (drag)"],[BLU,"data x₁ (drag)"],[YEL,"blend xₜ (drag along the line)"]],s:"The blend, number by number"},
+ {n:"Find the true velocity",c:"Which way, and how fast, should the blend move? To cover the whole line in one unit of time, the velocity is x₁ − x₀. Slide t and notice that the distance left shrinks, but the velocity stays the same all along the line.",
+  l:[[GRY,"noise x₀"],[BLU,"data x₁ and true velocity"],[YEL,"blend xₜ"]],s:"Velocity is not the distance left"},
+ {n:"Score the network's guess",c:"The network sees only xₜ and t, and must guess the velocity. The loss is the average squared gap between its arrow and the true arrow. Drag the yellow arrow tip to play the network, or press Play to let the loss pull the guess into place.",
+  l:[[BLU,"true velocity"],[YEL,"guessed velocity (drag the tip)"],[RED,"error between them"]],s:"From guess to loss"},
+ {n:"When two lines cross",c:"Training uses many noise and data pairs, and their lines can pass through the same spot at the same time. Here the network gets identical input from pair A and pair B, but the two true arrows disagree. It can only give one answer.",
+  l:[[BLU,"true velocities for pairs A and B"],[YEL,"the network's one guess (drag the tip)"],[RED,"pull from each pair"]],s:"One guess, two targets"},
+ {n:"Train a real tiny network",c:"This network has about 1,250 weights and is learning in your browser. Each step uses 64 random pairs: blend, guess, measure loss, adjust weights. Watch the messy arrows organise into a flow, then slide t to see the flow at other times.",
+  l:[[YEL,"blended training dots xₜ at this t"],["#444","network's velocity arrows"],[BLU,"real data"]],s:"One pair from the latest batch"},
+ {n:"Turn noise into data",c:"Now no target is given. Start from fresh noise, ask the network for a velocity, take a small step, and repeat until t = 1. Compare the two panels, drag the yellow start, and try setting the steps to 1.",
+  l:[[GRY,"noise dots being moved"],[YEL,"your dot (drag its start)"],[BLU,"real data"]],s:"Your dot's current step"}
+];
+STAGES.forEach(()=>$("bar").appendChild(document.createElement("i")));
+
+/* ---------- canvas helpers ---------- */
+const cv=$("main"),g=cv.getContext("2d"),ch=$("chart"),cg=ch.getContext("2d");
+let W=600,HT=430,CW=300,views=[];const CH=170,SC=0.4;
+function layout(){
+  W=Math.max(200,$("wrap").clientWidth);CW=Math.max(200,$("table").clientWidth);
+  const r=window.devicePixelRatio||1;views=[];
+  if(stage<5){HT=Math.min(W*13/17,430);views.push(mk(0,0,W,HT));}
+  else if(W>=560){const w=(W-12)/2,h=w*13/17;HT=h+28;views.push(mk(0,28,w,h),mk(w+12,28,w,h));}
+  else{const h=W*13/17;HT=2*h+68;views.push(mk(0,28,W,h),mk(0,h+68,W,h));}
+  cv.width=Math.round(W*r);cv.height=Math.round(HT*r);cv.style.height=HT+"px";g.setTransform(r,0,0,r,0,0);
+  ch.width=Math.round(CW*r);ch.height=Math.round(CH*r);ch.style.height=CH+"px";cg.setTransform(r,0,0,r,0,0);
+  dirty=true;
+}
+function mk(x,y,w,h){return{x,y,w,h,s:Math.min(w/17,h/13)};}
+const X=(v,x)=>v.x+v.w/2+(x-5)*v.s, Y=(v,y)=>v.y+v.h/2-y*v.s;
+function text(s,x,y,o){
+  o=o||{};g.font=(o.b?"650 ":"500 ")+"14px system-ui,sans-serif";
+  const w=g.measureText(s).width;let l=o.a==="c"?x-w/2:o.a==="r"?x-w:x;
+  const v=o.v||{x:0,w:W};l=clamp(l,v.x+4,Math.max(v.x+4,v.x+v.w-w-4));
+  g.lineJoin="round";g.lineWidth=4;g.strokeStyle="#fff";g.strokeText(s,l,y);
+  g.fillStyle=o.c||INK;g.fillText(s,l,y);
+}
+function line(v,a,b,c,w,dash){g.beginPath();g.moveTo(X(v,a[0]),Y(v,a[1]));g.lineTo(X(v,b[0]),Y(v,b[1]));g.setLineDash(dash||[]);g.strokeStyle=c;g.lineWidth=w;g.stroke();g.setLineDash([]);}
+function dot(v,p,r,c,ring){
+  const x=X(v,p[0]),y=Y(v,p[1]);
+  if(ring){g.beginPath();g.arc(x,y,r+6,0,7);g.setLineDash([3,3]);g.strokeStyle="#777";g.lineWidth=1.5;g.stroke();g.setLineDash([]);}
+  g.beginPath();g.arc(x,y,r,0,7);g.fillStyle=c;g.fill();
+  if(r>4){g.strokeStyle=INK;g.lineWidth=1.5;g.stroke();}
+}
+function arrow(v,p,q,c,w,edge){
+  const x=X(v,p[0]),y=Y(v,p[1]),u=X(v,q[0]),z=Y(v,q[1]),L=Math.hypot(u-x,z-y);if(L<1)return;
+  const a=Math.atan2(z-y,u-x),h=Math.min(L*0.6,4+w*2.6);
+  const shape=(ww,cc)=>{
+    g.strokeStyle=g.fillStyle=cc;g.lineWidth=ww;g.lineJoin="round";
+    g.beginPath();g.moveTo(x,y);g.lineTo(u-h*0.8*Math.cos(a),z-h*0.8*Math.sin(a));g.stroke();
+    g.beginPath();g.moveTo(u,z);g.lineTo(u-h*Math.cos(a-0.5),z-h*Math.sin(a-0.5));g.lineTo(u-h*Math.cos(a+0.5),z-h*Math.sin(a+0.5));g.closePath();
+    if(ww>w){g.lineWidth=ww-w;g.stroke();}g.fill();
+  };
+  if(edge)shape(w+edge.w,edge.c);shape(w,c);
+}
+const DARK={w:3,c:INK},GLOW={w:10,c:YEL};
+const tip=(p,v,k)=>[p[0]+v[0]*SC*(k||1),p[1]+v[1]*SC*(k||1)];
+
+function base(v,set){
+  g.save();g.beginPath();g.rect(v.x,v.y,v.w,v.h);g.clip();
+  g.fillStyle="#fcfcfc";g.fillRect(v.x,v.y,v.w,v.h);
+  g.strokeStyle="#ececec";g.lineWidth=1;
+  for(let x=-20;x<=30;x+=5){const q=X(v,x);g.beginPath();g.moveTo(q,v.y);g.lineTo(q,v.y+v.h);g.stroke();}
+  for(let y=-5;y<=5;y+=5){const q=Y(v,y);g.beginPath();g.moveTo(v.x,q);g.lineTo(v.x+v.w,q);g.stroke();}
+  for(const r of [2,1]){g.beginPath();g.arc(X(v,0),Y(v,0),r*v.s,0,7);g.fillStyle="rgba(120,120,120,.10)";g.fill();}
+  set.forEach(p=>{g.globalAlpha=0.45;dot(v,p,3.5,BLU);});g.globalAlpha=1;
+  for(const x of [0,5,10])text(""+x,X(v,x),v.y+v.h-6,{a:"c",c:"#666",v});
+  for(const y of [-5,0,5])text(""+y,v.x+4,Y(v,y)+5,{c:"#666",v});
+  text("↑ second number",v.x+4,v.y+17,{c:"#666",v});
+  text("first number →",v.x+v.w-4,v.y+v.h-24,{a:"r",c:"#666",v});
+}
+
+/* ---------- drawing each stage ---------- */
+function draw(){
+  g.clearRect(0,0,W,HT);
+  const k=ease(ap),v=views[0];
+  if(stage<3){
+    base(v,groupData);
+    const p=xt(),d=vel();
+    text("noise cloud",X(v,0),Y(v,-2.6),{a:"c",c:"#666"});
+    line(v,x0,x1,"#9a9a9a",2,[6,5]);
+    if(stage===1){
+      const cor=[x1[0],x0[1]];
+      line(v,x0,cor,"#b5b5b5",1.5,[3,4]);line(v,cor,x1,"#b5b5b5",1.5,[3,4]);
+      text("first: "+(d[0]>=0?"+":"")+f(d[0]),X(v,(x0[0]+x1[0])/2),Y(v,x0[1])+(d[1]>=0?20:-10),{a:"c",c:BLU});
+      text("second: "+(d[1]>=0?"+":"")+f(d[1]),X(v,x1[0])+8,Y(v,(x0[1]+x1[1])/2)+(d[1]>=0?22:-12),{c:BLU});
+    }
+    dot(v,x0,8,"#b9b9b9",1);dot(v,x1,8,BLU,1);
+    if(stage>=1)arrow(v,p,tip(p,d,stage===1?k:1),BLU,5,stage===1?GLOW:null);
+    if(stage===2){
+      const q=tip(p,guess,k),z=tip(p,d);
+      line(v,q,z,RED,3,[5,4]);arrow(v,p,q,YEL,5,DARK);
+      g.beginPath();g.arc(X(v,q[0]),Y(v,q[1]),15,0,7);g.setLineDash([3,3]);g.strokeStyle="#777";g.lineWidth=1.5;g.stroke();g.setLineDash([]);
+      const up=guess[1]>d[1];
+      text("guess",X(v,q[0]),Y(v,q[1])+(up?-20:30),{a:"c",b:1});
+      text("true velocity",X(v,z[0]),Y(v,z[1])+(up?28:-12),{a:"c",c:BLU,b:1});
+      if(Math.hypot(q[0]-z[0],q[1]-z[1])*v.s>60)text("error",X(v,(q[0]+z[0])/2)+8,Y(v,(q[1]+z[1])/2)+5,{c:RED,b:1});
+    }
+    dot(v,p,9,YEL,stage<2);
+    text("noise x₀",X(v,x0[0]),Y(v,x0[1])+30,{a:"c",b:1});
+    text("data x₁",X(v,x1[0]),Y(v,x1[1])-20,{a:"c",b:1,c:BLU});
+    if(stage<2)text("blend xₜ",X(v,p[0]),Y(v,p[1])-20,{a:"c",b:1});
+    else text("xₜ",X(v,p[0])-10,Y(v,p[1])-14,{a:"r",b:1});
+    if(stage)text("arrows drawn at 40% length",v.x+4,v.y+36,{c:"#666"});
+    g.restore();
+  }else if(stage===3){
+    base(v,groupData);
+    line(v,C.A0,C.A1,"#9a9a9a",2,[6,5]);line(v,C.B0,C.B1,"#9a9a9a",2,[6,5]);
+    [[C.A0,C.A1,"A",1],[C.B0,C.B1,"B",-1]].forEach(o=>{
+      dot(v,o[0],7,"#b9b9b9");dot(v,o[1],7,BLU);
+      text("noise "+o[2],X(v,o[0][0])-12,Y(v,o[0][1])+(o[3]>0?18:-8),{a:"r",b:1});
+      text("data "+o[2],X(v,o[1][0]),Y(v,o[1][1])+(o[3]>0?-18:28),{a:"c",b:1,c:BLU});
     });
-
-    function toScreen(pt, w, h) {
-      const scale = Math.min(w, h) / 7;
-      return {
-        x: w / 2 + pt.x * scale,
-        y: h / 2 - pt.y * scale
-      };
+    const a=tip(C.x,C.vA,k),b=tip(C.x,C.vB,k),q=tip(C.x,cGuess);
+    arrow(v,C.x,a,BLU,4);arrow(v,C.x,b,BLU,4);
+    line(v,q,a,RED,2.5,[5,4]);line(v,q,b,RED,2.5,[5,4]);
+    arrow(v,C.x,q,YEL,5,DARK);dot(v,C.x,9,YEL);
+    g.beginPath();g.arc(X(v,q[0]),Y(v,q[1]),15,0,7);g.setLineDash([3,3]);g.strokeStyle="#777";g.lineWidth=1.5;g.stroke();g.setLineDash([]);
+    text("guess",X(v,q[0])+20,Y(v,q[1])+5,{b:1});
+    text("same xₜ, t = 0.25",X(v,C.x[0]),Y(v,-3.6),{a:"c",b:1});
+    line(v,[2.5,-3],[2.5,-0.7],"#999",1);
+    text("arrows drawn at 40% length",v.x+4,v.y+36,{c:"#666"});
+    g.restore();
+  }else if(stage===4){
+    base(v,data);
+    const now=crowd.map(c=>{const d=data[c[2]];return[(1-t)*c[0]+t*d[0],(1-t)*c[1]+t*d[1]];});
+    g.globalAlpha=0.22*k;crowd.forEach(c=>line(v,c,data[c[2]],"#777",1));g.globalAlpha=1;
+    now.forEach(p=>{const x=X(v,p[0]),y=Y(v,p[1]);g.beginPath();g.arc(x,y,4,0,7);g.fillStyle=YEL;g.fill();g.strokeStyle="#8a7d00";g.lineWidth=1;g.stroke();});
+    for(let x=-3;x<=12.1;x+=1.5)for(let y=-4.5;y<=4.6;y+=1.5){
+      const u=forward(P,x,y,t);let m=99;now.forEach(p=>{m=Math.min(m,Math.hypot(p[0]-x,p[1]-y));});
+      g.globalAlpha=(m<1.6?0.95:0.25)*k;arrow(v,[x,y],[x+u[0]*0.11,y+u[1]*0.11],"#333",1.8);
     }
+    g.globalAlpha=1;
+    text("arrows at 11% length; faint = far from training dots",v.x+4,v.y+36,{c:"#666"});
+    probe(v,P);g.restore();
+  }else{
+    if(trajDirty&&(frame%4===0||steps>=MAX||!trajs))makeTrajs();
+    views.forEach((w,i)=>{
+      text(i?"After training ("+steps+" steps)":"Before training (random weights)",w.x+2,w.y-9,{b:1,c:i?INK:RED,v:w});
+      base(w,data);
+      const T=trajs[i];
+      g.globalAlpha=0.35;T.dots.forEach(q=>path(w,q,i?"#777":RED,1));
+      g.globalAlpha=0.9;T.dots.forEach(q=>dot(w,at(q,t),4,i?"#6d6d6d":RED));g.globalAlpha=1;
+      path(w,T.mine,INK,5);path(w,T.mine,YEL,2.5);
+      for(let j=0;j<T.mine.length;j++)if(j/nSteps<=t+1e-9)dot(w,T.mine[j],2.5,INK);
+      dot(w,start,6,"#fff",1);dot(w,at(T.mine,t),8,YEL);
+      probe(w,i?P:P0);g.restore();
+    });
+  }
+  if(hover&&!drag&&stage<4){
+    const p=hover.p;text(pt(p),X(v,p[0])+14,clamp(Y(v,p[1])-10,54,HT-44),{c:"#444"});
+  }
+}
+function probe(v,W2){
+  if(!hover||drag||hover.v!==v)return;
+  const p=hover.p,u=forward(W2,p[0],p[1],t);
+  arrow(v,p,[p[0]+u[0]*0.2,p[1]+u[1]*0.2],BLU,3);
+  text("here: velocity "+pt(u),X(v,p[0]),clamp(Y(v,p[1])-14,v.y+54,v.y+v.h-44),{a:"c",b:1,c:BLU,v});
+}
+function euler(W2,p){const o=[p.slice(0,2)];for(let i=0;i<nSteps;i++){const q=o[i],u=forward(W2,q[0],q[1],i/nSteps);o.push([q[0]+u[0]/nSteps,q[1]+u[1]/nSteps]);}return o;}
+function makeTrajs(){
+  trajs=[P0,P].map(w=>{
+    const dots=crowd.slice(0,40).map(c=>euler(w,c));
+    const hit=dots.filter(q=>data.some(d=>Math.hypot(d[0]-q[nSteps][0],d[1]-q[nSteps][1])<1.5)).length;
+    return{dots,mine:euler(w,start),pct:Math.round(hit/dots.length*100)};
+  });
+  trajDirty=false;
+}
+function at(q,tt){const n=q.length-1,i=Math.min(n-1,Math.floor(tt*n+1e-9)),r=tt*n-i;return[q[i][0]+(q[i+1][0]-q[i][0])*r,q[i][1]+(q[i+1][1]-q[i][1])*r];}
+function path(v,q,c,w){
+  const n=q.length-1;g.beginPath();g.moveTo(X(v,q[0][0]),Y(v,q[0][1]));
+  for(let i=1;i<=n&&i/n<=t+1e-9;i++)g.lineTo(X(v,q[i][0]),Y(v,q[i][1]));
+  const e=at(q,t);g.lineTo(X(v,e[0]),Y(v,e[1]));g.strokeStyle=c;g.lineWidth=w;g.lineJoin="round";g.stroke();
+}
 
-    function drawArrow(from, to, color, width, headLen = 10) {
-      const dx = to.x - from.x;
-      const dy = to.y - from.y;
-      const angle = Math.atan2(dy, dx);
-      ctx.strokeStyle = color;
-      ctx.fillStyle = color;
-      ctx.lineWidth = width;
-      ctx.beginPath();
-      ctx.moveTo(from.x, from.y);
-      ctx.lineTo(to.x, to.y);
-      ctx.stroke();
+function drawChart(){
+  if(stage<2)return;
+  const h=stage===2?gHist:stage===3?cHist:hist,fl=stage===3?cLoss([10,0]):stage>3?floorLoss:0;
+  const c=cg,L=40,R=CW-10,T=26,Bt=CH-28;c.clearRect(0,0,CW,CH);
+  let mx=1;for(const q of h)mx=Math.max(mx,q);mx=Math.max(mx,fl*1.3)*1.05;
+  const xm=stage>3?MAX:Math.max(20,h.length-1),yy=q=>Bt-(Bt-T)*q/mx,xx=i=>L+(R-L)*i/xm;
+  c.font="500 14px system-ui,sans-serif";c.strokeStyle="#bbb";c.lineWidth=1;
+  c.beginPath();c.moveTo(L,T);c.lineTo(L,Bt);c.lineTo(R,Bt);c.stroke();
+  c.fillStyle="#444";c.textAlign="left";c.fillText("loss (lower is better)",4,15);
+  c.textAlign="right";c.fillText(mx.toFixed(mx<10?1:0),L-5,T+10);c.fillText("0",L-5,Bt+4);
+  c.fillText((stage>3?"training steps: ":"nudges: ")+xm,R,CH-8);
+  if(fl){c.setLineDash([5,4]);c.strokeStyle=BLU;c.beginPath();c.moveTo(L,yy(fl));c.lineTo(R,yy(fl));c.stroke();c.setLineDash([]);
+    c.fillStyle=BLU;c.fillText("best possible: "+fl.toFixed(1),R,yy(fl)-6);}
+  if(h.length){
+    const sk=Math.max(1,Math.floor(h.length/400));
+    c.strokeStyle=RED;c.lineWidth=2.5;c.beginPath();c.moveTo(xx(0),yy(h[0]));
+    for(let i=sk;i<h.length;i+=sk)c.lineTo(xx(i),yy(h[i]));
+    const e=h.length-1;c.lineTo(xx(e),yy(h[e]));c.stroke();
+    c.beginPath();c.arc(xx(e),yy(h[e]),4.5,0,7);c.fillStyle=RED;c.fill();
+  }
+  c.textAlign="left";
+}
 
-      ctx.beginPath();
-      ctx.moveTo(to.x, to.y);
-      ctx.lineTo(to.x - headLen * Math.cos(angle - Math.PI / 6), to.y - headLen * Math.sin(angle - Math.PI / 6));
-      ctx.lineTo(to.x - headLen * Math.cos(angle + Math.PI / 6), to.y - headLen * Math.sin(angle + Math.PI / 6));
-      ctx.closePath();
-      ctx.fill();
-    }
+/* ---------- numbers and words ---------- */
+function table(rows){
+  const cell=(v,red)=>'<td style="background:rgba('+(red?"228,87,46":"47,91,211")+','+(0.06+0.3*Math.min(1,Math.abs(v)/12)).toFixed(2)+')">'+f(v)+"</td>";
+  return "<table><thead><tr><th></th><th>first</th><th>second</th></tr></thead><tbody>"+rows.map(r=>
+    "<tr"+(r[2]==="hot"?' class="hot"':"")+"><th>"+r[0]+"</th>"+cell(r[1][0],r[3])+cell(r[1][1],r[3])+"</tr>").join("")+"</tbody></table>";
+}
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1]],sq=a=>[a[0]*a[0],a[1]*a[1]];
+function words(){
+  const p=xt(),d=vel();let rows,calc="",live="";
+  if(stage===0){
+    rows=[["noise x₀",x0],["data x₁",x1],["blend xₜ",p,"hot"]];
+    calc="xₜ = (1 − t)·x₀ + t·x₁<br>first: "+f(1-t)+" × "+f(x0[0])+" + "+f(t)+" × "+f(x1[0])+" = <b>"+f(p[0])+"</b><br>second: "+f(1-t)+" × "+f(x0[1])+" + "+f(t)+" × "+f(x1[1])+" = <b>"+f(p[1])+"</b>";
+    live="At t = "+f(t)+", the blend is "+Math.round((1-t)*100)+"% noise and "+Math.round(t*100)+"% data, which puts it at "+pt(p)+(t===0?". That is pure noise.":t===1?". That is the clean data.":".");
+  }else if(stage===1){
+    rows=[["data x₁",x1],["noise x₀",x0],["velocity x₁ − x₀",d,"hot"],["distance left (1 − t)·velocity",[(1-t)*d[0],(1-t)*d[1]]]];
+    calc="first: "+f(x1[0])+" − "+f(x0[0])+" = <b>"+f(d[0])+"</b><br>second: "+f(x1[1])+" − "+f(x0[1])+" = <b>"+f(d[1])+"</b>";
+    live="At t = "+f(t)+", the true velocity is "+pt(d)+". It would be the same at any other t on this line. Only the distance left changes, and it is now "+pt([(1-t)*d[0],(1-t)*d[1]])+".";
+  }else if(stage===2){
+    const e=sub(guess,d),l=mse(guess,d);
+    rows=[["input xₜ",p],["guess",guess,"hot"],["true velocity",d],["error",e,"",1],["error squared",sq(e),"",1]];
+    calc="loss = average of the two squared errors<br>= ("+f(e[0]*e[0])+" + "+f(e[1]*e[1])+") ÷ 2 = <b>"+f(l)+"</b>";
+    live="The network is shown "+pt(p)+" at t = "+f(t)+" and guesses "+pt(guess)+". The truth is "+pt(d)+", so the loss is "+f(l)+(l<0.01?". The guess now matches.":". Each nudge moves the guess 20% of the way to the truth. A real network gets there by changing its weights.");
+  }else if(stage===3){
+    const a=mse(cGuess,C.vA),b=mse(cGuess,C.vB);
+    rows=[["guess",cGuess,"hot"],["true velocity, pair A",C.vA],["true velocity, pair B",C.vB]];
+    calc="loss on A: "+f(a)+", loss on B: "+f(b)+"<br>average loss: <b>"+f((a+b)/2)+"</b>";
+    live="With the guess at "+pt(cGuess)+", pair A gives a loss of "+f(a)+" and pair B gives "+f(b)+", averaging "+f((a+b)/2)+". "+((a+b)/2<cLoss([10,0])+0.05?"No single arrow can score lower: this is the average of the two.":"A lower average is possible, so the guess is still being pulled.");
+  }else if(stage===4){
+    const u=forward(P,2.5,0,t);
+    if(sample)rows=[["noise x₀",sample.x0],["data x₁",sample.x1],["blend xₜ, t = "+f(sample.t),sample.xt],["network's guess",sample.g,"hot"],["true velocity",sample.v]];
+    else rows=[["guess at (2.50, 0.00)",u,"hot"]];
+    calc=sample?"loss on this one pair: <b>"+f(sample.l)+"</b>":"No training yet: the weights are random.";
+    live=steps?"After "+steps+" steps, the average loss is "+f(hist[hist.length-1])+", down from "+f(hist[0])+". It cannot reach 0, because crossing lines ask for different arrows at the same spot. At (2.50, 0.00) and t = "+f(t)+", the network now says "+pt(u)+".":"The network has random weights, so its arrows mean nothing yet. Press Play to train it.";
+  }else{
+    if(!trajs)makeTrajs();
+    const q=trajs[1].mine,i=Math.min(nSteps-1,Math.floor(t*nSteps+1e-9)),u=forward(P,q[i][0],q[i][1],i/nSteps);
+    rows=[["state at t = "+f(i/nSteps),q[i]],["network's velocity",u,"hot"],["next state",q[i+1]]];
+    calc="next = state + "+f(1/nSteps)+" × velocity (step "+(i+1)+" of "+nSteps+")";
+    if(steps<MAX)live="Finishing training first: step "+steps+" of "+MAX+". Watch the paths in the trained panel straighten out as the network learns.";
+    else live="At t = "+f(t)+", your dot is at "+pt(at(q,t))+". With "+nSteps+(nSteps===1?" step, ":" steps, ")+trajs[1].pct+"% of the trained network's dots finish within 1.5 units of real data, against "+trajs[0].pct+"% before training. "+(nSteps===1?"One giant step follows only the average arrow at t = 0, so dots land near the middle of the data.":"Training lines are straight, but these paths can bend because the network learned averages.");
+  }
+  $("table").innerHTML=table(rows);$("calc").innerHTML=calc;$("live").textContent=live;
+  $("tOut").textContent=f(t);$("t").value=t;$("nOut").textContent=nSteps;$("sOut").textContent=speed+"×";
+  $("play").textContent=playing?"Pause":["Play: slide t","Play: slide t","Play: nudge the guess","Play: nudge the guess","Play: train","Play: move the noise"][stage];
+}
 
-    function render() {
-      const rect = canvas.getBoundingClientRect();
-      const dpr = window.devicePixelRatio || 1;
-      canvas.width = rect.width * dpr;
-      canvas.height = rect.height * dpr;
-      ctx.scale(dpr, dpr);
-      const w = rect.width;
-      const h = rect.height;
+/* ---------- actions ---------- */
+const still=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+function show(id,on){$(id).hidden=!on;}
+function go(i){
+  stage=clamp(i,0,5);playing=false;ap=still?1:0;acc=0;hover=null;drag=null;
+  const S=STAGES[stage];
+  $("where").textContent="Step "+(stage+1)+" of 6: "+S.n;$("caption").textContent=S.c;$("sideTitle").textContent=S.s;
+  $("legend").innerHTML=S.l.map(q=>'<span><b style="background:'+q[0]+'"></b>'+q[1]+"</span>").join("");
+  [...$("bar").children].forEach((e,j)=>e.className=j<=stage?"on":"");
+  $("back").disabled=stage===0;$("next").disabled=stage===5;
+  show("step",stage>1&&stage<5);$("step").textContent=stage===4?"One training step":"One nudge";
+  show("random",stage<3);show("lesson",stage<3);show("retrain",stage>3);show("noise",stage>3);
+  show("dClusters",stage>3);show("dRing",stage>3);show("tBox",stage!==3);show("nBox",stage===5);
+  show("quiz",stage===3);show("chart",stage>1);
+  if(stage===4){t=0.25;playing=!still&&steps<MAX;}
+  if(stage===5){t=0;trajDirty=true;playing=!still&&steps>=MAX;}
+  markData();layout();
+}
+function markData(){$("dClusters").classList.toggle("sel",kind==="groups");$("dRing").classList.toggle("sel",kind==="ring");}
+function nudge(){
+  if(stage===3){const k=0.2;cGuess=[cGuess[0]-k*(cGuess[0]-10),cGuess[1]-k*cGuess[1]];cHist.push(cLoss(cGuess));if(cHist.length>400)cHist.shift();return Math.hypot(cGuess[0]-10,cGuess[1])<0.02;}
+  /* the gradient of the two-number mean squared error is exactly guess - truth */
+  const d=vel();guess=[guess[0]-0.2*(guess[0]-d[0]),guess[1]-0.2*(guess[1]-d[1])];gHist.push(mse(guess,d));if(gHist.length>400)gHist.shift();
+  return mse(guess,d)<0.0005;
+}
+function resetGuess(q){guess=q;gHist=[mse(guess,vel())];}
+function resetCross(){cGuess=[3,4];cHist=[cLoss(cGuess)];}
+function retrain(){resetNet();trajs=null;if(stage===4)playing=true;else if(stage===5){t=1;playing=false;}dirty=true;}
+function setData(k){kind=k;data=k==="ring"?ringData:groupData;markData();retrain();}
+$("back").onclick=()=>go(stage-1);$("next").onclick=()=>go(stage+1);
+$("play").onclick=()=>{
+  playing=!playing;acc=0;
+  if(playing){
+    if((stage<2||stage===5)&&t>=1)t=0;
+    if(stage===2&&mse(guess,vel())<0.001)resetGuess([5,-2]);
+    if(stage===3&&Math.hypot(cGuess[0]-10,cGuess[1])<0.03)resetCross();
+    if(stage===4&&steps>=MAX)resetNet();
+  }
+  dirty=true;
+};
+$("step").onclick=()=>{playing=false;if(stage===4)trainStep();else if(stage===2||stage===3)nudge();dirty=true;};
+$("random").onclick=()=>{x0=[clamp(gauss(),-3,3),clamp(gauss(),-3,3)];x1=groupData[Math.floor(rnd()*24)].slice();gHist=[mse(guess,vel())];dirty=true;};
+$("lesson").onclick=()=>{playing=false;x0=[2,1];x1=[10,5];t=0.5;resetGuess([7.5,4.5]);dirty=true;};
+$("retrain").onclick=retrain;
+$("noise").onclick=()=>{newCrowd();dirty=true;};
+$("dClusters").onclick=()=>setData("groups");$("dRing").onclick=()=>setData("ring");
+$("t").oninput=e=>{t=+e.target.value;if(stage!==4)playing=false;dirty=true;};
+$("n").oninput=e=>{nSteps=+e.target.value;trajDirty=true;trajs=null;dirty=true;};
+$("speed").oninput=e=>{speed=+e.target.value;dirty=true;};
+document.querySelectorAll("[data-pick]").forEach(b=>b.onclick=()=>{
+  pick=b.dataset.pick;document.querySelectorAll("[data-pick]").forEach(q=>q.classList.toggle("sel",q===b));
+  resetCross();playing=true;acc=0;dirty=true;
+  $("answer").textContent=(pick==="avg"?"Correct. ":pick==="one"?"Not quite. Siding with one line costs an average loss of "+f(cLoss(C.vA))+". ":"Not quite. The up and down parts cancel, but both arrows still point right. ")+
+    "Squared error is lowest at the average arrow, (10.00, 0.00), with a loss of "+f(cLoss([10,0]))+". As t grows, dots separate and the arrows can commit to one group.";
+});
 
-      const t = parseFloat(tSlider.value);
-      x1.y = parseFloat(targetSlider.value);
+/* ---------- dragging and hovering ---------- */
+let hover=null,drag=null;
+function locate(e){
+  const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+  const v=views.find(q=>x>=q.x&&x<=q.x+q.w&&y>=q.y&&y<=q.y+q.h);
+  return v?{v,x,y,p:[(x-v.x-v.w/2)/v.s+5,-(y-v.y-v.h/2)/v.s]}:null;
+}
+function hit(o){
+  if(!o)return null;
+  const hs=stage<2?[["x0",x0],["x1",x1],["xt",xt()]]:stage===2?[["tip",tip(xt(),guess)],["x0",x0],["x1",x1],["xt",xt()]]:stage===3?[["ctip",tip(C.x,cGuess)]]:stage===5?[["start",start]]:[];
+  let best=null,m=26;hs.forEach(h=>{const d=Math.hypot(X(o.v,h[1][0])-o.x,Y(o.v,h[1][1])-o.y);if(d<m){m=d;best=h[0];}});
+  return best;
+}
+function move(o){
+  const p=o.p,toV=c=>[clamp((p[0]-c[0])/SC,-16,16),clamp((p[1]-c[1])/SC,-16,16)];
+  if(drag==="x0")x0=[clamp(p[0],-3,4),clamp(p[1],-4.5,4.5)];
+  else if(drag==="x1")x1=[clamp(p[0],6,12.5),clamp(p[1],-5,5)];
+  else if(drag==="xt"){const d=vel();t=Math.round(clamp(((p[0]-x0[0])*d[0]+(p[1]-x0[1])*d[1])/(d[0]*d[0]+d[1]*d[1]),0,1)*100)/100;}
+  else if(drag==="tip")guess=toV(xt());
+  else if(drag==="ctip"){cGuess=toV(C.x);cHist=[cLoss(cGuess)];}
+  else if(drag==="start"){start=[clamp(p[0],-3,3),clamp(p[1],-3,3)];trajDirty=true;trajs=null;}
+  if(stage===2)gHist=[mse(guess,vel())];
+  dirty=true;
+}
+cv.addEventListener("pointerdown",e=>{
+  const o=locate(e);drag=hit(o);hover=o;dirty=true;
+  if(drag){if(drag!=="start")playing=false;try{cv.setPointerCapture(e.pointerId);}catch(_){}move(o);}
+});
+cv.addEventListener("pointermove",e=>{
+  const o=locate(e);if(drag){if(o)move(o);}else{hover=o;cv.style.cursor=hit(o)?"grab":"default";dirty=true;}
+});
+["pointerup","pointercancel"].forEach(n=>cv.addEventListener(n,()=>{drag=null;dirty=true;}));
+cv.addEventListener("pointerleave",()=>{if(!drag){hover=null;dirty=true;}});
+cv.addEventListener("touchstart",e=>{if(e.cancelable&&e.touches.length===1&&hit(locate(e.touches[0])))e.preventDefault();},{passive:false});
 
-      tVal.textContent = t.toFixed(2);
-      targetVal.textContent = (x1.y >= 0 ? '+' : '') + x1.y.toFixed(1);
-
-      // Calculations
-      const xt = {
-        x: (1 - t) * x0.x + t * x1.x,
-        y: (1 - t) * x0.y + t * x1.y
-      };
-      const v = { x: x1.x - x0.x, y: x1.y - x0.y };
-
-      // Update text values
-      mX0.textContent = `${x0.x.toFixed(2)}, ${x0.y.toFixed(2)}`;
-      mX1.textContent = `${x1.x.toFixed(2)}, ${x1.y.toFixed(2)}`;
-      mTime.textContent = `t = ${t.toFixed(2)}`;
-      mXt.textContent = `[ ${xt.x.toFixed(2)}, ${xt.y.toFixed(2)} ]`;
-      mV.textContent = `${v.x >= 0 ? '+' : ''}${v.x.toFixed(2)}, ${v.y >= 0 ? '+' : ''}${v.y.toFixed(2)}`;
-
-      explanation.textContent = `At t = ${t.toFixed(2)}, the model sees state xₜ = (${xt.x.toFixed(1)}, ${xt.y.toFixed(1)}) and is trained to predict velocity v = (${v.x.toFixed(1)}, ${v.y.toFixed(1)}), pointing in a straight line straight to the data target.`;
-
-      // Draw Grid
-      ctx.clearRect(0, 0, w, h);
-      ctx.strokeStyle = '#ebebeb';
-      ctx.lineWidth = 1;
-      const origin = toScreen({ x: 0, y: 0 }, w, h);
-      ctx.beginPath();
-      ctx.moveTo(0, origin.y); ctx.lineTo(w, origin.y);
-      ctx.moveTo(origin.x, 0); ctx.lineTo(origin.x, h);
-      ctx.stroke();
-
-      const p0 = toScreen(x0, w, h);
-      const p1 = toScreen(x1, w, h);
-      const pt = toScreen(xt, w, h);
-
-      // Draw Straight Trajectory Line
-      ctx.strokeStyle = '#b0c0ee';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([4, 4]);
-      ctx.beginPath();
-      ctx.moveTo(p0.x, p0.y);
-      ctx.lineTo(p1.x, p1.y);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      // Draw Predicted Velocity Vector Arrow from x_t toward x_1
-      const arrowEnd = {
-        x: pt.x + (p1.x - p0.x) * 0.45,
-        y: pt.y + (p1.y - p0.y) * 0.45
-      };
-      drawArrow(pt, arrowEnd, '#141414', 3, 11);
-
-      // Label Velocity Vector
-      ctx.fillStyle = '#141414';
-      ctx.font = 'bold 13px system-ui';
-      ctx.fillText('Velocity v = x₁ - x₀', pt.x + 12, pt.y - 12);
-
-      // Draw Noise Point (x0)
-      ctx.fillStyle = '#2f5bd3';
-      ctx.beginPath(); ctx.arc(p0.x, p0.y, 7, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#2f5bd3';
-      ctx.font = '600 13px system-ui';
-      ctx.fillText('Noise (x₀)', p0.x - 30, p0.y + 20);
-
-      // Draw Data Target Point (x1)
-      ctx.fillStyle = '#141414';
-      ctx.beginPath(); ctx.arc(p1.x, p1.y, 7, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#141414';
-      ctx.font = '600 13px system-ui';
-      ctx.fillText('Data (x₁)', p1.x + 10, p1.y + 4);
-
-      // Draw Current Interpolated Point (xt)
-      ctx.fillStyle = '#ffe600';
-      ctx.beginPath(); ctx.arc(pt.x, pt.y, 9, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#141414';
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
-
-      ctx.fillStyle = '#141414';
-      ctx.font = 'bold 13px system-ui';
-      ctx.fillText(`xₜ (t=${t.toFixed(2)})`, pt.x - 25, pt.y - 16);
-    }
-
-    window.addEventListener('resize', render);
-    render();
-  })();
-  </script>
+/* ---------- main loop ---------- */
+let last=0;
+function tick(now){
+  const dt=Math.min(0.05,Math.max(0,(now-last)/1000));last=now;frame++;
+  if(ap<1){ap=Math.min(1,ap+dt*2.2);dirty=true;}
+  if(stage===5&&steps<MAX){
+    for(let i=0;i<20&&steps<MAX;i++)trainStep();
+    if(steps>=MAX){t=still?1:0;playing=!still;}
+    dirty=true;
+  }
+  if(playing){
+    dirty=true;
+    if(stage<2||stage===5){t+=dt*speed*0.3;if(t>=1){t=1;playing=false;}}
+    else if(stage<4){acc+=dt*speed;while(acc>0.09&&playing){acc-=0.09;if(nudge())playing=false;}}
+    else{const n=Math.max(1,Math.round(6*speed));for(let i=0;i<n&&steps<MAX;i++)trainStep();if(steps>=MAX)playing=false;}
+  }
+  if(dirty){dirty=false;draw();words();drawChart();if(trajDirty&&stage===5)dirty=true;}
+  requestAnimationFrame(tick);
+}
+let lastW=0;
+function onSize(){const w=$("wrap").clientWidth;if(w!==lastW){lastW=w;layout();}}
+if(window.ResizeObserver)new ResizeObserver(onSize).observe($("wrap"));
+window.addEventListener("resize",onSize);
+go(0);
+requestAnimationFrame(tick);
+})();
+</script>
 <script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
 addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
 </html>

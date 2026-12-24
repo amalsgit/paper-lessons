@@ -390,7 +390,7 @@
    },
    "concept_demo": {
     "file": "../../concepts/demos/latent-autoencoder.html",
-    "caption": "Try it: change the controls and watch each step."
+    "caption": "Try first: drag sideways across the input pixels to paint, then press Next to see where your numbers go."
    },
    "videos": [
     {
@@ -472,7 +472,7 @@
    },
    "concept_demo": {
     "file": "../../concepts/demos/stereo-disparity-and-warping.html",
-    "caption": "Try it: change the controls and watch each step."
+    "caption": "Try first: press Play to slide from the left camera to the right one, then drag the yellow toy."
    },
    "videos": [
     {
@@ -560,7 +560,7 @@
    },
    "concept_demo": {
     "file": "../../concepts/demos/flow-matching.html",
-    "caption": "Try it: change the controls and watch each step."
+    "caption": "Try first: drag the grey noise dot or the blue data dot, then press Play."
    },
    "videos": [
     {
@@ -640,7 +640,7 @@
    },
    "concept_demo": {
     "file": "../../concepts/demos/monocular-depth-estimation.html",
-    "caption": "Try it: change the controls and watch each step."
+    "caption": "Try first: drag the person in the side view toward and away from the camera, and watch the photo."
    },
    "videos": [
     {
@@ -725,7 +725,7 @@
    },
    "concept_demo": {
     "file": "../../concepts/demos/flow-ode-inversion.html",
-    "caption": "Try it: change the controls and watch each step."
+    "caption": "Try first: drag the yellow point up and down, then press Next."
    }
   }
  ],
@@ -748,7 +748,7 @@
   "where": "idea",
   "index": 1,
   "file": "demo.html",
-  "caption": "An interactive 2D grid where a foreground square shifts left based on a disparity slider, highlighting the resulting empty hole cells and displaying how the nearest rightward background vector is copied and mixed with noise."
+  "caption": "Try first: drag the dark object in the right view sideways, and watch what opens up behind it."
  },
  "videos": []
 }

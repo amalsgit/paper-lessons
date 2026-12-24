@@ -1,412 +1,425 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Attention Dilution in Streaming Video</title>
-  <style>
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
-    body {
-      background-color: #ffffff;
-      color: #141414;
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      font-size: 15px;
-      line-height: 1.45;
-      padding: 16px;
-      display: flex;
-      justify-content: center;
-    }
-    .container {
-      width: 100%;
-      max-width: 780px;
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-    }
-    header h1 {
-      font-size: 19px;
-      font-weight: 700;
-      margin-bottom: 4px;
-    }
-    header p {
-      font-size: 14px;
-      color: #555555;
-    }
-    .controls {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 12px;
-      align-items: center;
-      background: #f8f8f8;
-      border: 1px solid #e2e2e2;
-      border-radius: 8px;
-      padding: 12px 14px;
-    }
-    .control-group {
-      flex: 1 1 240px;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-    .control-label {
-      display: flex;
-      justify-content: space-between;
-      font-weight: 600;
-      font-size: 14px;
-    }
-    input[type="range"] {
-      width: 100%;
-      accent-color: #2f5bd3;
-      cursor: pointer;
-    }
-    .btn-toggle {
-      flex: 0 0 auto;
-      align-self: flex-end;
-      padding: 8px 14px;
-      font-size: 14px;
-      font-weight: 600;
-      font-family: inherit;
-      border-radius: 6px;
-      border: 2px solid #2f5bd3;
-      background-color: #ffffff;
-      color: #2f5bd3;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      height: 38px;
-    }
-    .btn-toggle.active {
-      background-color: #2f5bd3;
-      color: #ffffff;
-    }
-    .budget-card {
-      border: 1px solid #e0e0e0;
-      border-radius: 8px;
-      padding: 12px 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-    .bar-label-row {
-      display: flex;
-      justify-content: space-between;
-      font-size: 14px;
-      font-weight: 600;
-    }
-    .total-bar {
-      height: 28px;
-      width: 100%;
-      background: #eee;
-      border-radius: 6px;
-      display: flex;
-      overflow: hidden;
-      border: 1px solid #ccc;
-    }
-    .bar-seg-now {
-      background-color: #ffe600;
-      color: #141414;
-      font-weight: 700;
-      font-size: 13px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      transition: width 0.15s ease-out;
-      overflow: hidden;
-      white-space: nowrap;
-    }
-    .bar-seg-past {
-      background-color: #2f5bd3;
-      color: #ffffff;
-      font-weight: 600;
-      font-size: 13px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      transition: width 0.15s ease-out;
-      overflow: hidden;
-      white-space: nowrap;
-    }
-    .chart-container {
-      border: 1px solid #e0e0e0;
-      border-radius: 8px;
-      padding: 12px 14px;
-      background: #ffffff;
-    }
-    .chart-title {
-      font-size: 14px;
-      font-weight: 600;
-      margin-bottom: 8px;
-      display: flex;
-      justify-content: space-between;
-    }
-    canvas {
-      width: 100%;
-      height: 140px;
-      display: block;
-    }
-    .readout {
-      padding: 12px 14px;
-      border-radius: 8px;
-      font-size: 14px;
-      font-weight: 500;
-      background-color: #fff9d6;
-      border-left: 5px solid #ffe600;
-    }
-    .readout.danger {
-      background-color: #fbebee;
-      border-left-color: #d32f2f;
-      color: #721c24;
-    }
-    .legend {
-      display: flex;
-      gap: 16px;
-      font-size: 13px;
-      margin-top: 6px;
-    }
-    .legend-item {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .legend-swatch {
-      width: 12px;
-      height: 12px;
-      border-radius: 2px;
-    }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Attention dilution</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#141414;font:15px/1.5 system-ui,sans-serif}
+#app{max-width:1080px;margin:0 auto;padding:14px 12px 20px}
+h1{font-size:17px;margin:0 0 2px}
+p{margin:0}
+.try{color:#555}
+.panel{border:1px solid #e2e2e2;border-radius:14px;padding:12px;margin-top:12px;min-width:0}
+.guide{background:#fafafa}
+.nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.nav b{flex:1 1 180px;font-size:16px}
+#ind{color:#555;font-size:14px}
+button{font:600 14px system-ui,sans-serif;color:#141414;background:#fff;border:1px solid #b5b5b5;border-radius:10px;padding:8px 14px;min-height:40px;cursor:pointer}
+button:hover{border-color:#141414}
+button:disabled{opacity:.4;cursor:default}
+button.key{background:#ffe600;border-color:#d1bd00}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+#cap{margin-top:8px}
+.ctrls{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.ctrls label{flex:1 1 210px;font-size:14px;min-width:0}
+.ctrls input{display:block;width:100%;height:28px;margin:0;accent-color:#2f5bd3}
+.hide{display:none!important}
+canvas{display:block;width:100%;touch-action:pan-y}
+.key-line{font-size:14px;color:#444;margin-bottom:8px}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin:0 4px 0 8px;vertical-align:-1px}
+#live{border-left:6px solid #ffe600;background:#fffdf0;font-size:15px}
+.two{display:flex;gap:12px;align-items:stretch}
+.two>.panel{flex:1 1 0}
+h2{font-size:15px;margin:0 0 6px}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:4px 3px;border-bottom:1px solid #eee;line-height:1.3}
+th{font-weight:600;color:#555;font-size:13px;vertical-align:bottom}
+th:first-child,td:first-child{text-align:left}
+tr.tot td{font-weight:700;border-bottom:2px solid #ccc}
+tr.sec td{font-weight:700;padding-top:8px}
+.small{font-size:14px;color:#555;margin-top:8px}
+.opts{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 0}
+#fb{margin-top:8px}
+@media(max-width:599px){.two{flex-direction:column;gap:0}.nav b{flex-basis:100%;order:-1}}
+</style>
 </head>
 <body>
-<div class="container">
-  <header>
-    <h1>Transformer Attention Dilution in Video Streams</h1>
-    <p>Softmax attention distributes a fixed 100% budget across every token in memory.</p>
-  </header>
+<div id="app">
+<h1>Attention dilution: when old video drowns out what is happening now</h1>
+<p class="try">Try first: drag a round knob in a yellow "now" tile and watch the budget bar below it re-divide.</p>
 
-  <div class="controls">
-    <div class="control-group">
-      <div class="control-label">
-        <span>Historical Tokens in Memory</span>
-        <span id="tokenCountLabel">0 tokens</span>
-      </div>
-      <input type="range" id="pastSlider" min="0" max="180" step="5" value="0">
-    </div>
-    <button class="btn-toggle" id="modeBtn" type="button">
-      <span>StreamDuo Text Mode</span>
-      <strong id="modeStatus">OFF</strong>
-    </button>
-  </div>
+<div class="panel guide">
+  <div class="nav"><b id="ttl"></b><span id="ind"></span><button id="back">Back</button><button id="next" class="key">Next</button></div>
+  <p id="cap" aria-live="polite"></p>
+</div>
 
-  <div class="budget-card">
-    <div class="bar-label-row">
-      <span>Attention Budget Share (Sums to 100%)</span>
-      <span id="budgetSummary">Current: 100% | Past: 0%</span>
-    </div>
-    <div class="total-bar">
-      <div class="bar-seg-now" id="barNow">100%</div>
-      <div class="bar-seg-past" id="barPast"></div>
-    </div>
-    <div class="legend">
-      <div class="legend-item">
-        <span class="legend-swatch" style="background:#ffe600; border:1px solid #baa800;"></span>
-        <span>Immediate Frame (4 tokens)</span>
-      </div>
-      <div class="legend-item">
-        <span class="legend-swatch" style="background:#2f5bd3;"></span>
-        <span id="pastLegendLabel">Historical Video Tokens</span>
-      </div>
-    </div>
-  </div>
+<div class="panel" id="quiz">
+  <b>Predict:</b> there will be 24 past frames, which is 96 past tokens. Each one gets less than a seventh of the weight of a "now" token. What share of the attention will the four "now" tokens keep?
+  <div class="opts"><button data-a="0">About 90%</button><button data-a="1">About 55%</button><button data-a="2">About 24%</button></div>
+  <p id="fb" aria-live="polite"></p>
+</div>
 
-  <div class="chart-container">
-    <div class="chart-title">
-      <span>Per-Token Attention Weights</span>
-      <span style="font-size: 13px; color: #666;">Threshold to notice rapid motion: 5% / token</span>
-    </div>
-    <canvas id="tokenCanvas" height="140"></canvas>
-  </div>
+<div class="panel ctrls" id="ctrls">
+  <button id="play" class="key">Play stream</button>
+  <button id="one">+1 frame</button>
+  <label id="lf">Past frames in memory: <b id="vf"></b><input id="rf" type="range" min="0" max="48" step="1"></label>
+  <label id="lp">Score of every past token: <b id="vp"></b><input id="rp" type="range" min="-2" max="2" step="0.1"></label>
+  <label id="ls">Stream speed: <b id="vs"></b><input id="rs" type="range" min="1" max="16" step="1" value="6"></label>
+  <button id="reset">Reset</button>
+</div>
 
-  <div class="readout" id="explanationText">
-    With no past frames competing, the model dedicates 100% of its attention to the immediate frame.
+<div class="panel">
+  <p class="key-line"><b>Question to the model:</b> "What just happened to the cup?"<br>
+  <span class="sw" style="background:#ffe600;margin-left:0"></span>now image tokens<span id="k1"><span class="sw" style="background:#e4572e"></span>past image tokens</span><span id="k2"><span class="sw" style="background:#2f5bd3"></span>caption text tokens</span><br>
+  s = score (relevance to the question), w = attention weight. The long bar is the whole budget, always 1.0 wide, with one slice per token.</p>
+  <div><canvas id="main" role="img" aria-label="Tokens and the attention budget bar they share"></canvas></div>
+</div>
+
+<p class="panel" id="live"></p>
+
+<div class="two">
+  <div class="panel" id="chartP">
+    <h2>Attention left for "now" as memory grows</h2>
+    <div><canvas id="chart" role="img" aria-label="Line chart of now share against number of past frames"></canvas></div>
+    <p class="small">Drag sideways on the chart to change the number of past frames.</p>
   </div>
+  <div class="panel">
+    <h2>The actual softmax arithmetic</h2>
+    <table><thead><tr><th>Tokens</th><th>How many</th><th>Points each, e<sup>s</sup></th><th>Points in total</th><th>Share</th></tr></thead><tbody id="tb"></tbody></table>
+    <p class="small">Each score s becomes e<sup>s</sup> points. A token's weight is its points divided by everybody's points.</p>
+  </div>
+</div>
 </div>
 
 <script>
-(function() {
-  const slider = document.getElementById('pastSlider');
-  const tokenLabel = document.getElementById('tokenCountLabel');
-  const modeBtn = document.getElementById('modeBtn');
-  const modeStatus = document.getElementById('modeStatus');
-  const barNow = document.getElementById('barNow');
-  const barPast = document.getElementById('barPast');
-  const budgetSummary = document.getElementById('budgetSummary');
-  const pastLegendLabel = document.getElementById('pastLegendLabel');
-  const explanation = document.getElementById('explanationText');
-  const canvas = document.getElementById('tokenCanvas');
-  const ctx = canvas.getContext('2d');
+(function(){
+"use strict";
+var $=function(i){return document.getElementById(i);};
+var YEL="#ffe600",ORG="#e4572e",BLU="#2f5bd3",INK="#141414",MAXF=48;
+var NAMES=["paw","cup","spill","drip"];
+var CAPS=[["cup","sits","on","desk"],["man","sits","at","desk"],["he","pours","hot","tea"],["he","sips","the","tea"],["cat","jumps","on","desk"],["cat","sniffs","the","cup"]];
+var S={f:0,sp:0,s:[2,2,2,2]};
+var stage=0,picked=null,playing=false,anim=null,raf=0,last=0;
+var hits=[],knobs=[],hover=null,drag=-1,chartBox=null,chartDrag=false;
+var reduce=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  let streamDuoActive = false;
+var STAGES=[
+ {t:"One budget, shared by everyone",c:"The model is looking at one frame, cut into 4 image tokens. Attention gives each token a weight, and the weights must add up to exactly 1.0. With equal scores each token gets 0.25; raise one score and the others must shrink, because nothing extra is ever handed out.",f:0},
+ {t:"Useless tokens still take a slice",c:"One old frame now stays in memory. Its 4 tokens do not help with the question, so they score lower, yet each still takes a small slice. Slide their score down: the slices get thinner, but softmax never makes them exactly zero.",f:1},
+ {t:"Many tiny slices become a crowd",c:"A video keeps running, so old frames pile up. It is like a friend whispering a clue while more and more people recount yesterday: each voice is minor, but there are many. Make your guess, then watch.",f:1},
+ {t:"The fix: remember the past as text",c:"StreamDuo replaces raw past frames with short text captions. In this toy, 8 old frames (32 image tokens) become one caption of 4 text tokens. The caption tokens have the same score as the raw ones here, so the whole gain comes from having fewer of them.",f:24},
+ {t:"Everything together",c:"All controls are live. Play the stream, change how relevant the past looks, and drag the \"now\" scores. Captions still take some attention and lose fine visual detail, but their share grows far more slowly.",f:24}
+];
 
-  modeBtn.addEventListener('click', () => {
-    streamDuoActive = !streamDuoActive;
-    modeBtn.classList.toggle('active', streamDuoActive);
-    modeStatus.textContent = streamDuoActive ? 'ON' : 'OFF';
-    pastLegendLabel.textContent = streamDuoActive 
-      ? 'StreamDuo Brief Captions (Compact Text)'
-      : 'Historical Video Tokens (Dense Pixels)';
-    update();
-  });
+function frames(){return Math.floor(S.f+1e-6);}
+function calc(mode,F){
+  var n=mode==="raw"?4*F:4*Math.ceil(F/8);
+  var e=S.s.map(Math.exp),ep=Math.exp(S.sp),now=e[0]+e[1]+e[2]+e[3],Z=now+n*ep;
+  return {n:n,e:e,ep:ep,nowPts:now,pastPts:n*ep,Z:Z,w:e.map(function(v){return v/Z;}),wp:ep/Z,now:now/Z,past:n*ep/Z};
+}
+function pct(v){return (v*100).toFixed(1)+"%";}
+function fw(v){return v<0.0095?v.toFixed(4):v.toFixed(3);}
+function sc(v){return (Math.abs(v)<0.05?0:v).toFixed(1).replace("-","\u2212");}
+function two(){return stage>=3;}
 
-  slider.addEventListener('input', update);
+/* ---------- canvas helpers ---------- */
+function fit(cv,h){
+  var w=Math.max(200,cv.parentNode.clientWidth),d=window.devicePixelRatio||1;
+  var W=Math.round(w*d),H=Math.round(h*d);
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;cv.style.height=h+"px";}
+  var c=cv.getContext("2d");c.setTransform(d,0,0,d,0,0);c.clearRect(0,0,w,h);return c;
+}
+function rr(c,x,y,w,h,r){
+  r=Math.max(0,Math.min(r,w/2,h/2));c.beginPath();c.moveTo(x+r,y);
+  c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath();
+}
+function txt(c,s,x,y,o){
+  o=o||{};c.font=(o.b?"600 ":"")+(o.z||13)+"px system-ui,sans-serif";c.fillStyle=o.c||INK;
+  c.textAlign=o.a||"left";c.textBaseline="alphabetic";c.fillText(s,x,y);
+}
+function ribbon(c,a1,a2,y1,b1,b2,y2,col){
+  var m=(y1+y2)/2;c.beginPath();c.moveTo(a1,y1);c.bezierCurveTo(a1,m,b1,m,b1,y2);c.lineTo(b2,y2);
+  c.bezierCurveTo(b2,m,a2,m,a2,y1);c.closePath();c.fillStyle=col;c.fill();
+}
 
-  function resizeCanvas() {
-    const rect = canvas.getBoundingClientRect();
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = rect.width * dpr;
-    canvas.height = 140 * dpr;
-    ctx.scale(dpr, dpr);
+/* ---------- lanes ---------- */
+function laneH(w,mode){
+  var head=two()?24:0;
+  return head+(w<640?(20+(mode==="raw"?56:87)+28+88):(20+96))+30+34+26;
+}
+function drawLane(c,y,w,mode){
+  var F=frames(),r=calc(mode,F),raw=mode==="raw",col=raw?ORG:BLU,nar=w<640;
+  if(two()){
+    txt(c,raw?"WITHOUT the fix: raw frames kept":"WITH StreamDuo: captions kept",0,y+14,{b:1,z:15,c:raw?"#b83d18":BLU});y+=24;
   }
-  window.addEventListener('resize', () => {
-    resizeCanvas();
-    update();
-  });
-  resizeCanvas();
-
-  function update() {
-    const rawPast = parseInt(slider.value, 10);
-    tokenLabel.textContent = streamDuoActive 
-      ? `${rawPast} raw frames → compressed to ~4 text tokens`
-      : `${rawPast} raw visual tokens`;
-
-    // Transformer Softmax Model:
-    // 4 immediate tokens with high relevance logits (e.g. 2.4)
-    // Past tokens have lower base relevance (e.g. 0.6)
-    const numNow = 4;
-    const effPast = streamDuoActive ? (rawPast > 0 ? 4 : 0) : rawPast;
-    
-    const logitNow = 2.4;
-    const logitPast = 0.6;
-
-    const expNow = Math.exp(logitNow);
-    const expPast = Math.exp(logitPast);
-
-    const denom = (numNow * expNow) + (effPast * expPast);
-    const wNow = expNow / denom;
-    const wPast = effPast > 0 ? (expPast / denom) : 0;
-
-    const totalNowPct = Math.round((numNow * wNow) * 100);
-    const totalPastPct = 100 - totalNowPct;
-
-    // Update Progress Bar
-    barNow.style.width = totalNowPct + '%';
-    barPast.style.width = totalPastPct + '%';
-    barNow.textContent = totalNowPct > 8 ? `${totalNowPct}%` : '';
-    barPast.textContent = totalPastPct > 8 ? `${totalPastPct}%` : '';
-    budgetSummary.textContent = `Immediate Frame: ${totalNowPct}% | Context: ${totalPastPct}%`;
-
-    // Update Canvas Bar Graph
-    const rect = canvas.getBoundingClientRect();
-    const w = rect.width;
-    const h = 140;
-    ctx.clearRect(0, 0, w, h);
-
-    const padLeft = 10;
-    const padRight = 10;
-    const baselineY = h - 24;
-    const chartHeight = baselineY - 20;
-
-    // Detection threshold line (5% per token)
-    const threshWeight = 0.05;
-    const threshY = baselineY - (threshWeight / 0.28) * chartHeight;
-    ctx.strokeStyle = '#d32f2f';
-    ctx.setLineDash([4, 4]);
-    ctx.beginPath();
-    ctx.moveTo(padLeft, threshY);
-    ctx.lineTo(w - padRight, threshY);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.fillStyle = '#d32f2f';
-    ctx.font = '11px system-ui';
-    ctx.fillText('Notice Threshold (5%)', padLeft + 6, threshY - 4);
-
-    // Draw Immediate Tokens (4 distinct yellow bars)
-    const nowWidth = 26;
-    const gap = 6;
-    for (let i = 0; i < numNow; i++) {
-      const barH = Math.min(chartHeight, (wNow / 0.28) * chartHeight);
-      const x = padLeft + i * (nowWidth + gap);
-      const y = baselineY - barH;
-
-      ctx.fillStyle = '#ffe600';
-      ctx.fillRect(x, y, nowWidth, barH);
-      ctx.strokeStyle = '#141414';
-      ctx.lineWidth = 1.2;
-      ctx.strokeRect(x, y, nowWidth, barH);
-
-      // Label
-      ctx.fillStyle = '#141414';
-      ctx.font = '11px system-ui';
-      ctx.textAlign = 'center';
-      ctx.fillText(`T${i+1}`, x + nowWidth / 2, baselineY + 14);
+  var nowW=nar?w:Math.max(320,Math.min(400,w*0.4)),pW=nar?w:w-nowW-22;
+  var pH=nar?(raw?56:87):96,tH=nar?88:96;
+  var label=raw?"Past: "+F+(F===1?" frame":" frames")+" \u00d7 4 = "+r.n+" tokens":
+    "Past: "+(r.n/4)+(r.n===4?" caption":" captions")+" \u00d7 4 = "+r.n+" tokens";
+  txt(c,label,0,y+13,{b:1});
+  var py=y+20,i,j;
+  if(r.n===0){
+    c.setLineDash([5,5]);c.strokeStyle="#bbb";c.lineWidth=1;rr(c,.5,py+.5,pW-1,pH-1,10);c.stroke();c.setLineDash([]);
+    txt(c,"no past tokens in memory",pW/2,py+pH/2+5,{a:"center",c:"#666"});
+  }else if(raw){
+    var cw=pW/MAXF,ch=pH/4,fr=F>=MAXF?0:Math.max(0,S.f-F);
+    c.save();c.beginPath();c.rect(0,py,pW,pH);c.clip();
+    for(i=0;i<F;i++)for(j=0;j<4;j++){
+      var x=pW-(i+1+fr)*cw,g=cw>8?1.5:1;
+      c.fillStyle="rgba(228,87,46,.6)";c.fillRect(x+g/2,py+j*ch+1,cw-g,ch-2);
+      hits.push({x:x,y:py+j*ch,w:cw,h:ch,id:mode+"p"+(i*4+j),t:"past token: s "+sc(S.sp)+", w "+fw(r.wp)});
     }
-
-    // Divider line between current and past
-    const divX = padLeft + numNow * (nowWidth + gap) + 6;
-    ctx.strokeStyle = '#cccccc';
-    ctx.setLineDash([2, 2]);
-    ctx.beginPath();
-    ctx.moveTo(divX, 10);
-    ctx.lineTo(divX, baselineY + 16);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // Draw Past Tokens
-    if (effPast > 0) {
-      const availWidth = (w - padRight) - (divX + 12);
-      const pastBarW = Math.max(2, Math.min(18, (availWidth / effPast) - 3));
-      const pastSpacing = availWidth / effPast;
-
-      for (let j = 0; j < effPast; j++) {
-        const barH = Math.max(2, (wPast / 0.28) * chartHeight);
-        const x = divX + 12 + (j * pastSpacing);
-        const y = baselineY - barH;
-
-        ctx.fillStyle = '#2f5bd3';
-        ctx.fillRect(x, y, pastBarW, barH);
+    c.restore();
+  }else{
+    var nc=Math.max(1,Math.min(3,Math.floor(pW/140))),bw=pW/nc,k=r.n/4;
+    if(nc===1)nc=2,bw=pW/2;
+    for(i=0;i<k;i++){
+      var bx=(i%nc)*bw,by=py+Math.floor(i/nc)*30,ws=CAPS[i],tw=[],sum=0;
+      c.font="13px system-ui,sans-serif";
+      for(j=0;j<4;j++){tw[j]=c.measureText(ws[j]).width;sum+=tw[j];}
+      var pad=Math.max(2,Math.min(14,(bw-5-sum)/4));
+      for(j=0;j<4;j++){
+        var ww=tw[j]+pad;c.fillStyle="#dfe7fb";c.fillRect(bx+.5,by,ww-1,25);
+        txt(c,ws[j],bx+ww/2,by+17,{a:"center",c:"#1c3c96"});
+        hits.push({x:bx,y:by,w:ww,h:25,id:mode+"p"+(i*4+j),t:"text token: s "+sc(S.sp)+", w "+fw(r.wp)});
+        bx+=ww;
       }
-
-      ctx.fillStyle = '#555';
-      ctx.font = '11px system-ui';
-      ctx.textAlign = 'left';
-      ctx.fillText(`Past Context (${effPast} tokens)`, divX + 12, baselineY + 14);
-    } else {
-      ctx.fillStyle = '#888';
-      ctx.font = '12px system-ui';
-      ctx.textAlign = 'left';
-      ctx.fillText('No past tokens stored', divX + 12, baselineY - 40);
-    }
-
-    // Update Live Explanation Text
-    if (streamDuoActive) {
-      explanation.className = 'readout';
-      explanation.textContent = `StreamDuo compressed historical video into compact text (${effPast} tokens), preserving ${totalNowPct}% of attention on the live visual frame.`;
-    } else if (rawPast === 0) {
-      explanation.className = 'readout';
-      explanation.textContent = `Immediate frame gets 100% of the attention budget, allowing crisp perception of live events.`;
-    } else if (wNow < threshWeight || totalNowPct < 25) {
-      explanation.className = 'readout danger';
-      explanation.textContent = `Attention Dilution Alert: Spreading weights over ${rawPast} past visual tokens dropped immediate perception to ${totalNowPct}%, blinding the model to quick motion!`;
-    } else {
-      explanation.className = 'readout';
-      explanation.textContent = `Adding ${rawPast} past image tokens scatters attention mass, reducing immediate frame focus from 100% down to ${totalNowPct}%.`;
     }
   }
+  var nx=nar?0:w-nowW,ny=nar?py+pH+28:py;
+  txt(c,"Now: 1 frame = 4 tokens",nx,ny-7,{b:1});
+  var tw2=nowW/4;
+  for(i=0;i<4;i++){
+    var tx=nx+i*tw2+2,tW=tw2-4;
+    c.fillStyle="#fffbd1";rr(c,tx,ny,tW,tH,9);c.fill();c.strokeStyle="#d1bd00";c.lineWidth=1;c.stroke();
+    var kx=tx+12,t0=ny+13,t1=ny+tH-13,ky=t1-(S.s[i]/4)*(t1-t0);
+    c.lineWidth=5;c.lineCap="round";c.strokeStyle="#ddd8a8";c.beginPath();c.moveTo(kx,t0);c.lineTo(kx,t1);c.stroke();
+    c.strokeStyle=YEL;c.beginPath();c.moveTo(kx,t1);c.lineTo(kx,ky);c.stroke();c.lineCap="butt";
+    c.beginPath();c.arc(kx,ky,8,0,7);c.fillStyle=drag===i?INK:YEL;c.fill();c.lineWidth=2;c.strokeStyle=INK;c.stroke();
+    txt(c,NAMES[i],tx+24,ny+24,{b:1});
+    txt(c,"s "+S.s[i].toFixed(1),tx+24,ny+48);
+    txt(c,"w "+r.w[i].toFixed(3),tx+24,ny+70,{b:1});
+    knobs.push({x:tx-2,y:ny-4,w:28,h:tH+8,i:i,t0:t0,t1:t1});
+    hits.push({x:tx,y:ny,w:tW,h:tH,id:mode+"n"+i,t:NAMES[i]+": s "+S.s[i].toFixed(1)+", w "+fw(r.w[i])});
+  }
+  /* funnel and budget bar */
+  var b0=ny+tH+2,b1=ny+tH+30,split=w*r.past;
+  if(r.n&&!nar)ribbon(c,0,pW,b0,0,split,b1,raw?"rgba(228,87,46,.16)":"rgba(47,91,211,.14)");
+  ribbon(c,nx+2,nx+nowW-2,b0,split,w,b1,"rgba(255,230,0,.35)");
+  if(r.n){
+    c.fillStyle=col;c.fillRect(0,b1,split,34);
+    var sw=w*r.wp;
+    for(i=0;i<r.n;i++){
+      if(i&&sw>1.1){c.fillStyle="rgba(255,255,255,"+(sw>3?.75:.35)+")";c.fillRect(i*sw-.4,b1,.8,34);}
+      hits.push({x:i*sw,y:b1,w:sw,h:34,id:mode+"p"+(r.n-1-i),t:(raw?"past":"text")+" token: w "+fw(r.wp)});
+    }
+  }
+  var xx=split;
+  for(i=0;i<4;i++){
+    var q=w*r.w[i];c.fillStyle=YEL;c.fillRect(xx,b1,q,34);
+    if(q>2){c.strokeStyle="rgba(20,20,20,.45)";c.lineWidth=1;c.strokeRect(xx+.5,b1+.5,Math.max(0,q-1),33);}
+    if(q>44)txt(c,NAMES[i],xx+q/2,b1+22,{a:"center"});
+    hits.push({x:xx,y:b1,w:q,h:34,id:mode+"n"+i,t:NAMES[i]+": w "+fw(r.w[i])});
+    xx+=q;
+  }
+  if(r.n)txt(c,(raw?"past images ":"captions ")+pct(r.past),0,b1+51,{b:1,z:14,c:raw?"#b83d18":BLU});
+  txt(c,"now "+pct(r.now),w,b1+51,{b:1,z:14,a:"right"});
+  if(w>420)txt(c,"whole budget = 1.0",w/2,b1+51,{a:"center",c:"#666"});
+}
+function drawMain(){
+  var cv=$("main"),w=Math.max(200,cv.parentNode.clientWidth);
+  var h1=laneH(w,"raw"),h=h1+(two()?18+laneH(w,"cap"):0),c=fit(cv,h);
+  hits=[];knobs=[];
+  drawLane(c,0,w,"raw");
+  if(two()){c.fillStyle="#e2e2e2";c.fillRect(0,h1+6,w,1);drawLane(c,h1+18,w,"cap");}
+  if(hover&&drag<0){
+    var hit=null,i,t;
+    for(i=0;i<hits.length;i++){t=hits[i];if(hover.x>=t.x&&hover.x<=t.x+t.w&&hover.y>=t.y&&hover.y<=t.y+t.h){hit=t;break;}}
+    if(hit){
+      c.strokeStyle=INK;c.lineWidth=2;
+      hits.forEach(function(q){if(q.id===hit.id)c.strokeRect(q.x,q.y,Math.max(1,q.w),q.h);});
+      c.font="600 13px system-ui,sans-serif";
+      var tw=c.measureText(hit.t).width+16,tx=Math.max(0,Math.min(w-tw,hover.x-tw/2)),ty=hover.y-38<0?hover.y+18:hover.y-38;
+      ty=Math.min(ty,h-26);
+      c.fillStyle=INK;rr(c,tx,ty,tw,26,7);c.fill();txt(c,hit.t,tx+8,ty+18,{b:1,c:"#fff"});
+    }
+  }
+}
 
-  update();
+/* ---------- chart ---------- */
+function drawChart(){
+  if($("chartP").classList.contains("hide"))return;
+  var H=230,cv=$("chart"),w=Math.max(200,cv.parentNode.clientWidth),c=fit(cv,H);
+  var L=44,R=w-14,T=24,B=H-42,X=function(f){return L+(R-L)*f/MAXF;},Y=function(v){return B-(B-T)*v;};
+  chartBox={L:L,R:R};
+  [0,.25,.5,.75,1].forEach(function(v){
+    c.fillStyle="#e8e8e8";c.fillRect(L,Y(v),R-L,1);txt(c,v*100+"%",L-6,Y(v)+4,{a:"right",c:"#555"});
+  });
+  [0,12,24,36,48].forEach(function(f){txt(c,String(f),X(f),B+17,{a:"center",c:"#555"});});
+  txt(c,"past frames in memory",(L+R)/2,H-6,{a:"center",c:"#555"});
+  txt(c,"share of attention on now",L,13,{c:"#555"});
+  function curve(mode,col){
+    c.beginPath();for(var f=0;f<=MAXF;f++){var v=calc(mode,f).now;f?c.lineTo(X(f),Y(v)):c.moveTo(X(f),Y(v));}
+    c.strokeStyle=col;c.lineWidth=3;c.stroke();
+  }
+  var F=frames();
+  c.setLineDash([4,4]);c.strokeStyle="#888";c.lineWidth=1;c.beginPath();c.moveTo(X(F),T);c.lineTo(X(F),B);c.stroke();c.setLineDash([]);
+  function dot(mode,col,name,up){
+    var v=calc(mode,F).now;c.beginPath();c.arc(X(F),Y(v),7,0,7);c.fillStyle=YEL;c.fill();c.lineWidth=3;c.strokeStyle=col;c.stroke();
+    var right=F<26,yy=Math.max(T+12,Math.min(B-5,Y(v)+(up?-12:21)));
+    var s=name+" "+pct(v);c.font="600 13px system-ui,sans-serif";
+    var mw=c.measureText(s).width,lx=right?X(F)+11:X(F)-11-mw;
+    c.fillStyle="rgba(255,255,255,.88)";c.fillRect(lx-2,yy-13,mw+4,17);
+    txt(c,s,lx,yy,{b:1,c:col===ORG?"#b83d18":col});
+  }
+  curve("raw",ORG);if(two())curve("cap",BLU);
+  dot("raw",ORG,"raw frames",!two());if(two())dot("cap",BLU,"captions",true);
+}
+
+/* ---------- text ---------- */
+function rows(mode){
+  var r=calc(mode,frames()),same=S.s.every(function(v){return Math.abs(v-S.s[0])<.001;}),h="";
+  if(two())h+='<tr class="sec"><td colspan="5" style="color:'+(mode==="raw"?"#b83d18":BLU)+'">'+(mode==="raw"?"Raw frames kept":"Captions kept")+"</td></tr>";
+  h+="<tr><td>Now</td><td>4</td><td>"+(same?"":"avg ")+(r.nowPts/4).toFixed(2)+"</td><td>"+r.nowPts.toFixed(1)+"</td><td>"+pct(r.now)+"</td></tr>";
+  if(r.n)h+="<tr><td>"+(mode==="raw"?"Past images":"Captions")+"</td><td>"+r.n+"</td><td>"+r.ep.toFixed(2)+"</td><td>"+r.pastPts.toFixed(1)+"</td><td>"+pct(r.past)+"</td></tr>";
+  return h+'<tr class="tot"><td>All</td><td>'+(r.n+4)+"</td><td></td><td>"+r.Z.toFixed(1)+"</td><td>100%</td></tr>";
+}
+function liveText(){
+  var F=frames(),r=calc("raw",F),q=calc("cap",F),m=0,i;
+  for(i=1;i<4;i++)if(S.s[i]>S.s[m]+.001)m=i;
+  var even=S.s.every(function(v){return Math.abs(v-S.s[0])<.001;});
+  if(stage===0&&F===0)return even?"Four equal scores, so four equal weights: 0.25 each, adding up to 1.0. Drag a knob to make one token matter more.":
+    "\""+NAMES[m]+"\" has the top score and holds "+pct(r.w[m])+" of the budget. The four weights still add up to 1.0, so its gain is the others' loss.";
+  if(F===0)return "There is no past in memory, so the four now tokens share the full 1.0.";
+  if(stage<=1)return "Each past token gets a weight of only "+fw(r.wp)+", but the "+r.n+" of them together take "+pct(r.past)+". The now tokens are left with "+pct(r.now)+".";
+  if(stage===2)return r.n+" past tokens at "+fw(r.wp)+" each add up to "+pct(r.past)+". The now tokens keep "+pct(r.now)+", and the average weight per token is 1 \u00f7 "+(r.n+4)+" = "+fw(1/(r.n+4))+".";
+  var s="After "+F+(F===1?" past frame":" past frames")+", now keeps "+pct(r.now)+" with raw frames ("+r.n+" past tokens) and "+pct(q.now)+" with captions ("+q.n+" text tokens)";
+  return s+(q.n<r.n?". That is "+(q.now/r.now).toFixed(1)+" times as much attention on the present.":". The token counts match, so captions do not help yet.");
+}
+function render(){
+  $("rf").value=frames();$("vf").textContent=frames()+" ("+frames()*4+" image tokens)";
+  $("rp").value=S.sp;$("vp").textContent=sc(S.sp);
+  $("vs").textContent=$("rs").value+" frames per second";
+  $("play").textContent=playing?"Pause":(frames()>=MAXF?"Replay stream":"Play stream");
+  $("one").disabled=frames()>=MAXF;
+  $("tb").innerHTML=rows("raw")+(two()?rows("cap"):"");
+  $("live").textContent=liveText();
+  drawMain();drawChart();
+}
+
+/* ---------- animation ---------- */
+function kick(){if(!raf){last=0;raf=requestAnimationFrame(tick);}}
+function tick(t){
+  raf=0;var dt=last?Math.min(.1,(t-last)/1000):0;last=t;
+  if(anim){
+    if(anim.t0===null)anim.t0=t;
+    var u=Math.min(1,(t-anim.t0)/anim.d),e=u<.5?2*u*u:1-Math.pow(-2*u+2,2)/2,a=anim.a,b=anim.b;
+    S.f=a.f+(b.f-a.f)*e;S.sp=a.sp+(b.sp-a.sp)*e;
+    S.s=a.s.map(function(v,i){return v+(b.s[i]-v)*e;});
+    if(u>=1){S={f:b.f,sp:b.sp,s:b.s.slice()};var cb=anim.cb;anim=null;if(cb)cb();}
+  }else if(playing){
+    S.f+=dt*(+$("rs").value);
+    if(S.f>=MAXF){S.f=MAXF;playing=false;}
+  }
+  render();
+  if(anim||playing)raf=requestAnimationFrame(tick);
+}
+function go(b,d,cb){
+  playing=false;
+  anim={a:{f:S.f,sp:S.sp,s:S.s.slice()},b:b,t0:null,d:reduce?1:d,cb:cb};kick();
+}
+function halt(){
+  playing=false;
+  if(anim){var a=anim;anim=null;S={f:a.b.f,sp:a.b.sp,s:a.b.s.slice()};if(a.cb)a.cb();}
+}
+function show(id,on){$(id).classList.toggle("hide",!on);}
+function layout(){
+  var g=STAGES[stage],p=stage>2||(stage===2&&picked!==null);
+  $("ttl").textContent=g.t;$("cap").textContent=g.c;$("ind").textContent="Step "+(stage+1)+" of "+STAGES.length;
+  $("back").disabled=stage===0;$("next").disabled=stage===STAGES.length-1;
+  show("quiz",stage===2);show("ctrls",stage===1||p);
+  show("play",p);show("one",p);show("lf",p);show("ls",p);show("lp",stage===1||stage===4);show("reset",stage===4);
+  show("chartP",p);show("k1",stage>0);show("k2",two());
+}
+function setStage(n){
+  halt();stage=Math.max(0,Math.min(STAGES.length-1,n));picked=null;$("fb").textContent="";
+  document.querySelectorAll("#quiz button").forEach(function(b){b.classList.remove("key");});
+  layout();
+  go(stage===4?{f:S.f,sp:S.sp,s:S.s.slice()}:{f:STAGES[stage].f,sp:0,s:[2,2,2,2]},900);
+  render();
+}
+
+/* ---------- events ---------- */
+$("back").onclick=function(){setStage(stage-1);};
+$("next").onclick=function(){setStage(stage+1);};
+$("play").onclick=function(){
+  var was=playing;halt();
+  if(!was){if(S.f>=MAXF)S.f=0;playing=true;kick();}
+  render();
+};
+$("one").onclick=function(){halt();S.f=Math.min(MAXF,frames()+1);render();};
+$("reset").onclick=function(){halt();go({f:24,sp:0,s:[2,2,2,2]},700);};
+$("rf").oninput=function(){var v=+this.value;halt();S.f=v;render();};
+$("rp").oninput=function(){var v=+this.value;if(anim)halt();S.sp=v;render();};
+$("rs").oninput=function(){render();};
+document.querySelectorAll("#quiz button").forEach(function(b){
+  b.onclick=function(){
+    halt();picked=+b.getAttribute("data-a");var mine=picked;
+    document.querySelectorAll("#quiz button").forEach(function(q){q.classList.toggle("key",q===b);});
+    $("fb").textContent="Adding old frames one by one\u2026";
+    S={f:1,sp:0,s:[2,2,2,2]};layout();
+    go({f:24,sp:0,s:[2,2,2,2]},2600,function(){
+      if(stage!==2)return;
+      var r=calc("raw",24);
+      $("fb").textContent=(mine===2?"Correct: ":"It is actually ")+pct(r.now)+". Each past token has just "+r.ep.toFixed(0)+" point against "+r.e[0].toFixed(1)+" for a now token, but 96 \u00d7 1 = 96 points easily outweighs 4 \u00d7 "+r.e[0].toFixed(1)+" = "+r.nowPts.toFixed(1)+".";
+    });
+    render();
+  };
+});
+var mc=$("main"),cc=$("chart");
+function pos(e,cv){var r=cv.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top};}
+function knobAt(p){
+  for(var i=0;i<knobs.length;i++){var k=knobs[i];if(p.x>=k.x&&p.x<=k.x+k.w&&p.y>=k.y&&p.y<=k.y+k.h)return k;}
+  return null;
+}
+var cur=null;
+function setScore(p){
+  var v=4*(cur.t1-p.y)/(cur.t1-cur.t0);S.s[cur.i]=Math.round(Math.max(0,Math.min(4,v))*10)/10;
+}
+function capture(cv,e){try{cv.setPointerCapture(e.pointerId);}catch(x){}}
+mc.addEventListener("touchstart",function(e){
+  if(e.touches.length&&knobAt(pos(e.touches[0],mc))&&e.cancelable)e.preventDefault();
+},{passive:false});
+mc.addEventListener("pointerdown",function(e){
+  var p=pos(e,mc),k=knobAt(p);hover=p;
+  if(k){if(anim)halt();cur=k;drag=k.i;capture(mc,e);setScore(p);}
+  render();
+});
+mc.addEventListener("pointermove",function(e){
+  var p=pos(e,mc);hover=p;
+  if(drag>=0)setScore(p);
+  mc.style.cursor=knobAt(p)||drag>=0?"ns-resize":"default";
+  if(drag>=0)render();else drawMain();
+});
+function endDrag(){if(drag>=0){drag=-1;cur=null;render();}}
+mc.addEventListener("pointerup",endDrag);
+mc.addEventListener("pointercancel",function(){hover=null;endDrag();drawMain();});
+mc.addEventListener("pointerleave",function(){hover=null;if(drag<0)drawMain();});
+function chartSet(e){
+  if(!chartBox)return;var p=pos(e,cc);
+  S.f=Math.round(MAXF*Math.max(0,Math.min(1,(p.x-chartBox.L)/(chartBox.R-chartBox.L))));render();
+}
+cc.style.cursor="ew-resize";
+cc.addEventListener("pointerdown",function(e){halt();chartDrag=true;capture(cc,e);chartSet(e);});
+cc.addEventListener("pointermove",function(e){if(chartDrag)chartSet(e);});
+["pointerup","pointercancel"].forEach(function(n){cc.addEventListener(n,function(){chartDrag=false;});});
+var lastW=0;
+function onSize(){var w=$("app").clientWidth;if(w!==lastW){lastW=w;render();}}
+window.addEventListener("resize",onSize);
+if(window.ResizeObserver)new ResizeObserver(function(){requestAnimationFrame(onSize);}).observe($("app"));
+setStage(0);
 })();
 </script>
 <script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');

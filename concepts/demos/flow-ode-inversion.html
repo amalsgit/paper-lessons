@@ -1,303 +1,521 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Flow-Matching ODE Inversion & Fixed-Point Iteration</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Inverting a flow with fixed-point iteration</title>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    font-family: system-ui, -apple-system, sans-serif;
-    background: #ffffff;
-    color: #141414;
-    padding: 12px;
-    display: flex;
-    justify-content: center;
-    font-size: 14px;
-  }
-  .app {
-    width: 100%;
-    max-width: 760px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-  h1 { font-size: 17px; font-weight: 700; line-height: 1.25; }
-  .subtitle { font-size: 14px; color: #555; }
-  .controls {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
-    background: #f7f7f8;
-    padding: 10px 12px;
-    border-radius: 8px;
-    border: 1px solid #e5e5e7;
-  }
-  .control-group {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-  .label-row {
-    display: flex;
-    justify-content: space-between;
-    font-weight: 600;
-    font-size: 13px;
-  }
-  input[type="range"] {
-    width: 100%;
-    accent-color: #2f5bd3;
-    cursor: pointer;
-  }
-  .chart-box {
-    width: 100%;
-    border: 1px solid #e5e5e7;
-    border-radius: 8px;
-    background: #ffffff;
-    padding: 6px;
-    overflow: hidden;
-  }
-  svg {
-    width: 100%;
-    height: 230px;
-    display: block;
-  }
-  .legend {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px 16px;
-    font-size: 13px;
-    padding: 2px 4px;
-    align-items: center;
-  }
-  .legend-item { display: inline-flex; align-items: center; gap: 6px; }
-  .legend-line { width: 18px; height: 3px; display: inline-block; }
-  .metrics {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 8px;
-  }
-  .metric {
-    background: #f7f7f8;
-    padding: 8px 10px;
-    border-radius: 6px;
-    border: 1px solid #e5e5e7;
-  }
-  .metric-label { font-size: 13px; color: #555; }
-  .metric-val { font-size: 16px; font-weight: 700; margin-top: 2px; }
-  .badge-locked {
-    background: #ffe600;
-    padding: 1px 6px;
-    border-radius: 4px;
-    color: #141414;
-    font-weight: 700;
-  }
-  .readout-card {
-    background: #f9f9fb;
-    border-left: 4px solid #2f5bd3;
-    padding: 8px 12px;
-    border-radius: 4px;
-    font-size: 13px;
-    line-height: 1.45;
-  }
-  @media (max-width: 580px) {
-    .controls { grid-template-columns: 1fr; }
-    .metrics { grid-template-columns: 1fr; }
-    .legend { flex-direction: column; align-items: flex-start; gap: 4px; }
-  }
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#141414;font:16px/1.5 system-ui,sans-serif}
+main{max-width:1160px;margin:0 auto;padding:20px 20px 28px}
+h1{font-size:25px;line-height:1.2;margin:0 0 4px;text-wrap:balance}
+.lead{margin:0 0 16px;color:#4a4a4a}
+h2{font-size:18px;line-height:1.3;margin:0 0 4px}
+h3{font-size:15px;margin:0 0 8px}
+.tour{background:#f5f5f2;border-radius:14px;padding:14px 18px;margin-bottom:14px}
+.nav{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.nav span{font-size:15px;font-weight:600}
+.seg{display:flex;gap:4px;flex:1;min-width:80px}
+.seg i{height:6px;flex:1;border-radius:3px;background:#d6d6d0}
+.seg i.on{background:#141414}
+#cap{margin:0;max-width:85ch;min-height:72px}
+button{font:600 15px system-ui,sans-serif;color:#141414;background:#fff;border:1.5px solid #141414;border-radius:9px;padding:8px 14px;cursor:pointer;min-height:42px}
+button:hover:not(:disabled){background:#f0f0ea}
+button.key{background:#ffe600}
+button.key:hover:not(:disabled){background:#f2da00}
+button:disabled{opacity:.35;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+.cols{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:14px}
+.box{border:1px solid #deded8;border-radius:14px;padding:14px;min-width:0}
+canvas{display:block;width:100%}
+#legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px;margin-top:8px}
+#legend span{display:inline-flex;align-items:center;gap:6px}
+#legend b{width:18px;height:8px;border-radius:4px;display:inline-block;flex:none}
+#read{font-size:14px;color:#555;min-height:21px;margin-top:6px;font-variant-numeric:tabular-nums}
+.ctl{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:end;margin-top:14px}
+.ctl label{font-size:15px;display:block;flex:1 1 200px;max-width:300px}
+.ctl output{font-weight:700;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;display:block;height:28px;margin:0;accent-color:#141414}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+#live{margin-top:14px;background:#fffbd0;border-radius:12px;padding:12px 16px;min-height:72px;font-variant-numeric:tabular-nums}
+#calc{font-size:15px;font-variant-numeric:tabular-nums}
+#calc p{margin:0 0 10px}
+#calc table{border-collapse:collapse;width:100%;font-size:14px;margin-bottom:8px}
+#calc th{text-align:right;font-weight:600;color:#555;padding:3px 4px;border-bottom:1px solid #cfcfc8;vertical-align:bottom;line-height:1.25}
+#calc td{text-align:right;padding:3px 4px;border-bottom:1px solid #eeeeea}
+#calc tr.cur td{background:#fff7a0;font-weight:600}
+#calc .r{color:#c03c17}
+#calc small{font-size:14px;color:#555;display:block;line-height:1.4}
+#quiz{border:1.5px solid #141414;border-radius:14px;padding:14px 16px;margin-bottom:14px}
+#quiz p{margin:0 0 10px}
+#quiz p:last-child{margin:10px 0 0}
+[hidden]{display:none!important}
+@media(max-width:760px){
+ main{padding:14px 12px 22px}
+ .cols{grid-template-columns:minmax(0,1fr)}
+ .box{padding:12px 10px}
+ .ctl label{max-width:none}
+ h1{font-size:22px}
+}
 </style>
 </head>
 <body>
-<div class="app">
-  <div>
-    <h1>Flow-Matching ODE Inversion & Fixed-Point Iteration</h1>
-    <p class="subtitle">Increase iterations to see fixed-point refinement lock the backward trajectory to the true ODE.</p>
-  </div>
+<main>
+<h1>Running a video generator backward, exactly</h1>
+<p class="lead">Try first: drag the yellow point up and down, then press Next.</p>
 
-  <div class="controls">
-    <div class="control-group">
-      <div class="label-row">
-        <span>Fixed-Point Iterations (k)</span>
-        <span id="kVal">0 (Naive Euler)</span>
-      </div>
-      <input id="kSlider" type="range" min="0" max="3" step="1" value="0">
-    </div>
-    <div class="control-group">
-      <div class="label-row">
-        <span>Field Curvature</span>
-        <span id="curvVal">1.4</span>
-      </div>
-      <input id="curvSlider" type="range" min="0.4" max="2.2" step="0.2" value="1.4">
-    </div>
+<section class="tour">
+  <div class="nav">
+    <button id="back">Back</button><button id="next" class="key">Next</button>
+    <span id="ind">Step 1 of 5</span><div class="seg" id="seg"></div>
   </div>
+  <h2 id="ttl"></h2>
+  <p id="cap"></p>
+</section>
 
-  <div class="legend">
-    <div class="legend-item"><span class="legend-line" style="background:#999;border-top:1px dashed #555;height:1px;"></span> True ODE path</div>
-    <div class="legend-item"><span class="legend-line" style="background:#2f5bd3;"></span> Inversion (t: 0→1)</div>
-    <div class="legend-item"><span class="legend-line" style="background:#e11d48;border-top:2px dotted #e11d48;height:0;"></span> Re-generation (t: 1→0)</div>
-    <div class="legend-item"><span style="width:10px;height:10px;border-radius:50%;background:#ffe600;border:1.5px solid #141414;display:inline-block;"></span> Refined point</div>
-  </div>
+<section id="quiz" hidden>
+  <p id="q"></p>
+  <div class="btns"><button id="a0"></button><button id="a1"></button><button id="a2"></button></div>
+  <p id="fb"></p>
+</section>
 
-  <div class="chart-box">
-    <svg id="plot"></svg>
-  </div>
-
-  <div class="metrics">
-    <div class="metric">
-      <div class="metric-label">Clean Start (t=0)</div>
-      <div class="metric-val" id="cleanVal">z₀ = 1.000</div>
-    </div>
-    <div class="metric">
-      <div class="metric-label">Inverted Noise (t=1)</div>
-      <div class="metric-val" id="noiseVal">z₁ = 2.450</div>
-    </div>
-    <div class="metric">
-      <div class="metric-label">Round-Trip Drift |z₀ - z₀ʳᵉᶜ|</div>
-      <div class="metric-val" id="errVal">0.245</div>
-    </div>
-  </div>
-
-  <div class="readout-card" id="explanation"></div>
+<div class="cols">
+  <section class="box">
+    <h3 id="plotT"></h3>
+    <canvas id="main" role="img" aria-label="Plot of latent value z against time t"></canvas>
+    <div id="legend"></div>
+    <div id="read"></div>
+  </section>
+  <section class="box">
+    <h3 id="calcT"></h3>
+    <div id="calc"></div>
+    <div id="chartBox"><h3 id="chartT"></h3><canvas id="chart" role="img" aria-label="Bar chart of error by number of correction rounds"></canvas></div>
+  </section>
 </div>
 
+<div class="ctl">
+  <div class="btns" id="playBtns">
+    <button id="play" class="key">Play</button>
+    <button id="step">Move guess by the miss</button>
+    <button id="reset">Reset guess</button>
+  </div>
+  <label id="Lz">Clean value z₀: <output id="oz"></output><input id="iz" type="range" min="1" max="5" step="0.05"></label>
+  <label id="Lk">Velocity strength: <output id="ok"></output><input id="ik" type="range" min="0.2" max="1" step="0.05"></label>
+  <label id="Lg">Your guess: <output id="og"></output><input id="ig" type="range" min="0" max="10" step="0.01"></label>
+  <label id="LN">Time steps from t = 0 to 1: <output id="oN"></output><input id="iN" type="range" min="2" max="8" step="1"></label>
+  <label id="LK">Correction rounds per step: <output id="oK"></output><input id="iK" type="range" min="0" max="5" step="1"></label>
+  <label id="Ls">Animation speed: <output id="os"></output><input id="is" type="range" min="0.5" max="2" step="0.25"></label>
+</div>
+
+<div id="live"></div>
+</main>
+
 <script>
-(() => {
-  const kSlider = document.getElementById('kSlider');
-  const curvSlider = document.getElementById('curvSlider');
-  const kVal = document.getElementById('kVal');
-  const curvVal = document.getElementById('curvVal');
-  const explanation = document.getElementById('explanation');
-  const noiseVal = document.getElementById('noiseVal');
-  const errVal = document.getElementById('errVal');
-  const svg = document.getElementById('plot');
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+const INK='#141414',YEL='#ffe600',BLUE='#2f5bd3',RED='#e4572e',GREY='#8a8a84';
+const H=0.5, MAXR=6;
+const S={stage:0,z0:4,k:0.5,N:2,K:2,speed:1,custom:null,n:0,p:1,q:0,s:2,playing:false,once:false,hold:0,answer:-1,fade:1};
+const view={lo:0,hi:1,tm:0.5,init:false};
+let dirty=true,drag=null,geo=null;
+const calm=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  const z0 = 1.0;
-  const N_STEPS = 3;
-  const dt = 1.0 / N_STEPS;
+/* ---------- the maths ---------- */
+const v=z=>-S.k*z;                       // toy velocity, pointing the way generation goes
+const land=g=>g+H*v(g);                  // one generation step from t=0.5 to t=0
+const exact=()=>S.z0/(1-H*S.k);          // state whose generation step lands on z0
+function guess(i){
+  let g=S.custom===null?S.z0-H*v(S.z0):S.custom;
+  for(let j=0;j<i;j++)g=S.z0-H*v(g);
+  return g;
+}
+function full(K){                        // invert N steps, then regenerate
+  const dt=1/S.N,inv=[S.z0];
+  for(let i=0;i<S.N;i++){
+    const z=inv[i];let g=z-dt*v(z);
+    for(let j=0;j<K;j++)g=z-dt*v(g);
+    inv.push(g);
+  }
+  const back=new Array(S.N+1);back[S.N]=inv[S.N];
+  for(let i=S.N;i>0;i--)back[i-1]=back[i]+dt*v(back[i]);
+  return {inv:inv,back:back};
+}
+function exactPath(){
+  const a=[S.z0];for(let i=0;i<S.N;i++)a.push(a[i]/(1-S.k/S.N));return a;
+}
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const F=(x,d)=>{const s=x.toFixed(d===undefined?3:d);return /^-0\.?0*$/.test(s)?s.slice(1):s.replace('-','−');};
+const ease=x=>x*x*(3-2*x);
 
-  function v(z, t, C) {
-    return C * Math.sin(Math.PI * t) * (0.8 * z) + 0.6;
+/* ---------- stage text ---------- */
+const T=[
+ ['Generation rolls noise toward a clean video',
+  'In flow matching, a network gives a velocity for any state, and a solver follows it from noise to a clean video. Here the whole video is squeezed into one number, z. One solver step reads the velocity at the noisier state it starts from, then moves in a straight line to a cleaner one.'],
+ ['Going back, the velocity you need is at a place you haven’t reached',
+  'Now you are given only the clean value and must find the start. The simple approach borrows the velocity from the clean end, because that is the only state you know. Roll that guess forward and it misses, because the model uses a different velocity at the guess.'],
+ ['Roll the guess forward, then move it by the miss',
+  'Think of finding where a bowling ball was released: try a spot, roll it, see how far off it stops, and shift the spot. If the guess lands too low by some amount, raise it by that same amount. That is fixed-point iteration. Drag the guess yourself, or let the button correct it.'],
+ ['Predict: how fast does the miss shrink?',
+  'One correction has been made, and the new guess has not been rolled yet. Choose an answer, then watch the remaining rounds play out. The pattern explains why one or two rounds are often enough.'],
+ ['The whole inversion, with and without correction',
+  'Now repeat this at every time step from clean (t = 0) to noise (t = 1), saving each state as a checkpoint. Then generate forward from the noise to test it. Without correction, each step’s small error adds to the next; with it, the path returns almost exactly to where it began.']
+];
+const LEG=[
+ [[YEL,'noisy start (drag it)'],[BLUE,'generation step'],['#c9c9c3','velocity field, pointing the way generation goes']],
+ [[YEL,'guess'],[RED,'step back with borrowed velocity, and the miss'],[BLUE,'guess rolled forward'],['#c9c9c3','velocity field']],
+ [[YEL,'guess (drag it)'],[BLUE,'guess rolled forward'],[RED,'miss'],['#c9c9c3','velocity field; hollow dots are earlier guesses']],
+ [[YEL,'current guess'],[BLUE,'guess rolled forward'],[RED,'miss'],['#c9c9c3','velocity field; hollow dots are earlier guesses']],
+ [[RED,'without correction'],[YEL,'with correction'],['#8a8a84','hollow circles: exact checkpoints']]
+];
+for(let i=0;i<5;i++)$('seg').appendChild(document.createElement('i'));
+
+const cache={};
+function setH(id,h){if(cache[id]!==h){cache[id]=h;$(id).innerHTML=h;}}
+function show(id,on){$(id).hidden=!on;}
+
+/* ---------- text and controls ---------- */
+function ui(){
+  const st=S.stage,f=H*S.k,g=st===0?exact():guess(S.n),l=land(g),miss=S.z0-l;
+  setH('ind','Step '+(st+1)+' of 5');
+  [].forEach.call($('seg').children,(e,i)=>{e.className=i<=st?'on':'';});
+  setH('ttl',T[st][0]);setH('cap',T[st][1]);
+  $('back').disabled=st===0;$('next').disabled=st===4;
+  setH('legend',LEG[st].map(a=>'<span><b style="background:'+a[0]+(a[0]===YEL?';outline:1px solid #141414':'')+'"></b>'+a[1]+'</span>').join(''));
+  setH('plotT',st===4?'Latent value z over the full time range':'One solver step of size Δt = 0.5');
+  show('quiz',st===3);show('step',st===2);show('reset',st===2);show('Lg',st===2);
+  show('LN',st===4);show('LK',st===4);show('chartBox',st>=2);
+  show('playBtns',!(st===3&&S.answer<0));
+  setH('play',S.playing?'Pause':(st===4?'Play the round trip':st<2?'Play the roll':'Play rounds'));
+  $('step').disabled=S.n>=MAXR;
+
+  setH('oz',F(S.z0,2));$('iz').value=S.z0;
+  setH('ok',F(S.k,2));$('ik').value=S.k;
+  setH('oN',String(S.N));$('iN').value=S.N;
+  setH('oK',String(S.K));$('iK').value=S.K;
+  setH('os',S.speed+'×');$('is').value=S.speed;
+  if(st===2){
+    const r=gRange();$('ig').min=r[0].toFixed(2);$('ig').max=r[1].toFixed(2);$('ig').value=g;setH('og',F(g));
   }
 
-  function render() {
-    const k = parseInt(kSlider.value, 10);
-    const C = parseFloat(curvSlider.value);
-    const W = Math.max(svg.clientWidth || 340, 320);
-    const H = 230;
-
-    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-    kVal.textContent = k === 0 ? "0 (Naive Euler)" : `${k} iteration${k > 1 ? 's' : ''}`;
-    curvVal.textContent = C.toFixed(1);
-
-    const padL = 48, padR = 24, padT = 24, padB = 34;
-    const plotW = W - padL - padR;
-    const plotH = H - padT - padB;
-    const toX = t => padL + t * plotW;
-    const toY = z => padT + (1 - (z - 0.7) / 2.3) * plotH;
-
-    // 1. High-resolution True Trajectory via RK4
-    const sub = 40;
-    const sDt = 1.0 / sub;
-    let gt = [{t: 0, z: z0}];
-    let cz = z0;
-    for (let i = 0; i < sub; i++) {
-      let t = i * sDt;
-      let k1 = v(cz, t, C);
-      let k2 = v(cz + 0.5 * sDt * k1, t + 0.5 * sDt, C);
-      let k3 = v(cz + 0.5 * sDt * k2, t + 0.5 * sDt, C);
-      let k4 = v(cz + sDt * k3, t + sDt, C);
-      cz += (sDt / 6) * (k1 + 2 * k2 + 2 * k3 + k4);
-      gt.push({t: t + sDt, z: cz});
+  let c='',live='';
+  if(st===0){
+    setH('calcT','The arithmetic of this step');
+    c='<p>The network is replaced by a toy rule:<br><b>v(z) = −'+F(S.k,2)+' × z</b></p>'+
+      '<p>1. Velocity at the start<br>−'+F(S.k,2)+' × '+F(g)+' = <b>'+F(v(g))+'</b></p>'+
+      '<p>2. Move for Δt = 0.5<br>'+F(g)+' + 0.5 × ('+F(v(g))+') = <b>'+F(l)+'</b></p>'+
+      '<small>A real latent holds a great many numbers, and v is a large neural network. The solver step has the same form.</small>';
+    live='Starting at '+F(g)+', the velocity is '+F(v(g))+', so half a unit of time carries the state down to the clean value '+F(l)+'. Next, you will be given only '+F(l)+' and asked to recover '+F(g)+'.';
+  }else if(st===1){
+    setH('calcT','The arithmetic of the simple guess');
+    c='<p>1. Borrow the velocity at the clean end<br>−'+F(S.k,2)+' × '+F(S.z0)+' = <b>'+F(v(S.z0))+'</b></p>'+
+      '<p>2. Step back to t = 0.5<br>'+F(S.z0)+' − 0.5 × ('+F(v(S.z0))+') = <b>'+F(g)+'</b></p>'+
+      '<p>3. Test it: velocity at the guess<br>−'+F(S.k,2)+' × '+F(g)+' = <b>'+F(v(g))+'</b></p>'+
+      '<p>4. Roll it forward<br>'+F(g)+' + 0.5 × ('+F(v(g))+') = <b>'+F(l)+'</b></p>'+
+      '<p class="r">Miss: '+F(S.z0)+' − '+F(l)+' = <b>'+F(miss)+'</b></p>';
+    live='The guess '+F(g)+' rolls forward to '+F(l)+' and misses '+F(S.z0)+' by '+F(miss)+'. The step back used a velocity of '+F(v(S.z0))+', but the model gives '+F(v(g))+' at the guess.';
+  }else if(st<4){
+    setH('calcT','Every round so far');
+    const hide=st===3&&S.answer<0;
+    c='<table><tr><th>Round</th><th>Guess</th><th>v(guess)</th><th>Lands at</th><th>Miss</th></tr>';
+    for(let i=0;i<=S.n;i++){
+      const a=guess(i),b=land(a),un=i===S.n&&(hide||S.p<1);
+      c+='<tr'+(i===S.n?' class="cur"':'')+'><td>'+i+'</td><td>'+F(a)+'</td><td>'+(un?'?':F(v(a)))+'</td><td>'+(un?'?':F(b))+'</td><td class="r">'+(un?'?':F(S.z0-b))+'</td></tr>';
     }
-
-    // 2. Inversion (t=0 -> 1) with Fixed-Point Iteration
-    let inv = [{t: 0, z: z0}];
-    let zCur = z0;
-    let intermediateGuesses = [];
-
-    for (let step = 0; step < N_STEPS; step++) {
-      let tFrom = step * dt;
-      let tTo = (step + 1) * dt;
-      let zGuess = zCur + dt * v(zCur, tFrom, C);
-      let guessesForStep = [zGuess];
-      for (let iter = 0; iter < k; iter++) {
-        zGuess = zCur + dt * v(zGuess, tTo, C);
-        guessesForStep.push(zGuess);
-      }
-      intermediateGuesses.push({t: tTo, guesses: guessesForStep});
-      zCur = zGuess;
-      inv.push({t: tTo, z: zCur});
+    c+='</table><small>New guess = z₀ − Δt × v(guess), which equals the old guess plus its miss. Here v points the way generation goes, so stepping back subtracts it. If v is defined to point toward noise, the minus becomes a plus.</small>';
+    if(hide){
+      live='The first guess '+F(guess(0))+' missed by '+F(S.z0-land(guess(0)))+', so it moved by that amount to '+F(guess(1))+'. What will the next miss be?';
+    }else if(Math.abs(miss)<0.001&&S.p>=1){
+      live='The guess has settled at '+F(g)+': rolling it forward lands on '+F(l)+', within 0.001 of the target '+F(S.z0)+'. The exact answer is '+F(exact())+'.';
+    }else if(S.p<1){
+      live='Round '+S.n+': rolling the guess '+F(g)+' forward to see whether it lands on '+F(S.z0)+'.';
+    }else{
+      live='Round '+S.n+': the guess '+F(g)+' lands at '+F(l)+', '+F(Math.abs(miss))+' too '+(miss>0?'low':'high')+'. Moving the guess '+(miss>0?'up':'down')+' by '+F(Math.abs(miss))+' gives '+F(guess(S.n+1))+' for the next round.';
     }
+  }else{
+    const A=full(0),B=full(S.K),E=exactPath();
+    setH('calcT','Checkpoints saved on the way to noise');
+    c='<table><tr><th>t</th><th>Without</th><th>With</th><th>Exact</th></tr>';
+    for(let i=0;i<=S.N;i++)c+='<tr><td>'+F(i/S.N,2)+'</td><td class="r">'+F(A.inv[i])+'</td><td>'+F(B.inv[i])+'</td><td>'+F(E[i])+'</td></tr>';
+    c+='<tr class="cur"><td>Regenerated</td><td class="r">'+F(A.back[0])+'</td><td>'+F(B.back[0])+'</td><td>'+F(S.z0)+'</td></tr></table><small>“Exact” means this solver’s own steps lead from there back to z₀.</small>';
+    const ea=Math.abs(S.z0-A.back[0]),eb=Math.abs(S.z0-B.back[0]);
+    live='Without correction, the round trip returns '+F(A.back[0])+' instead of '+F(S.z0)+', off by '+F(ea)+'. '+
+      (S.K===0?'With 0 rounds the two paths are the same; raise the correction rounds to separate them.':
+      'With '+S.K+(S.K===1?' round':' rounds')+' per step it returns '+F(B.back[0])+', off by '+F(eb)+'. The inversion costs '+S.N*(S.K+1)+' velocity evaluations instead of '+S.N+'.');
+  }
+  setH('calc',c);setH('live',live);
+  setH('chartT',st===4?'Round-trip error by correction rounds per step':'Size of the miss in each round');
 
-    // 3. Forward Generation from inverted noise (t=1 -> 0)
-    let gen = [{t: 1.0, z: zCur}];
-    let zGen = zCur;
-    for (let step = N_STEPS - 1; step >= 0; step--) {
-      let tFrom = (step + 1) * dt;
-      let tTo = step * dt;
-      zGen = zGen - dt * v(zGen, tFrom, C);
-      gen.push({t: tTo, z: zGen});
-    }
+  if(st===3){
+    const m0=S.z0*f*f,m1=m0*f;
+    setH('q','<b>The first guess missed by '+F(m0)+'. After one correction, how big will the miss be?</b>');
+    setH('a0','Still '+F(m0));setH('a1','Smaller: '+F(m1));setH('a2','Zero, it is fixed');
+    for(let i=0;i<3;i++)$('a'+i).className=S.answer>=0&&i===1?'key':'';
+    setH('fb',S.answer<0?'Pick one to reveal the result.':
+      (S.answer===1?'Correct. ':'Not quite: the miss is '+F(m1)+'. ')+'Moving the guess also changes the velocity there, so a smaller miss remains. Each round multiplies it by Δt × strength = '+F(f,3)+'. The method converges here because that factor is below 1.');
+  }
+  if(!hovering)setH('read','Point at or tap the plot to read the velocity there.');
+}
+function gRange(){const e=exact();return [S.z0,e+0.4*(e-S.z0)];}
 
-    const err = Math.abs(zGen - z0);
-    noiseVal.textContent = `z₁ = ${zCur.toFixed(3)}`;
-    if (err < 0.006) {
-      errVal.innerHTML = `<span class="badge-locked">0.000 (Locked)</span>`;
-    } else {
-      errVal.textContent = err.toFixed(3);
-    }
-
-    // Build SVG markup
-    const gtD = gt.map((p, i) => `${i === 0 ? 'M' : 'L'}${toX(p.t).toFixed(1)},${toY(p.z).toFixed(1)}`).join(' ');
-    const invD = inv.map((p, i) => `${i === 0 ? 'M' : 'L'}${toX(p.t).toFixed(1)},${toY(p.z).toFixed(1)}`).join(' ');
-    const genD = gen.map((p, i) => `${i === 0 ? 'M' : 'L'}${toX(p.t).toFixed(1)},${toY(p.z).toFixed(1)}`).join(' ');
-
-    let dotsHtml = '';
-    intermediateGuesses.forEach((sg, sIdx) => {
-      const tx = toX(sg.t);
-      if (k > 0 && sIdx === 1) {
-        sg.guesses.slice(0, -1).forEach((gz, gIdx) => {
-          dotsHtml += `<circle cx="${tx}" cy="${toY(gz)}" r="3" fill="#ffe600" stroke="#141414" stroke-width="1.2" />`;
-          dotsHtml += `<text x="${tx + 6}" y="${toY(gz) + 4}" font-size="13" fill="#666">guess ${gIdx}</text>`;
-        });
-      }
-    });
-
-    inv.forEach((p, idx) => {
-      const col = idx === 0 ? '#ffe600' : (k > 0 ? '#ffe600' : '#2f5bd3');
-      dotsHtml += `<circle cx="${toX(p.t)}" cy="${toY(p.z)}" r="4.5" fill="${col}" stroke="#141414" stroke-width="1.5"/>`;
-    });
-    dotsHtml += `<circle cx="${toX(0)}" cy="${toY(zGen)}" r="4.5" fill="#e11d48" stroke="#141414" stroke-width="1.5"/>`;
-
-    svg.innerHTML = `
-      <line x1="${padL}" y1="${H - padB}" x2="${W - padR}" y2="${H - padB}" stroke="#bbb" stroke-width="1.2"/>
-      <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${H - padB}" stroke="#bbb" stroke-width="1.2"/>
-      <text x="${padL}" y="${H - 12}" font-size="13" fill="#141414" text-anchor="start">t = 0 (Clean)</text>
-      <text x="${W - padR}" y="${H - 12}" font-size="13" fill="#141414" text-anchor="end">t = 1 (Noise)</text>
-      <text x="${padL - 8}" y="${padT + 12}" font-size="13" fill="#555" text-anchor="end">State z</text>
-      <text x="${toX(0) + 8}" y="${toY(z0) - 8}" font-size="13" font-weight="600" fill="#141414">Clean z₀</text>
-      <text x="${toX(1) - 6}" y="${toY(zCur) - 8}" font-size="13" font-weight="600" fill="#2f5bd3" text-anchor="end">Inverted z₁</text>
-      ${err > 0.02 ? `<text x="${toX(0) + 8}" y="${toY(zGen) + 16}" font-size="13" font-weight="600" fill="#e11d48">Regen z₀ʳᵉᶜ</text>` : ''}
-      <path d="${gtD}" fill="none" stroke="#999" stroke-width="1.8" stroke-dasharray="5 4" />
-      <path d="${invD}" fill="none" stroke="#2f5bd3" stroke-width="3" stroke-linecap="round" />
-      <path d="${genD}" fill="none" stroke="#e11d48" stroke-width="2.2" stroke-dasharray="3 3" />
-      ${dotsHtml}
-    `;
-
-    // Dynamic explanatory message
-    if (k === 0) {
-      explanation.innerHTML = `<strong>k = 0 (Naive Euler):</strong> Velocity curvature bends the trajectory away from straight tangents, creating a round-trip drift of <strong>${err.toFixed(3)}</strong> when regenerating video.`;
-    } else if (k === 1) {
-      explanation.innerHTML = `<strong>k = 1 refinement:</strong> Evaluates velocity at the predicted state $z_{t+\\Delta t}^{(0)}$ and refines the endpoint, slashing round-trip drift by over 70% down to <strong>${err.toFixed(3)}</strong>.`;
-    } else {
-      explanation.innerHTML = `<strong>k = ${k} iterations:</strong> The guess has stabilized at the fixed point $z_{t+\\Delta t} = z_t + \\Delta t \\cdot v(z_{t+\\Delta t}, t+\\Delta t)$, guaranteeing <strong>zero drift (locked)</strong>.`;
+/* ---------- drawing ---------- */
+function fit(c,h){
+  const w=c.clientWidth,d=window.devicePixelRatio||1;
+  if(c.width!==Math.round(w*d)||c.height!==Math.round(h*d)){c.width=Math.round(w*d);c.height=Math.round(h*d);c.style.height=h+'px';}
+  const x=c.getContext('2d');x.setTransform(d,0,0,d,0,0);x.clearRect(0,0,w,h);return [x,w];
+}
+function txt(x,s,px,py,col,al,b){
+  x.font=(b?'700 ':'')+'14px system-ui,sans-serif';x.textAlign=al||'left';x.textBaseline='middle';
+  x.lineJoin='round';x.lineWidth=4;x.strokeStyle='#fff';x.strokeText(s,px,py);x.fillStyle=col||INK;x.fillText(s,px,py);
+}
+function line(x,a,b,c,d,col,w,dash){
+  x.beginPath();x.setLineDash(dash||[]);x.moveTo(a,b);x.lineTo(c,d);x.strokeStyle=col;x.lineWidth=w;x.lineCap='round';x.stroke();x.setLineDash([]);
+}
+function head(x,a,b,c,d,col,s){
+  const t=Math.atan2(d-b,c-a);x.beginPath();x.moveTo(c,d);
+  x.lineTo(c-s*Math.cos(t-0.45),d-s*Math.sin(t-0.45));x.lineTo(c-s*Math.cos(t+0.45),d-s*Math.sin(t+0.45));
+  x.closePath();x.fillStyle=col;x.fill();
+}
+function dot(x,a,b,r,fill,str,w){x.beginPath();x.arc(a,b,r,0,7);x.fillStyle=fill;x.fill();if(str){x.strokeStyle=str;x.lineWidth=w||2;x.stroke();}}
+function grip(x,a,b){
+  x.fillStyle=INK;[-1,1].forEach(s=>{x.beginPath();x.moveTo(a,b+s*20);x.lineTo(a-5,b+s*14);x.lineTo(a+5,b+s*14);x.closePath();x.fill();});
+}
+function target(){
+  if(S.stage===4){const e=exactPath(),lo=full(0).back[0]*0.6;return [lo,e[S.N]+0.1*(e[S.N]-lo),1];}
+  const e=exact();return [S.z0-1.05*S.z0*H*S.k,e+0.45*(e-S.z0),H];
+}
+function draw(){
+  const phone=$('main').clientWidth<480,h=phone?320:370;
+  const r=fit($('main'),h),x=r[0],w=r[1];
+  if(w<50)return;
+  const L=phone?100:112,R=phone?56:104,top=14,bot=52;
+  const X=t=>L+(w-L-R)*t/view.tm,Y=z=>top+(h-top-bot)*(view.hi-z)/(view.hi-view.lo);
+  geo={L:L,R:R,top:top,bot:bot,w:w,h:h,X:X,Y:Y,
+    T:px=>(px-L)/(w-L-R)*view.tm,Z:py=>view.hi-(py-top)/(h-top-bot)*(view.hi-view.lo)};
+  // grid and axes
+  const raw=(view.hi-view.lo)/5,p10=Math.pow(10,Math.floor(Math.log10(raw))),m=raw/p10,stp=(m<1.5?1:m<3.5?2:m<7.5?5:10)*p10;
+  const dec=Math.max(0,-Math.floor(Math.log10(stp)+1e-9));
+  for(let z=Math.ceil(view.lo/stp)*stp;z<=view.hi+1e-9;z+=stp){
+    const y=Y(z);if(y>h-bot-4||y<top)continue;
+    line(x,36,y,w-R,y,'#eeeeea',1);x.font='13px system-ui,sans-serif';x.textAlign='right';x.textBaseline='middle';x.fillStyle='#6b6b66';x.fillText(F(z,dec),32,y);
+  }
+  x.fillStyle='#6b6b66';x.font='13px system-ui,sans-serif';x.textAlign='left';x.fillText('z',4,h-bot+2);
+  const tk=S.stage===4?S.N:1,tmx=S.stage===4?1:H;
+  for(let i=0;i<=tk;i++){
+    const t=tmx*i/tk,px=X(t);if(px>w-R+30)continue;
+    line(x,px,top,px,h-bot,i===0||i===tk?'#bdbdb6':'#e2e2dc',i===0||i===tk?1.5:1);
+    if(i===0||i===tk||(S.stage===4&&!phone&&tk<=4)){
+      x.fillStyle='#4a4a4a';x.font='14px system-ui,sans-serif';x.textAlign='center';x.fillText('t = '+F(t,t===0||t===1?0:t*10%1<1e-6?1:2),px,h-bot+14);
     }
   }
+  x.font='13px system-ui,sans-serif';x.fillStyle='#4a4a4a';x.textAlign='center';
+  x.fillText('clean',X(0),h-bot+33);x.fillText(S.stage===4?'noise':'noisier',X(tmx),h-bot+33);
+  if(!phone){x.fillText('←  generation     inversion  →',(L+w-R)/2,h-bot+33);}
+  // velocity field
+  x.save();x.beginPath();x.rect(L-6,top-6,w-L-R+12,h-top-bot+6);x.clip();
+  const cols=phone?4:7,rows=7,dt=view.tm/cols*0.55;
+  for(let i=0;i<cols;i++)for(let j=0;j<rows;j++){
+    const t=view.tm*(i+0.78)/cols,z=view.lo+(view.hi-view.lo)*(j+0.5)/rows;
+    const a=X(t),b=Y(z),c=X(t-dt),d=Y(z+dt*v(z));
+    line(x,a,b,c,d,'#d4d4ce',1.3);head(x,a,b,c,d,'#c9c9c3',6);
+  }
+  x.restore();
+  x.save();x.globalAlpha=S.fade;
+  if(S.stage<4)drawStep(x,X,Y,phone);else drawFull(x,X,Y);
+  x.restore();
+  if(S.stage>=2)drawChart();
+}
+function drawStep(x,X,Y,phone){
+  const st=S.stage,x0=X(0),x1=X(H),g=st===0?exact():guess(S.n),l=land(g);
+  const q=ease(S.q),gn=st===0?g:guess(S.n+1),gd=g+(gn-g)*q,y0=Y(S.z0),yl=Y(l),yg=Y(gd);
+  const hide=st===3&&S.answer<0,p=hide?0:ease(S.p);
+  if(st===1){
+    line(x,x0,y0,x1,Y(g),RED,3,[7,7]);head(x,x0,y0,x1-9,Y(g)+9*(y0-Y(g))/(x1-x0),RED,11);
+    txt(x,'v = '+F(v(S.z0)),(x0+x1)/2-6,(y0+Y(g))/2-16,'#c03c17','right',true);
+  }
+  if(st>=2)for(let i=0;i<S.n;i++)dot(x,x1,Y(guess(i)),4.5,'#fff',GREY,1.5);
+  // roll forward
+  if(p>0){
+    const bx=x1+(x0-x1)*p,by=Y(g)+(yl-Y(g))*p;
+    x.globalAlpha=S.fade*(1-0.6*q);
+    line(x,x1,Y(g),bx,by,BLUE,3.5);
+    if(p>0.55)txt(x,'v = '+F(v(g)),(x0+x1)/2+4,(yl+Y(g))/2+18,BLUE,'left',true);
+    dot(x,bx,by,7,BLUE,'#fff',2);
+    x.globalAlpha=S.fade;
+  }
+  if(st>0&&p>=1){
+    const my=Math.abs(yl-y0);
+    if(my>1.5){
+      line(x,x0,y0,x0,yl,RED,6);
+      txt(x,'miss '+F(Math.abs(S.z0-l)),x0+12,Math.max(y0,yl)+20,'#c03c17','left',true);
+    }
+    if(my>17)txt(x,F(l),x0-13,yl,BLUE,'right');
+  }
+  if(q>0)line(x,x1,Y(g),x1,yg,RED,6);
+  // end points
+  if(st>0||p>=1){
+    dot(x,x0,y0,8,'#fff',INK,2.5);txt(x,'z₀ '+F(S.z0),x0-13,y0,INK,'right',true);
+    if(st>0&&st!==2)grip(x,x0,y0);
+  }
+  dot(x,x1,yg,10,YEL,INK,2.5);
+  if(st===0||st===2)grip(x,x1,yg);
+  const nm=st===0?'start':'guess';
+  if(phone){txt(x,nm,x1+14,yg-9);txt(x,F(gd),x1+14,yg+9,INK,'left',true);}
+  else txt(x,nm+' '+F(gd),x1+16,yg,INK,'left',true);
+}
+function part(x,X,Y,arr,a,b,col,w,dash){
+  if(b-a<1e-6)return;
+  const at=u=>{const i=Math.min(S.N-1,Math.floor(u));return arr[i]+(arr[i+1]-arr[i])*(u-i);};
+  x.beginPath();x.setLineDash(dash||[]);x.moveTo(X(a/S.N),Y(at(a)));
+  for(let i=Math.floor(a)+1;i<b;i++)x.lineTo(X(i/S.N),Y(arr[i]));
+  x.lineTo(X(b/S.N),Y(at(b)));x.strokeStyle=col;x.lineWidth=w;x.lineCap='round';x.lineJoin='round';x.stroke();x.setLineDash([]);
+}
+function drawFull(x,X,Y){
+  const A=full(0),B=full(S.K),E=exactPath(),N=S.N,u=Math.min(1,S.s)*N,b=S.s>1?(2-S.s)*N:N;
+  part(x,X,Y,B.inv,0,u,INK,8);part(x,X,Y,B.inv,0,u,YEL,5);
+  part(x,X,Y,A.inv,0,u,RED,3);
+  if(S.s>1){part(x,X,Y,B.back,b,N,INK,2,[3,6]);part(x,X,Y,A.back,b,N,RED,3,[3,7]);}
+  for(let i=0;i<=N;i++)dot(x,X(i/N),Y(E[i]),6,'rgba(255,255,255,.75)',GREY,2);
+  const pos=P=>{const c=S.s<=1?u:b,arr=S.s<=1?P.inv:P.back,i=Math.min(N-1,Math.floor(c));return [X(c/N),Y(arr[i]+(arr[i+1]-arr[i])*(c-i))];};
+  const y0=Y(S.z0);
+  dot(x,X(0),y0,8,'#fff',INK,2.5);grip(x,X(0),y0);txt(x,'z₀ '+F(S.z0),X(0)-13,y0,INK,'right',true);
+  const pb=pos(B),pa=pos(A);
+  dot(x,pb[0],pb[1],8,YEL,INK,2);dot(x,pa[0],pa[1],6,RED,'#fff',1.5);
+  if(S.s>=1){
+    const ya=Y(A.inv[N]),yb=Math.min(Y(B.inv[N]),ya-18);
+    txt(x,F(A.inv[N]),X(1)+12,ya,'#c03c17','left',true);txt(x,F(B.inv[N]),X(1)+12,yb,INK,'left',true);
+  }
+  if(S.s>=2)txt(x,F(A.back[0]),X(0)-13,Math.max(Y(A.back[0]),y0+20),'#c03c17','right',true);
+}
+function drawChart(){
+  const h=170,r=fit($('chart'),h),x=r[0],w=r[1];if(w<50)return;
+  const st=S.stage,vals=[],n=st===4?6:MAXR+1;
+  for(let i=0;i<n;i++){
+    if(st===4)vals.push(Math.abs(S.z0-full(i).back[0]));
+    else vals.push(i<S.n||(i===S.n&&S.p>=1&&!(st===3&&S.answer<0))?Math.abs(S.z0-land(guess(i))):null);
+  }
+  let mx=1e-9;vals.forEach(a=>{if(a!==null&&a>mx)mx=a;});
+  const base=h-42,sw=w/n;line(x,0,base,w,base,'#bdbdb6',1.5);
+  vals.forEach((a,i)=>{
+    const cx=sw*(i+0.5),bw=Math.min(34,sw*0.62);
+    x.font='13px system-ui,sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillStyle='#4a4a4a';x.fillText(String(i),cx,base+13);
+    if(a===null)return;
+    const bh=Math.max(1.5,(base-26)*a/mx),sel=st===4&&i===S.K;
+    x.fillStyle=st<4||i===0?RED:sel?YEL:'#cfcfc8';x.fillRect(cx-bw/2,base-bh,bw,bh);
+    if(sel){x.strokeStyle=INK;x.lineWidth=2;x.strokeRect(cx-bw/2,base-bh,bw,bh);}
+    x.fillStyle=INK;x.font=(sel?'700 ':'')+'13px system-ui,sans-serif';x.fillText(F(a),cx,base-bh-11);
+  });
+  x.font='13px system-ui,sans-serif';x.fillStyle='#4a4a4a';x.textAlign='center';
+  x.fillText(st===4?'rounds per step (0 = without)':'round (error in units of z)',w/2,base+32);
+}
 
-  kSlider.addEventListener('input', render);
-  curvSlider.addEventListener('input', render);
-  window.addEventListener('resize', render);
-  render();
+/* ---------- animation ---------- */
+function finish(){S.playing=false;S.once=false;}
+function tick(dt){
+  if(S.fade<1){S.fade=Math.min(1,S.fade+dt/0.35);dirty=true;}
+  const t=target();
+  if(!view.init){view.lo=t[0];view.hi=t[1];view.tm=t[2];view.init=true;}
+  else if(!drag){
+    const a=calm?1:1-Math.exp(-dt*7);
+    ['lo','hi','tm'].forEach((k,i)=>{
+      const d=t[i]-view[k];
+      if(Math.abs(d)>1e-4){view[k]+=d*a;dirty=true;}else view[k]=t[i];
+    });
+  }
+  if(!S.playing)return;
+  dirty=true;dt*=S.speed;
+  if(S.stage===4){S.s=Math.min(2,S.s+dt/2.6);if(S.s>=2)finish();return;}
+  if(S.p<1){S.p=Math.min(1,S.p+dt/1.2);S.hold=0.5;if(S.p>=1&&(S.stage<2||S.once))finish();return;}
+  if(S.stage<2){finish();return;}
+  if(S.hold>0){S.hold-=dt;return;}
+  if(S.n>=MAXR||(!S.once&&Math.abs(S.z0-land(guess(S.n)))<0.001)){finish();return;}
+  S.q=Math.min(1,S.q+dt/0.7);
+  if(S.q>=1){S.n++;S.q=0;S.p=0;}
+}
+let last=0;
+function loop(now){
+  const dt=Math.min(0.05,Math.max(0,(now-last)/1000));last=now;
+  tick(dt);
+  if(dirty){dirty=false;ui();draw();}
+  requestAnimationFrame(loop);
+}
+
+/* ---------- input ---------- */
+let hovering=false;
+function go(i){
+  S.stage=clamp(i,0,4);finish();S.custom=null;S.n=0;S.p=1;S.q=0;S.s=2;S.hold=0;S.fade=calm?1:0;S.answer=-1;drag=null;hovering=false;
+  if(S.stage===3){S.n=1;S.p=0;}
+  if(!calm&&(S.stage===1||S.stage===4)){S.p=0;S.s=0;S.playing=true;}
+  dirty=true;
+}
+$('back').onclick=()=>go(S.stage-1);
+$('next').onclick=()=>go(S.stage+1);
+$('play').onclick=()=>{
+  if(S.playing)finish();
+  else{
+    S.once=false;S.playing=true;S.hold=0;
+    if(S.stage===4){if(S.s>=2)S.s=0;}
+    else if(S.stage<2){if(S.p>=1)S.p=0;}
+    else if(S.p>=1&&S.q===0&&(S.n>=MAXR||Math.abs(S.z0-land(guess(S.n)))<0.001)){S.n=0;S.p=0;}
+  }
+  dirty=true;
+};
+$('step').onclick=()=>{if(S.n>=MAXR)return;S.p=1;S.hold=0;S.once=true;S.playing=true;dirty=true;};
+$('reset').onclick=()=>{finish();S.custom=null;S.n=0;S.p=1;S.q=0;dirty=true;};
+[0,1,2].forEach(i=>{$('a'+i).onclick=()=>{S.answer=i;S.n=1;S.p=0;S.q=0;S.once=false;S.playing=true;dirty=true;};});
+function setZ(z){S.z0=clamp(Math.round(z*20)/20,1,5);if(S.custom!==null){S.custom=null;S.n=0;}dirty=true;}
+function setG(g){const r=gRange();finish();S.custom=clamp(g,r[0],r[1]);S.n=0;S.p=1;S.q=0;dirty=true;}
+$('iz').oninput=e=>setZ(+e.target.value);
+$('ik').oninput=e=>{S.k=+e.target.value;if(S.custom!==null){S.custom=null;S.n=0;}dirty=true;};
+$('ig').oninput=e=>{if(S.stage===2)setG(+e.target.value);};
+$('iN').oninput=e=>{S.N=+e.target.value;dirty=true;};
+$('iK').oninput=e=>{S.K=+e.target.value;dirty=true;};
+$('is').oninput=e=>{S.speed=+e.target.value;dirty=true;};
+
+const C=$('main');
+function at(e){const b=C.getBoundingClientRect();return [e.clientX-b.left,e.clientY-b.top];}
+function hit(px,py){
+  if(!geo)return null;
+  const near=(t,z)=>Math.hypot(px-geo.X(t),py-geo.Y(z))<30;
+  if(S.stage===0)return near(H,exact())?'start':null;
+  if(S.stage===2)return near(H,guess(S.n))?'guess':null;
+  return near(0,S.z0)?'z0':null;
+}
+function move(py){
+  const z=clamp(geo.Z(py),view.lo,view.hi);
+  if(drag==='start')setZ(z*(1-H*S.k));
+  else if(drag==='guess')setG(z);
+  else setZ(z);
+}
+function readout(p){
+  const t=geo.T(p[0]),z=geo.Z(p[1]);
+  if(t>=0&&t<=view.tm&&z>=view.lo&&z<=view.hi){
+    hovering=true;setH('read','At t = '+F(t,2)+', z = '+F(z)+': velocity v = −'+F(S.k,2)+' × '+F(z)+' = '+F(v(z)));
+  }else if(hovering){hovering=false;dirty=true;}
+}
+C.addEventListener('touchstart',e=>{
+  if(e.touches.length===1&&hit.apply(null,at(e.touches[0])))e.preventDefault();
+},{passive:false});
+C.addEventListener('pointerdown',e=>{
+  if(!geo)return;
+  const p=at(e);drag=hit(p[0],p[1]);
+  if(drag){try{C.setPointerCapture(e.pointerId);}catch(_){}C.style.cursor='grabbing';}
+  readout(p);
+});
+C.addEventListener('pointermove',e=>{
+  if(!geo)return;
+  const p=at(e);
+  if(drag)move(p[1]);else C.style.cursor=hit(p[0],p[1])?'grab':'crosshair';
+  readout(p);
+});
+const end=()=>{if(drag){drag=null;dirty=true;}C.style.cursor='crosshair';};
+C.addEventListener('pointerup',end);
+C.addEventListener('pointercancel',end);
+C.addEventListener('pointerleave',()=>{if(!drag&&hovering){hovering=false;dirty=true;}});
+window.addEventListener('resize',()=>{dirty=true;});
+if(window.ResizeObserver)new ResizeObserver(()=>{dirty=true;}).observe(C.parentNode);
+
+requestAnimationFrame(loop);
 })();
 </script>
 <script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');

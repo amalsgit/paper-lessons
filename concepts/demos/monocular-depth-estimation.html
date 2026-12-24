@@ -1,282 +1,387 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Monocular Depth Estimation</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How one flat photo becomes a depth map</title>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    background: #ffffff;
-    color: #141414;
-    font-family: system-ui, -apple-system, sans-serif;
-    font-size: 14px;
-    padding: 12px;
-    display: flex;
-    justify-content: center;
-  }
-  .app {
-    width: 100%;
-    max-width: 820px;
-  }
-  h1 { font-size: 18px; margin-bottom: 4px; }
-  .instructions { font-size: 14px; color: #444; margin-bottom: 12px; }
-  .controls {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-    background: #f5f5f7;
-    padding: 10px 14px;
-    border-radius: 8px;
-    margin-bottom: 12px;
-  }
-  @media (max-width: 580px) {
-    .controls { grid-template-columns: 1fr; }
-  }
-  .control-item { display: flex; flex-direction: column; gap: 4px; }
-  .control-item label {
-    font-size: 13px;
-    font-weight: 600;
-    display: flex;
-    justify-content: space-between;
-  }
-  input[type=range] { width: 100%; cursor: pointer; }
-  .canvas-wrap {
-    width: 100%;
-    background: #fafafc;
-    border: 1px solid #d4d4d8;
-    border-radius: 8px;
-    overflow: hidden;
-  }
-  canvas { display: block; width: 100%; height: auto; }
-  .readout-box {
-    margin-top: 10px;
-    padding: 10px 12px;
-    background: #f0f4ff;
-    border-left: 4px solid #2f5bd3;
-    border-radius: 4px;
-    font-size: 14px;
-    line-height: 1.4;
-  }
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#141414;font:15px/1.45 system-ui,sans-serif;padding:16px;overflow-x:hidden}
+main{max-width:1160px;margin:0 auto}
+h1{font-size:22px;line-height:1.25;margin:0 0 2px}
+.try{margin:0 0 12px;color:#444}
+.tour{background:#f6f6f4;border-radius:14px;padding:12px 14px;margin-bottom:12px}
+.nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.nav h2{font-size:17px;margin:0;flex:1 1 200px}
+.step{font-size:14px;color:#555}
+.tour p{margin:8px 0 0}
+button{font:inherit;color:#141414;background:#fff;border:1.5px solid #bbb;border-radius:10px;padding:7px 14px;cursor:pointer;min-height:38px}
+button:hover{border-color:#141414}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+button.main{background:#ffe600;border-color:#d8c300;font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start}
+.card{border:1px solid #dcdcdc;border-radius:14px;padding:10px 12px;background:#fff;min-width:0;animation:in .45s ease}
+.card[hidden]{display:none}
+.card h3{font-size:15px;margin:0 0 6px}
+.card.with{border:2px solid #ffe600}
+.card.without{border:2px solid #e4572e}
+@keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+canvas{display:block;width:100%;border-radius:8px}
+.read{font-size:14px;color:#444;margin-top:6px;min-height:40px}
+.legend{height:12px;border-radius:6px;margin-top:8px;background:linear-gradient(90deg,#10183f,#2f5bd3 35%,#8fc0a0 70%,#ffe600)}
+.ends{display:flex;justify-content:space-between;font-size:14px}
+.row{margin-bottom:8px}
+.row[hidden]{display:none}
+.row label{display:flex;justify-content:space-between;gap:8px;font-size:14px}
+.row b{white-space:nowrap}
+.row input{width:100%;margin:2px 0 0;accent-color:#2f5bd3;height:24px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{padding:3px 2px;text-align:right;border-bottom:1px solid #ececec;font-weight:400}
+th{font-size:12px;color:#444;vertical-align:bottom}
+th:first-child,td:first-child{text-align:left}
+td button{padding:2px 0;min-height:32px;border-color:transparent;background:none;text-align:left;font-size:13px;white-space:nowrap}
+tr.sel{background:#fffbd0}
+tr.sel button{font-weight:600}
+.sw{display:inline-block;width:14px;height:14px;border-radius:3px;border:1px solid #777;vertical-align:-2px;margin-right:5px}
+.calc{font-size:14px;margin:8px 0 0}
+.votes div{padding:6px 9px;border-radius:8px;margin-bottom:6px;font-size:14px;background:#f6f6f4;border-left:6px solid #bbb}
+.votes .a{border-color:#ffe600}.votes .b{border-color:#2f5bd3}.votes .c{border-color:#141414}
+.quiz{grid-column:span 2}
+.quiz p{margin:0 0 8px}
+.live{margin-top:12px;border-left:6px solid #ffe600;background:#fffdea;border-radius:8px;padding:10px 14px;min-height:62px}
+@media(max-width:919px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:599px){body{padding:10px}.grid{grid-template-columns:minmax(0,1fr)}.quiz{grid-column:auto}.card{padding:10px}th,td{padding:3px 2px}td button{padding:2px 2px}}
+@media(prefers-reduced-motion:reduce){.card{animation:none}}
 </style>
 </head>
 <body>
-<div class="app">
-  <h1>Monocular Depth Estimation</h1>
-  <div class="instructions">Adjust distance and object height to see how perspective cues allow a network to estimate 3D depth from one 2D image.</div>
-
-  <div class="controls">
-    <div class="control-item">
-      <label for="zSlider">Distance Z (depth): <span id="zVal">2.5 m</span></label>
-      <input type="range" id="zSlider" min="1.0" max="6.0" step="0.1" value="2.5">
-    </div>
-    <div class="control-item">
-      <label for="hSlider">True Physical Height: <span id="hVal">1.2 m</span></label>
-      <input type="range" id="hSlider" min="0.6" max="2.0" step="0.1" value="1.2">
-    </div>
+<main>
+<h1>How one flat photo becomes a depth map</h1>
+<p class="try">Try first: drag the person in the side view toward and away from the camera, and watch the photo.</p>
+<section class="tour">
+  <div class="nav">
+    <h2 id="title"></h2><span class="step" id="step"></span>
+    <button id="back">Back</button><button id="next" class="main">Next</button>
   </div>
-
-  <div class="canvas-wrap">
-    <canvas id="cv" width="800" height="340"></canvas>
-  </div>
-
-  <div class="readout-box" id="readoutText">
-    Calculating depth estimation cues...
-  </div>
-</div>
-
+  <p id="caption"></p>
+</section>
+<section class="grid">
+  <div class="card" id="cPhoto"><h3 id="hPhoto">The photo (96 × 64 pixels)</h3><canvas id="photo" aria-label="Photo of a person, a car and a mountain. Drag the person or car."></canvas><div class="read" id="rPhoto"></div></div>
+  <div class="card" id="cSide"><h3 id="hSide"></h3><canvas id="side" style="touch-action:pan-y" aria-label="Side view of the camera and the person"></canvas><div class="read" id="rSide"></div></div>
+  <div class="card" id="cDepth"><h3 id="hDepth">Predicted depth map (96 × 64)</h3><canvas id="depth" aria-label="Predicted depth map"></canvas><div class="legend"></div><div class="ends"><span id="lFar"></span><span id="lNear"></span></div><div class="read" id="rDepth"></div></div>
+  <div class="card" id="cTable"><h3>Five pixels, step by step</h3>
+    <table><thead><tr><th>Pixel</th><th>Z<br>(m)</th><th>1/Z</th><th>Disparity<br>0 to 1</th><th id="thShift">Shift<br>(px)</th></tr></thead><tbody id="tb"></tbody></table>
+    <p class="calc" id="calc"></p></div>
+  <div class="card with" id="cWith"><h3>With depth: near pixels shift more</h3><canvas id="with" aria-label="New view made using the depth map"></canvas><div class="read">Red = background the photo never recorded.</div></div>
+  <div class="card without" id="cWithout"><h3>Without depth: every pixel shifts the same</h3><canvas id="without" aria-label="Photo slid sideways without depth"></canvas><div class="read">The picture only slides. Nothing looks nearer than anything else.</div></div>
+  <div class="card votes" id="cVotes"><h3>Two cues vote on the person's distance</h3>
+    <div class="a" id="v1"></div><div class="b" id="v2"></div><div class="c" id="v3"></div></div>
+  <div class="card" id="cCtl"><h3>Controls</h3>
+    <div class="row" data-s="0"><label for="k">Possible distance on the ray <b id="ok"></b></label><input type="range" id="k" min="0.4" max="2.4" step="0.01"></div>
+    <div class="row" data-s="1234"><label for="pz">Person's true distance <b id="opz"></b></label><input type="range" id="pz" min="2" max="10" step="0.1"></div>
+    <div class="row" data-s="134"><label for="ph">Person's true height <b id="oph"></b></label><input type="range" id="ph" min="1.2" max="2" step="0.05"></div>
+    <div class="row" data-s="234"><label for="cz">Car's true distance <b id="ocz"></b></label><input type="range" id="cz" min="5" max="40" step="0.5"></div>
+    <div class="row" data-s="2"><label for="detail">Level of detail <b id="odetail"></b></label><input type="range" id="detail" min="0" max="4" step="1"></div>
+    <div class="row" data-s="4"><label for="max">Maximum shift <b id="omax"></b></label><input type="range" id="max" min="0" max="14" step="1"></div>
+    <div class="row" data-s="4"><label for="t">New viewpoint <b id="ot"></b></label><input type="range" id="t" min="-1" max="1" step="0.01"></div>
+    <div class="row" data-s="01234"><label for="speed">Animation speed <b id="ospeed"></b></label><input type="range" id="speed" min="0.25" max="2" step="0.25"></div>
+    <div class="btns"><button id="play" class="main"></button><button id="lesson">Lesson example</button><button id="reset">Reset</button></div></div>
+  <div class="card quiz" id="cQuiz"><h3>Predict, then reveal</h3>
+    <p>The person stands at 2 m and the car at 20 m. Both move back by the same 2 metres. Whose disparity changes more?</p>
+    <div class="btns"><button data-q="person">The person's</button><button data-q="same">Both the same</button><button data-q="car">The car's</button></div>
+    <p class="calc" id="verdict">Pick an answer to run it.</p></div>
+</section>
+<div class="live" id="live"></div>
+</main>
 <script>
-(function() {
-  const zSlider = document.getElementById('zSlider');
-  const hSlider = document.getElementById('hSlider');
-  const zVal = document.getElementById('zVal');
-  const hVal = document.getElementById('hVal');
-  const readout = document.getElementById('readoutText');
-  const cv = document.getElementById('cv');
-  const ctx = cv.getContext('2d');
-
-  function depthToColor(dNorm) {
-    // dNorm: 0.0 (far) to 1.0 (close)
-    // Blue (#2f5bd3: 47, 91, 211) -> Accent Yellow (#ffe600: 255, 230, 0)
-    const r = Math.round(47 + (255 - 47) * dNorm);
-    const g = Math.round(91 + (230 - 91) * dNorm);
-    const b = Math.round(211 + (0 - 211) * dNorm);
-    return `rgb(${r},${g},${b})`;
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const W=96,H=64,F=56,CAM=1.5,HOR=22,FAR=50,FC=F*CAM,TYP=1.7,CARH=1.5;
+const NAMES=['sky','mountain','ground','car','person','person (jacket)','person (arm)'];
+const DEF={pz:4,px:30,ph:1.7,cz:12,cx:70,k:1,detail:4,max:8,t:1,speed:1,sel:0,ux:48,uy:54};
+const S=Object.assign({stage:0,playing:false,phase:0,acc:0,quiz:null},DEF);
+const calm=window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const STAGES=[
+ {t:'A photo throws distance away',cards:['cPhoto','cSide','cCtl'],play:'slide along the ray',
+  c:'Each pixel only records which direction light came from, not how far it travelled. A small doll nearby and a giant far away can fill exactly the same pixels. So the photo alone fits infinitely many 3D scenes.'},
+ {t:'Cues pick the likely scene',cards:['cPhoto','cSide','cVotes','cCtl'],play:'walk the person',
+  c:'People usually stand on the ground and are about 1.7 m tall, so most of those possible scenes are very unlikely. A real network learns many such cues from training images. Our toy model uses two hand-written ones, so you can check its arithmetic.'},
+ {t:'Predict a depth for every pixel',cards:['cPhoto','cDepth','cCtl'],play:'coarse to fine',
+  c:'The output is a map the same size as the photo, with one distance Z per pixel. Real networks combine wide context (horizon, layout) with fine detail (sharp outlines). To suggest that, we show the finished toy map averaged into big blocks, then smaller ones.'},
+ {t:'Turn depth into disparity',cards:['cPhoto','cDepth','cTable','cCtl','cQuiz'],play:'walk the person',
+  c:'Take 1/Z so near things get large numbers, then rescale so the farthest pixel is 0 and the nearest is 1. If every distance were doubled, this 0 to 1 result would stay the same. That is why relative depth is enough here.'},
+ {t:'Use it: make a new viewpoint',cards:['cPhoto','cDepth','cTable','cWith','cWithout','cCtl'],play:'sway the viewpoint',
+  c:'Multiply each disparity by a maximum shift and slide the pixels sideways. Near pixels move a lot and the far background stays put, which is what your two eyes see. Everything is live: drag the person or car in the photo and follow the change through every panel.'}
+];
+/* ---------- the model ---------- */
+const rgb=new Uint8ClampedArray(W*H*3),part=new Uint8Array(W*H),inv=new Float64Array(W*H),dis=new Float64Array(W*H);
+let M={};
+function box(z,h){const foot=HOR+FC/z,hp=F*h/z;return{foot:foot,h:hp,top:foot-hp};}
+function put(i,c,p){rgb[i*3]=c[0];rgb[i*3+1]=c[1];rgb[i*3+2]=c[2];part[i]=p;}
+function compute(){
+  const p=box(S.pz,S.ph),c=box(S.cz,CARH);
+  p.x=Math.round(S.px);c.x=Math.round(S.cx);c.w=F*4/S.cz;p.w=p.h*0.34;
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    const i=y*W+x,m=Math.max(0,15-Math.abs(x-76)*0.7,10-Math.abs(x-56)*0.6);
+    if(y>=HOR){const d=y+0.5-HOR,road=Math.abs(x+0.5-48)<d*0.45,g=d*0.7;
+      put(i,road?[150+g,148+g,144+g]:[118+g,152+g,104+g],2);}
+    else if(y>=HOR-m){const snow=y<HOR-m+3&&m>8;put(i,snow?[240,243,248]:[112,122,146],1);}
+    else put(i,[168+y*2.5,204+y*1.5,236],0);
   }
-
-  function draw() {
-    const Z = parseFloat(zSlider.value);
-    const H = parseFloat(hSlider.value);
-    zVal.textContent = Z.toFixed(1) + ' m';
-    hVal.textContent = H.toFixed(1) + ' m';
-
-    // Focal constant for projection
-    const f = 260;
-    const horizonY = 120;
-    const roadBaseY = 300;
-    // Object ground contact Y in 2D image:
-    // Perspective ground projection: Y_contact moves towards horizon as Z increases
-    const contactY = horizonY + (roadBaseY - horizonY) / (0.45 * Z + 0.4);
-    const pixelH = (H * f) / Z;
-    const pixelW = pixelH * 0.7;
-    const objTopY = contactY - pixelH;
-    const objX = 195;
-
-    // Relative disparity: 1 / Z scaled to [0, 1] range (Z from 1 to 6)
-    const minZ = 1.0, maxZ = 6.0;
-    const dispNorm = ((1 / Z) - (1 / maxZ)) / ((1 / minZ) - (1 / maxZ));
-    const predZ = (1 / ((dispNorm * ((1 / minZ) - (1 / maxZ))) + (1 / maxZ))).toFixed(1);
-
-    ctx.clearRect(0, 0, 800, 340);
-
-    // Divider & Panel Backgrounds
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, 800, 340);
-
-    // ================= PANEL 1: 2D RGB Input Scene =================
-    // Sky
-    ctx.fillStyle = '#edf2f7';
-    ctx.fillRect(10, 35, 375, horizonY - 35);
-    // Ground
-    ctx.fillStyle = '#e2e8f0';
-    ctx.fillRect(10, horizonY, 375, 295 - horizonY);
-
-    // Horizon line
-    ctx.strokeStyle = '#94a3b8';
-    ctx.lineWidth = 1.5;
-    ctx.setLineDash([4, 4]);
-    ctx.beginPath();
-    ctx.moveTo(10, horizonY);
-    ctx.lineTo(385, horizonY);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // Road perspective lines to vanishing point (195, horizonY)
-    ctx.fillStyle = '#cbd5e1';
-    ctx.beginPath();
-    ctx.moveTo(195, horizonY);
-    ctx.lineTo(60, 300);
-    ctx.lineTo(330, 300);
-    ctx.closePath();
-    ctx.fill();
-
-    // Road markings
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(195, horizonY);
-    ctx.lineTo(195, 300);
-    ctx.stroke();
-
-    // 2D Object (Car/Box)
-    ctx.fillStyle = '#2f5bd3';
-    ctx.fillRect(objX - pixelW / 2, objTopY, pixelW, pixelH);
-    ctx.strokeStyle = '#141414';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(objX - pixelW / 2, objTopY, pixelW, pixelH);
-
-    // Visual Cue annotations
-    // 1. Apparent pixel height bracket
-    ctx.strokeStyle = '#d97706';
-    ctx.lineWidth = 1.5;
-    const brX = objX + pixelW / 2 + 8;
-    ctx.beginPath();
-    ctx.moveTo(brX - 4, objTopY); ctx.lineTo(brX, objTopY);
-    ctx.lineTo(brX, contactY); ctx.lineTo(brX - 4, contactY);
-    ctx.stroke();
-    ctx.fillStyle = '#b45309';
-    ctx.font = '13px system-ui';
-    ctx.fillText(`h = ${Math.round(pixelH)}px`, brX + 4, objTopY + pixelH / 2 + 4);
-
-    // 2. Contact point circle
-    ctx.fillStyle = '#e11d48';
-    ctx.beginPath();
-    ctx.arc(objX, contactY, 4, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#141414';
-    ctx.font = '13px system-ui';
-    ctx.fillText(`contact Y`, objX - 60, contactY + 4);
-
-    // Horizon label
-    ctx.fillStyle = '#64748b';
-    ctx.fillText(`Horizon (vanishing point)`, 15, horizonY - 6);
-
-    // Panel 1 Title
-    ctx.fillStyle = '#141414';
-    ctx.font = 'bold 14px system-ui';
-    ctx.fillText('1. Input 2D RGB Frame (Cues)', 10, 24);
-
-    // Middle Divider
-    ctx.strokeStyle = '#d4d4d8';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(395, 10); ctx.lineTo(395, 330);
-    ctx.stroke();
-
-    // ================= PANEL 2: Predicted Depth Map =================
-    ctx.fillStyle = '#141414';
-    ctx.font = 'bold 14px system-ui';
-    ctx.fillText('2. Predicted Depth Map (Inverse Depth 1/Z)', 410, 24);
-
-    // Depth background: Sky is infinitely far (Z = inf, dNorm = 0 -> deep blue)
-    ctx.fillStyle = depthToColor(0.0);
-    ctx.fillRect(410, 35, 375, horizonY - 35);
-
-    // Ground gradient: depth gets closer from horizon to bottom
-    for (let y = horizonY; y < 300; y += 2) {
-      const gNorm = ((y - horizonY) / (300 - horizonY)) * 0.7; // ground depth increases towards viewer
-      ctx.fillStyle = depthToColor(gNorm);
-      ctx.fillRect(410, y, 375, 2);
-    }
-
-    // Depth of the object: uniform estimated relative inverse depth
-    ctx.fillStyle = depthToColor(dispNorm);
-    ctx.fillRect(410 + (objX - 10) - pixelW / 2, objTopY, pixelW, pixelH);
-    ctx.strokeStyle = '#141414';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(410 + (objX - 10) - pixelW / 2, objTopY, pixelW, pixelH);
-
-    // Value tag over object in depth map
-    ctx.fillStyle = '#141414';
-    ctx.font = 'bold 13px system-ui';
-    ctx.fillText(`1/Z = ${dispNorm.toFixed(2)}`, 410 + objX - 34, objTopY + pixelH / 2 - 2);
-    ctx.font = '13px system-ui';
-    ctx.fillText(`(Z ≈ ${predZ}m)`, 410 + objX - 28, objTopY + pixelH / 2 + 14);
-
-    // ================= Color Bar Legend =================
-    const barX = 415, barY = 312, barW = 360, barH = 12;
-    const grad = ctx.createLinearGradient(barX, 0, barX + barW, 0);
-    grad.addColorStop(0, depthToColor(0.0));
-    grad.addColorStop(0.5, depthToColor(0.5));
-    grad.addColorStop(1, depthToColor(1.0));
-    ctx.fillStyle = grad;
-    ctx.fillRect(barX, barY, barW, barH);
-    ctx.strokeStyle = '#888';
-    ctx.strokeRect(barX, barY, barW, barH);
-
-    ctx.fillStyle = '#141414';
-    ctx.font = '13px system-ui';
-    ctx.fillText('Far (0.0 / Z=∞)', barX, barY + 24);
-    ctx.fillText('Disparity / 1/Z Scale', barX + 115, barY + 24);
-    ctx.fillText('Near (1.0 / Z=1m)', barX + barW - 105, barY + 24);
-
-    // Highlight current object value on color bar
-    const indicatorX = barX + dispNorm * barW;
-    ctx.fillStyle = '#141414';
-    ctx.beginPath();
-    ctx.moveTo(indicatorX, barY - 2);
-    ctx.lineTo(indicatorX - 5, barY - 8);
-    ctx.lineTo(indicatorX + 5, barY - 8);
-    ctx.closePath();
-    ctx.fill();
-
-    // Live Readout description
-    readout.textContent = `At distance Z = ${Z.toFixed(1)}m, the ${H.toFixed(1)}m object projects to ${Math.round(pixelH)}px height with ground contact Y = ${Math.round(contactY)}px. The network combines these cues to output relative disparity 1/Z = ${dispNorm.toFixed(2)} (estimated Z = ${predZ}m).`;
-  }
-
-  zSlider.addEventListener('input', draw);
-  hSlider.addEventListener('input', draw);
-  draw();
+  const drawP=()=>{for(let y=Math.max(0,Math.floor(p.top));y<H;y++)for(let x=0;x<W;x++){
+    const a=Math.abs(x+0.5-p.x)/p.h,v=(y+0.5-p.top)/p.h;if(v<0||v>1)continue;const i=y*W+x;
+    if(v<0.17){if(a*a+(v-0.085)*(v-0.085)<0.0075)put(i,[226,178,146],4);}
+    else if(v<0.55){if(a<0.1)put(i,[205,58,48],5);else if(a<0.17&&v<0.52)put(i,[232,112,88],6);}
+    else if(a<0.1)put(i,[44,52,92],4);}};
+  const drawC=()=>{for(let y=Math.max(0,Math.floor(c.top));y<H;y++)for(let x=0;x<W;x++){
+    const a=(x+0.5-c.x)/c.w,v=(y+0.5-c.top)/c.h;if(v<0||v>1||Math.abs(a)>0.5)continue;const i=y*W+x;
+    const wheel=v>0.68&&Math.abs(Math.abs(a)-0.3)<0.09;
+    if(wheel)put(i,[34,34,38],3);
+    else if(v<0.4){if(Math.abs(a)<0.28)put(i,[70,96,130],3);}
+    else if(v<0.88)put(i,[60,110,205],3);}};
+  if(S.pz>S.cz){drawP();drawC();}else{drawC();drawP();}
+  const pos=(p.foot-HOR)/FC,size=p.h/(F*TYP),pi=Math.max(1/FAR,(pos+size)/2);
+  const ci=Math.max(1/FAR,((c.foot-HOR)/FC+c.h/(F*CARH))/2);
+  let lo=1e9,hi=-1e9;
+  for(let i=0;i<W*H;i++){const q=part[i];
+    const v=q<2?1/FAR:q===2?Math.max(1/FAR,(Math.floor(i/W)+0.5-HOR)/FC):q===3?ci:pi;
+    inv[i]=v;if(v<lo)lo=v;if(v>hi)hi=v;}
+  const span=hi-lo||1;
+  for(let i=0;i<W*H;i++)dis[i]=(inv[i]-lo)/span;
+  M={p:p,c:c,pos:pos,size:size,pi:pi,ci:ci,lo:lo,hi:hi,pd:(pi-lo)/span,cd:(ci-lo)/span};
+  M.probes=[find([5],p.x,p.foot-p.h*0.64)||find([4,6],p.x,p.foot),
+    find([6],p.x-p.h*0.13,p.foot-p.h*0.6)||find([4,5],p.x-2,p.foot-p.h*0.6),
+    find([3],c.x,c.foot-c.h*0.4),find([1],76,14),{x:S.ux,y:S.uy}];
+}
+function find(ps,tx,ty){let b=null,bd=1e9;
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(ps.indexOf(part[y*W+x])>=0){
+    const d=(x+0.5-tx)**2+(y+0.5-ty)**2;if(d<bd){bd=d;b={x:x,y:y};}}
+  return b;}
+/* ---------- drawing helpers ---------- */
+const STOPS=[[0,16,24,63],[0.35,47,91,211],[0.7,143,192,160],[1,255,230,0]];
+function cmap(v){v=clamp(v,0,1);let i=0;while(i<2&&v>STOPS[i+1][0])i++;
+  const a=STOPS[i],b=STOPS[i+1],u=(v-a[0])/(b[0]-a[0]);return[a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u,a[3]+(b[3]-a[3])*u];}
+function off(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c;}
+const oA=off(W,H),oD=off(W,H),oW=off(W*4,H);
+function fit(cv){const w=cv.clientWidth;if(!w)return null;const h=Math.round(w*2/3),r=window.devicePixelRatio||1;
+  if(cv.width!==Math.round(w*r)||cv.height!==Math.round(h*r)){cv.width=Math.round(w*r);cv.height=Math.round(h*r);cv.style.height=h+'px';}
+  const g=cv.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,w,h);g.imageSmoothingEnabled=false;
+  g.font='13px system-ui,sans-serif';g.lineWidth=1;g.globalAlpha=1;return{g:g,w:w,h:h,s:w/W};}
+function pill(o,text,x,y,bg,fg){const g=o.g,w=g.measureText(text).width+12;x=clamp(x-w/2,2,Math.max(2,o.w-w-2));y=clamp(y-10,2,o.h-22);
+  g.fillStyle=bg||'#fff';g.strokeStyle='#141414';g.lineWidth=1;g.beginPath();g.rect(x,y,w,20);g.fill();g.stroke();
+  g.fillStyle=fg||'#141414';g.textAlign='left';g.textBaseline='middle';g.fillText(text,x+6,y+10.5);}
+function line(g,a,b,c,d,col,w,dash){g.strokeStyle=col;g.lineWidth=w||1;g.setLineDash(dash||[]);g.beginPath();g.moveTo(a,b);g.lineTo(c,d);g.stroke();g.setLineDash([]);}
+function measure(g,x,y1,y2,col){line(g,x,y1,x,y2,'#141414',6);line(g,x,y1,x,y2,col,3.5);
+  line(g,x-6,y1,x+6,y1,'#141414',2);line(g,x-6,y2,x+6,y2,'#141414',2);}
+function probes(o){const offs=[[26,-16],[-26,-10],[0,-26],[0,-20],[24,-14]];
+  M.probes.forEach((q,i)=>{if(!q)return;const x=(q.x+0.5)*o.s,y=(q.y+0.5)*o.s;
+    const lx=clamp(x+offs[i][0],14,o.w-14),ly=clamp(y+offs[i][1],14,o.h-14);
+    line(o.g,x,y,lx,ly,'#141414',1.5);
+    o.g.fillStyle='#fff';o.g.strokeStyle='#141414';o.g.lineWidth=1.5;o.g.beginPath();o.g.arc(x,y,3.5,0,7);o.g.fill();o.g.stroke();
+    pill(o,String(i+1),lx,ly,i===S.sel?'#ffe600':'#fff');});}
+function drawPhoto(){
+  const o=fit($('photo'));if(!o)return;const im=new ImageData(W,H);
+  for(let i=0;i<W*H;i++){im.data[i*4]=rgb[i*3];im.data[i*4+1]=rgb[i*3+1];im.data[i*4+2]=rgb[i*3+2];im.data[i*4+3]=255;}
+  oA.getContext('2d').putImageData(im,0,0);o.g.drawImage(oA,0,0,o.w,o.h);
+  const p=M.p,s=o.s;
+  if(S.stage===0){o.g.strokeStyle='#ffe600';o.g.lineWidth=3;o.g.strokeRect((p.x-p.w/2)*s-4,p.top*s-3,p.w*s+8,p.h*s+3);
+    pill(o,p.h.toFixed(1)+' px tall',p.x*s,p.top*s-16);}
+  if(S.stage===1){
+    line(o.g,0,HOR*s,o.w,HOR*s,'#141414',1.5,[6,4]);pill(o,'horizon',o.w-34,HOR*s+15);
+    const lx=(p.x-p.w/2)*s-14,rx=(p.x+p.w/2)*s+14;
+    measure(o.g,lx,HOR*s,p.foot*s-1,'#ffe600');measure(o.g,rx,p.top*s,p.foot*s-1,'#2f5bd3');
+    pill(o,(p.foot-HOR).toFixed(1)+' px',lx-30,(HOR+p.foot)/2*s,'#ffe600');
+    pill(o,p.h.toFixed(1)+' px',rx+32,(p.top+p.foot)/2*s+8,'#2f5bd3','#fff');}
+  if(S.stage>=3)probes(o);
+}
+function fig(g,x,top,foot,col,al){const h=foot-top;g.globalAlpha=al;g.fillStyle=col;
+  g.beginPath();g.arc(x,top+h*0.085,Math.max(1.5,h*0.085),0,7);g.fill();
+  const w=Math.max(2,h*0.2);g.fillRect(x-w/2,top+h*0.18,w,h*0.4);g.fillRect(x-w/2,top+h*0.57,w*0.42,h*0.43);g.fillRect(x+w*0.08,top+h*0.57,w*0.42,h*0.43);
+  g.globalAlpha=1;}
+let sideGeo=null;
+function drawSide(){
+  const o=fit($('side'));if(!o)return;const g=o.g,cue=S.stage===1,zc=S.pz*S.k,zp=1/M.pi;
+  const xm=Math.max(12,(cue?Math.max(S.pz,1/M.size):S.pz*2.4)*1.12);
+  const x0=30,sc=(o.w-x0-14)/xm,ey=cue?100:66,ax=o.h-36;sideGeo={x0:x0,sc:sc};
+  g.fillStyle='#fafafa';g.fillRect(0,0,o.w,o.h);
+  line(g,x0,ax,o.w-6,ax,'#888',1.5);
+  const st=xm>20?5:2;g.fillStyle='#444';g.textAlign='center';g.textBaseline='top';
+  for(let z=0;z<=xm;z+=st){line(g,x0+z*sc,ax,x0+z*sc,ax+4,'#888',1.5);g.fillText(String(z),x0+z*sc,ax+4);}
+  g.fillText('distance from camera, Z (metres)',o.w/2,ax+19);
+  if(cue){const gy=ey+CAM*sc;g.fillStyle='#dfe8d8';g.fillRect(x0-18,gy,o.w,Math.max(0,Math.min(12,ax-gy)));line(g,x0-18,gy,o.w,gy,'#6b8a5a',2);}
+  const zz=cue?S.pz:zc,k=cue?1:S.k,far=xm/S.pz;
+  const yT=q=>ey-(S.ph-CAM)*q*sc,yF=q=>ey+CAM*q*sc;
+  line(g,x0,ey,x0+xm*sc,yT(cue?1:far),'#999',1.2,[5,4]);
+  if(cue)line(g,x0,ey,x0+S.pz*sc,yF(1),'#999',1.2,[5,4]);
+  else{const kk=Math.min(far,(ax-ey)/(CAM*sc));line(g,x0,ey,x0+S.pz*kk*sc,yF(kk),'#999',1.2,[5,4]);
+    [0.5,1,1.6,2.2].forEach(q=>fig(g,x0+S.pz*q*sc,yT(q),yF(q),'#8a8a8a',0.28));}
+  const x=x0+zz*sc;
+  if(!cue){g.strokeStyle='#ffe600';g.lineWidth=5;const hh=yF(k)-yT(k);g.strokeRect(x-hh*0.15-5,yT(k)-4,hh*0.3+10,hh+8);}
+  fig(g,x,yT(k),yF(k),'#cd3a30',1);
+  g.fillStyle='#141414';g.fillRect(x0-20,ey-7,18,14);g.beginPath();g.moveTo(x0-3,ey);g.lineTo(x0+5,ey-6);g.lineTo(x0+5,ey+6);g.fill();
+  if(!cue){g.textAlign='left';g.textBaseline='top';g.fillText('camera',5,ey-26);
+    pill(o,(S.ph*S.k).toFixed(1)+' m tall, '+zc.toFixed(1)+' m away',x,16,'#ffe600');}
+  else{const gy=ey+CAM*sc,z1=1/M.pos,z2=1/M.size;
+    line(g,x0+z1*sc,24,x0+z1*sc,gy,'#d8c300',2.5);line(g,x0+z2*sc,48,x0+z2*sc,gy,'#2f5bd3',2.5,[5,3]);
+    pill(o,'position cue: '+z1.toFixed(1)+' m',x0+z1*sc,14,'#ffe600');pill(o,'size cue: '+z2.toFixed(1)+' m',x0+z2*sc,40,'#2f5bd3','#fff');
+    g.fillStyle='#141414';const dx=x0+zp*sc;g.beginPath();g.moveTo(dx,gy-1);g.lineTo(dx-7,gy+11);g.lineTo(dx+7,gy+11);g.fill();
+    pill(o,'model: '+zp.toFixed(1)+' m',dx,gy+22);}
+}
+function drawDepth(){
+  const o=fit($('depth'));if(!o)return;const b=S.stage===2?[16,8,4,2,1][S.detail]:1,im=new ImageData(W,H);
+  for(let y=0;y<H;y+=b)for(let x=0;x<W;x+=b){let s=0;
+    for(let v=0;v<b;v++)for(let u=0;u<b;u++)s+=dis[(y+v)*W+x+u];
+    const c=cmap(s/(b*b));
+    for(let v=0;v<b;v++)for(let u=0;u<b;u++){const i=((y+v)*W+x+u)*4;im.data[i]=c[0];im.data[i+1]=c[1];im.data[i+2]=c[2];im.data[i+3]=255;}}
+  oD.getContext('2d').putImageData(im,0,0);o.g.drawImage(oD,0,0,o.w,o.h);
+  if(b===1){const s=o.s,m=S.stage===2;
+    pill(o,m?'mountain, sky '+FAR+' m':'mountain 0.00',o.w-60,14);
+    if(M.probes[2])pill(o,'car '+(m?(1/M.ci).toFixed(1)+' m':M.cd.toFixed(2)),M.c.x*s,M.c.foot*s+15);
+    if(M.probes[0])pill(o,'person '+(m?(1/M.pi).toFixed(1)+' m':M.pd.toFixed(2)),M.p.x*s,Math.max(38,M.p.top*s-13));}
+}
+function warp(id,use){
+  const o=fit($(id));if(!o)return 0;const im=new ImageData(W*4,H),zb=new Float64Array(W*4).fill(-1);let holes=0;
+  for(let y=0;y<H;y++){zb.fill(-1);
+    for(let x=0;x<W;x++){const i=y*W+x,d=dis[i],n=x*4-Math.round(S.max*S.t*(use?d:1)*4);
+      for(let u=0;u<4;u++){const q=n+u;if(q<0||q>=W*4||zb[q]>d)continue;zb[q]=d;const j=(y*W*4+q)*4;
+        im.data[j]=rgb[i*3];im.data[j+1]=rgb[i*3+1];im.data[j+2]=rgb[i*3+2];im.data[j+3]=255;}}
+    for(let q=0;q<W*4;q++)if(zb[q]<0){holes++;const j=(y*W*4+q)*4;im.data[j]=228;im.data[j+1]=87;im.data[j+2]=46;im.data[j+3]=255;}}
+  oW.getContext('2d').putImageData(im,0,0);o.g.drawImage(oW,0,0,o.w,o.h);
+  return holes/(W*4*H)*100;
+}
+/* ---------- table ---------- */
+const PN=['Jacket','Arm','Car','Mountain','Your pixel'],rows=[];
+PN.forEach((n,i)=>{const tr=document.createElement('tr');
+  tr.innerHTML='<td><button><span class="sw"></span>'+(i+1)+' '+n+'</button></td><td></td><td></td><td></td><td></td>';
+  tr.querySelector('button').addEventListener('click',()=>{S.sel=i;draw();});$('tb').appendChild(tr);rows.push(tr);});
+function drawTable(){
+  $('thShift').style.display=S.stage===4?'':'none';
+  rows.forEach((tr,i)=>{const q=M.probes[i],td=tr.children;tr.className=i===S.sel?'sel':'';td[4].style.display=S.stage===4?'':'none';
+    if(!q){for(let j=1;j<5;j++)td[j].textContent=j===1?'hidden':'–';td[3].style.background='';tr.querySelector('.sw').style.background='#fff';return;}
+    const n=q.y*W+q.x,d=dis[n];tr.querySelector('.sw').style.background='rgb('+rgb[n*3]+','+rgb[n*3+1]+','+rgb[n*3+2]+')';
+    td[1].textContent=(1/inv[n]).toFixed(1);td[2].textContent=inv[n].toFixed(3);td[3].textContent=d.toFixed(2);td[4].textContent=(d*S.max).toFixed(1);
+    td[3].style.background='linear-gradient(90deg,#ffe600 '+d*100+'%,#eee '+d*100+'%)';});
+  const q=M.probes[S.sel];
+  if(!q){$('calc').textContent=PN[S.sel]+' is hidden behind something nearer, so the photo has no pixel for it.';return;}
+  const n=q.y*W+q.x;
+  $('calc').innerHTML='<b>'+PN[S.sel]+':</b> (1/Z − min) ÷ (max − min) = ('+inv[n].toFixed(3)+' − '+M.lo.toFixed(3)+') ÷ ('+M.hi.toFixed(3)+' − '+M.lo.toFixed(3)+') = <b>'+dis[n].toFixed(2)+'</b>. Min and max come from the whole image.';
+}
+/* ---------- draw everything ---------- */
+let hover=null;
+function pix(q){const n=q.y*W+q.x;return 'Pixel ('+q.x+', '+q.y+'), '+NAMES[part[n]]+': ';}
+function draw(){
+  compute();const st=STAGES[S.stage],s=S.stage;
+  drawPhoto();if(s<2)drawSide();if(s>=2)drawDepth();if(s>=3)drawTable();
+  let holes=0;if(s===4){holes=warp('with',true);warp('without',false);}
+  const n=hover?hover.y*W+hover.x:0;
+  $('rPhoto').textContent=hover?pix(hover)+'RGB '+rgb[n*3]+', '+rgb[n*3+1]+', '+rgb[n*3+2]:
+    s===0?'Slide the person along the ray: this picture never changes.':'Drag the person or the car. '+(s>=3?'Tap elsewhere to choose pixel 5.':'Lower in the picture means nearer.');
+  $('rDepth').textContent=hover?pix(hover)+'Z = '+(1/inv[n]).toFixed(1)+' m, disparity '+dis[n].toFixed(2):'Point at or tap the map to read any pixel.';
+  $('lFar').textContent=s===2?'far: '+(1/M.lo).toFixed(0)+' m':'0 = farthest';
+  $('lNear').textContent=s===2?'near: '+(1/M.hi).toFixed(1)+' m':'1 = nearest';
+  $('hDepth').textContent=s===2?'Predicted depth map (96 × 64)':'Depth map as disparity, 0 to 1';
+  $('hSide').textContent=s===0?'Side view: which person is it?':'Side view: where the cues point';
+  $('rSide').textContent=s===0?'Drag left or right. Dashed lines are the sight lines through the head and feet. Grey figures fit them too.':'Red figure = true position. Black triangle = the model\'s answer.';
+  $('v1').innerHTML='<b>Position:</b> feet are '+(M.p.foot-HOR).toFixed(1)+' px below the horizon.<br>1/Z = '+(M.p.foot-HOR).toFixed(1)+' ÷ (56 × 1.5) = <b>'+M.pos.toFixed(3)+'</b>';
+  $('v2').innerHTML='<b>Size:</b> '+M.p.h.toFixed(1)+' px tall, assumed to be 1.7 m.<br>1/Z = '+M.p.h.toFixed(1)+' ÷ (56 × 1.7) = <b>'+M.size.toFixed(3)+'</b>';
+  $('v3').innerHTML='<b>Average:</b> 1/Z = '+M.pi.toFixed(3)+', so Z = <b>'+(1/M.pi).toFixed(1)+' m</b><br>56 = focal length in pixels, 1.5 = camera height in metres (both assumed known).';
+  const vals={k:(S.k*S.pz).toFixed(1)+' m',pz:S.pz.toFixed(1)+' m',ph:S.ph.toFixed(2)+' m',cz:S.cz.toFixed(1)+' m',
+    detail:['16','8','4','2','1'][S.detail]+' px blocks',max:S.max+' px',t:Math.abs(S.t)<0.03?'original':S.t<0?'to the left':'to the right',speed:S.speed+'×'};
+  for(const id in vals){$('o'+id).textContent=vals[id];if(document.activeElement!==$(id)||S.playing||S.quiz)$(id).value=S[id];}
+  $('play').textContent=(S.playing?'Pause: ':'Play: ')+st.play;
+  const pz=1/M.pi,err=pz-S.pz;let L='';
+  if(s===0)L='This person could be '+(S.ph*S.k).toFixed(1)+' m tall and '+(S.pz*S.k).toFixed(1)+' m away. The photo would still show 56 × '+(S.ph*S.k).toFixed(2)+' ÷ '+(S.pz*S.k).toFixed(2)+' = '+M.p.h.toFixed(1)+' pixels, because height and distance grow together and cancel out.';
+  if(s===1)L=Math.abs(err)<0.05?'Both cues agree on '+pz.toFixed(1)+' m, which is the true distance. Now change the person\'s true height to break the 1.7 m assumption.':
+    'This person is '+S.ph.toFixed(2)+' m tall, not the assumed 1.7 m, so the size cue is misled. The model says '+pz.toFixed(1)+' m but the truth is '+S.pz.toFixed(1)+' m: a learned guess can be wrong.';
+  if(s===2)L=S.detail<4?'At '+['16','8','4','2'][S.detail]+' px blocks you can tell the near ground from the far background, but outlines are still blurred together.':
+    'All '+W*H+' pixels now have a distance. The person is predicted at '+pz.toFixed(1)+' m, the car at '+(1/M.ci).toFixed(1)+' m, and the mountain and sky get '+FAR+' m, the farthest value this toy model gives.';
+  if(s===3)L='The person at '+pz.toFixed(1)+' m gets disparity '+M.pd.toFixed(2)+', the car at '+(1/M.ci).toFixed(1)+' m gets '+M.cd.toFixed(2)+', and the mountain gets 0.00. Nearer always means a bigger number.';
+  if(s===4)L='At full shift the person moves '+(M.pd*S.max).toFixed(1)+' px, the car '+(M.cd*S.max).toFixed(1)+' px and the mountain 0 px. Right now '+holes.toFixed(1)+'% of the new view is red: areas the photo never saw, which a later step must fill in.';
+  $('live').textContent=L;
+}
+/* ---------- animation ---------- */
+let raf=0,last=0;
+function kick(){if(!raf){last=0;raf=requestAnimationFrame(tick);}}
+function tick(now){
+  raf=0;const dt=last?Math.min(0.05,(now-last)/1000)*S.speed:0;last=now;
+  if(S.quiz){const q=S.quiz;q.u+=dt;const u=clamp((q.u-0.6)/1.8,0,1),e=u*u*(3-2*u);S.pz=2+2*e;S.cz=20+2*e;draw();
+    if(u>=1){S.quiz=null;const a=q.p0-M.pd,b=q.c0-M.cd;
+      $('verdict').innerHTML='<b>'+(q.pick==='person'?'Right.':'Not quite, it is the person\'s.')+'</b> The person\'s disparity fell by '+a.toFixed(2)+' and the car\'s by only '+b.toFixed(2)+', because 1/Z changes quickly up close and barely at all far away.';}}
+  else if(S.playing){S.phase+=dt*(S.stage===4?2.2:1.1);
+    if(S.stage===0)S.k=1.4-Math.cos(S.phase);
+    else if(S.stage===2){S.acc+=dt;if(S.acc>0.8){S.acc=0;if(S.detail<4)S.detail++;if(S.detail===4)S.playing=false;}}
+    else if(S.stage===4)S.t=Math.sin(S.phase);
+    else S.pz=6-4*Math.cos(S.phase);
+    draw();}
+  if(S.playing||S.quiz)raf=requestAnimationFrame(tick);else last=0;
+}
+function start(){
+  S.quiz=null;S.playing=true;S.acc=0;
+  if(S.stage===0)S.phase=Math.acos(clamp(1.4-S.k,-1,1));
+  else if(S.stage===2){if(S.detail===4)S.detail=0;}
+  else if(S.stage===4)S.phase=Math.asin(clamp(S.t,-1,1));
+  else S.phase=Math.acos(clamp((6-S.pz)/4,-1,1));
+  kick();draw();
+}
+function halt(){S.playing=false;
+  if(S.quiz){S.quiz=null;$('verdict').textContent='Stopped early. Pick an answer to run it again.';}}
+function go(n){
+  halt();hover=null;S.stage=clamp(n,0,4);const st=STAGES[S.stage];S.detail=4;S.t=1;
+  $('title').textContent=st.t;$('step').textContent='Step '+(S.stage+1)+' of 5';$('caption').textContent=st.c;
+  document.querySelectorAll('.card').forEach(c=>{c.hidden=st.cards.indexOf(c.id)<0;});
+  document.querySelectorAll('.row').forEach(r=>{r.hidden=r.dataset.s.indexOf(String(S.stage))<0;});
+  $('lesson').style.display=S.stage>=3?'':'none';
+  $('back').disabled=S.stage===0;$('next').disabled=S.stage===4;
+  if(!calm&&(S.stage===2||S.stage===4))start();else draw();
+}
+$('back').addEventListener('click',()=>go(S.stage-1));
+$('next').addEventListener('click',()=>go(S.stage+1));
+$('play').addEventListener('click',()=>{if(S.playing){halt();draw();}else start();});
+$('lesson').addEventListener('click',()=>{halt();S.pz=2;S.ph=1.7;S.sel=0;draw();});
+$('reset').addEventListener('click',()=>{halt();Object.assign(S,DEF);$('verdict').textContent='Pick an answer to run it.';
+  ['k','pz','ph','cz','detail','max','t','speed'].forEach(i=>{$(i).value=S[i];});draw();});
+['k','pz','ph','cz','detail','max','t','speed'].forEach(id=>$(id).addEventListener('input',e=>{
+  if(id!=='speed'&&id!=='max')halt();S[id]=parseFloat(e.target.value);draw();}));
+document.querySelectorAll('[data-q]').forEach(b=>b.addEventListener('click',()=>{
+  halt();S.pz=2;S.cz=20;S.ph=1.7;S.px=DEF.px;S.cx=DEF.cx;draw();
+  S.quiz={pick:b.dataset.q,u:0,p0:M.pd,c0:M.cd};$('verdict').textContent='Watch the numbers in the table…';kick();}));
+/* ---------- direct manipulation ---------- */
+function at(cv,e){const r=cv.getBoundingClientRect(),s=r.width/W||1;return{fx:(e.clientX-r.left)/s,fy:(e.clientY-r.top)/s,m:12/s};}
+function cell(q){return{x:clamp(Math.floor(q.fx),0,W-1),y:clamp(Math.floor(q.fy),0,H-1)};}
+function hit(q){const inB=(b,w)=>q.fx>b.x-w/2-q.m&&q.fx<b.x+w/2+q.m&&q.fy>b.top-q.m&&q.fy<b.foot+q.m;
+  const a=inB(M.p,M.p.w),b=inB(M.c,M.c.w);
+  if(a&&b)return Math.abs(q.fx-M.p.x)/M.p.w<Math.abs(q.fx-M.c.x)/M.c.w?'p':'c';
+  return a?'p':b?'c':null;}
+const ph=$('photo');let drag=null;
+ph.addEventListener('touchstart',e=>{if(e.touches.length===1&&hit(at(ph,e.touches[0])))e.preventDefault();},{passive:false});
+function capture(cv,e){try{cv.setPointerCapture(e.pointerId);}catch(x){}}
+ph.addEventListener('pointerdown',e=>{const q=at(ph,e),h=hit(q);
+  if(h){halt();const b=h==='p'?M.p:M.c;drag={h:h,dx:b.x-q.fx,dy:b.foot-q.fy};capture(ph,e);hover=null;}
+  else{const c=cell(q);S.ux=c.x;S.uy=c.y;if(S.stage>=3)S.sel=4;hover=c;}
+  draw();});
+ph.addEventListener('pointermove',e=>{const q=at(ph,e);
+  if(drag){const z=FC/Math.max(0.5,q.fy+drag.dy-HOR),x=clamp(q.fx+drag.dx,10,W-10);
+    if(drag.h==='p'){S.pz=clamp(z,2,10);S.px=x;}else{S.cz=clamp(z,5,40);S.cx=x;}}
+  else{hover=cell(q);ph.style.cursor=hit(q)?'grab':'crosshair';}
+  draw();});
+const dp=$('depth');
+dp.addEventListener('pointerdown',e=>{const c=cell(at(dp,e));S.ux=c.x;S.uy=c.y;if(S.stage>=3)S.sel=4;hover=c;draw();});
+dp.addEventListener('pointermove',e=>{hover=cell(at(dp,e));draw();});
+[ph,dp].forEach(c=>{c.addEventListener('pointerleave',()=>{if(!drag){hover=null;draw();}});
+  ['pointerup','pointercancel'].forEach(t=>c.addEventListener(t,()=>{drag=null;}));});
+const sd=$('side');let sdrag=false;
+function slide(e){if(!sideGeo)return;const r=sd.getBoundingClientRect(),z=(e.clientX-r.left-sideGeo.x0)/sideGeo.sc;
+  if(S.stage===0)S.k=clamp(z/S.pz,0.4,2.4);else S.pz=clamp(z,2,10);draw();}
+sd.style.cursor='ew-resize';
+sd.addEventListener('pointerdown',e=>{halt();sdrag=true;capture(sd,e);slide(e);});
+sd.addEventListener('pointermove',e=>{if(sdrag)slide(e);});
+['pointerup','pointercancel'].forEach(t=>sd.addEventListener(t,()=>{sdrag=false;}));
+window.addEventListener('resize',draw);
+go(0);
 })();
 </script>
 <script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');

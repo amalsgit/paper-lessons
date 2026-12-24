@@ -401,7 +401,7 @@
    },
    "concept_demo": {
     "file": "../../concepts/demos/transformer-attention.html",
-    "caption": "Try it: change the controls and watch each step."
+    "caption": "Try first: change the last word of the sentence, or drag the yellow query arrow, and watch the focus shift."
    },
    "videos": [
     {
@@ -480,7 +480,7 @@
    },
    "concept_demo": {
     "file": "../../concepts/demos/knowledge-distillation.html",
-    "caption": "Try it: change the controls and watch each step."
+    "caption": "Try first: drag the little creature around its map and watch what the answers say about it."
    },
    "videos": [
     {
@@ -575,7 +575,7 @@
    ],
    "concept_demo": {
     "file": "../../concepts/demos/self-distillation.html",
-    "caption": "Try it: change the controls and watch each step."
+    "caption": "Try first: press Next to build the picture. From step 2 you can drag the ball in the video."
    }
   },
   {
@@ -654,7 +654,7 @@
    ],
    "concept_demo": {
     "file": "../../concepts/demos/on-policy-training.html",
-    "caption": "Try it: change the controls and watch each step."
+    "caption": "Try first: press the yellow button to let the student write a sentence, then drag its blue bars and watch where it goes instead."
    }
   },
   {
@@ -720,7 +720,7 @@
    },
    "concept_demo": {
     "file": "../../concepts/demos/flow-matching.html",
-    "caption": "Try it: change the controls and watch each step."
+    "caption": "Try first: drag the grey noise dot or the blue data dot, then press Play."
    },
    "videos": [
     {
@@ -806,7 +806,7 @@
    },
    "concept_demo": {
     "file": "../../concepts/demos/consistency-distillation.html",
-    "caption": "Try it: change the controls and watch each step."
+    "caption": "Try first: drag the yellow dot up or down and watch where the teacher's path takes it."
    },
    "videos": [
     {
@@ -892,7 +892,7 @@
    },
    "concept_demo": {
     "file": "../../concepts/demos/distribution-matching-distillation.html",
-    "caption": "Try it: change the controls and watch each step."
+    "caption": "Try first: drag any blue dot (a generated clip) left or right, then press Next."
    },
    "videos": [
     {
@@ -931,7 +931,7 @@
   "where": "idea",
   "index": 1,
   "file": "demo.html",
-  "caption": "An interactive timeline where sliding a chunk mask reveals how future video tokens are masked out from attending to upcoming frames."
+  "caption": "Try this first: drag the yellow ball in frame F6 and watch which blue outputs change."
  },
  "videos": [
   {

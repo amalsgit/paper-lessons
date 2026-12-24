@@ -1,226 +1,594 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Spatial Aggregation Kernel Demo</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spatial Aggregation Kernel</title>
 <style>
-  :root {
-    --bg: #ffffff;
-    --text: #141414;
-    --accent: #ffe600;
-    --blue: #2f5bd3;
-    --gray: #e5e5e5;
-  }
-  body {
-    margin: 0;
-    padding: 16px;
-    background-color: var(--bg);
-    color: var(--text);
-    font-family: system-ui, -apple-system, sans-serif;
-    font-size: 15px;
-    line-height: 1.4;
-  }
-  .container {
-    max-width: 600px;
-    margin: 0 auto;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
-  h1 {
-    font-size: 18px;
-    margin: 0 0 2px 0;
-  }
-  p.instruction {
-    margin: 0;
-    color: #444;
-    font-size: 14px;
-  }
-  .panel {
-    background: #fdfdfd;
-    border: 1px solid var(--gray);
-    border-radius: 6px;
-    padding: 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    width: 100%;
-    box-sizing: border-box;
-  }
-  canvas {
-    width: 100%;
-    height: auto;
-    background: #fafafa;
-    border: 1px solid var(--gray);
-    border-radius: 4px;
-    display: block;
-  }
-  .control-group {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-  .control-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-size: 14px;
-  }
-  input[type="range"] {
-    width: 100%;
-    accent-color: var(--blue);
-    cursor: pointer;
-  }
-  .readout {
-    background: #f4f6fc;
-    border-left: 3px solid var(--blue);
-    padding: 8px 10px;
-    font-size: 14px;
-    border-radius: 0 4px 4px 0;
-  }
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#ffffff;color:#141414;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:16px;line-height:1.45}
+.wrap{max-width:1040px;margin:0 auto;padding:16px}
+h1{font-size:24px;line-height:1.2;margin:0 0 4px}
+p{margin:0}
+.try{color:#444;margin-bottom:12px}
+.panel{border:1px solid #e4e4e4;border-radius:14px;padding:14px;margin-top:12px;background:#fff}
+.tour{background:#f7f7f5}
+.nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ind{font-weight:600;font-size:15px}
+.dots{display:flex;gap:6px;flex:1}
+.dots span{width:10px;height:10px;border-radius:5px;background:#d3d3d0;transition:all .3s}
+.dots span.on{width:26px;background:#ffe600;border:1px solid #141414}
+button{font:inherit;font-size:15px;min-height:40px;padding:6px 14px;border-radius:10px;border:1px solid #bdbdbd;background:#fff;color:#141414;cursor:pointer}
+button:hover{border-color:#141414}
+button:disabled{opacity:.4;cursor:default}
+button.main,button.sel{background:#ffe600;border-color:#141414}
+button:focus-visible,canvas:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+.cap h2{font-size:18px;margin:10px 0 2px}
+.cap.fade{animation:f .45s ease}
+@keyframes f{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+canvas{display:block;width:100%}
+.legend,.row{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;font-size:14px}
+.legend{color:#333;margin-top:8px}
+.key{display:inline-block;width:16px;height:10px;border-radius:3px;margin-right:6px}
+.outs{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center;font-size:15px;margin-top:8px}
+.sw{display:inline-block;width:30px;height:30px;border-radius:7px;border:1px solid #777;vertical-align:middle;margin-right:8px}
+.eq,.read{font-size:14px;color:#333;margin-top:8px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.read{min-height:42px}
+.live{background:#fffbd0;border-color:#e6d44a;font-variant-numeric:tabular-nums}
+.ctl{display:flex;flex-direction:column;gap:2px;font-size:15px;flex:1 1 230px;min-width:0}
+input[type=range]{width:100%;height:30px;margin:0;accent-color:#2f5bd3}
+h3{font-size:16px;margin:0 0 6px}
+.row+*{margin-top:10px}
+table{border-collapse:collapse;width:100%;font-size:14px;margin-top:10px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:7px 5px;border-bottom:1px solid #e4e4e4;vertical-align:top}
+tr.sel td{background:#fff9b8}
+.cols{display:grid;grid-template-columns:1fr;gap:16px;margin-top:10px}
+.cols>div{min-width:0}
+@media(min-width:900px){.cols{grid-template-columns:1fr 1fr}}
+.note{font-size:14px;color:#555;margin-top:12px}
 </style>
 </head>
 <body>
+<div class="wrap">
+<h1>Spatial aggregation kernel: a recipe for every pixel</h1>
+<p class="try">Try first: drag the yellow pixel around the high-res view and watch its recipe change.</p>
 
-<div class="container">
-  <div>
-    <h1>Spatial Aggregation Kernel</h1>
-    <p class="instruction">Drag the slider to shift weights from local neighbors to semantically correct distant pixels.</p>
+<div class="panel tour">
+  <div class="nav">
+    <button id="back">Back</button>
+    <span class="ind" id="ind">Step 1 of 6</span>
+    <span class="dots" id="dots" aria-hidden="true"></span>
+    <button id="next" class="main">Next</button>
   </div>
+  <div class="cap" id="cap"><h2 id="capT"></h2><p id="capP"></p></div>
+</div>
 
-  <div class="panel">
-    <canvas id="simCanvas" width="560" height="220"></canvas>
-    
-    <div class="control-group">
-      <div class="control-row">
-        <label for="weightSlider"><strong>Kernel Focus (Semantic vs Local):</strong></label>
-        <span id="sliderVal">0% (Local Blur)</span>
-      </div>
-      <input type="range" id="weightSlider" min="0" max="100" value="0">
-    </div>
+<div class="panel">
+  <div class="cv"><canvas id="scene" tabindex="0" aria-label="Blueprint of 25 coarse cells and a high-res view. Arrow keys move the chosen pixel."></canvas></div>
+  <div class="legend">
+    <span>Stripe under each cell, what it contains:</span>
+    <span><i class="key" style="background:#2f5bd3"></i>cat</span>
+    <span><i class="key" style="background:#9a9a9a"></i>wall</span>
+    <span><i class="key" style="background:#a04fc4"></i>lamp</span>
+    <span><i class="key" style="background:#ffe600;border:1px solid #141414"></i>weight (no badge = under 1%)</span>
+    <button id="flow">Pause flow</button>
+  </div>
+  <p class="read" id="read"></p>
+</div>
 
-    <div class="readout" id="readoutText">
-      Weights focus purely on adjacent background pixels, blurring the object edge.
-    </div>
+<div class="panel">
+  <h3 id="stripT">The recipe</h3>
+  <div class="cv"><canvas id="strip" aria-label="Recipe strip: each segment is one blueprint cell, as wide as its weight"></canvas></div>
+  <div class="outs">
+    <span><i class="sw" id="swO"></i>Output <b id="oV"></b></span>
+    <span><i class="sw" id="swT"></i>Truth <b id="tV"></b></span>
+    <span>Borrowed from: <b id="mV"></b></span>
+  </div>
+  <p class="eq" id="eq"></p>
+</div>
+
+<div class="panel" id="p1" hidden>
+  <h3>Mix your own kernel: tap blueprint cells</h3>
+  <div class="row">
+    <button id="mAdd" class="sel">Tap adds a spoonful</button>
+    <button id="mRem">Tap removes a spoonful</button>
+    <button id="mReset">Start over</button>
   </div>
 </div>
 
+<div class="panel" id="pS" hidden>
+  <h3>What sets the weights</h3>
+  <div class="row">
+    <label class="ctl"><span>Meaning match strength: <b id="mL"></b></span><input type="range" id="mS" min="0" max="12" step="0.5" value="0"></label>
+    <label class="ctl"><span>Reach: <b id="sL"></b> cells</span><input type="range" id="sS" min="0.4" max="3" step="0.1" value="1.5"></label>
+    <button id="sweep">Play: raise meaning from 0 to 10</button>
+  </div>
+</div>
+
+<div class="panel" id="p3" hidden>
+  <h3>Predict first</h3>
+  <p>The yellow pixel is on the cat's white tail (brightness 0.90). Suppose a lazy kernel takes 100% of its weight from the white lamp. What will the pixel error be?</p>
+  <div class="row" style="margin-top:10px">
+    <button data-g="0">Large, it is the wrong object</button>
+    <button data-g="1">Zero, the colour matches</button>
+    <button data-g="2">Somewhere in between</button>
+  </div>
+  <div id="after" hidden>
+    <p id="ans" style="margin-top:10px"></p>
+    <div class="row" style="margin-top:10px">
+      <span>Show kernel:</span>
+      <button data-k="meaning">Meaning</button>
+      <button data-k="colour">Colour match</button>
+      <button data-k="lamp">Lamp only</button>
+    </div>
+    <table><thead><tr><th>Kernel</th><th>Output</th><th>Pixel error</th><th>Misplaced weight</th></tr></thead><tbody id="tb"></tbody></table>
+    <p class="note">Pixel error = (output − truth)². Misplaced weight = the share of the recipe you would have to move to turn it into the meaning kernel.</p>
+  </div>
+</div>
+
+<div class="panel" id="p4" hidden>
+  <h3>Two students learn the recipe for this one pixel</h3>
+  <div class="row">
+    <button id="tPlay" class="main">Play training</button>
+    <button id="tStep">One step</button>
+    <button id="tReset">Reset</button>
+    <label class="ctl"><span>Speed: <b id="spL"></b> steps per second</span><input type="range" id="spS" min="5" max="80" step="5" value="30"></label>
+  </div>
+  <div class="cols">
+    <div class="cv"><canvas id="minis" aria-label="Kernels of the two students"></canvas></div>
+    <div class="cv"><canvas id="charts" aria-label="Pixel error and misplaced weight over training"></canvas></div>
+  </div>
+</div>
+
+<div class="panel" id="p5" hidden>
+  <h3>Paint all 225 pixels, each with its own kernel</h3>
+  <div class="row">
+    <button id="pPlay" class="main">Play painting</button>
+    <button id="pAll">Show finished</button>
+    <label class="ctl"><span>Speed: <b id="ppL"></b> pixels per second</span><input type="range" id="ppS" min="5" max="120" step="5" value="40"></label>
+  </div>
+  <div class="cv" style="margin-top:12px"><canvas id="imgs" aria-label="Distance-only result, your kernel's result, and the truth"></canvas></div>
+</div>
+
+<div class="panel live"><b>Right now: </b><span id="live"></span></div>
+<p class="note">Simplified on purpose: one brightness number per cell stands in for the rich features a real model upsamples, and we hand the model each cell's contents (cat, wall, lamp). A real network has to learn that sense of meaning.</p>
+</div>
+
 <script>
-(function() {
-  const canvas = document.getElementById('simCanvas');
-  const ctx = canvas.getContext('2d');
-  const slider = document.getElementById('weightSlider');
-  const sliderVal = document.getElementById('sliderVal');
-  const readoutText = document.getElementById('readoutText');
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id);};
+var MAP=[
+"...............",
+"..C....C.......",
+"..CC..CC....LL.",
+"..CCCCCC...LLLL",
+"..CCCCCC...LLLL",
+"..CCCCCC...LLLL",
+"..CCCCCC....LL.",
+"...CCCC........",
+"..CCCCCC.......",
+".CCCCCCCC......",
+".CCCCCCCC...C..",
+".CCCCCCCC...C..",
+".CCCCCCCCCCCC..",
+".CCCCCCCCCCC...",
+"..............."];
+var N=15,M=5,K=25,NAMES=['cat','wall','lamp'],COL=['#2f5bd3','#9a9a9a','#a04fc4'],BR=[0.9,0.2,0.9];
+var TAIL={x:12,y:10};
+var FONT='system-ui,-apple-system,"Segoe UI",sans-serif';
+function cls(x,y){var ch=MAP[y].charAt(x);return ch==='C'?0:ch==='L'?2:1;}
+function truth(q){return BR[cls(q.x,q.y)];}
+var low=[],i,j;
+for(i=0;i<K;i++){
+  var r0=Math.floor(i/M),c0=i%M,s0=[0,0,0],v0=0;
+  for(j=0;j<9;j++){var k0=cls(c0*3+j%3,r0*3+Math.floor(j/3));s0[k0]+=1/9;v0+=BR[k0]/9;}
+  low.push({r:r0,c:c0,v:v0,s:s0});
+}
+/* ---------- the actual maths ---------- */
+function dist2(q,i){var dx=(q.x+0.5)/3-0.5-low[i].c,dy=(q.y+0.5)/3-0.5-low[i].r;return dx*dx+dy*dy;}
+function softmax(z){var m=Math.max.apply(null,z),e=z.map(function(a){return Math.exp(a-m);}),s=e.reduce(function(a,b){return a+b;},0);return e.map(function(a){return a/s;});}
+function kern(q,m,s){var k=cls(q.x,q.y);return softmax(low.map(function(L,i){return m*L.s[k]-dist2(q,i)/(2*s*s);}));}
+function colourKern(q){var t=truth(q);return softmax(low.map(function(L,i){return 8*(1-Math.abs(L.v-t)/0.7)-dist2(q,i)/4.5;}));}
+function oneHot(n){return low.map(function(L,i){return i===n?1:0;});}
+function agg(w){var o={v:0,s:[0,0,0]};for(var i=0;i<K;i++){o.v+=w[i]*low[i].v;for(var k=0;k<3;k++)o.s[k]+=w[i]*low[i].s[k];}return o;}
+function misplaced(w,t){var s=0;for(var i=0;i<K;i++)s+=Math.abs(w[i]-t[i]);return s/2;}
+function ideal(q){return kern(q,8,1.5);}
+function nearest(q){return Math.floor(q.y/3)*M+Math.floor(q.x/3);}
 
-  function draw(val) {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+/* ---------- state ---------- */
+var stage=0,q={x:TAIL.x,y:TAIL.y},m=0,sig=1.5,preset='meaning',guess=-1,removeMode=false;
+var hand=oneHot(nearest(q)),disp=kern(q,0,0.7),hover=-1;
+var flowOn=!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches),flowT=0;
+var sweepOn=false,dirty=true;
+var tr=null,trPlay=false,trAcc=0,trSpeed=30,TMAX=200;
+var paintOn=false,paintN=225,paintAcc=0,paintSpeed=40;
 
-    // Layout coordinates
-    const startX = 50;
-    const blueprintY = 60;
-    const targetY = 170;
-    const spacing = 70;
+function handK(){var s=hand.reduce(function(a,b){return a+b;},0);return s>0?hand.map(function(a){return a/s;}):hand.map(function(){return 1/K;});}
+function presetK(p){return p==='lamp'?oneHot(9):p==='colour'?colourKern(q):ideal(q);}
+function target(){
+  if(stage===0)return kern(q,0,0.7);
+  if(stage===1)return handK();
+  if(stage===3)return presetK(preset);
+  if(stage===4)return ideal(q);
+  return kern(q,m,sig);
+}
+function trainReset(){tr={zp:low.map(function(){return 0;}),zk:low.map(function(){return 0;}),step:0,hist:[]};trPlay=false;trAcc=0;record();dirty=true;}
+function record(){
+  var wp=softmax(tr.zp),wk=softmax(tr.zk),t=truth(q),w=ideal(q);
+  tr.wp=wp;tr.wk=wk;tr.op=agg(wp);tr.ok=agg(wk);
+  tr.hist.push({ep:Math.pow(tr.op.v-t,2),ek:Math.pow(tr.ok.v-t,2),mp:misplaced(wp,w),mk:misplaced(wk,w)});
+}
+function trainStep(){
+  if(tr.step>=TMAX){trPlay=false;return;}
+  var t=truth(q),w=ideal(q),o=tr.op.v;
+  for(var i=0;i<K;i++){
+    tr.zp[i]-=8*2*(o-t)*tr.wp[i]*(low[i].v-o);   /* gradient of (output - truth)^2 */
+    tr.zk[i]-=3*(tr.wk[i]-w[i]);                 /* gradient of cross-entropy to target kernel */
+  }
+  tr.step++;record();dirty=true;
+}
+function setQ(x,y){
+  x=Math.max(0,Math.min(N-1,x));y=Math.max(0,Math.min(N-1,y));
+  if(x===q.x&&y===q.y)return;
+  q={x:x,y:y};
+  if(stage===4)trainReset();
+  dirty=true;
+}
 
-    // Blueprint Nodes (Low-Res)
-    // Node 0: background (left), Node 1: Edge/Object, Node 2: Object core (right)
-    const nodes = [
-      { id: 'P0', x: startX, label: 'BG A', color: '#cccccc', semantic: 0.1 },
-      { id: 'P1', x: startX + spacing * 2, label: 'Edge', color: '#2f5bd3', semantic: 1.0 },
-      { id: 'P2', x: startX + spacing * 4, label: 'Core', color: '#141414', semantic: 0.8 },
-      { id: 'P3', x: startX + spacing * 6, label: 'BG B', color: '#cccccc', semantic: 0.1 }
-    ];
+/* ---------- drawing helpers ---------- */
+function fit(cv,h){
+  var w=Math.max(200,Math.floor(cv.parentElement.clientWidth)),d=window.devicePixelRatio||1;
+  var W=Math.round(w*d),H=Math.round(h*d);
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;cv.style.height=h+'px';}
+  var g=cv.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);return g;
+}
+function widthOf(cv){return Math.max(200,Math.floor(cv.parentElement.clientWidth));}
+function gray(v){var c=Math.round(35+Math.max(0,Math.min(1,v))*215);return 'rgb('+c+','+c+','+c+')';}
+function ink(v){return v>0.45?'#141414':'#ffffff';}
+function text(g,s,x,y,size,col,align,bold){g.font=(bold?'600 ':'')+size+'px '+FONT;g.fillStyle=col||'#141414';g.textAlign=align||'left';g.textBaseline='middle';g.fillText(s,x,y);}
+function rr(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();}
+function pct(w){return Math.round(w*100)+'%';}
+function f2(v){return v.toFixed(2);}
+function f3(v){return v.toFixed(3);}
+function stripe(g,L,x,y,w,h){var a=x;for(var k=0;k<3;k++){if(L.s[k]>0){g.fillStyle=COL[k];g.fillRect(a,y,w*L.s[k],h);a+=w*L.s[k];}}}
 
-    // Target High-Res Pixel to paint
-    const targetX = startX + spacing * 2.5; // right on the boundary
-
-    // Calculate dynamic kernel weights based on slider (0 = local bias, 100 = semantic attention)
-    // At val=0, P1 (closest spatial) gets highest weight. At val=100, P2 (semantically similar) shares high weight.
-    const t = val / 100;
-    
-    let rawWeights = nodes.map((node, i) => {
-      let spatialDist = Math.abs(node.x - targetX);
-      let localScore = Math.max(0, 1 - spatialDist / 120);
-      let semanticScore = node.semantic;
-      
-      // Blend local spatial proximity with semantic similarity
-      let combined = (1 - t) * localScore + t * semanticScore;
-      return Math.max(0.01, combined);
-    });
-
-    // Normalize weights to sum to 1.00
-    let sum = rawWeights.reduce((a, b) => a + b, 0);
-    let weights = rawWeights.map(w => w / sum);
-
-    // Draw Blueprint Nodes
-    ctx.font = '13px system-ui';
-    ctx.textAlign = 'center';
-    
-    nodes.forEach((node, i) => {
-      // Draw node circle
-      ctx.beginPath();
-      ctx.arc(node.x, blueprintY, 16, 0, Math.PI * 2);
-      ctx.fillStyle = node.color;
-      ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = '#141414';
-      ctx.stroke();
-
-      // Label & Value
-      ctx.fillStyle = '#141414';
-      ctx.fillText(node.label, node.x, blueprintY - 22);
-      ctx.font = '11px monospace';
-      ctx.fillText(`w=${weights[i].toFixed(2)}`, node.x, blueprintY + 30);
-      ctx.font = '13px system-ui';
-    });
-
-    // Draw Target Pixel
-    ctx.beginPath();
-    ctx.arc(targetX, targetY, 20, 0, Math.PI * 2);
-    // Interpolate color based on weighted sum
-    ctx.fillStyle = t > 0.5 ? '#2f5bd3' : '#7a8ec9';
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = '#141414';
-    ctx.stroke();
-
-    ctx.fillStyle = '#141414';
-    ctx.font = 'bold 13px system-ui';
-    ctx.fillText('High-Res Target Pixel', targetX, targetY - 28);
-    ctx.font = '12px system-ui';
-    ctx.fillText('Aggregated Output', targetX, targetY + 34);
-
-    // Draw Kernel Connection Lines with thickness proportional to weights
-    nodes.forEach((node, i) => {
-      ctx.beginPath();
-      ctx.moveTo(node.x, blueprintY + 16);
-      ctx.lineTo(targetX, targetY - 20);
-      ctx.lineWidth = Math.max(1, weights[i] * 12);
-      ctx.strokeStyle = i === 1 ? '#2f5bd3' : (i === 2 && t > 0.5 ? '#ffe600' : 'rgba(0,0,0,0.15)');
-      ctx.stroke();
-    });
-
-    // Update Text Readouts
-    sliderVal.textContent = `${val}% (Semantic Focus)`;
-    if (val < 30) {
-      readoutText.textContent = `Weights rely on local neighbors (w=${weights[1].toFixed(2)}), bleeding background colors and blurring the object boundary.`;
-    } else if (val < 70) {
-      readoutText.textContent = `Intermediate weights balance physical distance and semantic affinity, sharpening the edge transition.`;
-    } else {
-      readoutText.textContent = `Semantic aggregation kernel successfully assigns high attention to connected object features (w=${weights[2].toFixed(2)}), preserving crisp boundaries.`;
+/* ---------- main scene ---------- */
+var G={};
+function layout(){
+  var W=widthOf($('scene')),top=48;
+  if(W<540){var s=Math.min(W-4,380),x=(W-s)/2;G={W:W,ax:x,ay:top,bx:x,by:top+s+72,s:s,H:top+s+72+s+6,stack:true};}
+  else{var gap=Math.min(150,W*0.15),s2=Math.min(350,(W-gap-4)/2),x0=(W-2*s2-gap)/2;G={W:W,ax:x0,ay:top,bx:x0+s2+gap,by:top,s:s2,H:top+s2+6,stack:false};}
+}
+function drawScene(){
+  layout();
+  var g=fit($('scene'),G.H),cs=G.s/M,ps=G.s/N,i,x,y,L;
+  text(g,'Blueprint (low-res, 5×5)',G.ax,14,15,'#141414','left',true);
+  text(g,'brightness, and weight in yellow',G.ax,34,13,'#555');
+  text(g,'High-res view (15×15)',G.bx,G.by-34,15,'#141414','left',true);
+  text(g,'drag the yellow pixel',G.bx,G.by-14,13,'#555');
+  for(i=0;i<K;i++){L=low[i];x=G.ax+L.c*cs;y=G.ay+L.r*cs;g.fillStyle=gray(L.v);g.fillRect(x,y,cs-1,cs-1);}
+  drawImage(g,G.bx,G.by,G.s,function(a,b){return BR[cls(a,b)];},N*N,true);
+  var tx=G.bx+(q.x+0.5)*ps,ty=G.by+(q.y+0.5)*ps;
+  for(i=0;i<K;i++){
+    if(disp[i]<0.005)continue;
+    L=low[i];x=G.ax+(L.c+0.5)*cs;y=G.ay+(L.r+0.5)*cs;
+    g.strokeStyle='rgba(120,105,0,0.35)';g.lineWidth=2+14*disp[i];g.beginPath();g.moveTo(x,y);g.lineTo(tx,ty);g.stroke();
+    g.strokeStyle='rgba(255,230,0,0.85)';g.lineWidth=1+13*disp[i];g.beginPath();g.moveTo(x,y);g.lineTo(tx,ty);g.stroke();
+  }
+  for(i=0;i<K;i++){
+    if(disp[i]<0.005)continue;
+    L=low[i];x=G.ax+(L.c+0.5)*cs;y=G.ay+(L.r+0.5)*cs;
+    for(var n=0;n<2;n++){
+      var t=(flowT*0.35+i*0.137+n*0.5)%1;
+      g.beginPath();g.arc(x+(tx-x)*t,y+(ty-y)*t,2+8*Math.sqrt(disp[i]),0,7);g.fillStyle=gray(L.v);g.fill();g.strokeStyle='#141414';g.lineWidth=1;g.stroke();
     }
   }
-
-  slider.addEventListener('input', (e) => {
-    draw(parseInt(e.target.value));
+  for(i=0;i<K;i++){
+    L=low[i];x=G.ax+L.c*cs;y=G.ay+L.r*cs;
+    stripe(g,L,x,y+cs-8,cs-1,7);
+    if(i===hover){g.strokeStyle='#2f5bd3';g.lineWidth=3;g.strokeRect(x+1.5,y+1.5,cs-4,cs-4);}
+    var lw=disp[i];
+    if(lw>=0.005){g.strokeStyle='#ffe600';g.lineWidth=2+4*lw;g.strokeRect(x+3,y+3,cs-7,cs-7);}
+    text(g,f2(L.v),x+cs/2,y+cs*0.24,13,ink(L.v),'center');
+    if(lw>=0.005){
+      g.fillStyle='#ffe600';rr(g,x+cs/2-19,y+cs*0.57-9,38,18,8);g.fill();g.strokeStyle='#141414';g.lineWidth=1;g.stroke();
+      text(g,pct(lw),x+cs/2,y+cs*0.57+0.5,13,'#141414','center',true);
+    }
+  }
+  text(g,'cat',G.bx+4.5*ps,G.by+11.5*ps,14,'#141414','center',true);
+  text(g,'lamp',G.bx+13*ps,G.by+4.5*ps,14,'#141414','center',true);
+  text(g,'wall',G.bx+10.5*ps,G.by+7.8*ps,14,'#ffffff','center',true);
+  g.fillStyle='#ffe600';g.fillRect(G.bx+q.x*ps,G.by+q.y*ps,ps,ps);
+  g.strokeStyle='#141414';g.lineWidth=2.5;g.strokeRect(G.bx+q.x*ps-1,G.by+q.y*ps-1,ps+2,ps+2);
+  if(!G.stack)text(g,'values flow',(G.ax+G.s+G.bx)/2,14,13,'#555','center');
+}
+function drawImage(g,x,y,s,val,count,edges){
+  var p=s/N,a,b;
+  for(b=0;b<N;b++)for(a=0;a<N;a++){
+    if(b*N+a<count){g.fillStyle=gray(val(a,b));g.fillRect(x+a*p,y+b*p,p+0.4,p+0.4);}
+    else{g.fillStyle='#f1f1ee';g.fillRect(x+a*p,y+b*p,p-1,p-1);}
+  }
+  if(!edges)return;
+  g.strokeStyle='rgba(130,130,130,0.45)';g.lineWidth=1;
+  for(a=0;a<=M;a++){g.beginPath();g.moveTo(x+a*3*p,y);g.lineTo(x+a*3*p,y+s);g.moveTo(x,y+a*3*p);g.lineTo(x+s,y+a*3*p);g.stroke();}
+  g.lineWidth=2;
+  for(b=0;b<N;b++)for(a=0;a<N;a++){
+    var k=cls(a,b);
+    if(a+1<N&&cls(a+1,b)!==k){g.strokeStyle=COL[k===1?cls(a+1,b):k];g.beginPath();g.moveTo(x+(a+1)*p,y+b*p);g.lineTo(x+(a+1)*p,y+(b+1)*p);g.stroke();}
+    if(b+1<N&&cls(a,b+1)!==k){g.strokeStyle=COL[k===1?cls(a,b+1):k];g.beginPath();g.moveTo(x+a*p,y+(b+1)*p);g.lineTo(x+(a+1)*p,y+(b+1)*p);g.stroke();}
+  }
+}
+/* order strip by main content so segments do not jump around */
+var order=low.map(function(L,i){return i;}).sort(function(a,b){
+  function d(L){return L.s.indexOf(Math.max.apply(null,L.s));}
+  return d(low[a])-d(low[b])||a-b;});
+function drawStrip(){
+  var W=widthOf($('strip')),g=fit($('strip'),72),x=1,w=W-2;
+  order.forEach(function(i){
+    var sw=disp[i]*w,L=low[i];if(sw<0.05)return;
+    g.fillStyle=gray(L.v);g.fillRect(x,2,sw,44);stripe(g,L,x,38,sw,8);
+    g.strokeStyle='#ffe600';g.lineWidth=sw>6?2:0.5;g.strokeRect(x,2,sw,44);
+    if(sw>36)text(g,pct(disp[i]),x+sw/2,20,13,ink(L.v),'center',true);
+    x+=sw;
   });
+  g.strokeStyle='#141414';g.lineWidth=1;g.strokeRect(1,2,w,44);
+  text(g,'0%',1,60,13,'#555');text(g,'weights always fill 100%',W/2,60,13,'#555','center');text(g,'100%',W-1,60,13,'#555','right');
+}
+var ST=['The recipe (distance only)','The recipe (mixed by you)','The recipe (from your sliders)','The recipe','The recipe to learn (target kernel)','The recipe (from your sliders)'];
+function setT(id,s){var e=$(id);if(e.textContent!==s)e.textContent=s;}
+function numbers(){
+  var o=agg(disp),t=truth(q);
+  setT('stripT',ST[stage]+(stage===3?' ('+(preset==='lamp'?'lamp only':preset==='colour'?'colour match':'meaning')+')':''));
+  $('swO').style.background=gray(o.v);$('swT').style.background=gray(t);
+  setT('oV',f2(o.v));setT('tV',f2(t));
+  setT('mV',NAMES.map(function(n,k){return n+' '+pct(o.s[k]);}).join(', '));
+  var top=disp.map(function(w,i){return i;}).filter(function(i){return disp[i]>=0.005;}).sort(function(a,b){return disp[b]-disp[a];});
+  setT('eq','Weight × brightness, added up: '+top.slice(0,3).map(function(i){return f2(disp[i])+' × '+f2(low[i].v);}).join(' + ')+(top.length>3?' + smaller terms':'')+' = '+f2(o.v));
+  var r='Hover over or tap a blueprint cell to see how its weight comes about.';
+  if(hover>=0){
+    var L=low[hover],d=Math.sqrt(dist2(q,hover)),k=cls(q.x,q.y);
+    r='Row '+(L.r+1)+', column '+(L.c+1)+': brightness '+f2(L.v)+', '+pct(L.s[k])+' '+NAMES[k]+' (same as the pixel), '+f2(d)+' cells away. ';
+    if(stage===0||stage===2||stage===4||stage===5){
+      var mm=stage===0?0:stage===4?8:m,ss=stage===0?0.7:stage===4?1.5:sig;
+      r+='Score = '+mm+' × '+f2(L.s[k])+' − '+f2(d)+'² / (2 × '+ss.toFixed(1)+'²) = '+f2(mm*L.s[k]-d*d/(2*ss*ss))+'. ';
+    }
+    r+='Weight '+(disp[hover]*100).toFixed(1)+'%.';
+  }
+  setT('read',r);
+  setT('live',liveText(o,t));
+}
+function verdict(o,t){var e=Math.abs(o.v-t);return e<0.06?'very close to':e<0.2?'somewhat off':'far from';}
+function liveText(o,t){
+  var k=cls(q.x,q.y),nm=NAMES[k],base='this '+nm+' pixel comes out at '+f2(o.v)+', '+verdict(o,t)+' the true '+f2(t);
+  if(stage===0)return base+'. Nearby cells dominate, and '+pct(o.s[k])+' of what it borrows really comes from the '+nm+'.';
+  if(stage===1){
+    var n=hand.reduce(function(a,b){return a+b;},0);
+    return (n?'your recipe has '+n+' spoonful'+(n===1?'':'s')+', so each one is worth '+(100/n).toFixed(0)+'%; ':'the bowl is empty, so all 25 cells share equally; ')+base+'. '+(o.s[k]>0.9?'Almost everything comes from the '+nm+'. Now drag the pixel: this fixed recipe will not suit everywhere.':'Goal: match the truth using cells that contain '+nm+'.');
+  }
+  if(stage===2)return 'with meaning strength '+m+' and reach '+sig.toFixed(1)+', '+base+'. The '+nm+' supplies '+pct(o.s[k])+' of the recipe.';
+  if(stage===3){
+    if(guess<0)return 'the meaning kernel is showing: '+base+', with '+pct(o.s[2])+' borrowed from the lamp. Make your prediction above.';
+    return 'pixel error is '+f3(Math.pow(o.v-t,2))+', while '+pct(misplaced(disp,ideal(q)))+' of the weight is misplaced and '+pct(o.s[2])+' comes from the lamp.';
+  }
+  if(stage===4){
+    var h=tr.hist[tr.step];
+    if(!tr.step)return 'both students start untrained, giving every cell the same 4%. Press Play training.';
+    return 'after '+tr.step+' steps, the colour-trained student outputs '+f2(tr.op.v)+' (truth '+f2(t)+') with '+pct(h.mp)+' of its weight misplaced and '+pct(tr.op.s[2])+' taken from the lamp. The kernel-trained student outputs '+f2(tr.ok.v)+' with '+pct(h.mk)+' misplaced.';
+  }
+  if(paintOn)return 'painting pixel '+Math.min(225,paintN+1)+' of 225. The recipe above is rebuilt for each one.';
+  var e=errs();
+  return 'over the whole image, the average brightness error is '+f3(e[0])+' for distance only and '+f3(e[1])+' for your kernel. At the yellow pixel, '+base+'.';
+}
 
-  // Initial draw
-  draw(0);
+/* ---------- stage 4 table ---------- */
+function table(){
+  var t=truth(q),w=ideal(q),h='';
+  [['meaning','Meaning'],['colour','Colour match'],['lamp','Lamp only']].forEach(function(p){
+    var a=presetK(p[0]),o=agg(a);
+    h+='<tr'+(p[0]===preset?' class="sel"':'')+'><td>'+p[1]+'</td><td>'+f2(o.v)+'</td><td>'+f3(Math.pow(o.v-t,2))+'</td><td>'+pct(misplaced(a,w))+'</td></tr>';
+  });
+  if($('tb').innerHTML!==h)$('tb').innerHTML=h;
+  document.querySelectorAll('[data-k]').forEach(function(b){b.classList.toggle('sel',b.getAttribute('data-k')===preset);});
+}
+
+/* ---------- training drawings ---------- */
+function mini(g,x,y,s,w,rgb){
+  var c=s/M;
+  for(var i=0;i<K;i++){
+    var L=low[i],a=Math.min(1,w[i]*2.2),X=x+L.c*c,Y=y+L.r*c;
+    g.fillStyle='#f4f4f2';g.fillRect(X,Y,c-2,c-2);
+    g.fillStyle='rgba('+rgb+','+a+')';g.fillRect(X,Y,c-2,c-2);
+    text(g,pct(w[i]),X+c/2-1,Y+c/2-3,13,a>0.6?'#fff':'#141414','center');
+    stripe(g,L,X,Y+c-7,c-2,5);
+  }
+}
+function drawTraining(){
+  var cv=$('minis'),W=widthOf(cv),st=W<430,s=st?Math.min(W,260):Math.min(240,(W-20)/2),H=st?2*(s+62):s+62;
+  var g=fit(cv,H),x2=st?0:s+20,y2=st?s+62:0;
+  text(g,'Trained on colour',0,12,15,'#c03d18','left',true);
+  text(g,'output '+f2(tr.op.v)+', lamp '+pct(tr.op.s[2]),0,33,13,'#444');
+  mini(g,0,48,s,tr.wp,'228,87,46');
+  text(g,'Trained on the kernel',x2,y2+12,15,'#2f5bd3','left',true);
+  text(g,'output '+f2(tr.ok.v)+', lamp '+pct(tr.ok.s[2]),x2,y2+33,13,'#444');
+  mini(g,x2,y2+48,s,tr.wk,'47,91,211');
+  cv=$('charts');W=widthOf(cv);g=fit(cv,384);
+  chart(g,0,0,W,186,'Pixel error, (output − truth)²','ep','ek',false);
+  chart(g,0,198,W,186,'Misplaced weight','mp','mk',true);
+}
+function chart(g,x,y,W,H,title,a,b,isPct){
+  var l=x+46,t=y+30,w=W-56,h=H-68,mx=1;
+  if(!isPct){mx=0.02;tr.hist.forEach(function(d){mx=Math.max(mx,d[a],d[b]);});}
+  text(g,title,x,y+10,14,'#141414','left',true);
+  g.strokeStyle='#cfcfcf';g.lineWidth=1;g.beginPath();g.moveTo(l,t);g.lineTo(l,t+h);g.lineTo(l+w,t+h);g.stroke();
+  text(g,isPct?'100%':f2(mx),l-6,t+3,13,'#555','right');text(g,isPct?'0%':'0',l-6,t+h-2,13,'#555','right');
+  text(g,'0',l,t+h+14,13,'#555','center');text(g,'training step',l+w/2,t+h+14,13,'#555','center');text(g,''+TMAX,l+w,t+h+14,13,'#555','right');
+  [[a,'#e4572e',4],[b,'#2f5bd3',2.5]].forEach(function(s){
+    g.strokeStyle=s[1];g.lineWidth=s[2];g.beginPath();var X,Y;
+    tr.hist.forEach(function(d,i){X=l+w*i/TMAX;Y=t+h*(1-d[s[0]]/mx);if(i)g.lineTo(X,Y);else g.moveTo(X,Y);});
+    g.stroke();g.fillStyle=s[1];g.beginPath();g.arc(X,Y,4,0,7);g.fill();
+  });
+  text(g,'red: colour',l+w,t+6,13,'#c03d18','right');text(g,'blue: kernel',l+w,t+24,13,'#2f5bd3','right');
+}
+
+/* ---------- whole-image comparison ---------- */
+var full={key:'',a:null,b:null,e:null};
+function compute(){
+  var key=m+'|'+sig;if(full.key===key)return;
+  var a=[],b=[],ea=0,eb=0;
+  for(var n=0;n<N*N;n++){
+    var p={x:n%N,y:Math.floor(n/N)},t=truth(p);
+    a.push(agg(kern(p,0,0.7)).v);b.push(agg(kern(p,m,sig)).v);
+    ea+=Math.abs(a[n]-t)/225;eb+=Math.abs(b[n]-t)/225;
+  }
+  full={key:key,a:a,b:b,e:[ea,eb]};
+}
+function errs(){compute();return full.e;}
+var IM=[];
+function drawImgs(){
+  compute();
+  var cv=$('imgs'),W=widthOf(cv),st=W<540,s=st?Math.min(W-4,300):Math.min(300,(W-48)/3),bh=s+60;
+  var g=fit(cv,st?bh*3:bh),x0=st?(W-s)/2:(W-3*s-48)/2;IM=[];
+  [['Distance only','average error '+f3(full.e[0]),'#c03d18',function(a,b){return full.a[b*N+a];}],
+   ['Your kernel','average error '+f3(full.e[1]),'#2f5bd3',function(a,b){return full.b[b*N+a];}],
+   ['Truth','what we hope to get','#141414',function(a,b){return BR[cls(a,b)];}]].forEach(function(d,n){
+    var x=st?x0:x0+n*(s+24),y=st?n*bh:0;
+    text(g,d[0],x,y+11,15,d[2],'left',true);text(g,d[1],x,y+31,13,'#555');
+    drawImage(g,x,y+46,s,d[3],n===2?225:paintN,false);
+    var p=s/N;g.strokeStyle='#141414';g.lineWidth=4;g.strokeRect(x+q.x*p,y+46+q.y*p,p,p);g.strokeStyle='#ffe600';g.lineWidth=2;g.strokeRect(x+q.x*p,y+46+q.y*p,p,p);
+    IM.push({x:x,y:y+46,s:s});
+  });
+}
+
+/* ---------- tour ---------- */
+var CAP=[
+['One pixel, one recipe','We want to fill the yellow high-res pixel using only the 25 coarse blueprint cells. Its kernel is a table of 25 weights that add up to 100%. Here the weights depend only on distance, so the thin white tail gets blended with the dark wall around it.'],
+['Mix the kernel yourself','Tap blueprint cells to add spoonfuls of weight. The recipe is always rescaled to 100%, so giving more to one cell takes from the others. Try to make the tail white by borrowing from the cat\'s body.'],
+['Let meaning set the weights','Now each cell gets a score: a bonus for containing the same thing as the pixel, minus a penalty for being far away. Softmax turns the 25 scores into weights that sum to 100%. Raise the meaning strength and watch distant cat cells beat the nearby wall.'],
+['The lazy shortcut','Models are often trained only by checking the final colour. But the cat and the lamp are equally white, so very different recipes can give the same colour. Make a prediction to see what that check misses.'],
+['Teach the recipe itself','Two students start with equal weights. One is corrected only on the output colour, the other is corrected directly on its 25 weights, using the meaning kernel as the target. Press play and compare where each one puts its weight.'],
+['The whole mechanism','Every high-res pixel builds its own kernel, then takes its weighted sum. Distance-only weights smear the outlines, while meaning-based weights keep the cat\'s edges and tail. Move the sliders, drag the pixel, or play the painting.']];
+for(i=0;i<6;i++)$('dots').appendChild(document.createElement('span'));
+function go(n){
+  stage=Math.max(0,Math.min(5,n));sweepOn=false;paintOn=false;trPlay=false;paintN=225;
+  if(stage===3||stage===4)q={x:TAIL.x,y:TAIL.y};
+  if(stage===3){preset='meaning';guess=-1;}
+  if(stage===4)trainReset();
+  if(stage===5&&m<1){m=8;sig=1.5;}
+  $('p1').hidden=stage!==1;$('pS').hidden=!(stage===2||stage===5);$('p3').hidden=stage!==3;$('p4').hidden=stage!==4;$('p5').hidden=stage!==5;
+  $('ind').textContent='Step '+(stage+1)+' of 6';$('back').disabled=stage===0;$('next').disabled=stage===5;
+  Array.prototype.forEach.call($('dots').children,function(d,i){d.className=i===stage?'on':'';});
+  $('capT').textContent=CAP[stage][0];$('capP').textContent=CAP[stage][1];
+  var c=$('cap');c.classList.remove('fade');void c.offsetWidth;c.classList.add('fade');
+  dirty=true;
+}
+function sync(){
+  $('mS').value=m;$('sS').value=sig;setT('mL',''+m);setT('sL',sig.toFixed(1));
+  setT('sweep',sweepOn?'Pause':'Play: raise meaning from 0 to 10');
+  setT('flow',flowOn?'Pause flow':'Play flow');
+  setT('tPlay',trPlay?'Pause training':tr&&tr.step>=TMAX?'Replay training':'Play training');
+  setT('pPlay',paintOn?'Pause painting':'Play painting');
+  setT('spL',''+trSpeed);setT('ppL',''+paintSpeed);
+  $('mAdd').classList.toggle('sel',!removeMode);$('mRem').classList.toggle('sel',removeMode);
+  $('after').hidden=guess<0;
+  document.querySelectorAll('[data-g]').forEach(function(b){b.classList.toggle('sel',+b.getAttribute('data-g')===guess);});
+}
+
+/* ---------- events ---------- */
+function on(id,ev,fn){$(id).addEventListener(ev,function(e){fn(e);dirty=true;});}
+on('back','click',function(){go(stage-1);});
+on('next','click',function(){go(stage+1);});
+on('flow','click',function(){flowOn=!flowOn;});
+on('mAdd','click',function(){removeMode=false;});
+on('mRem','click',function(){removeMode=true;});
+on('mReset','click',function(){hand=oneHot(nearest(q));});
+on('mS','input',function(){m=+$('mS').value;sweepOn=false;});
+on('sS','input',function(){sig=+$('sS').value;});
+on('sweep','click',function(){sweepOn=!sweepOn;if(sweepOn&&m>=10)m=0;sweepV=m;});
+on('tPlay','click',function(){if(!trPlay&&tr.step>=TMAX)trainReset();trPlay=!trPlay;});
+on('tStep','click',function(){trPlay=false;trainStep();});
+on('tReset','click',trainReset);
+on('spS','input',function(){trSpeed=+$('spS').value;});
+on('pPlay','click',function(){if(!paintOn&&paintN>=225)paintN=0;paintOn=!paintOn;});
+on('pAll','click',function(){paintOn=false;paintN=225;});
+on('ppS','input',function(){paintSpeed=+$('ppS').value;});
+document.querySelectorAll('[data-g]').forEach(function(b){b.addEventListener('click',function(){
+  guess=+b.getAttribute('data-g');q={x:TAIL.x,y:TAIL.y};preset='lamp';
+  $('ans').textContent=(guess===1?'Correct. ':'Not this time. ')+'The error is exactly zero: 100% of 0.90 is 0.90. The colour check cannot tell that the recipe borrowed from the wrong object, so nothing pushes the model to fix it.';
+  dirty=true;});});
+document.querySelectorAll('[data-k]').forEach(function(b){b.addEventListener('click',function(){preset=b.getAttribute('data-k');dirty=true;});});
+
+var sc=$('scene'),dragging=false,sweepV=0;
+function pos(cv,e){var r=cv.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top};}
+function inBox(p,x,y,s){return p.x>=x&&p.x<x+s&&p.y>=y&&p.y<y+s;}
+function cellAt(p){return inBox(p,G.ax,G.ay,G.s)?Math.min(4,Math.floor((p.y-G.ay)/G.s*M))*M+Math.min(4,Math.floor((p.x-G.ax)/G.s*M)):-1;}
+function dragTo(p){paintOn=false;setQ(Math.floor((p.x-G.bx)/G.s*N),Math.floor((p.y-G.by)/G.s*N));}
+sc.addEventListener('pointerdown',function(e){
+  var p=pos(sc,e);
+  if(inBox(p,G.bx,G.by,G.s)){dragging=true;try{sc.setPointerCapture(e.pointerId);}catch(err){}dragTo(p);}
+});
+sc.addEventListener('pointermove',function(e){
+  var p=pos(sc,e);
+  if(dragging){dragTo(p);return;}
+  if(e.pointerType==='mouse'){
+    var c=cellAt(p);if(c!==hover){hover=c;dirty=true;}
+    sc.style.cursor=c>=0?'pointer':inBox(p,G.bx,G.by,G.s)?'grab':'default';
+  }
+});
+function end(){dragging=false;}
+sc.addEventListener('pointerup',end);sc.addEventListener('pointercancel',end);
+sc.addEventListener('pointerleave',function(e){if(e.pointerType==='mouse'&&hover>=0){hover=-1;dirty=true;}});
+sc.addEventListener('touchstart',function(e){
+  if(e.touches.length===1&&inBox(pos(sc,e.touches[0]),G.bx,G.by,G.s)&&e.cancelable)e.preventDefault();
+},{passive:false});
+sc.addEventListener('click',function(e){
+  var c=cellAt(pos(sc,e));if(c<0)return;
+  hover=c;if(stage===1)hand[c]=Math.max(0,hand[c]+(removeMode?-1:1));
+  dirty=true;
+});
+sc.addEventListener('keydown',function(e){
+  var d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+  if(d){e.preventDefault();paintOn=false;setQ(q.x+d[0],q.y+d[1]);}
+});
+$('imgs').addEventListener('click',function(e){
+  var p=pos($('imgs'),e);
+  IM.forEach(function(b){if(inBox(p,b.x,b.y,b.s)){paintOn=false;setQ(Math.floor((p.x-b.x)/b.s*N),Math.floor((p.y-b.y)/b.s*N));dirty=true;}});
+});
+window.addEventListener('resize',function(){dirty=true;});
+
+/* ---------- loop ---------- */
+var last=0;
+function frame(ts){
+  var dt=Math.min(0.05,Math.max(0,(ts-last)/1000));last=ts;
+  if(flowOn){flowT+=dt;}
+  if(sweepOn){sweepV=Math.min(10,sweepV+dt*2.2);m=Math.round(sweepV*2)/2;if(sweepV>=10)sweepOn=false;dirty=true;}
+  if(trPlay){trAcc+=dt*trSpeed;while(trAcc>=1&&trPlay){trAcc-=1;trainStep();}if(tr.step>=TMAX)trPlay=false;dirty=true;}
+  if(paintOn){
+    paintAcc+=dt*paintSpeed;
+    while(paintAcc>=1&&paintN<225){paintAcc-=1;q={x:paintN%N,y:Math.floor(paintN/N)};paintN++;}
+    if(paintN>=225){paintOn=false;paintAcc=0;q={x:TAIL.x,y:TAIL.y};}
+    dirty=true;
+  }
+  var t=target(),far=0,i;
+  for(i=0;i<K;i++)far=Math.max(far,Math.abs(t[i]-disp[i]));
+  if(far>0){
+    var a=far<0.0005?1:1-Math.exp(-dt*(paintOn?30:9));
+    for(i=0;i<K;i++)disp[i]+=(t[i]-disp[i])*a;
+    dirty=true;
+  }
+  if(dirty){
+    dirty=false;sync();drawScene();drawStrip();numbers();
+    if(stage===3)table();
+    if(stage===4)drawTraining();
+    if(stage===5)drawImgs();
+  }else if(flowOn)drawScene();
+  requestAnimationFrame(frame);
+}
+go(0);
+requestAnimationFrame(frame);
 })();
 </script>
-
 <script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
 addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
 </html>

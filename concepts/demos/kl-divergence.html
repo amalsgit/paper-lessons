@@ -1,280 +1,470 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Kullback-Leibler (KL) Divergence Demo</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KL divergence, drawn as areas</title>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    background: #ffffff;
-    color: #141414;
-    font-family: system-ui, -apple-system, sans-serif;
-    font-size: 15px;
-    line-height: 1.4;
-    padding: 14px;
-    display: flex;
-    justify-content: center;
-  }
-  .app {
-    width: 100%;
-    max-width: 740px;
-  }
-  header { margin-bottom: 12px; }
-  h1 { font-size: 18px; font-weight: 700; margin-bottom: 4px; }
-  .subtitle { font-size: 14px; color: #444; }
-  
-  .controls {
-    background: #f8f9fb;
-    border: 1px solid #e2e4e8;
-    border-radius: 8px;
-    padding: 12px;
-    margin-bottom: 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-  .ctrl-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    font-size: 14px;
-  }
-  .slider-box {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    width: 100%;
-  }
-  input[type="range"] {
-    flex: 1;
-    height: 6px;
-    accent-color: #2f5bd3;
-    cursor: pointer;
-  }
-  .dir-btns {
-    display: flex;
-    gap: 6px;
-  }
-  button {
-    background: #ffffff;
-    border: 1px solid #ccc;
-    border-radius: 6px;
-    padding: 6px 10px;
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: inherit;
-  }
-  button.active {
-    background: #2f5bd3;
-    color: #ffffff;
-    border-color: #2f5bd3;
-  }
-  .chart-wrapper {
-    width: 100%;
-    margin-bottom: 10px;
-  }
-  svg {
-    display: block;
-    width: 100%;
-  }
-  .readout {
-    background: #fdfae5;
-    border-left: 4px solid #ffe600;
-    padding: 10px 12px;
-    border-radius: 0 6px 6px 0;
-    font-size: 14px;
-    color: #141414;
-    min-height: 40px;
-  }
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#ffffff;color:#141414;font:16px/1.5 system-ui,sans-serif}
+main{max-width:1080px;margin:0 auto;padding:18px 16px 24px}
+h1{font-size:24px;line-height:1.25;margin:0 0 4px}
+p{margin:0}
+.try{color:#4a4a4a;margin-bottom:14px}
+.row{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
+button{font:600 15px system-ui,sans-serif;color:#141414;background:#fff;border:1.5px solid #c9c9c9;border-radius:10px;padding:8px 14px;min-height:40px;cursor:pointer}
+button:hover{border-color:#141414}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+button.main{background:#ffe600;border-color:#141414}
+button:disabled{opacity:.4;cursor:default}
+.dots{display:flex;gap:4px}
+.dots button{padding:0;width:32px;min-height:32px;border-radius:50%;font-size:14px}
+.dots button.on{background:#ffe600;border-color:#141414}
+#stageNo{font-weight:600;font-size:15px}
+.cap{margin:12px 0;padding:12px 16px;border-left:5px solid #ffe600;background:#fafafa;border-radius:0 12px 12px 0}
+.cap b{display:block;font-size:17px}
+#wrap{width:100%}
+canvas{display:block;width:100%}
+.live{margin:10px 0 12px;padding:10px 14px;background:#fffbd1;border-radius:12px;font-size:16px}
+.ctl{margin-bottom:12px;padding:12px 14px;border:1px solid #e3e3e3;border-radius:14px}
+.ctl .row+.row{margin-top:10px}
+label{display:flex;align-items:center;gap:10px;font-size:15px;flex:1 1 270px;min-width:0}
+label span{flex:0 0 auto}
+label input{flex:1 1 60px;min-width:60px;height:28px;accent-color:#2f5bd3}
+label output{flex:0 0 38px;font-variant-numeric:tabular-nums;font-weight:600}
+table{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric:tabular-nums}
+th,td{padding:7px 6px;text-align:right;border-bottom:1px solid #e6e6e6}
+th{font-weight:600;font-size:14px}
+th:first-child,td:first-child{text-align:left}
+.hi{background:#ffe600}
+#feedback{margin-top:8px}
 </style>
 </head>
 <body>
-<div class="app">
-  <header>
-    <h1>Kullback-Leibler (KL) Divergence</h1>
-    <p class="subtitle">Drag the slider to adjust the Student distribution and watch each step compute information loss.</p>
-  </header>
-
-  <div class="controls">
-    <div class="ctrl-row">
-      <span>Student $Q$ ('Cat' probability): <strong id="q-val">0.30</strong></span>
-      <div class="dir-btns">
-        <button id="btn-fwd" class="active">Forward: KL(P || Q)</button>
-        <button id="btn-rev">Reverse: KL(Q || P)</button>
-      </div>
-    </div>
-    <div class="slider-box">
-      <span style="font-size:13px; color:#666;">0.05</span>
-      <input id="q-slider" type="range" min="0.05" max="0.95" step="0.05" value="0.30">
-      <span style="font-size:13px; color:#666;">0.95</span>
-    </div>
-  </div>
-
-  <div class="chart-wrapper" id="svg-container">
-    <svg id="viz"></svg>
-  </div>
-
-  <div class="readout" id="live-readout"></div>
+<main>
+<h1>KL divergence: the cost of believing the wrong probabilities</h1>
+<p class="try">Try first: drag the blue bars up and down, then press Next to see how the mismatch becomes one score.</p>
+<div class="row">
+  <button id="back">Back</button>
+  <span id="stageNo"></span>
+  <button id="next" class="main">Next</button>
+  <div class="dots" id="dots"></div>
 </div>
+<div class="cap"><b id="capT"></b><span id="capB"></span></div>
+<div id="wrap"><canvas id="cv" role="img" aria-label="Diagram of KL divergence. The text below it states the current numbers."></canvas></div>
+<p class="live" id="live"></p>
 
+<section class="ctl" id="ctlA">
+  <div class="row">
+    <label><span>Teacher P(cat)</span><input id="sp" type="range" min="0.02" max="0.98" step="0.01" value="0.8"><output id="op"></output></label>
+    <label><span>Student Q(cat)</span><input id="sq" type="range" min="0.02" max="0.98" step="0.01" value="0.5"><output id="oq"></output></label>
+  </div>
+  <div class="row">
+    <button id="exLesson">Lesson example</button>
+    <button id="exMatch">Make Q match P</button>
+    <button id="exOver">Overconfident Q</button>
+  </div>
+</section>
+<table id="tab"></table>
+
+<section class="ctl" id="predict" hidden>
+  <p><b>Predict:</b> both students start at outcome 6 and can only make one bump. Where will the <b>reverse</b> KL student settle?</p>
+  <div class="row" style="margin-top:8px">
+    <button data-g="0">Spread over both peaks</button>
+    <button data-g="1">On the main peak only</button>
+    <button data-g="2">In the dip between them</button>
+  </div>
+  <p id="feedback"></p>
+</section>
+<section class="ctl" id="ctlB" hidden>
+  <div class="row">
+    <button id="play" class="main">Play</button>
+    <button id="step">One step</button>
+    <button id="reset">Reset all</button>
+  </div>
+  <div class="row">
+    <label><span>Student start</span><input id="ss" type="range" min="1" max="13" step="0.5" value="6"><output id="os"></output></label>
+    <label><span>Steps per second</span><input id="sv" type="range" min="4" max="40" step="1" value="18"><output id="ov"></output></label>
+  </div>
+</section>
+</main>
 <script>
-(function() {
-  const qSlider = document.getElementById('q-slider');
-  const qValSpan = document.getElementById('q-val');
-  const btnFwd = document.getElementById('btn-fwd');
-  const btnRev = document.getElementById('btn-rev');
-  const container = document.getElementById('svg-container');
-  const svg = document.getElementById('viz');
-  const readout = document.getElementById('live-readout');
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id);};
+var cv=$('cv'),ctx=cv.getContext('2d'),wrap=$('wrap');
+var INK='#141414',PCOL='#8b8f98',BLUE='#2f5bd3',RED='#e4572e',YEL='#ffe600',MUTE='#555555',LINE='#e0e0e0';
+var F='system-ui, sans-serif',NAMES=['cat','dog'];
+var reduce=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+function lerp(a,b,t){return a+(b-a)*t;}
+function fmt(v,d){var s=v.toFixed(d===undefined?3:d);if(Number(s)===0)s=s.replace('-','');return s.replace('-','\u2212');}
+function par(v){var s=fmt(v);return v<0&&s.charAt(0)==='\u2212'?'('+s+')':s;}
 
-  // Teacher fixed distribution: Cat = 0.75, Dog = 0.25
-  const P = [0.75, 0.25];
-  let isForward = true;
+/* ---------- state ---------- */
+var stage=1,W=0,H=0,pCat=0.8,qCat=0.5;
+var N=13,P=[],st=[],hist=[[],[]],stepNo=0,MAXSTEP=100,playing=false,acc=0,pending=-1;
+var an={tw:0,ts:0,aF:0,aR:0,a6:0,yp:1.2,yn:1.2},rects=null;
+var zones=[],bars=[],fits=[],ptr=null,drag=null;
 
-  btnFwd.addEventListener('click', () => {
-    isForward = true;
-    btnFwd.classList.add('active');
-    btnRev.classList.remove('active');
-    render();
-  });
+/* ---------- the maths ---------- */
+function two(a,b){
+  var A=[a,1-a],B=[b,1-b];
+  var h=A.map(function(v,i){return Math.log(v/B[i]);});
+  var c=h.map(function(v,i){return v*A[i];});
+  return {w:A,h:h,c:c,kl:c[0]+c[1]};
+}
+function defaultTeacher(){
+  var g=[],g2=[],i,s1=0,s2=0;
+  for(i=1;i<=N;i++){var a=Math.exp(-(i-4)*(i-4)/0.98),b=Math.exp(-(i-10)*(i-10)/0.98);g.push(a);g2.push(b);s1+=a;s2+=b;}
+  return g.map(function(v,k){return 0.99*(0.65*v/s1+0.35*g2[k]/s2)+0.01/N;});
+}
+function logQ(s){
+  var l=[],m=-Infinity,i,z=0;
+  for(i=1;i<=N;i++){var v=-(i-s.m)*(i-s.m)/(2*s.s*s.s);l.push(v);m=Math.max(m,v);}
+  l.forEach(function(v){z+=Math.exp(v-m);});
+  var lz=m+Math.log(z);
+  return l.map(function(v){return v-lz;});
+}
+function terms(s,dir){
+  var l=logQ(s),q=l.map(Math.exp);
+  var t=l.map(function(v,i){return dir===0?P[i]*(Math.log(P[i])-v):q[i]*(v-Math.log(P[i]));});
+  return {q:q,t:t,kl:t.reduce(function(a,b){return a+b;},0)};
+}
+function learn(s,dir){
+  function loss(m,ls){return terms({m:m,s:Math.exp(ls)},dir).kl;}
+  var e=1e-4,ls=Math.log(s.s);
+  var gm=(loss(s.m+e,ls)-loss(s.m-e,ls))/(2*e),gs=(loss(s.m,ls+e)-loss(s.m,ls-e))/(2*e);
+  s.m=clamp(s.m-clamp(0.15*s.s*s.s*gm,-0.4,0.4),1,N);
+  s.s=clamp(Math.exp(ls-clamp(0.05*gs,-0.1,0.1)),0.7,5);
+}
+function restartHist(){stepNo=0;acc=0;hist=[[terms(st[0],0).kl],[terms(st[1],1).kl]];}
+function resetStudents(){var m=Number($('ss').value);st=[{m:m,s:1.5},{m:m,s:1.5}];restartHist();}
+function doStep(){
+  if(stepNo>=MAXSTEP)return;
+  for(var d=0;d<2;d++){learn(st[d],d);hist[d].push(terms(st[d],d).kl);}
+  stepNo++;
+  if(stepNo>=MAXSTEP){playing=false;reveal();}
+}
+function stats(s){
+  var q=terms(s,0).q,waste=0,miss=0;
+  q.forEach(function(v,i){if(P[i]<0.02)waste+=v;if(v<0.02)miss+=P[i];});
+  return {waste:Math.round(waste*100),miss:Math.round(miss*100)};
+}
+P=defaultTeacher();
 
-  btnRev.addEventListener('click', () => {
-    isForward = false;
-    btnRev.classList.add('active');
-    btnFwd.classList.remove('active');
-    render();
-  });
-
-  qSlider.addEventListener('input', () => {
-    qValSpan.textContent = parseFloat(qSlider.value).toFixed(2);
-    render();
-  });
-
-  function render() {
-    const qCat = parseFloat(qSlider.value);
-    const qDog = parseFloat((1.0 - qCat).toFixed(2));
-    const Q = [qCat, qDog];
-
-    // Reference (Ref) vs Approximating (App)
-    const ref = isForward ? P : Q;
-    const app = isForward ? Q : P;
-    const refName = isForward ? 'P (Teacher)' : 'Q (Student)';
-    const appName = isForward ? 'Q (Student)' : 'P (Teacher)';
-    const formulaPrefix = isForward ? 'D_KL(P || Q)' : 'D_KL(Q || P)';
-
-    // Step calculations for Cat (0) and Dog (1)
-    const ratio0 = ref[0] / app[0];
-    const logRatio0 = Math.log(ratio0);
-    const weighted0 = ref[0] * logRatio0;
-
-    const ratio1 = ref[1] / app[1];
-    const logRatio1 = Math.log(ratio1);
-    const weighted1 = ref[1] * logRatio1;
-
-    const totalKL = Math.max(0, weighted0 + weighted1);
-
-    // Compute alternate KL to demonstrate asymmetry
-    const altWeighted0 = app[0] * Math.log(app[0] / ref[0]);
-    const altWeighted1 = app[1] * Math.log(app[1] / ref[1]);
-    const altTotal = Math.max(0, altWeighted0 + altWeighted1);
-
-    const w = container.clientWidth || 600;
-    const isStacked = w < 540;
-    const cardW = isStacked ? (w - 4) : Math.floor((w - 12) / 2);
-    const cardH = 175;
-    const totalH = isStacked ? (cardH * 2 + 100) : (cardH + 105);
-
-    svg.setAttribute('viewBox', `0 0 ${w} ${totalH}`);
-    svg.style.height = `${totalH}px`;
-
-    const outcomes = [
-      { name: 'Cat', refP: ref[0], appP: app[0], ratio: ratio0, logR: logRatio0, weight: weighted0 },
-      { name: 'Dog', refP: ref[1], appP: app[1], ratio: ratio1, logR: logRatio1, weight: weighted1 }
-    ];
-
-    let html = `<defs>
-      <filter id="shadow" x="-5%" y="-5%" width="110%" height="110%">
-        <feDropShadow dx="0" dy="1" stdDeviation="1.5" flood-color="#000" flood-opacity="0.08"/>
-      </filter>
-    </defs>`;
-
-    outcomes.forEach((o, i) => {
-      const cx = isStacked ? 2 : (i * (cardW + 8) + 2);
-      const cy = isStacked ? (i * (cardH + 8)) : 0;
-      const refBarH = Math.round(o.refP * 65);
-      const appBarH = Math.round(o.appP * 65);
-      const refBarY = 100 - refBarH;
-      const appBarY = 100 - appBarH;
-
-      html += `
-        <g transform="translate(${cx}, ${cy})">
-          <rect width="${cardW}" height="${cardH}" rx="8" fill="#ffffff" stroke="#e2e4e8" filter="url(#shadow)"/>
-          <text x="14" y="24" font-size="15" font-weight="700" fill="#141414">Outcome: "${o.name}"</text>
-          
-          <!-- Bar 1: Ref -->
-          <rect x="20" y="${refBarY}" width="38" height="${refBarH}" fill="#ffe600" stroke="#141414" stroke-width="1.2" rx="2"/>
-          <text x="39" y="${refBarY - 6}" font-size="13" font-weight="700" text-anchor="middle" fill="#141414">${o.refP.toFixed(2)}</text>
-          <text x="39" y="116" font-size="13" font-weight="600" text-anchor="middle" fill="#555">Ref</text>
-
-          <!-- Bar 2: App -->
-          <rect x="68" y="${appBarY}" width="38" height="${appBarH}" fill="#2f5bd3" stroke="#141414" stroke-width="1.2" rx="2"/>
-          <text x="87" y="${appBarY - 6}" font-size="13" font-weight="700" text-anchor="middle" fill="#2f5bd3">${o.appP.toFixed(2)}</text>
-          <text x="87" y="116" font-size="13" font-weight="600" text-anchor="middle" fill="#555">Approx</text>
-
-          <!-- Step breakdown text -->
-          <text x="124" y="55" font-size="13" fill="#333">1. Ratio: <tspan font-weight="600">${o.ratio.toFixed(2)}</tspan></text>
-          <text x="124" y="78" font-size="13" fill="#333">2. ln(Ratio): <tspan font-weight="600">${o.logR.toFixed(2)}</tspan></text>
-          <text x="124" y="101" font-size="13" fill="#333">3. Weight by Ref:</text>
-          <text x="124" y="122" font-size="14" font-weight="700" fill="${o.weight >= 0 ? '#141414' : '#c32727'}">
-            ${o.refP.toFixed(2)} × ${o.logR.toFixed(2)} = ${o.weight.toFixed(3)}
-          </text>
-
-          <!-- Footnote divider -->
-          <line x1="14" y1="138" x2="${cardW - 14}" y2="138" stroke="#f0f0f0"/>
-          <text x="14" y="158" font-size="13" fill="#666">Penalty contribution: <tspan font-weight="700" fill="#141414">${o.weight.toFixed(3)}</tspan></text>
-        </g>
-      `;
-    });
-
-    // Total KL Panel
-    const sumY = isStacked ? (cardH * 2 + 16) : (cardH + 12);
-    const sumW = w - 4;
-    const sumH = 80;
-
-    html += `
-      <g transform="translate(2, ${sumY})">
-        <rect width="${sumW}" height="${sumH}" rx="8" fill="#f4f6fc" stroke="#2f5bd3" stroke-width="1.5"/>
-        <text x="16" y="28" font-size="15" font-weight="700" fill="#141414">
-          Sum: ${formulaPrefix} = ${weighted0.toFixed(3)} + ${weighted1.toFixed(3)} = <tspan fill="#2f5bd3">${totalKL.toFixed(3)} nats</tspan>
-        </text>
-        <text x="16" y="52" font-size="13" fill="#444">
-          Opposite Direction (${isForward ? 'Reverse' : 'Forward'}): <tspan font-weight="700">${altTotal.toFixed(3)} nats</tspan> — ${Math.abs(totalKL - altTotal) < 0.01 ? 'Equal only when identical.' : 'Different! KL is asymmetric.'}
-        </text>
-      </g>
-    `;
-
-    svg.innerHTML = html;
-
-    // Live Readout sentence
-    if (Math.abs(qCat - P[0]) < 0.02) {
-      readout.textContent = `Perfect match: Student Q matches Teacher P, producing zero information loss (${totalKL.toFixed(3)} nats).`;
-    } else if (isForward) {
-      if (qCat < P[0]) {
-        readout.textContent = `Forward KL heavily penalizes Student Q for underestimating 'Cat' (${qCat.toFixed(2)} vs ${P[0]}), because Reference P assigns high weight (${P[0]}) to that error.`;
-      } else {
-        readout.textContent = `Student overestimates 'Cat' (${qCat.toFixed(2)} vs ${P[0]}), underestimating 'Dog', causing an overall information divergence of ${totalKL.toFixed(3)} nats.`;
-      }
-    } else {
-      readout.textContent = `In Reverse KL, the Student Q acts as reference; errors are weighted by Q itself, leading to ${totalKL.toFixed(3)} nats divergence instead of ${altTotal.toFixed(3)}.`;
-    }
+/* ---------- layout ---------- */
+function layout(){
+  var A,Fr,R,h,g=16;
+  if(stage===5){
+    if(W>=820){var a=W*0.28,b=(W-a-2*g)/2;h=330;A=[0,0,a,h];Fr=[a+g,0,b,h];R=[a+b+2*g,0,b,h];}
+    else if(W>=600){var c=(W-g)/2;A=[0,0,W,220];Fr=[0,236,c,300];R=[c+g,236,c,300];h=536;}
+    else{A=[0,0,W,230];Fr=[0,246,W,290];R=[0,552,W,290];h=842;}
+  }else{
+    if(W>=600){var l=W*0.4;h=330;A=stage===1?[0,0,W,h]:[0,0,l,h];Fr=[l+g,0,W-l-g,h];}
+    else{A=stage===1?[0,0,W,300]:[0,0,W,240];Fr=[0,256,W,300];h=stage===1?300:556;}
+    R=Fr.slice();
   }
+  if(stage===6)h=W>=600?556:916;
+  return {A:A,F:Fr,R:R,h:h};
+}
+function resize(){
+  var w=Math.floor(wrap.clientWidth);if(w<50)return;
+  var L=layout0(w),d=window.devicePixelRatio||1;
+  if(cv.width!==Math.round(w*d)||cv.height!==Math.round(L.h*d)){
+    cv.width=Math.round(w*d);cv.height=Math.round(L.h*d);cv.style.height=L.h+'px';
+  }
+  H=L.h;
+}
+function layout0(w){var changed=w!==W;W=w;var L=layout();if(changed||!rects)rects={A:L.A,F:L.F,R:L.R};return L;}
 
-  window.addEventListener('resize', render);
-  render();
+/* ---------- drawing helpers ---------- */
+function txt(s,x,y,o){
+  o=o||{};ctx.font=(o.b?'600 ':'')+(o.z||14)+'px '+F;ctx.fillStyle=o.c||INK;ctx.textAlign=o.a||'left';ctx.textBaseline='alphabetic';ctx.fillText(s,x,y);
+}
+function rr(x,y,w,h,r){
+  r=Math.max(0,Math.min(r,w/2,h/2));ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();
+}
+function box(r,title){
+  rr(r[0]+.5,r[1]+.5,r[2]-1,r[3]-1,14);ctx.fillStyle='#fcfcfc';ctx.fill();ctx.strokeStyle='#dddddd';ctx.lineWidth=1;ctx.stroke();
+  txt(title,r[0]+14,r[1]+25,{b:1,z:15});
+}
+function line(x1,y1,x2,y2,c,w){ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.strokeStyle=c;ctx.lineWidth=w||1;ctx.stroke();}
+function chip(s,xr,y){
+  ctx.font='600 15px '+F;var w=ctx.measureText(s).width+16;
+  rr(xr-w,y,w,25,8);ctx.fillStyle=YEL;ctx.fill();txt(s,xr-8,y+18,{b:1,z:15,a:'right'});
+}
+function key(x,y,c,s){ctx.fillStyle=c;ctx.fillRect(x,y-10,11,11);txt(s,x+16,y,{z:13});return x+28+ctx.measureText(s).width;}
+
+/* ---------- panel: the two distributions ---------- */
+function drawA(r){
+  box(r,'Chance of each next word');
+  var kx=key(r[0]+14,r[1]+46,PCOL,'P teacher');key(kx,r[1]+46,BLUE,'Q student');
+  var x0=r[0]+44,x1=r[0]+r[2]-12,y0=r[1]+74,y1=r[1]+r[3]-32;
+  [0,.5,1].forEach(function(v){var y=lerp(y1,y0,v);line(x0,y,x1,y,LINE);txt(v.toFixed(1),x0-7,y+5,{z:13,a:'right',c:MUTE});});
+  var gw=(x1-x0)/2,bw=Math.min(64,gw*.34);bars=[];
+  for(var i=0;i<2;i++){
+    var cx=x0+gw*(i+.5);
+    for(var k=0;k<2;k++){
+      var cat=k?qCat:pCat,v=i?1-cat:cat,x=k?cx+3:cx-3-bw,y=lerp(y1,y0,v);
+      ctx.fillStyle=k?BLUE:PCOL;ctx.fillRect(x,y,bw,y1-y);
+      ctx.fillStyle=YEL;ctx.fillRect(x,y-2,bw,5);ctx.strokeStyle=INK;ctx.lineWidth=1;ctx.strokeRect(x+.5,y-2,bw-1,5);
+      txt(fmt(v,2),x+bw/2,y-7,{b:1,z:14,a:'center'});
+      bars.push({x0:x-3,x1:x+bw+3,y0:y0-20,y1:y1+8,py0:y0,py1:y1,k:k,i:i});
+      if(stage<6)zones.push({x:x,y:y0,w:bw,h:y1-y0,s:(k?'Q':'P')+'('+NAMES[i]+') = '+fmt(v,2)+', drag to change'});
+    }
+    txt(NAMES[i],cx,y1+21,{b:1,z:15,a:'center'});
+  }
+}
+
+/* ---------- panel: contributions as signed areas ---------- */
+function drawArea(r,d,fwd,live){
+  var a=fwd?'P':'Q',b=fwd?'Q':'P';
+  box(r,stage===5?(fwd?'Forward: KL(P\u2016Q)':'Reverse: KL(Q\u2016P)'):(stage===2?'Log ratio per word':'Log ratios with weights'));
+  if(an.ts>.5)chip('= '+fmt(d.kl),r[0]+r[2]-12,r[1]+8);
+  txt('height = ln('+a+'/'+b+')'+(an.tw>.5?', width = '+a:''),r[0]+14,r[1]+46,{z:13,c:MUTE});
+  var x0=r[0]+48,x1=r[0]+r[2]-14,y0=r[1]+62,y1=r[1]+r[3]-36,pw=x1-x0;
+  function Y(v){return lerp(y1,y0,(v+an.yn)/(an.yp+an.yn));}
+  var span=an.yp+an.yn,stp=span/0.5<=6?.5:span<=6?1:2;
+  for(var v=-Math.floor(an.yn/stp)*stp;v<=an.yp+1e-9;v+=stp){line(x0,Y(v),x1,Y(v),LINE);txt(fmt(v,1),x0-7,Y(v)+5,{z:13,a:'right',c:MUTE});}
+  var cum=0,labs=[];
+  for(var i=0;i<2;i++){
+    var sx=.25+.5*i-.08,xa=lerp(sx,cum,an.tw),wa=lerp(.16,d.w[i],an.tw);cum+=d.w[i];
+    var X=x0+xa*pw,WW=wa*pw,yh=Y(d.h[i]),yz=Y(0),top=Math.min(yh,yz),ht=Math.abs(yh-yz),pos=d.h[i]>0||(d.h[i]===0&&i===0);
+    ctx.fillStyle=pos?'rgba(228,87,46,.45)':'rgba(120,126,138,.35)';ctx.fillRect(X,top,WW,ht);
+    ctx.strokeStyle=pos?RED:'#6d727c';ctx.lineWidth=1.5;ctx.strokeRect(X,top,WW,ht);
+    labs.push({s:NAMES[i]+': '+(an.tw>.5?fmt(d.w[i],2)+' \u00d7 '+par(d.h[i])+' = '+fmt(d.c[i]):fmt(d.h[i])),x:X+WW/2,y:pos?top-7:top+ht+17});
+    if(live)zones.push({x:X,y:top-4,w:WW,h:ht+8,s:NAMES[i]+': ln('+fmt(d.w[i],2)+'/'+fmt(d.w[i]/Math.exp(d.h[i]),2)+') = '+fmt(d.h[i])});
+  }
+  if(an.ts>.01){
+    var yk=Y(d.kl*an.ts);ctx.globalAlpha*=.85;ctx.fillStyle=YEL;ctx.fillRect(x0,yk,pw,Y(0)-yk);ctx.globalAlpha/=.85;
+    line(x0,yk,x1,yk,INK,2);
+  }
+  line(x0,Y(0),x1,Y(0),INK,1.5);
+  labs.forEach(function(l){
+    ctx.font='600 14px '+F;var w=ctx.measureText(l.s).width,x=clamp(l.x-w/2,x0+2,Math.max(x0+2,x1-w-2));
+    ctx.fillStyle='rgba(255,255,255,.85)';ctx.fillRect(x-3,l.y-13,w+6,17);txt(l.s,x,l.y,{b:1});
+  });
+  txt(stage===2?'Above 0: Q too low. Below 0: Q too high.':an.ts>.5?'Yellow: '+fmt(d.kl)+' high \u00d7 1 wide = KL':'Full width = total probability 1',r[0]+14,r[1]+r[3]-12,{z:13,c:MUTE});
+}
+
+/* ---------- final stage: two students chase one teacher ---------- */
+function drawFit(r,dir){
+  var T=terms(st[dir],dir);
+  box(r,dir?'Reverse: KL(Q\u2016P)':'Forward: KL(P\u2016Q)');chip('= '+fmt(T.kl),r[0]+r[2]-12,r[1]+8);
+  var kx=key(r[0]+14,r[1]+48,PCOL,'P teacher');key(kx,r[1]+48,BLUE,'Q student');
+  var x0=r[0]+42,x1=r[0]+r[2]-12,y0=r[1]+64,y1=r[1]+182,bw=(x1-x0)/N,i;
+  [0,.3,.6].forEach(function(v){var y=lerp(y1,y0,v/.6);line(x0,y,x1,y,LINE);txt(v.toFixed(1),x0-6,y+5,{z:13,a:'right',c:MUTE});});
+  var c0=r[1]+240,c1=r[1]+334,mx=.3,mn=.1;
+  T.t.forEach(function(v){mx=Math.max(mx,v*1.1);mn=Math.max(mn,-v*1.1);});
+  function Y(v){return lerp(c1,c0,(v+mn)/(mx+mn));}
+  txt('Terms '+(dir?'Q \u00d7 ln(Q/P)':'P \u00d7 ln(P/Q)')+', which add up to the score',r[0]+14,r[1]+224,{z:13,c:MUTE});
+  for(i=0;i<N;i++){
+    var x=x0+i*bw,yp=lerp(y1,y0,P[i]/.6),yq=lerp(y1,y0,Math.min(1,T.q[i]/.6));
+    ctx.fillStyle='#c4c7cd';ctx.fillRect(x+1,yp,bw-2,y1-yp);ctx.fillStyle=PCOL;ctx.fillRect(x+1,yp-1,bw-2,3);
+    ctx.fillStyle=BLUE;ctx.globalAlpha*=.8;ctx.fillRect(x+bw*.28,yq,bw*.44,y1-yq);ctx.globalAlpha/=.8;
+    if(i%2===0)txt(String(i+1),x+bw/2,y1+17,{z:13,a:'center',c:MUTE});
+    var a=Y(0),b=Y(T.t[i]);ctx.fillStyle=T.t[i]>=0?RED:'#9a9faa';ctx.fillRect(x+2,Math.min(a,b),bw-4,Math.max(1,Math.abs(a-b)));
+    zones.push({x:x,y:y0,w:bw,h:c1-y0,s:'#'+(i+1)+': P '+fmt(P[i])+', Q '+fmt(T.q[i])+', term '+fmt(T.t[i])});
+  }
+  line(x0,Y(0),x1,Y(0),INK,1.2);txt('0',x0-6,Y(0)+5,{z:13,a:'right',c:MUTE});
+  if(Y(0)-c0>18)txt(fmt(mx,1),x0-6,c0+5,{z:13,a:'right',c:MUTE});
+  fits.push({x0:x0,x1:x1,y0:y0-6,y1:y1+4,py0:y0,py1:y1,bw:bw});
+}
+function drawLoss(r){
+  box(r,'Score after each training step');
+  var kx=key(r[0]+14,r[1]+46,BLUE,'forward');key(kx,r[1]+46,YEL,'reverse');
+  var x0=r[0]+42,x1=r[0]+r[2]-16,y0=r[1]+62,y1=r[1]+r[3]-32,mx=.5;
+  hist.forEach(function(h){h.forEach(function(v){mx=Math.max(mx,v);});});
+  [0,1].forEach(function(f){var y=lerp(y1,y0,f);line(x0,y,x1,y,LINE);txt(fmt(mx*f,1),x0-6,y+5,{z:13,a:'right',c:MUTE});});
+  function path(h){ctx.beginPath();h.forEach(function(v,i){var x=lerp(x0,x1,i/MAXSTEP),y=lerp(y1,y0,v/mx);if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);});ctx.lineJoin='round';}
+  path(hist[0]);ctx.strokeStyle=BLUE;ctx.lineWidth=3;ctx.stroke();
+  path(hist[1]);ctx.strokeStyle=INK;ctx.lineWidth=5;ctx.stroke();ctx.strokeStyle=YEL;ctx.lineWidth=3;ctx.stroke();
+  [0,1].forEach(function(d){
+    var h=hist[d],x=lerp(x0,x1,(h.length-1)/MAXSTEP),y=lerp(y1,y0,h[h.length-1]/mx);
+    ctx.beginPath();ctx.arc(x,y,5,0,7);ctx.fillStyle=d?YEL:BLUE;ctx.fill();ctx.strokeStyle=INK;ctx.lineWidth=1;ctx.stroke();
+  });
+  txt('step 0',x0,y1+20,{z:13,c:MUTE});txt('step '+MAXSTEP,x1,y1+20,{z:13,a:'right',c:MUTE});
+}
+function drawTip(){
+  if(!ptr)return;var z=null;
+  zones.forEach(function(q){if(ptr.x>=q.x&&ptr.x<=q.x+q.w&&ptr.y>=q.y&&ptr.y<=q.y+q.h)z=q;});
+  if(!z)return;
+  ctx.font='13px '+F;var w=ctx.measureText(z.s).width+18,x=clamp(ptr.x-w/2,2,Math.max(2,W-w-2)),y=ptr.y-44<2?ptr.y+18:ptr.y-44;
+  rr(x,y,w,27,8);ctx.fillStyle=INK;ctx.fill();txt(z.s,x+9,y+18,{z:13,c:'#ffffff'});
+}
+function draw(){
+  var d=window.devicePixelRatio||1;ctx.setTransform(d,0,0,d,0,0);ctx.globalAlpha=1;ctx.clearRect(0,0,W,H);
+  zones=[];fits=[];
+  if(an.a6<.99&&stage<6){
+    ctx.globalAlpha=1-an.a6;drawA(rects.A);
+    if(an.aR>.01){ctx.globalAlpha=an.aR*(1-an.a6);drawArea(rects.R,two(qCat,pCat),false,stage===5);}
+    if(an.aF>.01){ctx.globalAlpha=an.aF*(1-an.a6);drawArea(rects.F,two(pCat,qCat),true,stage>1);}
+  }
+  if(stage===6){
+    ctx.globalAlpha=Math.max(.02,an.a6);var g=16;
+    if(W>=600){var w=(W-g)/2;drawFit([0,0,w,350],0);drawFit([w+g,0,w,350],1);drawLoss([0,366,W,190]);}
+    else{drawFit([0,0,W,350],0);drawFit([0,366,W,350],1);drawLoss([0,732,W,184]);}
+  }
+  ctx.globalAlpha=1;drawTip();
+}
+
+/* ---------- animation loop ---------- */
+var raf=0,last=0;
+function kick(){if(!raf){last=0;raf=requestAnimationFrame(tick);}}
+function tick(t){
+  raf=0;var dt=last?Math.min(.05,(t-last)/1000):.016;last=t;
+  if(!W){return;}
+  var k=reduce?1:1-Math.exp(-dt*7),L=layout(),moving=false;
+  function go(cur,tar,eps){var n=lerp(cur,tar,k);if(Math.abs(n-tar)<eps)return tar;moving=true;return n;}
+  var f=two(pCat,qCat),rv=two(qCat,pCat),up=.95,dn=.95;
+  f.h.concat(stage===5?rv.h:[]).forEach(function(v){up=Math.max(up,v);dn=Math.max(dn,-v);});
+  var T={tw:stage>=3?1:0,ts:stage>=4?1:0,aF:stage>=2?1:0,aR:stage===5?1:0,a6:stage===6?1:0,yp:up*1.28,yn:dn*1.28};
+  Object.keys(T).forEach(function(n){an[n]=go(an[n],T[n],.002);});
+  ['A','F','R'].forEach(function(n){rects[n]=rects[n].map(function(v,i){return go(v,L[n][i],.3);});});
+  if(playing){
+    acc+=dt*Number($('sv').value);
+    while(acc>=1&&playing){acc-=1;doStep();}
+    info();
+  }
+  draw();
+  if(moving||playing)raf=requestAnimationFrame(tick);
+}
+
+/* ---------- words and numbers ---------- */
+var CAP=[
+ ['Two opinions about the next word','The teacher P is our reference: it says how often each word really comes up. The student Q is an approximation of it. We want one number for how costly it is to trust Q when P is the truth.'],
+ ['Take the log ratio for each word','Rare events are surprising, so a low probability means high surprise. ln(P/Q) says how much more surprised a believer in Q is than the teacher when that word appears. It is negative when Q gave the word more than it deserved.'],
+ ['Weight each ratio by P','Words that come up often should count more. So each bar is stretched to a width of P, and its area becomes P \u00d7 ln(P/Q). A big ratio on a rare word may matter less than a modest one on a common word.'],
+ ['Add the areas to get the score','Areas above zero add and areas below zero subtract. The widths total 1, so the sum is also the average height: the yellow strip. It is never negative, and it is zero only when Q equals P.'],
+ ['Swap the roles and the score changes','Reverse KL uses Q for the widths and flips each ratio to ln(Q/P). Different weights on different heights usually give a different total. That is why KL is called asymmetric, and is not a true distance.'],
+ ['Why the direction matters in training','Now there are 13 outcomes, the teacher has two peaks, and each student can only make one bump. Both students adjust their centre and spread to lower their own score, one with forward KL and one with reverse. Drag the grey bars to reshape the teacher.']
+];
+function table(){
+  var t=$('tab'),f=two(pCat,qCat),r=two(qCat,pCat),h='';
+  t.hidden=stage===6;if(stage===6)return;
+  if(stage===5){
+    h='<tr><th>Direction</th><th>cat term</th><th>dog term</th><th class="hi">Sum</th></tr>';
+    [['KL(P\u2016Q)',f],['KL(Q\u2016P)',r]].forEach(function(q){h+='<tr><td>'+q[0]+'</td><td>'+fmt(q[1].c[0])+'</td><td>'+fmt(q[1].c[1])+'</td><td class="hi"><b>'+fmt(q[1].kl)+'</b></td></tr>';});
+  }else{
+    var hi=function(n){return stage===n?' class="hi"':'';};
+    h='<tr><th>Word</th><th'+hi(1)+'>P</th><th'+hi(1)+'>Q</th>'+(stage>1?'<th'+hi(2)+'>ln(P/Q)</th>':'')+(stage>2?'<th'+hi(3)+'>P \u00d7 ln(P/Q)</th>':'')+'</tr>';
+    for(var i=0;i<2;i++)h+='<tr><td>'+NAMES[i]+'</td><td'+hi(1)+'>'+fmt(f.w[i],2)+'</td><td'+hi(1)+'>'+fmt(r.w[i],2)+'</td>'+(stage>1?'<td'+hi(2)+'>'+fmt(f.h[i])+'</td>':'')+(stage>2?'<td'+hi(3)+'>'+fmt(f.c[i])+'</td>':'')+'</tr>';
+    if(stage===4)h+='<tr class="hi"><td colspan="4"><b>Sum = KL(P\u2016Q), in nats</b></td><td><b>'+fmt(f.kl)+'</b></td></tr>';
+  }
+  t.innerHTML=h;
+}
+function info(){
+  var f=two(pCat,qCat),r=two(qCat,pCat),same=Math.abs(pCat-qCat)<.005,s='',u=f.h[0]>=0?0:1,o=1-u;
+  if(stage<6&&same&&stage<5)s='P and Q agree exactly, so every log ratio is 0 and the KL divergence is 0. Trusting Q costs nothing here.';
+  else if(stage===1)s='The teacher gives cat '+fmt(pCat,2)+' and the student gives it '+fmt(qCat,2)+'. The student is '+(qCat<pCat?'underrating':'overrating')+' cat by '+fmt(Math.abs(pCat-qCat),2)+'.';
+  else if(stage===2)s='Q underrates '+NAMES[u]+', so its log ratio is positive ('+fmt(f.h[u])+'). Q overrates '+NAMES[o]+', so that one is negative ('+fmt(f.h[o])+').';
+  else if(stage===3)s=NAMES[u]+' adds '+fmt(f.c[u])+' of penalty, because it happens '+Math.round(f.w[u]*100)+'% of the time. '+NAMES[o]+' gives back '+fmt(Math.abs(f.c[o]))+'.';
+  else if(stage===4){s='The penalty '+fmt(f.c[u])+' minus the give-back '+fmt(Math.abs(f.c[o]))+' leaves a KL divergence of '+fmt(f.kl)+' nats.';
+    if(Math.abs(pCat-.8)<.001&&Math.abs(qCat-.5)<.001)s+=' The lesson shows 0.192 because it rounds along the way.';}
+  else if(stage===5){
+    s=same?'P and Q agree, so both directions give 0. Move a bar to split them apart.':
+    Math.abs(f.kl-r.kl)<.0005?'Both directions happen to give '+fmt(f.kl)+' here, because P and Q are close or mirror images. Move either bar and they usually separate.':
+    'Same two distributions, two scores: forward is '+fmt(f.kl)+' and reverse is '+fmt(r.kl)+'. '+(f.kl>r.kl?'Forward':'Reverse')+' is the harsher judge here.';
+  }else{
+    var a=stats(st[0]),b=stats(st[1]);
+    s='Step '+stepNo+'. Forward student: centre '+fmt(st[0].m,1)+', spread '+fmt(st[0].s,1)+'; it neglects '+a.miss+'% of the teacher\u2019s probability and puts '+a.waste+'% of its own where the teacher gives under 2%. Reverse student: centre '+fmt(st[1].m,1)+', spread '+fmt(st[1].s,1)+'; it neglects '+b.miss+'% and misplaces '+b.waste+'%.';
+  }
+  $('live').textContent=s;
+  $('play').textContent=playing?'Pause':(stepNo>=MAXSTEP?'Play again':'Play');
+}
+function sync(){
+  $('sp').value=pCat;$('sq').value=qCat;$('op').textContent=fmt(pCat,2);$('oq').textContent=fmt(qCat,2);
+  $('os').textContent=fmt(Number($('ss').value),1);$('ov').textContent=$('sv').value;
+  table();info();kick();
+}
+function setStage(n){
+  stage=clamp(n,1,6);if(stage!==6)playing=false;
+  $('stageNo').textContent='Step '+stage+' of 6';$('back').disabled=stage===1;$('next').disabled=stage===6;
+  $('capT').textContent=CAP[stage-1][0];$('capB').textContent=CAP[stage-1][1];
+  $('ctlA').hidden=stage===6;$('ctlB').hidden=stage!==6;$('predict').hidden=stage!==6;
+  Array.prototype.forEach.call($('dots').children,function(b,i){b.className=i===stage-1?'on':'';if(i===stage-1)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current');});
+  ptr=null;drag=null;resize();sync();
+}
+function reveal(){
+  if(pending<0)return;
+  var b=stats(st[1]);
+  $('feedback').textContent=(pending===1?'Correct. ':'Not this time. ')+'The reverse student settled at outcome '+fmt(st[1].m,1)+' with a narrow spread of '+fmt(st[1].s,1)+'. Reverse KL punishes putting probability where the teacher has almost none, so skipping the second peak ('+b.miss+'% neglected) costs less than covering the dip. Next, set the student start to 10 and play: it can settle on the smaller peak instead.';
+  pending=-1;
+}
+function cancelGuess(){if(pending>=0){pending=-1;$('feedback').textContent='';}}
+
+/* ---------- controls ---------- */
+for(var n=1;n<=6;n++)(function(n){var b=document.createElement('button');b.textContent=n;b.setAttribute('aria-label','Go to step '+n);b.addEventListener('click',function(){setStage(n);});$('dots').appendChild(b);})(n);
+$('back').addEventListener('click',function(){setStage(stage-1);});
+$('next').addEventListener('click',function(){setStage(stage+1);});
+$('sp').addEventListener('input',function(){pCat=clamp(Number(this.value),.02,.98);sync();});
+$('sq').addEventListener('input',function(){qCat=clamp(Number(this.value),.02,.98);sync();});
+$('exLesson').addEventListener('click',function(){pCat=.8;qCat=.5;sync();});
+$('exMatch').addEventListener('click',function(){qCat=pCat;sync();});
+$('exOver').addEventListener('click',function(){qCat=pCat>=.5?.98:.02;sync();});
+$('play').addEventListener('click',function(){
+  if(playing)playing=false;else{if(stepNo>=MAXSTEP)resetStudents();playing=true;}
+  sync();
+});
+$('step').addEventListener('click',function(){playing=false;if(stepNo>=MAXSTEP)resetStudents();doStep();sync();});
+function defaults(){playing=false;P=defaultTeacher();$('ss').value=6;resetStudents();}
+$('reset').addEventListener('click',function(){cancelGuess();$('feedback').textContent='';defaults();sync();});
+$('ss').addEventListener('input',function(){cancelGuess();playing=false;resetStudents();sync();});
+$('sv').addEventListener('input',sync);
+Array.prototype.forEach.call(document.querySelectorAll('[data-g]'),function(b){
+  b.addEventListener('click',function(){
+    defaults();pending=Number(b.getAttribute('data-g'));
+    $('feedback').textContent='You picked \u201c'+b.textContent+'\u201d. Watch the reverse student\u2019s blue bars\u2026';
+    playing=true;sync();
+  });
+});
+
+/* ---------- dragging ---------- */
+function pos(e){var r=cv.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top};}
+function hit(p){
+  var i,b;
+  if(stage<6){for(i=0;i<bars.length;i++){b=bars[i];if(p.x>=b.x0&&p.x<=b.x1&&p.y>=b.y0&&p.y<=b.y1)return {t:'two',k:b.k,i:b.i,a:b.py0,b:b.py1};}}
+  else for(i=0;i<fits.length;i++){b=fits[i];if(p.x>=b.x0&&p.x<b.x1&&p.y>=b.y0&&p.y<=b.y1)return {t:'fit',i:clamp(Math.floor((p.x-b.x0)/b.bw),0,N-1),a:b.py0,b:b.py1};}
+  return null;
+}
+function apply(p){
+  var v=(drag.b-p.y)/(drag.b-drag.a);
+  if(drag.t==='two'){
+    v=Math.round(clamp(v,.02,.98)*100)/100;if(drag.i)v=Math.round((1-v)*100)/100;
+    if(drag.k)qCat=v;else pCat=v;
+  }else{
+    v=clamp(v*.6,.001,.6);var i=drag.i,rest=1-P[i],s=0;
+    P=P.map(function(x,j){return j===i?v:Math.max(.0005,x*(1-v)/rest);});
+    P.forEach(function(x){s+=x;});P=P.map(function(x){return x/s;});
+    cancelGuess();restartHist();
+  }
+  sync();
+}
+cv.addEventListener('pointerdown',function(e){
+  ptr=pos(e);drag=hit(ptr);
+  if(drag){try{cv.setPointerCapture(e.pointerId);}catch(err){}apply(ptr);}
+  kick();
+});
+cv.addEventListener('pointermove',function(e){
+  ptr=pos(e);if(drag)apply(ptr);else cv.style.cursor=hit(ptr)?'ns-resize':'default';
+  kick();
+});
+function end(){drag=null;}
+cv.addEventListener('pointerup',end);
+cv.addEventListener('pointercancel',function(){end();ptr=null;kick();});
+cv.addEventListener('pointerleave',function(){if(!drag){ptr=null;kick();}});
+cv.addEventListener('touchstart',function(e){
+  if(e.touches.length===1&&hit(pos(e.touches[0]))&&e.cancelable)e.preventDefault();
+},{passive:false});
+
+/* ---------- start ---------- */
+resetStudents();
+setStage(1);
+function onSize(){var w=Math.floor(wrap.clientWidth);if(w!==W){resize();kick();}}
+if(window.ResizeObserver)new ResizeObserver(function(){requestAnimationFrame(onSize);}).observe(wrap);
+window.addEventListener('resize',function(){resize();kick();});
 })();
 </script>
 <script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');

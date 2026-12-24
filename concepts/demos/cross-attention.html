@@ -1,299 +1,468 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Cross-Attention Interactive Demo</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cross-Attention: one sequence asks, another answers</title>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    background: #ffffff;
-    color: #141414;
-    font-family: system-ui, -apple-system, sans-serif;
-    font-size: 15px;
-    line-height: 1.4;
-    padding: 12px;
-    display: flex;
-    justify-content: center;
-  }
-  .container {
-    width: 100%;
-    max-width: 820px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-  header h1 { font-size: 18px; font-weight: 700; }
-  header p { font-size: 14px; color: #444; }
-  .controls {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-    background: #f7f7f9;
-    padding: 10px 14px;
-    border-radius: 8px;
-    border: 1px solid #e1e4ea;
-  }
-  @media (max-width: 600px) {
-    .controls { grid-template-columns: 1fr; }
-  }
-  .ctrl-group { display: flex; flex-direction: column; gap: 4px; }
-  .ctrl-label {
-    display: flex;
-    justify-content: space-between;
-    font-size: 13px;
-    font-weight: 600;
-  }
-  input[type=range] {
-    width: 100%;
-    accent-color: #2f5bd3;
-    cursor: pointer;
-  }
-  svg {
-    width: 100%;
-    height: 270px;
-    background: #ffffff;
-    border: 1px solid #e1e4ea;
-    border-radius: 8px;
-    user-select: none;
-    touch-action: manipulation;
-  }
-  .readout {
-    font-size: 14px;
-    padding: 10px 14px;
-    background: #eef3ff;
-    border-left: 4px solid #2f5bd3;
-    border-radius: 4px;
-    min-height: 42px;
-  }
-  .token-box { cursor: pointer; }
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#141414;font:15px/1.5 system-ui,sans-serif;padding:14px}
+.wrap{max-width:1180px;margin:0 auto}
+h1{font-size:23px;line-height:1.25;margin:0 0 4px}
+h2{font-size:15px;margin:0 0 2px}
+p{margin:0}
+.sub{color:#555}
+.panel{border:1px solid #e2e2e2;border-radius:14px;padding:12px;background:#fff;min-width:0}
+.tour{margin:12px 0;background:#fafafa}
+.nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+button{font:inherit;color:#141414;background:#fff;border:1px solid #bbb;border-radius:9px;padding:6px 13px;cursor:pointer;min-height:36px}
+button:hover{border-color:#141414}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+button.on{background:#ffe600;border-color:#141414;font-weight:600}
+button.mem.on{background:#2f5bd3;border-color:#2f5bd3;color:#fff}
+button:disabled{opacity:.4;cursor:default}
+.count{font-weight:600;margin:0 4px}
+.cap{min-height:4.5em;max-width:900px}
+.cap b.t{background:#ffe600;padding:1px 6px;border-radius:5px}
+.main{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px}
+canvas{display:block;width:100%}
+.note{font-size:14px;color:#555;margin-bottom:6px}
+.live{margin:12px 0;padding:10px 14px;border-left:6px solid #ffe600;background:#fffdea;border-radius:8px;font-size:16px;overflow-wrap:anywhere}
+.read{font-size:14px;color:#444;min-height:3em;margin-top:8px;overflow-wrap:anywhere}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;margin-bottom:12px}
+.grp{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+input[type=range]{width:150px;accent-color:#2f5bd3;height:30px}
+.mats{display:flex;flex-wrap:wrap;gap:12px}
+.mat{border:2px solid #e6e6e6;border-radius:12px;padding:8px}
+.mat.now{border-color:#ffe600;box-shadow:0 0 0 2px #ffe600}
+.mat h3{font-size:14px;margin:0}
+.mat small{font-size:13px;color:#555;display:block;margin-bottom:4px}
+table{border-collapse:separate;border-spacing:2px}
+td,th{font-size:14px;height:26px;padding:0 3px;text-align:center;border-radius:5px}
+th{font-weight:600;color:#444;min-width:28px}
+td{min-width:46px;font-variant-numeric:tabular-nums;cursor:pointer}
+tr.sel th:first-child{background:#ffe600;color:#141414}
+tr.msel th:first-child{background:#2f5bd3;color:#fff}
+.final{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px;margin-top:12px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px}
+.card{border:2px solid #2f5bd3;border-radius:12px;padding:10px;min-width:0}
+.card.no{border-color:#e4572e}
+.bar{display:grid;grid-template-columns:30px 1fr 44px;gap:6px;align-items:center;font-size:14px}
+.bar i{display:block;height:13px;border-radius:4px;background:#2f5bd3}
+.no .bar i{background:#e4572e}
+.ans{margin-top:8px;min-height:3em}
+.hide{display:none!important}
+details{margin-top:12px}
+summary{cursor:pointer;font-weight:600}
+@media(max-width:759px){
+ .main,.final{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:599px){
+ body{padding:8px}.panel{padding:8px}.two{grid-template-columns:minmax(0,1fr)}
+ .cap{min-height:0}
+}
 </style>
 </head>
 <body>
-<div class="container">
-  <header>
-    <h1>Cross-Attention: Reading External Sequences</h1>
-    <p>Click any Query in the Current Frame or drag the Memory slider to redirect attention.</p>
-  </header>
+<div class="wrap">
+<h1>Cross-attention: one sequence asks, another answers</h1>
+<p class="sub"><b>Try first:</b> drag a blue arrow tip in the arrow plot, or click a Current Frame block, then press Next.</p>
 
-  <div class="controls">
-    <div class="ctrl-group">
-      <div class="ctrl-label">
-        <span>Memory Block M3 Feature Angle (Key)</span>
-        <span id="m3Val">180°</span>
-      </div>
-      <input type="range" id="m3Slider" min="0" max="360" value="180">
-    </div>
-    <div class="ctrl-group">
-      <div class="ctrl-label">
-        <span>Attention Focus (1 / &radic;d&#7522; scale)</span>
-        <span id="tempVal">1.5&times;</span>
-      </div>
-      <input type="range" id="tempSlider" min="0.5" max="3.0" step="0.1" value="1.5">
-    </div>
+<div class="panel tour">
+  <div class="nav">
+    <button id="back">Back</button>
+    <span class="count" id="count"></span>
+    <button id="next">Next</button>
+    <span class="grp" id="dots"></span>
   </div>
+  <p class="cap" id="cap" aria-live="polite"></p>
+</div>
 
-  <svg id="canvas"></svg>
+<div class="main">
+  <div class="panel">
+    <h2>The look-up</h2>
+    <p class="note" id="sceneNote"></p>
+    <canvas id="scene" role="img" aria-label="Past Memory tokens on top, Current Frame tokens in the middle, output tokens below, joined by attention rays"></canvas>
+  </div>
+  <div class="panel">
+    <h2 id="plotTitle"></h2>
+    <p class="note">Yellow = Current Frame (A), blue = Past Memory (M). Drag any tip.</p>
+    <canvas id="plot" role="img" aria-label="Arrow plot of tokens; the buttons and slider below offer the same control"></canvas>
+    <p class="read" id="read"></p>
+  </div>
+</div>
 
-  <div class="readout" id="liveReadout">Calculating attention...</div>
+<p class="live" id="live"></p>
+
+<div class="panel ctl">
+  <div class="grp"><span>Asking token:</span><span class="grp" id="qbtn"></span></div>
+  <div class="grp"><span>Memory token:</span><span class="grp" id="mbtn"></span></div>
+  <label class="grp"><span id="angLab"></span><input type="range" id="ang" min="-180" max="180" step="1"></label>
+  <div class="grp"><button id="play"></button><label class="grp">Speed <input type="range" id="speed" min="0.25" max="3" step="0.25" value="1" style="width:90px"><span id="spd">1×</span></label></div>
+  <button id="reset">Reset numbers</button>
+</div>
+
+<div class="panel">
+  <h2>The real numbers</h2>
+  <p class="note">Yellow cell = positive, grey cell = negative, stronger colour = larger size. Hover or tap a cell to see where it comes from.</p>
+  <div class="mats" id="mats"></div>
+</div>
+
+<div class="final hide" id="final">
+  <div class="panel">
+    <h2>What does the second sequence buy us?</h2>
+    <p class="note">Same asking token, same learned matrices. Only the source of keys and values differs. Drag a memory arrow and watch which card reacts.</p>
+    <div class="two" id="cmp"></div>
+  </div>
+  <div class="panel">
+    <h2>Predict, then reveal</h2>
+    <p>There are 3 Current Frame tokens. Suppose Past Memory shrinks from 4 tokens to 2. How many output tokens come out?</p>
+    <div class="grp" id="quiz" style="margin-top:8px">
+      <button data-a="2">2, one per memory</button>
+      <button data-a="3">3, one per query</button>
+      <button data-a="6">6, one per pair</button>
+    </div>
+    <p class="ans" id="ans" aria-live="polite"></p>
+    <button id="restore" class="hide">Bring M3 and M4 back</button>
+  </div>
+</div>
+
+<details class="panel">
+  <summary>Check it by hand: the lesson's two-memory example</summary>
+  <p id="hand" style="margin-top:6px"></p>
+</details>
 </div>
 
 <script>
-(function() {
-  const svg = document.getElementById('canvas');
-  const m3Slider = document.getElementById('m3Slider');
-  const tempSlider = document.getElementById('tempSlider');
-  const m3Val = document.getElementById('m3Val');
-  const tempVal = document.getElementById('tempVal');
-  const readout = document.getElementById('liveReadout');
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id);};
+var YEL='#ffe600',BLU='#2f5bd3',INK='#141414';
+var XA0=[[1,0],[0,1],[-0.8,-0.6]], XB0=[[0.9,0.2],[0.1,1],[-0.9,-0.3],[0.7,-0.8]];
+var WQ=[[2,0.4],[-0.4,2]], WK=[[1.8,-0.2],[0.2,1.8]], WV=[[2,1],[-1,3]], RT=Math.SQRT2;
+var copy=function(m){return m.map(function(r){return r.slice();});};
+var XA=copy(XA0),XB=copy(XB0),nMem=4,sel=0,mem=0,stage=1,R;
+var reduce=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+var playing=!reduce,speed=1,phase=0;
 
-  let activeQ = 1; // Default to middle Query
-  const queries = [
-    { label: 'Q1 (Sky)', angle: 30 },
-    { label: 'Q2 (Tree)', angle: 110 },
-    { label: 'Q3 (Road)', angle: 220 }
-  ];
+/* ---------- the actual maths ---------- */
+function vm(x,W){return [x[0]*W[0][0]+x[1]*W[1][0], x[0]*W[0][1]+x[1]*W[1][1]];}
+function inv(W){var d=W[0][0]*W[1][1]-W[0][1]*W[1][0];return [[W[1][1]/d,-W[0][1]/d],[-W[1][0]/d,W[0][0]/d]];}
+function softmax(r){var m=Math.max.apply(null,r),e=r.map(function(v){return Math.exp(v-m);}),s=e.reduce(function(a,b){return a+b;},0);return e.map(function(v){return v/s;});}
+function attend(A,B){
+  var Q=A.map(function(x){return vm(x,WQ);}),K=B.map(function(x){return vm(x,WK);}),V=B.map(function(x){return vm(x,WV);});
+  var S=Q.map(function(q){return K.map(function(k){return (q[0]*k[0]+q[1]*k[1])/RT;});});
+  var P=S.map(softmax);
+  var O=P.map(function(p){return [0,1].map(function(c){return p.reduce(function(a,w,j){return a+w*V[j][c];},0);});});
+  return {Q:Q,K:K,V:V,S:S,P:P,O:O};
+}
+function f2(v){var s=v.toFixed(2);return s==='-0.00'?'0.00':s;}
+function f1(v){var s=v.toFixed(1);return s==='-0.0'?'0.0':s;}
+function vec(v){return '['+f2(v[0])+', '+f2(v[1])+']';}
+function pct(w){return w>0&&w<0.005?'<1%':Math.round(w*100)+'%';}
+function best(r){return r.indexOf(Math.max.apply(null,r));}
 
-  const memories = [
-    { name: 'M1', label: 'Past Sky', baseAngle: 35, val: 15 },
-    { name: 'M2', label: 'Past Tree', baseAngle: 115, val: 45 },
-    { name: 'M3', label: 'Dynamic', baseAngle: 180, val: 75 },
-    { name: 'M4', label: 'Past Road', baseAngle: 240, val: 95 }
-  ];
+/* ---------- tour text ---------- */
+var CAP=[
+ ['Two separate sequences','The Current Frame (3 tokens) needs information that lives somewhere else: Past Memory. In self-attention a sequence only looks at itself. In cross-attention, one sequence asks and a <i>different</i> one answers, like an essay writer consulting an encyclopedia.'],
+ ['Make questions, labels and contents','Each Current Frame token becomes a <b>query</b> q ("what am I looking for?"). Each memory token becomes a <b>key</b> k ("what I can be matched on") and a <b>value</b> v ("what I hand over if chosen"). Learned matrices do this, and the arrows in the plot move from raw features to their query and key positions.'],
+ ['Score every match','Compare the query with each key using a dot product, then divide by √d<sub>k</sub> (here √2) to keep scores from growing too large. Arrows pointing the same way score high, and opposite arrows score negative. The numbers on the rays are these scores.'],
+ ['Turn scores into shares','Softmax converts one query\'s row of scores into positive weights that add up to 100%. Thick ray = large share of attention. A bigger share for one memory token always means less for the others.'],
+ ['Collect the values','Each memory token sends its <b>value</b> down the ray, scaled by its weight, and the sum is the output. Keys decided <i>where</i> to look; values are <i>what</i> gets carried back. Real networks usually then add this output to the original token.'],
+ ['The whole mechanism','Every query does its own look-up at the same time (faint rays), giving one output per query. Drag arrows, switch the asking token, and compare with self-attention below. The memory itself is only read, never rewritten.']
+];
+var NOTE=['Two sequences, not yet connected.','q, k and v are computed from each block.','Yellow dots: the question visiting every key.','Ray thickness = attention weight.','Blue dots: values coming back. Bigger dot = bigger weight.','Yellow dots ask, blue dots bring values back.'];
 
-  function computeAttention() {
-    const scale = parseFloat(tempSlider.value);
-    memories[2].baseAngle = parseInt(m3Slider.value, 10);
-    const qRad = (queries[activeQ].angle * Math.PI) / 180;
+/* ---------- buttons ---------- */
+var i;
+for(i=1;i<=6;i++)(function(n){var b=document.createElement('button');b.textContent=n;b.setAttribute('aria-label','Go to step '+n);b.onclick=function(){go(n);};$('dots').appendChild(b);})(i);
+for(i=0;i<3;i++)(function(n){var b=document.createElement('button');b.textContent='A'+(n+1);b.onclick=function(){sel=n;update();};$('qbtn').appendChild(b);})(i);
+for(i=0;i<4;i++)(function(n){var b=document.createElement('button');b.className='mem';b.textContent='M'+(n+1);b.onclick=function(){pickMem(n);};$('mbtn').appendChild(b);})(i);
+function pickMem(n){if(n>=nMem)restore();mem=n;update();}
+function go(n){stage=n;setRead();update();}
+$('back').onclick=function(){if(stage>1)go(stage-1);};
+$('next').onclick=function(){go(stage<6?stage+1:1);};
+$('play').onclick=function(){playing=!playing;playLabel();};
+function playLabel(){$('play').textContent=playing?'Pause':'Play';}
+$('speed').oninput=function(){speed=+this.value;$('spd').textContent=speed+'×';};
+$('reset').onclick=function(){XA=copy(XA0);XB=copy(XB0);sel=0;mem=0;restore();update();};
+function restore(){nMem=4;$('restore').classList.add('hide');$('ans').textContent='';quizMark(null);}
+$('restore').onclick=function(){restore();update();};
+function quizMark(b){[].forEach.call($('quiz').children,function(c){c.classList.toggle('on',c===b);});}
+[].forEach.call($('quiz').children,function(b){b.onclick=function(){
+  nMem=2;pres[2]=pres[3]=1;if(mem>1)mem=0;
+  quizMark(b);$('restore').classList.remove('hide');update();
+  $('ans').innerHTML=(b.dataset.a==='3'?'<b>Yes, 3.</b> ':'<b>It is 3.</b> ')+'Each query always gets exactly one output, so only the weight table narrowed (3×4 to 3×2), and A'+(sel+1)+' now splits its 100% as '+R.P[sel].map(function(w,j){return 'M'+(j+1)+' '+pct(w);}).join(', ')+'.';
+};});
+function mix(W,t){return [[1-t+t*W[0][0],t*W[0][1]],[t*W[1][0],1-t+t*W[1][1]]];}
+function setX(arr,idx,p,W,t){
+  var x=vm(p,inv(mix(W,t))),l=Math.hypot(x[0],x[1]);
+  if(l>1.25){x[0]*=1.25/l;x[1]*=1.25/l;}
+  arr[idx]=x;
+}
+$('ang').oninput=function(){
+  var t=stage>1?1:0,p=vm(XB[mem],mix(WK,t)),l=Math.hypot(p[0],p[1]);
+  if(l<0.2)l=t?1.6:0.9;
+  var a=+this.value*Math.PI/180;
+  setX(XB,mem,[l*Math.cos(a),l*Math.sin(a)],WK,t);update(true);
+};
 
-    const scores = memories.map(m => {
-      const kRad = (m.baseAngle * Math.PI) / 180;
-      const dot = Math.cos(qRad - kRad); // 2D normalized dot product
-      return dot * scale;
-    });
+/* ---------- matrices ---------- */
+var info={};
+function shade(v,max){var a=Math.min(1,Math.abs(v)/max);return v>=0?'rgba(255,230,0,'+(0.08+a*0.75).toFixed(2)+')':'rgba(110,110,110,'+(0.06+a*0.36).toFixed(2)+')';}
+function names(p,n){var r=[];for(var k=1;k<=n;k++)r.push(p+k);return r;}
+function matrix(id,title,sub,M,rows,cols,max,now){
+  var rt=rows[0][0],h='<div class="mat'+(now?' now':'')+'"><h3>'+title+'</h3><small>'+sub+'</small><table><tr><th></th>'+cols.map(function(c){return '<th>'+c+'</th>';}).join('')+'</tr>';
+  M.forEach(function(r,a){
+    var c=rt==='A'&&a===sel?'sel':rt==='M'&&a===mem?'msel':'';
+    h+='<tr class="'+c+'"><th>'+rows[a]+'</th>'+r.map(function(v,b){return '<td data-m="'+id+'" data-r="'+a+'" data-c="'+b+'" style="background:'+shade(v,max)+'">'+f2(v)+'</td>';}).join('')+'</tr>';
+  });
+  return h+'</table></div>';
+}
+function drawMats(){
+  var A=names('A',3),M=names('M',nMem),d=['1','2'],B=XB.slice(0,nMem),s=stage,h='';
+  var shp=nMem+'×2';
+  if(s<=2)h+=matrix('XA','X<sub>A</sub>: Current Frame','3×2 features',XA,A,d,1.3,s===1)+matrix('XB','X<sub>B</sub>: Past Memory',shp+' features',B,M,d,1.3,s===1);
+  if(s===2)h+=matrix('WQ','W<sub>Q</sub>','learned, fixed',WQ,d,d,3,0)+matrix('WK','W<sub>K</sub>','learned, fixed',WK,d,d,3,0)+matrix('WV','W<sub>V</sub>','learned, fixed',WV,d,d,3,0);
+  if(s===2||s===3||s===6)h+=matrix('Q','Q = X<sub>A</sub>W<sub>Q</sub>','3×2 queries',R.Q,A,d,2.5,s===2)+matrix('K','K = X<sub>B</sub>W<sub>K</sub>',shp+' keys',R.K,M,d,2.5,s===2);
+  if(s===2||s>=5)h+=matrix('V','V = X<sub>B</sub>W<sub>V</sub>',shp+' values',R.V,M,d,3.5,s===2);
+  if(s===3||s===4||s===6)h+=matrix('S','Scores = QKᵀ / √2','3×'+nMem+', any size',R.S,A,M,4,s===3);
+  if(s>=4)h+=matrix('P','Weights = softmax','3×'+nMem+', each row sums to 1',R.P,A,M,1,s===4);
+  if(s>=5)h+=matrix('O','Output = Weights·V','3×2, same as X<sub>A</sub>',R.O,A,d,3.5,1);
+  $('mats').innerHTML=h;
+}
+function explain(id,r,c){
+  var a='A'+(r+1),m='M'+(r+1),W={Q:WQ,K:WK,V:WV}[id];
+  if(id==='XA'||id==='XB')return (id==='XA'?a:m)+', feature '+(c+1)+' = '+f2((id==='XA'?XA:XB)[r][c])+' (made-up input feature)';
+  if(id[0]==='W')return 'A learned weight. Training sets it; it stays fixed while you play here.';
+  if(W){var x=(id==='Q'?XA:XB)[r];return (id==='Q'?a+' query':m+(id==='K'?' key':' value'))+', part '+(c+1)+' = '+f2(x[0])+'×'+f2(W[0][c])+' + '+f2(x[1])+'×'+f2(W[1][c])+' = '+f2(R[id][r][c]);}
+  if(id==='S')return a+' against M'+(c+1)+': ('+f2(R.Q[r][0])+'×'+f2(R.K[c][0])+' + '+f2(R.Q[r][1])+'×'+f2(R.K[c][1])+') ÷ 1.41 = '+f2(R.S[r][c]);
+  if(id==='P')return a+' gives M'+(c+1)+' a weight of '+R.P[r][c].toFixed(4)+' = exp('+f2(R.S[r][c])+') ÷ sum of exp over the row';
+  return a+' output, part '+(c+1)+' = '+R.P[r].map(function(w,j){return f2(w)+'×'+f2(R.V[j][c]);}).join(' + ')+' = '+f2(R.O[r][c]);
+}
+function setRead(t){$('read').textContent=t||'Hover or tap a token, arrow tip or table cell for its exact values.';}
+function cellEv(e,click){
+  var t=e.target.closest?e.target.closest('td'):null;if(!t||!t.dataset.m)return;
+  var id=t.dataset.m,r=+t.dataset.r,c=+t.dataset.c;
+  if(id==='K'||id==='V'||id==='XB'){if(click){mem=r;update();}}
+  else if(id[0]!=='W'&&click){sel=r;update();}
+  setRead(explain(id,r,c));
+}
+$('mats').addEventListener('pointerover',function(e){cellEv(e,false);});
+$('mats').addEventListener('click',function(e){cellEv(e,true);});
 
-    const maxScore = Math.max(...scores);
-    const exps = scores.map(s => Math.exp(s - maxScore));
-    const sumExp = exps.reduce((a, b) => a + b, 0);
-    const weights = exps.map(e => e / sumExp);
-
-    let outputContext = 0;
-    weights.forEach((w, i) => { outputContext += w * memories[i].val; });
-
-    return { weights, scores, outputContext };
+/* ---------- update everything that is HTML ---------- */
+function liveText(){
+  var a='A'+(sel+1),p=R.P[sel],b=best(p),m='M'+(b+1),q=R.Q[sel],k=R.K[b];
+  switch(stage){
+    case 1:return a+' has features '+vec(XA[sel])+'. It knows nothing about the '+nMem+' memory tokens yet; M'+(mem+1)+' holds '+vec(XB[mem])+'.';
+    case 2:return a+' turns its features '+vec(XA[sel])+' into the query '+vec(q)+'. M'+(mem+1)+' offers the key '+vec(R.K[mem])+' and holds the value '+vec(R.V[mem])+'.';
+    case 3:return a+' matches '+m+' best: ('+f2(q[0])+'×'+f2(k[0])+' + '+f2(q[1])+'×'+f2(k[1])+') ÷ √2 = '+f2(R.S[sel][b])+'.';
+    case 4:return a+' splits its attention: '+p.map(function(w,j){return 'M'+(j+1)+' '+pct(w);}).join(', ')+'. Together that is 100% (before rounding).';
+    case 5:return a+' output, part 1 = '+p.map(function(w,j){return f2(w)+'×'+f2(R.V[j][0]);}).join(' + ')+' = '+f2(R.O[sel][0])+'. Part 2 works the same way and gives '+f2(R.O[sel][1])+'.';
   }
-
-  function render() {
-    const w = svg.clientWidth || 760;
-    const h = 270;
-    svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
-    svg.innerHTML = '';
-
-    const { weights, outputContext } = computeAttention();
-    m3Val.textContent = memories[2].baseAngle + '°';
-    tempVal.textContent = parseFloat(tempSlider.value).toFixed(1) + '×';
-
-    // X coordinates
-    const qStep = w / 3;
-    const qX = queries.map((_, i) => (i + 0.5) * qStep);
-    const mStep = w / 4;
-    const mX = memories.map((_, i) => (i + 0.5) * mStep);
-
-    const qY = 48;
-    const mY = 205;
-
-    // Section Titles
-    const t1 = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-    t1.setAttribute('x', 14);
-    t1.setAttribute('y', 20);
-    t1.setAttribute('font-size', '13');
-    t1.setAttribute('font-weight', '700');
-    t1.setAttribute('fill', '#141414');
-    t1.textContent = 'SEQUENCE A: Current Frame (Queries Q)';
-    svg.appendChild(t1);
-
-    const t2 = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-    t2.setAttribute('x', 14);
-    t2.setAttribute('y', 170);
-    t2.setAttribute('font-size', '13');
-    t2.setAttribute('font-weight', '700');
-    t2.setAttribute('fill', '#141414');
-    t2.textContent = 'SEQUENCE B: Past Memory (Keys K & Values V)';
-    svg.appendChild(t2);
-
-    // Draw Attention Rays first (behind blocks)
-    memories.forEach((_, j) => {
-      const weight = weights[j];
-      const strokeW = Math.max(1.2, weight * 16);
-      const strokeOp = Math.max(0.18, weight * 0.95);
-      const isTop = weight === Math.max(...weights);
-
-      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-      const d = `M ${qX[activeQ]} ${qY + 20} C ${qX[activeQ]} 125, ${mX[j]} 125, ${mX[j]} ${mY - 26}`;
-      path.setAttribute('d', d);
-      path.setAttribute('fill', 'none');
-      path.setAttribute('stroke', isTop ? '#2f5bd3' : '#889ecf');
-      path.setAttribute('stroke-width', strokeW);
-      path.setAttribute('stroke-opacity', strokeOp);
-      svg.appendChild(path);
-
-      // Label along the ray showing percentage
-      const tx = (qX[activeQ] + mX[j]) / 2;
-      const ty = 125 + (j - 1.5) * 6;
-      if (weight > 0.08) {
-        const rayText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-        rayText.setAttribute('x', tx);
-        rayText.setAttribute('y', ty);
-        rayText.setAttribute('text-anchor', 'middle');
-        rayText.setAttribute('font-size', '13');
-        rayText.setAttribute('font-weight', isTop ? '700' : '500');
-        rayText.setAttribute('fill', isTop ? '#141414' : '#555555');
-        rayText.textContent = `${Math.round(weight * 100)}%`;
-        svg.appendChild(rayText);
-      }
-    });
-
-    // Draw Queries (Top Row)
-    queries.forEach((q, i) => {
-      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-      g.setAttribute('class', 'token-box');
-      g.onclick = () => { activeQ = i; render(); };
-
-      const isSelected = i === activeQ;
-      const bw = Math.min(130, qStep - 12);
-      const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-      rect.setAttribute('x', qX[i] - bw / 2);
-      rect.setAttribute('y', qY - 20);
-      rect.setAttribute('width', bw);
-      rect.setAttribute('height', 40);
-      rect.setAttribute('rx', 6);
-      rect.setAttribute('fill', isSelected ? '#ffe600' : '#f0f3f8');
-      rect.setAttribute('stroke', isSelected ? '#141414' : '#ccd2e0');
-      rect.setAttribute('stroke-width', isSelected ? '2' : '1');
-      g.appendChild(rect);
-
-      const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-      text.setAttribute('x', qX[i]);
-      text.setAttribute('y', qY + 4);
-      text.setAttribute('text-anchor', 'middle');
-      text.setAttribute('font-size', '13');
-      text.setAttribute('font-weight', isSelected ? '700' : '600');
-      text.setAttribute('fill', '#141414');
-      text.textContent = `${q.label} [${q.angle}°]`;
-      g.appendChild(text);
-      svg.appendChild(g);
-    });
-
-    // Draw Memory Tokens (Bottom Row)
-    memories.forEach((m, j) => {
-      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-      const bw = Math.min(125, mStep - 10);
-      const isTop = weights[j] === Math.max(...weights);
-
-      const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-      rect.setAttribute('x', mX[j] - bw / 2);
-      rect.setAttribute('y', mY - 26);
-      rect.setAttribute('width', bw);
-      rect.setAttribute('height', 52);
-      rect.setAttribute('rx', 6);
-      rect.setAttribute('fill', isTop ? '#eaf0ff' : '#f9fafb');
-      rect.setAttribute('stroke', isTop ? '#2f5bd3' : '#d1d5db');
-      rect.setAttribute('stroke-width', isTop ? '2' : '1');
-      g.appendChild(rect);
-
-      const nameText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-      nameText.setAttribute('x', mX[j]);
-      nameText.setAttribute('y', mY - 6);
-      nameText.setAttribute('text-anchor', 'middle');
-      nameText.setAttribute('font-size', '13');
-      nameText.setAttribute('font-weight', '700');
-      nameText.setAttribute('fill', isTop ? '#2f5bd3' : '#141414');
-      nameText.textContent = `${m.name}: Key ${m.baseAngle}°`;
-      g.appendChild(nameText);
-
-      const valText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-      valText.setAttribute('x', mX[j]);
-      valText.setAttribute('y', mY + 14);
-      valText.setAttribute('text-anchor', 'middle');
-      valText.setAttribute('font-size', '13');
-      valText.setAttribute('fill', '#4b5563');
-      valText.textContent = `w: ${(weights[j] * 100).toFixed(0)}% (V=${m.val})`;
-      g.appendChild(valText);
-
-      svg.appendChild(g);
-    });
-
-    // Live Readout text
-    const topIdx = weights.indexOf(Math.max(...weights));
-    const topMem = memories[topIdx];
-    const topPct = (weights[topIdx] * 100).toFixed(0);
-    readout.innerHTML = `Query <b>${queries[activeQ].label}</b> looks across to Memory and matches <b>${topMem.name} (${topMem.label})</b> most strongly (affinity weight: <b>${topPct}%</b>), retrieving an enriched context vector value of <b>${outputContext.toFixed(1)}</b>.`;
+  return a+' attends most to '+m+' ('+pct(p[b])+'), so its output '+vec(R.O[sel])+' is influenced most by '+m+'\'s value '+vec(R.V[b])+'. 3 queries in, 3 outputs out, from '+nMem+' memory tokens.';
+}
+function card(cls,title,r,p,delta){
+  return '<div class="card '+cls+'"><b>'+title+'</b>'+r.P[sel].map(function(w,j){return '<div class="bar"><span>'+p+(j+1)+'</span><span><i style="width:'+(w*100).toFixed(1)+'%"></i></span><span>'+pct(w)+'</span></div>';}).join('')+
+  '<div style="margin-top:6px">A'+(sel+1)+' output: <b>'+vec(r.O[sel])+'</b></div><div>Shift caused by your memory edits: <b>'+f2(delta)+'</b></div></div>';
+}
+function update(fromSlider){
+  R=attend(XA,XB.slice(0,nMem));
+  $('count').textContent='Step '+stage+' of 6';
+  $('back').disabled=stage===1;$('next').textContent=stage===6?'Restart tour':'Next';
+  $('cap').innerHTML='<b class="t">'+CAP[stage-1][0]+'</b> '+CAP[stage-1][1];
+  $('sceneNote').textContent=NOTE[stage-1];
+  $('plotTitle').textContent=stage===1?'Raw features as arrows':'Queries and keys as arrows';
+  [].forEach.call($('dots').children,function(b,n){b.classList.toggle('on',n===stage-1);});
+  [].forEach.call($('qbtn').children,function(b,n){b.classList.toggle('on',n===sel);});
+  [].forEach.call($('mbtn').children,function(b,n){b.classList.toggle('on',n===mem);});
+  var p=vm(XB[mem],mix(WK,stage>1?1:0)),deg=Math.round(Math.atan2(p[1],p[0])*180/Math.PI);
+  if(fromSlider!==true)$('ang').value=deg;
+  $('angLab').textContent='Turn M'+(mem+1)+': '+$('ang').value+'°';
+  drawMats();
+  $('live').textContent=liveText();
+  $('final').classList.toggle('hide',stage!==6);
+  if(stage===6){
+    var base=attend(XA,XB0),self=attend(XA,XA);
+    $('cmp').innerHTML=card('','With cross-attention: looks at memory',R,'M',Math.hypot(R.O[sel][0]-base.O[sel][0],R.O[sel][1]-base.O[sel][1]))+card('no','Without: self-attention only',self,'A',0);
   }
+}
 
-  m3Slider.addEventListener('input', render);
-  tempSlider.addEventListener('input', render);
-  window.addEventListener('resize', render);
-  render();
+/* ---------- canvases ---------- */
+var sc=$('scene'),pc=$('plot'),sx=sc.getContext('2d'),px=pc.getContext('2d'),SW=0,PW=0,SH=442,PH=380;
+function size(){
+  var d=window.devicePixelRatio||1,w=Math.max(200,sc.parentNode.clientWidth-(window.innerWidth<600?16:24)),w2=Math.max(200,pc.parentNode.clientWidth-(window.innerWidth<600?16:24));
+  SW=w;PW=w2;PH=Math.min(380,w2);
+  sc.style.height=SH+'px';pc.style.height=PH+'px';
+  sc.width=Math.round(SW*d);sc.height=Math.round(SH*d);pc.width=Math.round(PW*d);pc.height=Math.round(PH*d);
+  sx.setTransform(d,0,0,d,0,0);px.setTransform(d,0,0,d,0,0);
+}
+window.addEventListener('resize',function(){size();draw();});
+function rr(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath();}
+function text(c,s,x,y,o){o=o||{};c.font=(o.b?'600 ':'')+(o.s||13)+'px system-ui,sans-serif';c.textAlign=o.a||'center';c.textBaseline='middle';c.fillStyle=o.c||INK;c.fillText(s,x,y);}
+var MY=2,CY=214,OY=350,BH=90;
+function slot(n,k){var w=(SW-12)/n;return 6+w*(k+0.5);}
+function bw(){return Math.min((SW-12)/4-6,120);}
+function rowPanel(y,title){rr(sx,1,y,SW-2,BH,12);sx.fillStyle='#f6f6f6';sx.fill();sx.strokeStyle='#dcdcdc';sx.lineWidth=1;sx.stroke();text(sx,title,10,y+14,{a:'left',b:1});}
+function block(x,y,name,v,hl,al,max){
+  var w=bw(),l=x-w/2,cw=(w-9)/2;sx.globalAlpha=al;
+  rr(sx,l,y+26,w,56,8);sx.fillStyle='#fff';sx.fill();sx.strokeStyle=hl||'#bbb';sx.lineWidth=hl?4:1;sx.stroke();
+  if(hl===YEL){rr(sx,l-2.5,y+23.5,w+5,61,10);sx.strokeStyle=INK;sx.lineWidth=1;sx.stroke();}
+  text(sx,name,x,y+38,{b:1,s:14});
+  v.forEach(function(n,k){rr(sx,l+3+k*(cw+3),y+50,cw,26,5);sx.fillStyle=shade(n,max);sx.fill();text(sx,f1(n),l+3+k*(cw+3)+cw/2,y+64);});
+  sx.globalAlpha=1;
+}
+function chip(s,x,y,col,al){sx.globalAlpha=al;sx.font='13px system-ui,sans-serif';var w=sx.measureText(s).width+8;rr(sx,x-w/2,y-10,w,20,6);sx.fillStyle='#fff';sx.fill();sx.strokeStyle=col;sx.lineWidth=1.5;sx.stroke();text(sx,s,x,y);sx.globalAlpha=1;}
+function bez(x0,x1,t){var y0=MY+BH,y1=CY,ym=(y0+y1)/2,u=1-t;return [u*u*u*x0+3*u*u*t*x0+3*u*t*t*x1+t*t*t*x1,u*u*u*y0+3*u*u*t*ym+3*u*t*t*ym+t*t*t*y1];}
+function ray(x0,x1,lw,col,al){var y0=MY+BH,y1=CY,ym=(y0+y1)/2;sx.globalAlpha=al;sx.beginPath();sx.moveTo(x0,y0);sx.bezierCurveTo(x0,ym,x1,ym,x1,y1);sx.lineWidth=lw;sx.strokeStyle=col;sx.stroke();sx.globalAlpha=1;}
+function dot(x,y,r,col){sx.beginPath();sx.arc(x,y,r,0,7);sx.fillStyle=col;sx.fill();sx.strokeStyle=INK;sx.lineWidth=1;sx.stroke();}
+function arrow(c,x0,y0,x1,y1,lw,col){
+  var a=Math.atan2(y1-y0,x1-x0),h=6+lw*1.4,L=Math.hypot(x1-x0,y1-y0);if(L<1)return;h=Math.min(h,L);
+  c.strokeStyle=c.fillStyle=col;c.lineWidth=lw;c.beginPath();c.moveTo(x0,y0);c.lineTo(x1-h*0.8*Math.cos(a),y1-h*0.8*Math.sin(a));c.stroke();
+  c.beginPath();c.moveTo(x1,y1);c.lineTo(x1-h*Math.cos(a-0.45),y1-h*Math.sin(a-0.45));c.lineTo(x1-h*Math.cos(a+0.45),y1-h*Math.sin(a+0.45));c.closePath();c.fill();
+}
+/* eased display state: only the drawing eases, the numbers are always exact */
+var proj=0,vis={intro:1,chips:0,rays:0,thick:0,out:0,all:0},pres=[1,1,1,1],dW=[[0,0,0,0],[0,0,0,0],[0,0,0,0]];
+function ease(dt){
+  var k=1-Math.exp(-dt*5),s=stage,t={intro:s===1,chips:s===2,rays:s>=3,thick:s>=4,out:s>=5,all:s===6};
+  for(var n in t)vis[n]+=((t[n]?1:0)-vis[n])*k;
+  proj+=((s>1?1:0)-proj)*k;
+  for(var j=0;j<4;j++){pres[j]+=((j<nMem?1:0)-pres[j])*k*0.6;for(var a=0;a<3;a++)dW[a][j]+=((R.P[a][j]||0)-dW[a][j])*Math.min(1,k*2.5);}
+}
+function draw(){drawScene();drawPlot();}
+function drawScene(){
+  sx.clearRect(0,0,SW,SH);
+  var j,a,x,cx=slot(3,sel),t,p,w;
+  rowPanel(MY,'Past Memory X_B → gives Keys + Values');
+  rowPanel(CY,'Current Frame X_A → asks the Queries');
+  if(vis.intro>0.02){
+    sx.globalAlpha=vis.intro;t=(phase*2)%1;
+    var y0=MY+BH+14,y1=CY-14,l=SW*0.12,r=SW*0.58;
+    arrow(sx,l,y1,l,y0,4,'#c9b600');arrow(sx,r,y0,r,y1,4,BLU);
+    dot(l,y1+(y0-y1)*t,6,YEL);dot(r,y0+(y1-y0)*t,6,BLU);
+    sx.globalAlpha=vis.intro;
+    text(sx,'questions',l+14,(y0+y1)/2-9,{a:'left',b:1});text(sx,'go up',l+14,(y0+y1)/2+9,{a:'left'});
+    text(sx,'information',r+14,(y0+y1)/2-9,{a:'left',b:1});text(sx,'comes back',r+14,(y0+y1)/2+9,{a:'left'});
+    sx.globalAlpha=1;
+  }
+  if(vis.all>0.02)for(a=0;a<3;a++)if(a!==sel)for(j=0;j<4;j++)ray(slot(4,j),slot(3,a),1+dW[a][j]*10,'#999',0.22*vis.all*pres[j]);
+  if(vis.rays>0.02){
+    for(j=0;j<4;j++){w=dW[sel][j];ray(slot(4,j),cx,1.5+vis.thick*w*15,vis.thick>0.5?BLU:'#999',vis.rays*pres[j]*(vis.thick>0.5?0.3+0.6*w:0.8));}
+    var down=stage>=5,c=phase%1,up=down?c/0.35:c/0.8;
+    for(j=0;j<nMem;j++){
+      if(up<1){p=bez(slot(4,j),cx,1-up);dot(p[0],p[1],5,YEL);}
+      else if(down&&c<0.78){t=(c-0.35)/0.43;p=bez(slot(4,j),cx,t);dot(p[0],p[1],2+10*Math.sqrt(R.P[sel][j]),BLU);}
+    }
+    for(j=0;j<nMem;j++){p=bez(slot(4,j),cx,0.2);chip(stage>=4?pct(R.P[sel][j]):f2(R.S[sel][j]),p[0],p[1],j===best(R.P[sel])?INK:'#aaa',vis.rays*pres[j]);}
+  }
+  if(vis.chips>0.02){
+    var e=vis.chips;
+    for(j=0;j<nMem;j++){x=slot(4,j);chip('k '+f1(R.K[j][0])+', '+f1(R.K[j][1]),x,MY+BH+14*e,BLU,e);chip('v '+f1(R.V[j][0])+', '+f1(R.V[j][1]),x,MY+BH+38*e,'#777',e);}
+    for(a=0;a<3;a++)chip('q '+f1(R.Q[a][0])+', '+f1(R.Q[a][1]),slot(3,a),CY-15*e,'#c9b600',e);
+  }
+  for(j=0;j<4;j++)block(slot(4,j),MY,'M'+(j+1),XB[j],j===mem?BLU:null,0.12+0.88*pres[j],1.3);
+  for(a=0;a<3;a++)block(slot(3,a),CY,'A'+(a+1),XA[a],a===sel?YEL:null,1,1.3);
+  rowPanel(OY,'Output (3 tokens, like Current Frame)');
+  if(vis.out<0.5){text(sx,'empty until step 5',SW/2,OY+54,{c:'#666'});}
+  if(vis.out>0.02){
+    for(a=0;a<3;a++){
+      x=slot(3,a);sx.globalAlpha=vis.out;
+      arrow(sx,x,CY+BH+3,x,OY-3,a===sel?5:2,a===sel?BLU:'#aaa');
+      if(a===sel&&phase%1>0.78){t=(phase%1-0.78)/0.22;dot(x,CY+BH+(OY-CY-BH)*t,8,BLU);}
+      block(x,OY,'A'+(a+1)+' out',R.O[a],a===sel?YEL:null,vis.out,3.5);
+    }
+  }
+}
+var RNG=2.75;
+function toPx(p){var s=Math.min(PW,PH)/2/RNG;return [PW/2+p[0]*s,PH/2-p[1]*s];}
+function tips(){
+  var r=[],MK=mix(WK,proj),MQ=mix(WQ,proj);
+  for(var j=0;j<nMem;j++)r.push({m:1,i:j,p:toPx(vm(XB[j],MK))});
+  for(var a=0;a<3;a++)r.push({m:0,i:a,p:toPx(vm(XA[a],MQ))});
+  return r;
+}
+function drawPlot(){
+  px.clearRect(0,0,PW,PH);
+  var o=toPx([0,0]),g,s=toPx([1,0])[0]-o[0];
+  px.lineWidth=1;
+  for(g=-Math.ceil(PW/2/s);g<=PW/2/s;g++){px.strokeStyle=g?'#eee':'#aaa';px.beginPath();px.moveTo(o[0]+g*s,0);px.lineTo(o[0]+g*s,PH);px.stroke();}
+  for(g=-2;g<=2;g++){px.strokeStyle=g?'#eee':'#aaa';px.beginPath();px.moveTo(0,o[1]+g*s);px.lineTo(PW,o[1]+g*s);px.stroke();
+    if(g){text(px,g,o[0]+s*g,o[1]+11,{c:'#666'});text(px,g,o[0]-11,o[1]-s*g,{c:'#666'});}}
+  var n=stage===1?'feature ':'dimension ';
+  text(px,n+'1 →',PW-4,o[1]-11,{a:'right',c:'#555'});text(px,n+'2 ↑',o[0]+8,10,{a:'left',c:'#555'});
+  var T=tips();
+  T.sort(function(a,b){return (a.m?0:a.i===sel?2:1)-(b.m?0:b.i===sel?2:1);});
+  T.forEach(function(t){
+    var on=t.m?t.i===mem:t.i===sel,x=t.p[0],y=t.p[1],L=Math.hypot(x-o[0],y-o[1])||1;
+    px.globalAlpha=t.m||on?1:0.45;
+    if(t.m)arrow(px,o[0],o[1],x,y,2+(stage>=4?R.P[sel][t.i]*7:1),BLU);
+    else{arrow(px,o[0],o[1],x,y,on?8:5,INK);arrow(px,o[0],o[1],x,y,on?5:3,YEL);}
+    px.beginPath();px.arc(x,y,on?8:6,0,7);px.fillStyle=t.m?BLU:YEL;px.fill();px.strokeStyle=INK;px.lineWidth=on?2:1;px.stroke();
+    var lx=Math.max(14,Math.min(PW-14,x+(x-o[0])/L*20)),ly=Math.max(10,Math.min(PH-10,y+(y-o[1])/L*20));
+    px.font='600 14px system-ui,sans-serif';px.lineWidth=4;px.strokeStyle='#fff';px.textAlign='center';px.textBaseline='middle';
+    px.strokeText((t.m?'M':'A')+(t.i+1),lx,ly);text(px,(t.m?'M':'A')+(t.i+1),lx,ly,{b:1,s:14,c:t.m?BLU:INK});
+    px.globalAlpha=1;
+  });
+}
+
+/* ---------- pointer interaction ---------- */
+function pos(e,c){var b=c.getBoundingClientRect();return [e.clientX-b.left,e.clientY-b.top];}
+function hitTip(p){
+  var b=null,d=26;tips().forEach(function(t){var q=Math.hypot(p[0]-t.p[0],p[1]-t.p[1]);if(q<d-0.01){d=q;b=t;}});return b;
+}
+function tipText(t){
+  if(t.m)return 'M'+(t.i+1)+': features '+vec(XB[t.i])+(stage>1?', key '+vec(R.K[t.i])+', value '+vec(R.V[t.i]):'')+(stage>3?', weight from A'+(sel+1)+' '+pct(R.P[sel][t.i]):'');
+  return 'A'+(t.i+1)+': features '+vec(XA[t.i])+(stage>1?', query '+vec(R.Q[t.i]):'');
+}
+var drag=null;
+pc.addEventListener('touchstart',function(e){var t=e.touches[0];if(t&&hitTip(pos(t,pc)))e.preventDefault();},{passive:false});
+pc.addEventListener('pointerdown',function(e){
+  var t=hitTip(pos(e,pc));if(!t)return;
+  drag=t;if(t.m)mem=t.i;else sel=t.i;
+  try{pc.setPointerCapture(e.pointerId);}catch(err){}
+  update();setRead(tipText(t));
+});
+pc.addEventListener('pointermove',function(e){
+  var p=pos(e,pc);
+  if(drag){
+    var s=Math.min(PW,PH)/2/RNG,v=[(p[0]-PW/2)/s,(PH/2-p[1])/s];
+    setX(drag.m?XB:XA,drag.i,v,drag.m?WK:WQ,proj);update();setRead(tipText(drag));
+  }else{var t=hitTip(p);pc.style.cursor=t?'grab':'default';if(t)setRead(tipText(t));}
+});
+['pointerup','pointercancel','lostpointercapture'].forEach(function(n){pc.addEventListener(n,function(){drag=null;});});
+function hitBlock(p){
+  var w=bw()/2+3,k,hit=null;
+  [[MY,4,'M'],[CY,3,'A'],[OY,3,'O']].forEach(function(r){if(p[1]>=r[0]+20&&p[1]<=r[0]+BH)for(k=0;k<r[1];k++)if(Math.abs(p[0]-slot(r[1],k))<w)hit={k:r[2],i:k};});
+  return hit;
+}
+function blockText(h){
+  if(h.k==='O')return stage>=5?'A'+(h.i+1)+' output = '+vec(R.O[h.i]):'Output slot for A'+(h.i+1)+', filled in at step 5.';
+  if(h.k==='M'&&h.i>=nMem)return 'M'+(h.i+1)+' is removed. Click to bring it back.';
+  return tipText({m:h.k==='M',i:h.i});
+}
+sc.addEventListener('pointermove',function(e){var h=hitBlock(pos(e,sc));sc.style.cursor=h?'pointer':'default';if(h)setRead(blockText(h));});
+sc.addEventListener('click',function(e){
+  var h=hitBlock(pos(e,sc));if(!h)return;
+  if(h.k==='M')pickMem(h.i);else{sel=h.i;update();}
+  setRead(blockText(h));
+});
+
+/* ---------- lesson example, computed ---------- */
+(function(){
+  var w=softmax([1,0]);
+  $('hand').textContent='Query q = [1, 0], keys k₁ = [1, 0] and k₂ = [0, 1], values 4 and 2 (scaling left out). Scores: q·k₁ = 1, q·k₂ = 0. Softmax: '+Math.E.toFixed(3)+' ÷ '+(Math.E+1).toFixed(3)+' = '+f2(w[0])+' and 1 ÷ '+(Math.E+1).toFixed(3)+' = '+f2(w[1])+'. Output: '+f2(w[0])+'×4 + '+f2(w[1])+'×2 = '+f2(w[0]*4+w[1]*2)+', closer to 4 because the query lines up with k₁.';
+})();
+
+/* ---------- main loop ---------- */
+var last=0;
+function frame(t){
+  var dt=Math.min(0.05,(t-last)/1000||0);last=t;
+  if(playing)phase=(phase+dt*speed*0.28)%1;
+  ease(dt);draw();requestAnimationFrame(frame);
+}
+playLabel();setRead();update();size();
+requestAnimationFrame(frame);
 })();
 </script>
 <script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');

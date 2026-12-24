@@ -434,7 +434,7 @@
    },
    "concept_demo": {
     "file": "../../concepts/demos/transformer-attention.html",
-    "caption": "Try it: change the controls and watch each step."
+    "caption": "Try first: change the last word of the sentence, or drag the yellow query arrow, and watch the focus shift."
    },
    "videos": [
     {
@@ -517,7 +517,7 @@
    },
    "concept_demo": {
     "file": "../../concepts/demos/cross-attention.html",
-    "caption": "Show two rows of blocks: 'Current Frame' (3 blocks) and 'Past Memory' (4 blocks). Clicking any Current Frame block draws colored rays to the Memory blocks, with line thickness showing attention weights; dragging a memory slider changes the memory's features and shows the attention rays dynamically redirect."
+    "caption": "Try first: drag a blue arrow tip in the arrow plot, or click a Current Frame block, then press Next."
    },
    "videos": [
     {
@@ -596,7 +596,7 @@
    },
    "concept_demo": {
     "file": "../../concepts/demos/hierarchical-vision-transformer.html",
-    "caption": "Show an image decomposed into a multi-tier pyramid. Clicking on an eye in the portrait highlights a tiny 4x4 patch in Stage 1, a larger region in Stage 2, and the entire face token in Stage 3, revealing how features blend local boundaries into semantic concepts."
+    "caption": "Try first: tap an eye in the portrait, then press Next to follow that spot as its token covers more and more of the image."
    },
    "videos": [
     {
@@ -694,7 +694,7 @@
    ],
    "concept_demo": {
     "file": "../../concepts/demos/promptable-segmentation.html",
-    "caption": "Display an image with two overlapping objects. As the user clicks anywhere on the image, show green dots appearing, and watch a glowing mask boundary snap in real-time to the selected object's outline."
+    "caption": "Try first: press Next to follow one click on a dog as it turns into a mask. From step 2 on, click or drag on the picture."
    }
   },
   {
@@ -757,6 +757,10 @@
     ],
     "answer": 1,
     "why": "Without bounding memory via FIFO eviction, the memory bank would grow indefinitely with video length, eventually exceeding GPU VRAM and slowing down attention computations."
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/streaming-video-memory.html",
+    "caption": "Try first: press Next to walk through one frame, then tap any square in the current frame to see where it looks in memory."
    }
   }
  ],
@@ -781,7 +785,7 @@
   "where": "idea",
   "index": 1,
   "file": "demo.html",
-  "caption": "An interactive slider that lets you adjust how many past frame memories are stored in the memory bank, showing live attention heatmaps on a moving object as it gets occluded and reappears."
+  "caption": "We are tracking the orange cat through a video. Try first: press Next, then click any patch of the current frame to see where it looks."
  },
  "videos": [
   {

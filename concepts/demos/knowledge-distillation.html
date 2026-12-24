@@ -2,305 +2,546 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Knowledge Distillation Demo</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Knowledge Distillation</title>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    background: #ffffff;
-    color: #141414;
-    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    font-size: 15px;
-    line-height: 1.4;
-    padding: 12px;
-    max-width: 880px;
-    margin: 0 auto;
-  }
-  h1 { font-size: 18px; font-weight: 700; margin-bottom: 2px; }
-  .subtitle { font-size: 14px; color: #555; margin-bottom: 10px; }
-  .controls {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-    gap: 10px;
-    background: #f8f9fa;
-    border: 1px solid #e5e7eb;
-    border-radius: 8px;
-    padding: 10px 12px;
-    margin-bottom: 10px;
-  }
-  .ctrl-item { display: flex; flex-direction: column; gap: 4px; }
-  .ctrl-label { display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; }
-  .val-badge { color: #2f5bd3; font-weight: 700; }
-  input[type=range] { width: 100%; accent-color: #2f5bd3; cursor: pointer; }
-  .btn-row { display: flex; gap: 6px; }
-  .btn-row button {
-    flex: 1;
-    background: #fff;
-    border: 1px solid #ccc;
-    border-radius: 4px;
-    padding: 6px 4px;
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
-  }
-  .btn-row button.active {
-    background: #141414;
-    color: #ffffff;
-    border-color: #141414;
-  }
-  .readout {
-    background: #fffde6;
-    border-left: 4px solid #ffe600;
-    padding: 8px 12px;
-    font-size: 13.5px;
-    margin-bottom: 12px;
-    border-radius: 0 4px 4px 0;
-    min-height: 38px;
-    display: flex;
-    align-items: center;
-  }
-  .panels {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 10px;
-    margin-bottom: 10px;
-  }
-  @media (max-width: 620px) {
-    .panels { grid-template-columns: 1fr; }
-  }
-  .panel {
-    border: 1px solid #e5e7eb;
-    border-radius: 8px;
-    padding: 10px;
-    background: #ffffff;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .panel-header {
-    border-bottom: 1px solid #f0f0f0;
-    padding-bottom: 6px;
-  }
-  .panel-title { font-size: 14px; font-weight: 700; }
-  .panel-sub { font-size: 12px; color: #666; }
-  svg { display: block; width: 100%; height: auto; }
-  .loss-card {
-    background: #f7f9ff;
-    border: 1px solid #c7d5f8;
-    border-radius: 8px;
-    padding: 10px 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .loss-header {
-    display: flex;
-    justify-content: space-between;
-    font-size: 13.5px;
-    flex-wrap: wrap;
-    gap: 4px;
-  }
+*{box-sizing:border-box}
+body{margin:0;background:#ffffff;color:#141414;font:15px/1.5 system-ui,sans-serif}
+#app{max-width:1080px;margin:0 auto;padding:16px 14px 20px}
+h1{font-size:24px;line-height:1.2;margin:0 0 4px}
+h2{font-size:15px;margin:0 0 6px;line-height:1.35}
+p{margin:0}
+.try{margin-bottom:12px;color:#444}
+.panel{border:1px solid #dedede;border-radius:14px;padding:12px;background:#fff;min-width:0}
+.panel.key{border-color:#141414;box-shadow:0 0 0 3px #ffe600}
+.tour{background:#f6f6f4;border-color:#f6f6f4;margin-bottom:12px}
+.nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.dots{display:flex;gap:6px}
+.dots i{width:22px;height:6px;border-radius:3px;background:#d3d3d0;transition:background .3s}
+.dots i.on{background:#141414}
+.count{font-weight:600}
+button{font:600 15px system-ui,sans-serif;padding:8px 14px;border-radius:10px;border:1px solid #bbb;background:#fff;color:#141414;cursor:pointer;min-height:40px}
+button:hover{border-color:#141414}
+button:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+button.main{background:#ffe600;border-color:#141414}
+button:disabled{opacity:.4;cursor:default}
+#cap{min-height:68px}
+canvas{display:block;width:100%}
+#flow{margin-bottom:10px}
+#main{display:grid;grid-template-columns:minmax(260px,350px) minmax(0,1fr);gap:12px;margin-bottom:12px}
+#main.s5{grid-template-columns:minmax(0,1fr)}
+#right{display:grid;gap:10px;align-content:start;min-width:0}
+#main.s5 #right{grid-template-columns:repeat(4,minmax(0,1fr))}
+#maps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+#work{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:12px}
+#work.one{grid-template-columns:minmax(0,1fr)}
+.row{display:grid;grid-template-columns:34px minmax(0,1fr) 54px;gap:8px;align-items:center;font-size:14px;margin:5px 0}
+.track{position:relative;height:16px;background:#ededeb;border-radius:4px}
+.fill{position:absolute;left:0;top:0;bottom:0;border-radius:4px;transition:width .12s linear}
+.mark{position:absolute;top:-4px;bottom:-4px;width:6px;margin-left:-3px;background:#ffe600;border:1px solid #141414;border-radius:2px;transition:left .12s linear}
+.val{text-align:right;font-variant-numeric:tabular-nums}
+.note{font-size:14px;color:#555}
+.num{font-variant-numeric:tabular-nums}
+.term{display:flex;justify-content:space-between;gap:8px;font-size:14px;font-variant-numeric:tabular-nums;padding:1px 0;flex-wrap:wrap}
+.sum{border-top:1px solid #ccc;margin-top:4px;padding-top:4px;font-weight:600}
+.total{background:#fffbd0;border-radius:8px;padding:6px 8px;margin-top:8px;font-weight:600;font-variant-numeric:tabular-nums}
+.wgrid{display:grid;grid-template-columns:40px repeat(3,minmax(0,1fr));gap:4px;font-size:14px;margin:4px 0 8px;text-align:center;font-variant-numeric:tabular-nums}
+.wgrid div{padding:4px 2px;border-radius:6px}
+.wgrid .h{color:#555;font-size:13px;padding:0}
+.ctl{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:end;margin-bottom:12px}
+.ctl label{flex:1 1 200px;font-size:14px;min-width:0}
+.ctl input{display:block;width:100%;height:28px;accent-color:#141414;margin:0}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+#live{background:#141414;color:#fff;border-radius:12px;padding:12px 14px;font-size:16px;min-height:72px}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin:0 5px 0 12px;vertical-align:-1px}
+.sw:first-child{margin-left:0}
+.score{font-size:14px;margin-top:4px;font-variant-numeric:tabular-nums}
+.fade{animation:fade .45s ease}
+@keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+[hidden]{display:none!important}
+@media(max-width:860px){#main.s5 #right{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){
+ #main,#work,#maps,#main.s5 #right{grid-template-columns:minmax(0,1fr)}
+ #app{padding:12px 10px}
+}
+@media(prefers-reduced-motion:reduce){.fade{animation:none}.fill,.mark{transition:none}}
 </style>
 </head>
 <body>
+<div id="app">
+<h1>Knowledge Distillation: learning from a teacher's doubts</h1>
+<p class="try"><b>Try first:</b> drag the little creature around its map and watch what the answers say about it.</p>
 
-<h1>Knowledge Distillation: Dark Knowledge & Soft Targets</h1>
-<p class="subtitle">Try changing the input sample, softening temperature (<em>T</em>), and student training step.</p>
-
-<div class="controls">
-  <div class="ctrl-item">
-    <div class="ctrl-label"><span>1. Input Sample</span></div>
-    <div class="btn-row" id="sample-btns">
-      <button class="active" data-idx="0">Shiba (Cat-like Dog)</button>
-      <button data-idx="1">Bulldog (Pure Dog)</button>
-    </div>
+<div class="panel tour">
+  <div class="nav">
+    <button id="back">Back</button>
+    <span class="count" id="count">Step 1 of 5</span>
+    <span class="dots" id="dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+    <button id="next" class="main">Next</button>
   </div>
+  <div id="cap"><h2 id="capT"></h2><p id="capB"></p></div>
+</div>
 
-  <div class="ctrl-item">
-    <div class="ctrl-label">
-      <span>2. Softmax Temperature (<em>T</em>)</span>
-      <span class="val-badge" id="temp-val">T = 2.5</span>
-    </div>
-    <input type="range" id="temp-slider" min="1.0" max="5.0" step="0.5" value="2.5">
+<canvas id="flow" role="img" aria-label="Pipeline: the input goes to teacher and student, their outputs and the label meet in the loss, and corrections flow back to the student only"></canvas>
+
+<div id="main">
+  <div class="panel" data-s="1234" id="pInput">
+    <h2>Input: drag the creature</h2>
+    <canvas id="map" tabindex="0" aria-label="Input map. Drag the creature, or use the arrow keys, to change ear shape and boxiness"></canvas>
   </div>
-
-  <div class="ctrl-item">
-    <div class="ctrl-label">
-      <span>3. Student Training</span>
-      <span class="val-badge" id="train-val">50%</span>
+  <div class="panel" data-s="5" id="pCompare">
+    <div id="maps">
+      <div><h2>Teacher (frozen)</h2><canvas id="mT"></canvas><p class="score">Sets the correct answer in this toy world</p></div>
+      <div><h2 style="color:#c23f19">Student taught by labels only</h2><canvas id="mH"></canvas><p class="score" id="scH"></p></div>
+      <div><h2 style="color:#2f5bd3">Student taught by teacher + labels</h2><canvas id="mS"></canvas><p class="score" id="scS"></p></div>
     </div>
-    <input type="range" id="train-slider" min="0" max="100" step="5" value="50">
+    <p class="note" style="margin-top:6px"><span class="sw" style="background:#f0c878"></span>dog<span class="sw" style="background:#c3a6ea"></span>cat<span class="sw" style="background:#8fd3c8"></span>car<span class="sw" style="background:#e4572e"></span>student picks the wrong class. Name tags are the 6 training examples; the ringed creature is a test input. Drag any of them.</p>
+  </div>
+  <div id="right">
+    <div class="panel" data-s="12345" id="pLabel"><h2>Hard label</h2><div id="bL"></div></div>
+    <div class="panel" data-s="2345" id="pTeacher"><h2 id="hT">Teacher's soft targets</h2><div id="bT"></div></div>
+    <div class="panel" data-s="345" id="pStudent"><h2 id="hS">Student's prediction</h2><div id="bS"></div><p class="note">Yellow tick = teacher's value</p></div>
+    <div class="panel" data-s="5" id="pHard"><h2>Labels-only student</h2><div id="bH"></div><p class="note">Yellow tick = teacher's value</p></div>
+    <div class="panel" data-s="2" id="pPredict">
+      <h2>Predict: temperature T divides the teacher's raw scores before they become probabilities. What happens if T goes from 1 to 4?</h2>
+      <div class="btns" id="opts">
+        <button data-a="0">Bars get more even</button>
+        <button data-a="1">Top bar grows</button>
+        <button data-a="2">A new class wins</button>
+      </div>
+      <p id="ans" style="margin-top:8px" aria-live="polite"></p>
+    </div>
   </div>
 </div>
 
-<div class="readout" id="readout">Loading...</div>
-
-<div class="panels">
-  <!-- Hard Target Panel -->
-  <div class="panel">
-    <div class="panel-header">
-      <div class="panel-title">Ground Truth (Hard)</div>
-      <div class="panel-sub">Rigid 1.0 label, zero nuance</div>
+<div id="work">
+  <div class="panel" data-s="345" id="pLoss">
+    <h2>Two errors, one loss (for the creature)</h2>
+    <div class="term"><span id="ceT"></span><b id="ceV"></b></div>
+    <div id="klBox">
+      <p class="note" style="margin-top:6px">KL divergence: teacher × ln(teacher ÷ student)</p>
+      <div id="terms"></div>
     </div>
-    <svg id="hard-svg" viewBox="0 0 280 115" width="100%" height="115"></svg>
+    <div class="term sum"><span>KL to the teacher</span><span id="klV"></span></div>
+    <div class="total" id="tot"></div>
+    <p class="note" id="lesson" style="margin-top:8px"></p>
   </div>
-
-  <!-- Teacher Panel -->
-  <div class="panel" style="border-top: 3px solid #ffe600;">
-    <div class="panel-header">
-      <div class="panel-title">Teacher Model (Large)</div>
-      <div class="panel-sub" id="teacher-t-sub">Soft targets at T = 2.5</div>
-    </div>
-    <svg id="teacher-svg" viewBox="0 0 280 115" width="100%" height="115"></svg>
-  </div>
-
-  <!-- Student Panel -->
-  <div class="panel" style="border-top: 3px solid #2f5bd3;">
-    <div class="panel-header">
-      <div class="panel-title">Student Model (Compact)</div>
-      <div class="panel-sub">Mimics softened teacher output</div>
-    </div>
-    <svg id="student-svg" viewBox="0 0 280 115" width="100%" height="115"></svg>
+  <div class="panel" data-s="45" id="pTrain">
+    <h2>Student's 9 weights (▲▼ = direction of the next change)</h2>
+    <div class="wgrid" id="wg"></div>
+    <h2 id="cvT"></h2>
+    <canvas id="curve"></canvas>
+    <p class="note" id="cvR"></p>
   </div>
 </div>
 
-<div class="loss-card">
-  <div class="loss-header">
-    <span><strong>Distillation Loss (KL Divergence):</strong> <span id="loss-num" style="color:#2f5bd3; font-weight:700;">0.000</span></span>
-    <span id="loss-status">Transferring dark knowledge...</span>
+<div class="panel ctl" data-s="2345" id="pCtl">
+  <label data-s="2345">Temperature T: <b id="tV"></b> (higher = softer)<input id="tS" type="range" min="1" max="6" step="0.1" value="1"></label>
+  <label data-s="345">Teacher's weight α: <b id="aV"></b> (0 = labels only)<input id="aS" type="range" min="0" max="1" step="0.05" value="0.8"></label>
+  <label data-s="45">Speed: <b id="sV"></b><input id="sS" type="range" min="0.25" max="3" step="0.25" value="1"></label>
+  <div class="btns" data-s="45">
+    <button id="play" class="main">Play training</button>
+    <button id="step">Step</button>
+    <button id="reset">Reset</button>
   </div>
-  <svg viewBox="0 0 320 14" width="100%" height="14">
-    <rect x="0" y="2" width="320" height="10" rx="5" fill="#e2e8f0" />
-    <rect id="loss-meter" x="0" y="2" width="50" height="10" rx="5" fill="#2f5bd3" />
-  </svg>
+</div>
+<div id="live" aria-live="off"></div>
 </div>
 
 <script>
-(function() {
-  const classes = ["Dog", "Cat", "Car"];
-  const samples = [
-    { name: "Shiba", logits: [3.2, 1.8, -2.4], hard: [1, 0, 0] },
-    { name: "Bulldog", logits: [4.4, -0.6, -3.0], hard: [1, 0, 0] }
-  ];
+(function(){
+"use strict";
+var $=function(id){return document.getElementById(id);};
+var NAMES=["dog","cat","car"], Cap=["Dog","Cat","Car"];
+var PALE=[[240,200,120],[195,166,234],[143,211,200]], DEEP=["#8f5a0c","#6b3fa8","#17766b"];
+var YEL="#ffe600",BLUE="#2f5bd3",RED="#e4572e",INK="#141414";
+var FONT="system-ui, sans-serif";
+var calm=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  let sampleIdx = 0;
-  let temperature = 2.5;
-  let trainProgress = 0.5;
-
-  const tempSlider = document.getElementById("temp-slider");
-  const tempVal = document.getElementById("temp-val");
-  const trainSlider = document.getElementById("train-slider");
-  const trainVal = document.getElementById("train-val");
-  const readout = document.getElementById("readout");
-  const teacherTSub = document.getElementById("teacher-t-sub");
-  const lossNum = document.getElementById("loss-num");
-  const lossStatus = document.getElementById("loss-status");
-  const lossMeter = document.getElementById("loss-meter");
-  const sampleBtns = document.querySelectorAll("#sample-btns button");
-
-  const hardSvg = document.getElementById("hard-svg");
-  const teacherSvg = document.getElementById("teacher-svg");
-  const studentSvg = document.getElementById("student-svg");
-
-  function softmax(logits, T) {
-    const scaled = logits.map(v => v / T);
-    const maxVal = Math.max(...scaled);
-    const exp = scaled.map(v => Math.exp(v - maxVal));
-    const sum = exp.reduce((a, b) => a + b, 0);
-    return exp.map(v => v / sum);
-  }
-
-  function klDivergence(P, Q) {
-    let kl = 0;
-    for (let i = 0; i < P.length; i++) {
-      if (P[i] > 1e-9) {
-        kl += P[i] * Math.log(P[i] / Math.max(Q[i], 1e-9));
-      }
+/* ---------- models ---------- */
+// Teacher: compares the input with 9 stored prototypes (18 numbers), never updated.
+var PROTO=[[[-.8,-.7],[-.4,-.3],[-.7,-.2]],[[.75,-.75],[.4,-.35],[.8,-.2]],[[0,.75],[-.65,.65],[.6,.7]]];
+function teacherLogits(x){
+  return PROTO.map(function(ps){
+    var s=0;
+    ps.forEach(function(p){var a=x[0]-p[0],b=x[1]-p[1];s+=Math.exp(-(a*a+b*b)/.5);});
+    return Math.log(s);
+  });
+}
+function softmax(z,T){
+  var m=Math.max(z[0],z[1],z[2]),e=z.map(function(v){return Math.exp((v-m)/T);}),s=e[0]+e[1]+e[2];
+  return e.map(function(v){return v/s;});
+}
+// Student: 3 classes x (ears, boxiness, bias) = 9 weights.
+function logits(W,x){return W.map(function(w){return w[0]*x[0]+w[1]*x[1]+w[2];});}
+function argmax(p){return p[0]>=p[1]&&p[0]>=p[2]?0:(p[1]>=p[2]?1:2);}
+function kl(p,q){var s=0;for(var k=0;k<3;k++)s+=p[k]*Math.log(p[k]/Math.max(q[k],1e-12));return s;}
+function initW(){return [[-.2,.1,.1],[.3,-.2,0],[.1,.3,.1]];}
+function gradient(W,batch,al,T){
+  var G=[[0,0,0],[0,0,0],[0,0,0]];
+  batch.forEach(function(x){
+    var tl=teacherLogits(x),y=argmax(tl),z=logits(W,x),q=softmax(z,1),qT=softmax(z,T),pT=softmax(tl,T),f=[x[0],x[1],1];
+    for(var k=0;k<3;k++){
+      var g=(1-al)*(q[k]-(k===y?1:0))+al*T*(qT[k]-pT[k]);
+      for(var j=0;j<3;j++)G[k][j]+=g*f[j]/batch.length;
     }
-    return Math.max(0, kl);
-  }
+  });
+  return G;
+}
+function descend(W,G,lr){for(var k=0;k<3;k++)for(var j=0;j<3;j++)W[k][j]-=lr*G[k][j];}
 
-  function renderSvgBars(svgEl, probs, barColor) {
-    let markup = "";
-    classes.forEach((cls, i) => {
-      const y = i * 36 + 6;
-      const pct = (probs[i] * 100).toFixed(1);
-      const barW = Math.max(2, Math.round(probs[i] * 280));
-      markup += `
-        <text x="0" y="${y + 12}" font-size="13" font-weight="600" fill="#141414">${cls}</text>
-        <text x="280" y="${y + 12}" font-size="13" font-weight="700" text-anchor="end" fill="#141414">${pct}%</text>
-        <rect x="0" y="${y + 18}" width="280" height="12" rx="3" fill="#eeeeee" />
-        <rect x="0" y="${y + 18}" width="${barW}" height="12" rx="3" fill="${barColor}" />
-      `;
+/* ---------- unseen test grid and map pixels ---------- */
+var TEST=[],N=44,teachPix=[];
+(function(){
+  var i,j,x,p;
+  for(i=0;i<25;i++)for(j=0;j<25;j++){x=[-1+2*(i+.5)/25,-1+2*(j+.5)/25];p=softmax(teacherLogits(x),1);TEST.push({x:x,p:p,y:argmax(p)});}
+  for(j=0;j<N;j++)for(i=0;i<N;i++){x=[-1+2*(i+.5)/N,1-2*(j+.5)/N];p=softmax(teacherLogits(x),1);teachPix.push({x:x,p:p,y:argmax(p)});}
+})();
+function evaluate(W){
+  var ok=0,s=0;
+  TEST.forEach(function(t){var q=softmax(logits(W,t.x),1);if(argmax(q)===t.y)ok++;s+=kl(t.p,q);});
+  return {acc:ok/TEST.length,kl:s/TEST.length};
+}
+
+/* ---------- state ---------- */
+var stage=1,probe=[-.4,-.6],T=1,alpha=.8,speed=1,playing=false,acc=0,steps=0;
+var train=[[-.1,-.4],[-.8,-.35],[.85,-.7],[.7,-.3],[-.5,.85],[.55,.9]];
+var S=initW(),H=initW(),histS=[],histH=[],hover=null,dirty=true,tAnim=null,clock=0;
+
+function batch(){return stage===5?train:[probe];}
+function lossAt(W,x){
+  var tl=teacherLogits(x),z=logits(W,x),q=softmax(z,1),y=argmax(tl);
+  var ce=-Math.log(Math.max(q[y],1e-12)),d=Math.max(0,kl(softmax(tl,T),softmax(z,T)));
+  return {y:y,q1:q,ce:ce,kl:d,total:(1-alpha)*ce+alpha*T*T*d};
+}
+function record(){
+  if(stage===5){histS.push(evaluate(S).kl);histH.push(evaluate(H).kl);}
+  else histS.push(lossAt(S,probe).total);
+}
+function resetStudents(){S=initW();H=initW();steps=0;acc=0;histS=[];histH=[];hover=null;record();dirty=true;}
+function limit(){return stage===5?400:40;}
+function trainStep(){
+  var lr=stage===5?1:.3;
+  descend(S,gradient(S,batch(),alpha,T),lr);
+  if(stage===5)descend(H,gradient(H,batch(),0,1),lr);
+  steps++;record();dirty=true;
+}
+function setPlaying(v){playing=v;$("play").textContent=v?"Pause":"Play training";dirty=true;}
+
+/* ---------- canvas helpers ---------- */
+function fit(cv,h){
+  var w=cv.clientWidth;if(!w)return null;
+  var d=window.devicePixelRatio||1,W=Math.round(w*d),Hh=Math.round(h*d);
+  if(cv.width!==W||cv.height!==Hh){cv.width=W;cv.height=Hh;cv.style.height=h+"px";}
+  var c=cv.getContext("2d");c.setTransform(d,0,0,d,0,0);c.clearRect(0,0,w,h);
+  return {c:c,w:w,h:h};
+}
+function rr(c,x,y,w,h,r){
+  r=Math.min(r,w/2,h/2);c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);
+  c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath();
+}
+function text(c,s,x,y,o){
+  o=o||{};c.font=(o.b?"600 ":"")+(o.z||13)+"px "+FONT;c.fillStyle=o.f||INK;c.textAlign=o.a||"center";c.textBaseline="middle";c.fillText(s,x,y);
+}
+function creature(c,x,y,s,p){
+  var e=(p[0]+1)/2,b=(p[1]+1)/2,mix=function(a,z,t){return a+(z-a)*t;};
+  var base=c.globalAlpha,col="rgb("+[mix(226,150,b),mix(176,205,b),mix(110,215,b)].map(Math.round).join(",")+")";
+  c.save();c.translate(x,y);c.lineJoin="round";c.lineWidth=Math.max(1.2,s*.035);c.strokeStyle=INK;
+  c.globalAlpha=base*Math.max(0,1-b*1.15);
+  [-1,1].forEach(function(d){
+    c.beginPath();c.moveTo(d*.16*s,-.33*s);c.lineTo(d*mix(.66,.38,e)*s,mix(.16,-.7,e)*s);c.lineTo(d*.46*s,-.16*s);c.closePath();
+    c.fillStyle="#b9803c";c.fill();c.stroke();
+  });
+  c.globalAlpha=base;rr(c,-.5*s,-.35*s,s,.7*s,mix(.34,.07,b)*s);c.fillStyle=col;c.fill();c.stroke();
+  c.fillStyle=INK;[-1,1].forEach(function(d){c.beginPath();c.arc(d*.2*s,-.05*s,.055*s,0,7);c.fill();});
+  c.globalAlpha=base*(1-b);c.beginPath();c.arc(0,.1*s,.065*s,0,7);c.fill();
+  c.globalAlpha=base*Math.max(0,b*1.3-.3);
+  [-1,1].forEach(function(d){c.beginPath();c.arc(d*.28*s,.38*s,.14*s,0,7);c.fillStyle="#444";c.fill();c.stroke();});
+  c.restore();
+}
+
+/* ---------- maps ---------- */
+var off=document.createElement("canvas");off.width=N;off.height=N;
+function geo(w,h){return {l:26,t:6,w:w-34,h:h-34};}
+function toPx(g,p){return [g.l+(p[0]+1)/2*g.w,g.t+(1-p[1])/2*g.h];}
+function toVal(g,x,y){
+  var cl=function(v){return Math.max(-.97,Math.min(.97,v));};
+  return [cl((x-g.l)/g.w*2-1),cl(1-(y-g.t)/g.h*2)];
+}
+function mapHeight(cv){return cv.id==="map"?Math.min(320,Math.max(250,cv.clientWidth*.95)):Math.min(270,Math.max(210,cv.clientWidth*.85));}
+function drawMap(cv,W,kind){
+  var f=fit(cv,mapHeight(cv));if(!f)return;
+  var c=f.c,g=geo(f.w,f.h);
+  if(kind==="input"){
+    c.fillStyle="#f7f7f5";c.fillRect(g.l,g.t,g.w,g.h);
+    c.strokeStyle="#e4e4e0";c.lineWidth=1;
+    for(var i=1;i<4;i++){c.beginPath();c.moveTo(g.l+g.w*i/4,g.t);c.lineTo(g.l+g.w*i/4,g.t+g.h);c.moveTo(g.l,g.t+g.h*i/4);c.lineTo(g.l+g.w,g.t+g.h*i/4);c.stroke();}
+    [[-.76,-.62],[.76,-.62],[0,.72]].forEach(function(p,k){
+      var q=toPx(g,p);c.globalAlpha=.35;creature(c,q[0],q[1],34,p);c.globalAlpha=1;
+      text(c,"typical "+NAMES[k],q[0],q[1]+31,{f:"#666"});
     });
-    svgEl.innerHTML = markup;
-  }
-
-  function update() {
-    tempVal.textContent = "T = " + temperature.toFixed(1);
-    trainVal.textContent = Math.round(trainProgress * 100) + "%";
-    teacherTSub.textContent = "Soft targets at T = " + temperature.toFixed(1);
-
-    const s = samples[sampleIdx];
-    const hardProbs = s.hard;
-    const teacherSoft = softmax(s.logits, temperature);
-
-    // Initial student state is untrained (uniform 33.3%), converges toward teacher soft targets
-    const uniform = [0.333, 0.333, 0.333];
-    const studentProbs = uniform.map((u, i) => (1 - trainProgress) * u + trainProgress * teacherSoft[i]);
-
-    // Distillation loss: KL Divergence between teacher's soft targets and student predictions
-    const kl = klDivergence(teacherSoft, studentProbs);
-    lossNum.textContent = kl.toFixed(3);
-
-    // Update loss meter (max KL visually capped around 0.6)
-    const meterWidth = Math.min(320, Math.max(4, (kl / 0.6) * 320));
-    lossMeter.setAttribute("width", meterWidth);
-
-    // Render bar charts
-    renderSvgBars(hardSvg, hardProbs, "#8f9aa7");
-    renderSvgBars(teacherSvg, teacherSoft, "#ffe600");
-    renderSvgBars(studentSvg, studentProbs, "#2f5bd3");
-
-    // Dynamic explanatory readout
-    if (trainProgress >= 0.95) {
-      lossStatus.textContent = "Distilled! Student matches teacher.";
-      readout.textContent = `Fully distilled: The compact student matches the teacher's soft probabilities, driving KL divergence loss to ${kl.toFixed(3)}.`;
-    } else if (temperature <= 1.0) {
-      lossStatus.textContent = "Low T: probabilities are sharp.";
-      readout.textContent = `At T = 1.0 (standard softmax), probabilities collapse toward 1.0; raise T to reveal subtle class relationships (dark knowledge).`;
-    } else if (sampleIdx === 0) {
-      lossStatus.textContent = "Student training in progress...";
-      readout.textContent = `Soft targets reveal dark knowledge: the teacher shows this dog is ${(teacherSoft[1]*100).toFixed(0)}% similar to a cat, guiding the compact student beyond a rigid 1.0 label.`;
-    } else {
-      lossStatus.textContent = "Student training in progress...";
-      readout.textContent = `For a bulldog, the teacher assigns ${(teacherSoft[0]*100).toFixed(0)}% dog and minimal cat (${(teacherSoft[1]*100).toFixed(0)}%), teaching the student distinct category boundaries.`;
-    }
-  }
-
-  sampleBtns.forEach((btn, idx) => {
-    btn.addEventListener("click", () => {
-      sampleBtns.forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
-      sampleIdx = idx;
-      update();
+  }else{
+    var o=off.getContext("2d"),im=o.createImageData(N,N);
+    teachPix.forEach(function(t,i){
+      var q=W?softmax(logits(W,t.x),1):t.p,bad=W&&argmax(q)!==t.y,r=[0,0,0];
+      for(var j=0;j<3;j++)r[j]=bad?[228,87,46][j]:q[0]*PALE[0][j]+q[1]*PALE[1][j]+q[2]*PALE[2][j];
+      im.data[i*4]=r[0];im.data[i*4+1]=r[1];im.data[i*4+2]=r[2];im.data[i*4+3]=255;
     });
+    o.putImageData(im,0,0);c.imageSmoothingEnabled=true;c.drawImage(off,g.l,g.t,g.w,g.h);
+    train.forEach(function(x){
+      var q=toPx(g,x),k=argmax(teacherLogits(x));
+      rr(c,q[0]-18,q[1]-11,36,22,11);c.fillStyle=DEEP[k];c.fill();c.strokeStyle="#fff";c.lineWidth=2;c.stroke();
+      text(c,NAMES[k],q[0],q[1],{f:"#fff",b:1});
+    });
+  }
+  c.strokeStyle="#aaa";c.lineWidth=1;c.strokeRect(g.l,g.t,g.w,g.h);
+  text(c,"floppy ears → pointy ears",g.l+g.w/2,f.h-12,{f:"#444"});
+  c.save();c.translate(12,g.t+g.h/2);c.rotate(-Math.PI/2);text(c,"furry → boxy, wheels",0,0,{f:"#444"});c.restore();
+  var p=toPx(g,probe),s=kind==="input"?50:24;
+  c.beginPath();c.arc(p[0],p[1],s*.82,0,7);c.fillStyle="rgba(255,255,255,.8)";c.fill();
+  c.lineWidth=6;c.strokeStyle=INK;c.stroke();c.lineWidth=4;c.strokeStyle=YEL;c.stroke();
+  creature(c,p[0],p[1],s,probe);
+}
+function wireMap(cv){
+  var drag=null;
+  function pos(e){var r=cv.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top];}
+  function hit(m){
+    var g=geo(cv.clientWidth,mapHeight(cv)),best=null,bd=cv.id==="map"?46:28;
+    var list=[probe].concat(cv.id==="map"?[]:train);
+    list.forEach(function(x,i){var q=toPx(g,x),d=Math.hypot(q[0]-m[0],q[1]-m[1]);if(d<bd){bd=d;best=i;}});
+    return best;
+  }
+  function move(e){
+    var m=pos(e),v=toVal(geo(cv.clientWidth,mapHeight(cv)),m[0],m[1]);
+    if(drag===0)probe=v;else train[drag-1]=v;
+    dirty=true;
+  }
+  cv.addEventListener("touchstart",function(e){var t=e.touches[0];if(t&&hit(pos(t))!==null&&e.cancelable)e.preventDefault();},{passive:false});
+  cv.addEventListener("pointerdown",function(e){
+    drag=hit(pos(e));
+    if(drag===null){if(e.pointerType==="touch"&&cv.id!=="map")return;drag=0;}
+    try{cv.setPointerCapture(e.pointerId);}catch(err){}
+    if(drag>0)setPlaying(false);
+    move(e);
   });
-
-  tempSlider.addEventListener("input", (e) => {
-    temperature = parseFloat(e.target.value);
-    update();
+  cv.addEventListener("pointermove",function(e){
+    if(drag!==null)move(e);else cv.style.cursor=hit(pos(e))!==null?"grab":"default";
   });
+  function end(){
+    if(drag>0&&stage===5){resetStudents();setPlaying(true);}
+    drag=null;
+  }
+  cv.addEventListener("pointerup",end);cv.addEventListener("pointercancel",end);
+}
+["map","mT","mH","mS"].forEach(function(id){wireMap($(id));});
+$("map").addEventListener("keydown",function(e){
+  var d={ArrowLeft:[-.05,0],ArrowRight:[.05,0],ArrowUp:[0,.05],ArrowDown:[0,-.05]}[e.key];
+  if(!d)return;e.preventDefault();
+  probe=[0,1].map(function(i){return Math.max(-.97,Math.min(.97,probe[i]+d[i]));});dirty=true;
+});
 
-  trainSlider.addEventListener("input", (e) => {
-    trainProgress = parseFloat(e.target.value) / 100;
-    update();
+/* ---------- pipeline strip ---------- */
+function drawFlow(){
+  var f=fit($("flow"),136);if(!f)return;
+  var c=f.c,w=f.w,mid=w/2,iw=62,mw=Math.min(150,w*.4),lw=62;
+  var x0=2,x1=mid-mw/2,x2=w-lw-2,ys=[22,68,114];
+  var bx={input:[x0,50,iw,36],label:[x1,ys[0]-16,mw,32],teacher:[x1,ys[1]-16,mw,32],student:[x1,ys[2]-16,mw,32],loss:[x2,50,lw,36]};
+  function wire(a,b,on,col,ph,back){
+    c.globalAlpha=on?1:.25;c.strokeStyle=col;c.lineWidth=2;c.setLineDash(back?[5,4]:[]);
+    c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);c.stroke();c.setLineDash([]);
+    var an=Math.atan2(b[1]-a[1],b[0]-a[0]);
+    c.fillStyle=col;c.beginPath();c.moveTo(b[0],b[1]);c.lineTo(b[0]-9*Math.cos(an-.45),b[1]-9*Math.sin(an-.45));c.lineTo(b[0]-9*Math.cos(an+.45),b[1]-9*Math.sin(an+.45));c.fill();
+    if(on&&!calm){var t=(clock*.6+ph)%1;c.beginPath();c.arc(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,4.5,0,7);c.fillStyle=back?RED:YEL;c.fill();c.strokeStyle=INK;c.lineWidth=1;c.stroke();}
+    c.globalAlpha=1;
+  }
+  var ir=x0+iw+2,mr=x1+mw+2,ml=x1-3,ll=x2-3;
+  wire([ir,58],[ml,ys[0]],true,"#888",0);
+  wire([ir,68],[ml,ys[1]],stage>=2,"#888",.2);
+  wire([ir,78],[ml,ys[2]],stage>=3,"#888",.4);
+  wire([mr,ys[0]],[ll,56],stage>=3,"#888",.5);
+  wire([mr,ys[1]],[ll,66],stage>=3,"#888",.7);
+  wire([mr,ys[2]-7],[ll,77],stage>=3,"#888",.9);
+  if(stage>=4)wire([x2+lw/2,88],[mr+1,ys[2]+8],true,RED,.1,true);
+  function box(k,t,on,key){
+    var b=bx[k];c.globalAlpha=on?1:.35;rr(c,b[0],b[1],b[2],b[3],9);c.fillStyle=key?YEL:"#f3f3f1";c.fill();
+    c.strokeStyle=INK;c.lineWidth=key?2:1;c.stroke();text(c,t,b[0]+b[2]/2,b[1]+b[3]/2+1,{b:1});c.globalAlpha=1;
+  }
+  box("input","Input",true,stage===1);box("label","Hard label",true,stage===1);
+  box("teacher","Teacher, frozen",stage>=2,stage===2);box("student","Student",stage>=3,stage>=3);box("loss","Loss",stage>=3,stage===3);
+  if(stage>=4)text(c,"fix",x2+lw/2+4,ys[2]-6,{f:"#b5380f",b:1});
+}
+
+/* ---------- bars ---------- */
+function mkBars(id,col,mark){
+  var host=$(id),rows=[];
+  NAMES.forEach(function(n){
+    var r=document.createElement("div");r.className="row";
+    r.innerHTML='<span>'+n+'</span><div class="track"><div class="fill"></div>'+(mark?'<div class="mark"></div>':'')+'</div><span class="val"></span>';
+    var fl=r.querySelector(".fill");fl.style.background=col;if(col===YEL)fl.style.boxShadow="inset 0 0 0 1px #141414";
+    host.appendChild(r);rows.push({r:r,f:fl,m:r.querySelector(".mark"),v:r.querySelector(".val")});
   });
+  return function(p,t){rows.forEach(function(o,k){
+    o.f.style.width=(p[k]*100)+"%";o.v.textContent=pct(p[k]);
+    if(o.m)o.m.style.left=(t[k]*100)+"%";
+    o.r.title=Cap[k]+": "+p[k].toFixed(4)+(t?" (teacher "+t[k].toFixed(4)+")":"");
+  });};
+}
+function pct(p){return p>0&&p<.001?"<0.1%":(p*100).toFixed(p===1||p===0?0:1)+"%";}
+var setL=mkBars("bL","#777"),setT=mkBars("bT",YEL),setS=mkBars("bS",BLUE,1),setH=mkBars("bH",RED,1);
 
-  update();
+/* ---------- loss curve ---------- */
+var curveG=null;
+function drawCurve(){
+  var f=fit($("curve"),150);if(!f)return;
+  var c=f.c,l=44,t=10,w=f.w-l-10,h=f.h-t-36,xm=Math.max(limit(),histS.length-1),ym=.05;
+  histS.concat(histH).forEach(function(v){if(v>ym)ym=v;});ym*=1.08;
+  curveG={l:l,w:w,xm:xm};
+  c.strokeStyle="#bbb";c.lineWidth=1;c.beginPath();c.moveTo(l,t);c.lineTo(l,t+h);c.lineTo(l+w,t+h);c.stroke();
+  text(c,ym.toFixed(2),l-5,t+5,{a:"right",f:"#555"});text(c,"0",l-5,t+h,{a:"right",f:"#555"});
+  text(c,"0",l,t+h+13,{f:"#555"});text(c,String(xm),l+w,t+h+13,{a:"right",f:"#555"});text(c,"training steps",l+w/2,t+h+24,{f:"#555"});
+  function line(a,col){
+    if(!a.length)return;c.strokeStyle=col;c.lineWidth=2.5;c.beginPath();
+    a.forEach(function(v,i){var x=l+w*i/xm,y=t+h*(1-v/ym);if(i)c.lineTo(x,y);else c.moveTo(x,y);});c.stroke();
+    var i=hover===null?a.length-1:Math.min(hover,a.length-1);
+    c.beginPath();c.arc(l+w*i/xm,t+h*(1-a[i]/ym),5,0,7);c.fillStyle=col;c.fill();
+  }
+  line(histH,RED);line(histS,BLUE);
+  var i=hover===null?histS.length-1:Math.min(hover,histS.length-1);
+  $("cvR").textContent="Step "+i+": "+(stage===5?"with teacher "+histS[i].toFixed(3)+" (blue), labels only "+histH[i].toFixed(3)+" (red)":"loss "+histS[i].toFixed(3))+". Point at the curve to read other steps.";
+}
+$("curve").addEventListener("pointermove",function(e){
+  if(!curveG)return;var r=$("curve").getBoundingClientRect();
+  hover=Math.max(0,Math.min(histS.length-1,Math.round((e.clientX-r.left-curveG.l)/curveG.w*curveG.xm)));dirty=true;
+});
+$("curve").addEventListener("pointerleave",function(){hover=null;dirty=true;});
+
+/* ---------- text ---------- */
+var CAPS=[
+ ["A hard label is a very short answer","Every training input comes with a label naming one class. Drag the creature halfway between dog and cat: the label still says 100% for one class and 0% for the rest. Everything about resemblance is lost."],
+ ["The teacher says how sure it is, and what else it could be","A large trained model, the teacher, looks at the same input. Its weights are frozen, so it only answers. Its probabilities are called soft targets: they show which wrong classes are nearly right."],
+ ["The student guesses, and we measure two errors","The small student sees the same input and makes its own prediction. One error compares it with the hard label. The other, KL divergence, measures how far its whole set of bars is from the teacher's."],
+ ["The corrections go to the student only","Press Play. Each step nudges the student's 9 weights to shrink the combined loss, so its blue bars slide towards the yellow ticks. The teacher never changes."],
+ ["What the teacher's doubts buy","Two identical students train on the same 6 examples. One sees only labels, the other also sees soft targets. Press Play, then compare the red areas, where each student is wrong on inputs it never trained on."]
+];
+function f3(v){return v.toFixed(3);}
+function live(L,p,q){
+  var y=L.y,o=[0,1,2].filter(function(k){return k!==y;}).sort(function(a,b){return p[b]-p[a];});
+  if(stage===1)return "The label says “"+NAMES[y]+"”: 100% "+NAMES[y]+", 0% "+NAMES[o[0]]+", 0% "+NAMES[o[1]]+". It would say exactly the same for a perfectly typical "+NAMES[y]+".";
+  if(stage===2)return "The teacher says "+pct(p[y])+" "+NAMES[y]+", but also "+pct(p[o[0]])+" "+NAMES[o[0]]+" and "+pct(p[o[1]])+" "+NAMES[o[1]]+". So this input resembles a "+NAMES[o[0]]+" more than a "+NAMES[o[1]]+", which the label never mentions.";
+  if(stage===3)return "The student gives "+NAMES[y]+" "+pct(q[y])+" where the teacher gives "+pct(p[y])+". Their KL divergence is "+f3(L.kl)+"; it would be 0 if all three bars matched.";
+  if(stage===4)return (steps?"After "+steps+" step"+(steps>1?"s":"")+", the":"Before training, the")+" student gives "+NAMES[y]+" "+pct(q[y])+" and the teacher "+pct(p[y])+". Combined loss: "+f3(L.total)+"."+(alpha<1?" The label's share of the loss still pulls "+NAMES[y]+" towards 100%.":" With α at 1, only the teacher is pulling.");
+  var a=evaluate(S),b=evaluate(H);
+  if(!steps)return "Both students start with the same weights and get "+pct(a.acc)+" of 625 unseen inputs right. Press Play to train them on the same 6 examples.";
+  var d=(a.acc-b.acc)*100;
+  return "After "+steps+" steps on the same 6 examples, the student with a teacher gets "+pct(a.acc)+" of unseen inputs right and the labels-only student "+pct(b.acc)+". "+
+    (alpha===0?"With α at 0 the teacher is ignored, so the two are the same.":d>.5?"Same size, same examples: the soft targets made the difference.":d<-.5?"With these settings the labels-only student is ahead; try moving the examples, T or α.":"They are about level on top picks here; compare the curve to see whose probabilities are closer to the teacher's.");
+}
+
+/* ---------- render ---------- */
+function render(){
+  var tl=teacherLogits(probe),p=softmax(tl,T),z=logits(S,probe),q=softmax(z,T),L=lossAt(S,probe),y=L.y;
+  setL([0,1,2].map(function(k){return k===y?1:0;}));setT(p);setS(q,p);setH(softmax(logits(H,probe),T),p);
+  $("hT").textContent="Teacher's soft targets (T = "+T.toFixed(1)+")";
+  $("hS").textContent=(stage===5?"Student with teacher":"Student's prediction")+" (T = "+T.toFixed(1)+")";
+  $("tV").textContent=T.toFixed(1);$("aV").textContent=alpha.toFixed(2);$("sV").textContent=speed+"×";
+  if(stage<5)drawMap($("map"),null,"input");
+  else{
+    drawMap($("mT"),null,"t");drawMap($("mH"),H,"s");drawMap($("mS"),S,"s");
+    var a=evaluate(S),b=evaluate(H);
+    $("scS").innerHTML="<b>"+pct(a.acc)+"</b> of unseen inputs right";$("scH").innerHTML="<b>"+pct(b.acc)+"</b> of unseen inputs right";
+  }
+  if(stage>=3){
+    $("ceT").textContent="Label error: −ln(student's "+NAMES[y]+" at T = 1) = −ln("+f3(L.q1[y])+")";$("ceV").textContent=f3(L.ce);
+    $("terms").innerHTML=[0,1,2].map(function(k){
+      var v=p[k]*Math.log(p[k]/Math.max(q[k],1e-12));
+      return '<div class="term"><span>'+NAMES[k]+": "+f3(p[k])+" × ln("+f3(p[k])+" ÷ "+f3(q[k])+")</span><span>"+(v>=0?"+":"−")+f3(Math.abs(v))+"</span></div>";
+    }).join("");
+    $("klV").textContent=f3(L.kl);
+    $("tot").textContent="Loss = "+(1-alpha).toFixed(2)+" × "+f3(L.ce)+" + "+alpha.toFixed(2)+" × "+(T>1?"T² ("+(T*T).toFixed(2)+") × ":"")+f3(L.kl)+" = "+f3(L.total);
+  }
+  if(stage>=4){
+    var G=gradient(S,batch(),alpha,T),h='<div class="h"></div><div class="h">ears</div><div class="h">boxiness</div><div class="h">bias</div>';
+    S.forEach(function(r,k){
+      h+='<div style="text-align:left">'+NAMES[k]+"</div>";
+      r.forEach(function(v,j){
+        var s=Math.min(1,Math.abs(v)/3)*.55,g=G[k][j];
+        h+='<div style="background:'+(v>=0?"rgba(47,91,211,":"rgba(228,87,46,")+(s+.06).toFixed(2)+')">'+(v<0?"−":"")+Math.abs(v).toFixed(2)+" "+(Math.abs(g)<.002?"·":g<0?"▲":"▼")+"</div>";
+      });
+    });
+    $("wg").innerHTML=h;
+    $("cvT").textContent=stage===5?"Average KL to the teacher on unseen inputs":"Combined loss for this creature";
+    drawCurve();
+  }
+  $("live").textContent=live(L,p,q);
+}
+$("lesson").textContent="The lesson's two-class example works the same way: teacher [0.9, 0.1] and student [0.6, 0.4] give 0.9 × ln(0.9 ÷ 0.6) + 0.1 × ln(0.1 ÷ 0.4) = "+f3(.9*Math.log(.9/.6)+.1*Math.log(.1/.4))+".";
+
+/* ---------- stages and controls ---------- */
+function go(n){
+  n=Math.max(1,Math.min(5,n));
+  if(n!==stage&&stage===2){tAnim=null;T=1;$("tS").value=1;$("ans").textContent="";}
+  var change=(n===5)!==(stage===5)||n<4;
+  stage=n;setPlaying(false);
+  if(change)resetStudents();
+  document.querySelectorAll("[data-s]").forEach(function(e){
+    var show=e.getAttribute("data-s").indexOf(String(n))>=0,was=!e.hidden;
+    e.hidden=!show;
+    if(show&&!was){e.classList.remove("fade");void e.offsetWidth;e.classList.add("fade");}
+  });
+  var key={1:"pLabel",2:"pTeacher",3:"pLoss",4:"pTrain",5:"pCompare"}[n];
+  document.querySelectorAll(".panel").forEach(function(e){e.classList.toggle("key",e.id===key);});
+  $("main").className=n===5?"s5":"";
+  $("work").className=n===3?"one":"";$("work").hidden=n<3;
+  $("klBox").hidden=n===5;$("lesson").hidden=n!==3;
+  $("count").textContent="Step "+n+" of 5";
+  [].forEach.call($("dots").children,function(d,i){d.className=i<n?"on":"";});
+  $("capT").textContent=CAPS[n-1][0];$("capB").textContent=CAPS[n-1][1];
+  $("back").disabled=n===1;$("next").disabled=n===5;
+  $("step").textContent=n===5?"10 steps":"1 step";
+  dirty=true;
+}
+$("back").onclick=function(){go(stage-1);};
+$("next").onclick=function(){go(stage+1);};
+$("tS").oninput=function(){tAnim=null;T=+this.value;dirty=true;};
+$("aS").oninput=function(){alpha=+this.value;dirty=true;};
+$("sS").oninput=function(){speed=+this.value;dirty=true;};
+$("play").onclick=function(){
+  if(!playing&&steps>=limit())resetStudents();
+  setPlaying(!playing);
+};
+$("step").onclick=function(){
+  setPlaying(false);if(steps>=2000)resetStudents();
+  for(var i=0;i<(stage===5?10:1);i++)trainStep();
+};
+$("reset").onclick=function(){setPlaying(false);resetStudents();};
+$("opts").onclick=function(e){
+  var b=e.target.closest("button");if(!b)return;
+  var tl=teacherLogits(probe),y=argmax(tl),a=softmax(tl,1),z=softmax(tl,4);
+  T=1;tAnim=0;dirty=true;
+  $("ans").textContent=(b.getAttribute("data-a")==="0"?"Yes. ":"Not quite: the bars get more even. ")+"The top class, "+NAMES[y]+", goes from "+pct(a[y])+" to "+pct(z[y])+". Dividing the scores shrinks the gaps between them but keeps their order, so the small hints become easier to see.";
+};
+
+/* ---------- main loop ---------- */
+var last=0;
+function frame(now){
+  var dt=Math.min(.05,(now-last)/1000||0);last=now;clock+=dt;
+  if(tAnim!==null){
+    tAnim=Math.min(1,tAnim+dt/1.6);var s=tAnim*tAnim*(3-2*tAnim);
+    T=1+3*s;$("tS").value=T;if(tAnim>=1){T=4;tAnim=null;}dirty=true;
+  }
+  if(playing){
+    acc+=dt*speed*(stage===5?60:8);
+    while(acc>=1&&playing){acc-=1;trainStep();if(steps>=limit())setPlaying(false);}
+  }
+  drawFlow();
+  if(dirty){dirty=false;render();}
+  requestAnimationFrame(frame);
+}
+window.addEventListener("resize",function(){dirty=true;});
+go(1);
+requestAnimationFrame(frame);
 })();
 </script>
-
 <script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
 addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
 </html>

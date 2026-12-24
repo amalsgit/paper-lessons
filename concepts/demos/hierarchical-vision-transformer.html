@@ -1,274 +1,473 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Hierarchical Vision Transformer (H-ViT)</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hierarchical Vision Transformer</title>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    font-family: system-ui, -apple-system, sans-serif;
-    background: #ffffff;
-    color: #141414;
-    padding: 14px;
-    display: flex;
-    justify-content: center;
-  }
-  .app { width: 100%; max-width: 860px; }
-  h1 { font-size: 19px; font-weight: 700; margin-bottom: 4px; }
-  .subtitle { font-size: 14px; color: #555; margin-bottom: 12px; }
-  .controls {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-    margin-bottom: 14px;
-  }
-  .btn {
-    background: #f0f2f5;
-    border: 1px solid #ccd0d5;
-    color: #141414;
-    padding: 6px 12px;
-    font-size: 13px;
-    font-weight: 600;
-    border-radius: 6px;
-    cursor: pointer;
-  }
-  .btn:hover { background: #e4e6eb; }
-  .btn.active {
-    background: #ffe600;
-    border-color: #d4be00;
-    color: #141414;
-  }
-  .stages-container {
-    display: flex;
-    gap: 12px;
-    margin-bottom: 12px;
-  }
-  @media (max-width: 620px) {
-    .stages-container { flex-direction: column; }
-  }
-  .stage-card {
-    flex: 1;
-    background: #fdfdfd;
-    border: 1px solid #e2e4e8;
-    border-radius: 8px;
-    padding: 10px;
-    text-align: center;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.04);
-  }
-  .stage-title { font-size: 14px; font-weight: 700; margin-bottom: 2px; }
-  .stage-meta { font-size: 13px; color: #2f5bd3; font-weight: 600; margin-bottom: 6px; }
-  canvas {
-    width: 100%;
-    max-width: 220px;
-    aspect-ratio: 1;
-    cursor: pointer;
-    border-radius: 4px;
-    border: 1px solid #ccc;
-    touch-action: none;
-  }
-  .stage-desc { font-size: 13px; color: #444; margin-top: 6px; }
-  .readout {
-    background: #f4f6fb;
-    border-left: 4px solid #2f5bd3;
-    padding: 10px 14px;
-    font-size: 14px;
-    line-height: 1.45;
-    border-radius: 0 6px 6px 0;
-  }
-  .highlight-tag {
-    background: #ffe600;
-    padding: 1px 5px;
-    border-radius: 3px;
-    font-weight: 600;
-  }
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#141414;font:15px/1.45 system-ui,sans-serif}
+#root{max-width:1200px;margin:0 auto;padding:16px}
+h1{font-size:22px;line-height:1.25;margin:0 0 4px}
+h2{font-size:16px;margin:0 0 2px}
+p{margin:0}
+.try{color:#444;margin-bottom:12px}
+.tour{background:#f6f6f4;border-radius:14px;padding:12px 14px;margin-bottom:12px;border-left:6px solid #ffe600}
+.tourtop{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:6px}
+.tourtop b{font-size:17px;flex:1 1 220px}
+#cap{min-height:44px;max-width:100ch}
+button{font:inherit;font-size:14px;padding:7px 13px;border:1px solid #bbb;border-radius:9px;background:#fff;color:#141414;cursor:pointer;min-height:36px}
+button:hover{border-color:#141414}
+button:focus-visible,canvas:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+button:disabled{color:#777;background:#eee;cursor:default;border-color:#ddd}
+button.on,#next:not(:disabled){background:#ffe600;border-color:#141414}
+.controls{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;margin-bottom:12px}
+.grp{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:14px}
+input[type=range]{width:110px;accent-color:#2f5bd3;height:28px;margin:0}
+#stagegrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:stretch}
+.panel{border:1px solid #ddd;border-radius:14px;padding:10px;min-width:0;background:#fff;animation:fade .45s ease}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.panel canvas{display:block;border-radius:4px;cursor:pointer}
+.sub{font-size:14px;color:#444;margin-bottom:6px}
+.wrap{width:100%;min-width:0}
+.read{font-size:14px;color:#333;min-height:40px;margin-top:4px}
+.sw{display:inline-block;width:13px;height:13px;border:2px solid #141414;border-radius:3px;vertical-align:-2px;margin-right:5px}
+.bench{background:#fafaf8}
+.row{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:flex-start}
+.row>div{min-width:0}
+.bar{height:14px;border-radius:4px;background:#2f5bd3;transition:width .8s ease;min-width:2px}
+.track{background:#e9e9e6;border-radius:4px;flex:1;min-width:40px}
+.line{display:flex;gap:8px;align-items:center;font-size:14px;margin:4px 0}
+.line>span:first-child{flex:0 0 108px}
+.line>span:last-child{flex:0 0 52px;text-align:right;font-variant-numeric:tabular-nums}
+#live{margin-top:12px;padding:11px 14px;border-radius:12px;background:#fffbd0;border:1px solid #e6d200;min-height:68px}
+.note{font-size:14px;color:#555;margin-top:10px}
+[hidden]{display:none!important}
+@media(max-width:999px){#stagegrid{grid-template-columns:repeat(2,minmax(0,1fr))}.bench{grid-column:1/-1!important}}
+@media(max-width:599px){#root{padding:12px}#stagegrid{grid-template-columns:minmax(0,1fr)}.controls{gap:8px 14px}}
+@media(prefers-reduced-motion:reduce){.panel{animation:none}.bar{transition:none}}
 </style>
 </head>
 <body>
-<div class="app">
-  <h1>Hierarchical Vision Transformer (H-ViT)</h1>
-  <p class="subtitle">Click any region below to trace how tiny pixel patches merge into high-level visual concepts.</p>
+<div id="root">
+<h1>Hierarchical Vision Transformer: from tiny patches to the big picture</h1>
+<p class="try">Try first: tap an eye in the portrait, then press Next to follow that spot as its token covers more and more of the image.</p>
 
-  <div class="controls">
-    <span style="font-size:13px; font-weight:600;">Presets:</span>
-    <button class="btn active" id="btn-eye">Left Eye</button>
-    <button class="btn" id="btn-mouth">Smile</button>
-    <button class="btn" id="btn-hair">Hair Edge</button>
-    <button class="btn" id="btn-bg">Sky BG</button>
-  </div>
+<section class="tour" aria-label="Guided tour">
+  <div class="tourtop"><span id="ind"></span><b id="ttl"></b>
+    <span class="grp"><button id="back">Back</button><button id="next">Next</button></span></div>
+  <p id="cap"></p>
+</section>
 
-  <div class="stages-container">
-    <div class="stage-card">
-      <div class="stage-title">Stage 1: Fine Patches</div>
-      <div class="stage-meta">8×8 Grid (64 tokens) • Depth: 64d</div>
-      <canvas id="c1" width="200" height="200"></canvas>
-      <div class="stage-desc">Small 4×4px field captures precise local edges.</div>
-    </div>
+<div class="controls">
+  <div class="grp"><button id="play">Play</button>
+    <label for="prog">Progress</label><input id="prog" type="range" min="0" max="100" value="0">
+    <label for="speed">Speed <span id="speedv">1×</span></label><input id="speed" type="range" min="0.25" max="3" step="0.25" value="1"></div>
+  <div class="grp" data-steps="1 2 5"><span>On the image:</span><span class="grp" id="tools"><button data-tool="pick">Pick</button><button data-tool="draw">Draw</button><button data-tool="erase">Erase</button></span></div>
+  <div class="grp" data-steps="1 2 5" id="presets"><span>Picture:</span><button data-pre="face">Face</button><button data-pre="house">House</button><button data-pre="blank">Blank</button></div>
+  <div class="grp" data-steps="2 5" id="wins"><span>Stage 1 window:</span><button data-win="2">2×2</button><button data-win="4">4×4</button><button data-win="8">All 8×8</button></div>
+  <div class="grp" data-steps="2 5"><label for="beta">Attention sharpness <span id="betav">4</span></label><input id="beta" type="range" min="0" max="10" step="0.5" value="4"></div>
+</div>
 
-    <div class="stage-card">
-      <div class="stage-title">Stage 2: Merged Parts</div>
-      <div class="stage-meta">4×4 Grid (16 tokens) • Depth: 128d</div>
-      <canvas id="c2" width="200" height="200"></canvas>
-      <div class="stage-desc">2×2 tokens merge into 8×8px sub-features.</div>
-    </div>
+<div id="stagegrid">
+  <div class="panel" id="p0"><h2>Image: 32×32 pixels</h2><p class="sub" id="s0"></p><div class="wrap"><canvas id="c0" tabindex="0" aria-label="Editable 32 by 32 pixel image. Arrow keys move the selected spot."></canvas></div><p class="read" id="r0"></p></div>
+  <div class="panel" id="p1"><h2><span class="sw" style="background:#ffe600"></span>Stage 1: 8×8 = 64 tokens</h2><p class="sub" id="s1"></p><div class="wrap"><canvas id="c1" aria-label="Stage 1 token grid"></canvas></div><p class="sub" id="v1l" style="margin:8px 0 2px"></p><canvas id="v1" aria-label="Stage 1 token vector"></canvas><p class="read" id="r1"></p></div>
+  <div class="panel" id="p2"><h2><span class="sw" style="background:#2f5bd3"></span>Stage 2: 4×4 = 16 tokens</h2><p class="sub" id="s2"></p><div class="wrap"><canvas id="c2" aria-label="Stage 2 token grid"></canvas></div><p class="sub" id="v2l" style="margin:8px 0 2px"></p><canvas id="v2" aria-label="Stage 2 token vector"></canvas><p class="read" id="r2"></p></div>
+  <div class="panel" id="p3"><h2><span class="sw" style="background:#141414"></span>Stage 3: 2×2 = 4 tokens</h2><p class="sub" id="s3"></p><div class="wrap"><canvas id="c3" aria-label="Stage 3 token grid"></canvas></div><p class="sub" id="v3l" style="margin:8px 0 2px"></p><canvas id="v3" aria-label="Stage 3 token vector"></canvas><p class="read" id="r3"></p></div>
 
-    <div class="stage-card">
-      <div class="stage-title">Stage 3: Global Semantics</div>
-      <div class="stage-meta">2×2 Grid (4 tokens) • Depth: 256d</div>
-      <canvas id="c3" width="200" height="200"></canvas>
-      <div class="stage-desc">Coarse 16×16px field models entire face parts.</div>
-    </div>
-  </div>
+  <div class="panel bench" data-bench="1"><h2>Inside the selected patch</h2><p class="sub">These are its 16 pixel values (0 = white, 1 = black). Tap a pixel to flip it light or dark.</p>
+    <div class="row"><div><canvas id="zoom" aria-label="Zoomed 4 by 4 patch"></canvas></div><div style="flex:1 1 230px"><p class="sub">16 pixels become 4 numbers, the token vector:</p><div id="emb"></div><p class="note">Each number is a weighted sum of the 16 pixels. A real model learns those weights and makes 32 numbers here. Ours are chosen by hand so you can read them.</p></div></div></div>
 
-  <div class="readout" id="readout">Loading...</div>
+  <div class="panel bench" data-bench="2"><h2>Who does the selected token listen to?</h2><p class="sub">The strongest attention weights. All weights in the window add up to 100%.</p>
+    <div id="att"></div><p class="sub" style="margin-top:12px">Cost: token pairs compared in Stage 1</p><div id="cost"></div><p class="note" id="mixnote"></p></div>
+
+  <div class="panel bench" data-bench="3"><h2>Four tokens become one</h2><p class="sub">Blue = positive, green = negative, grey = darkness.</p><div class="wrap"><canvas id="mrg" style="cursor:default" aria-label="Merging four vectors of 4 numbers into one of 8"></canvas></div></div>
+
+  <div class="panel bench" data-bench="4"><h2>Predict, then reveal</h2><p>In a real model, Stage 1 holds 64 tokens × 32 channels = 2,048 numbers. After the 2×2 merge, how many numbers does Stage 2 hold?</p>
+    <div class="grp" id="quiz" style="margin:8px 0"><button data-a="0">Still 2,048</button><button data-a="1">Half: 1,024</button><button data-a="2">A quarter: 512</button></div>
+    <p id="qres" style="min-height:44px;margin-bottom:6px"></p><div id="qbars"></div></div>
+
+  <div class="panel bench" data-bench="5"><h2>What the extra maps buy: tracing the outline</h2>
+    <p class="sub">Each token gives one answer, “object” or “background”, for its whole square. We show the best such answer. Red pixels are wrong.</p>
+    <div class="grp" style="margin-bottom:8px"><label for="fin">Finest map given to the decoder: <b id="finv"></b></label><input id="fin" type="range" min="1" max="3" step="1" value="1"></div>
+    <div class="row" id="masks"><div><canvas id="k0" style="cursor:default"></canvas><p class="sub">True object pixels</p></div><div><canvas id="k1" style="cursor:default"></canvas><p class="sub" id="k1t"></p></div><div><canvas id="k2" style="cursor:default"></canvas><p class="sub" id="k2t"></p></div>
+    <div style="flex:1 1 240px"><p>Without a hierarchy, a plain ViT with 16×16 patches has only a 2×2 grid here. Its channels can still hold some detail, but a decoder has to rebuild the position of every edge.</p><p style="margin-top:8px">With the pyramid, the decoder reads the fine grid for <b>where</b> and the coarse grid for <b>what</b>.</p></div></div></div>
+</div>
+
+<div id="live" aria-live="polite"></div>
+<p class="note">What is simplified: this toy runs real patch projection, softmax attention and merging, with 4, 8 and 16 channels in place of 32, 64 and 128. Its weights are set by hand, not trained, and it leaves out position embeddings, multiple heads and MLP layers. Training is what turns the coarse channels into concepts such as “face”.</p>
 </div>
 
 <script>
-(function() {
-  const pixelMap = [
-    [0, 0, 1, 1, 1, 1, 0, 0],
-    [0, 1, 1, 1, 1, 1, 1, 0],
-    [0, 1, 2, 1, 1, 2, 1, 0],
-    [0, 1, 1, 1, 1, 1, 1, 0],
-    [0, 1, 3, 3, 3, 3, 1, 0],
-    [0, 0, 1, 1, 1, 1, 0, 0],
-    [0, 0, 0, 4, 4, 0, 0, 0],
-    [0, 4, 4, 4, 4, 4, 4, 0]
-  ];
-  const colorMap = {
-    0: '#e1eaf7', // sky
-    1: '#ffdbb4', // skin
-    2: '#2f5bd3', // eye
-    3: '#e65100', // smile
-    4: '#a3b8cc'  // clothes
-  };
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id)};
+var all=function(q){return Array.prototype.slice.call(document.querySelectorAll(q))};
+var N=32, img=new Float64Array(N*N);
+var G=[null,{n:8,c:4,p:4,real:32},{n:4,c:8,p:8,real:64},{n:2,c:16,p:16,real:128}];
+var step=1,t=0,playing=false,last=0,speed=1,tool='pick',win=4,beta=4,fin=1,answer=-1,preset='face';
+var sel={x:11,y:14}, ch=[0,0,0,0], hover=null, M={};
+var calm=window.matchMedia&&window.matchMedia('(prefers-reduced-motion:reduce)').matches;
+var STEPS=[null,
+ {t:'Cut the image into small patches',show:[0,1],dur:3500,cap:'The image is sliced into 4×4-pixel patches, and each patch is turned into a short list of numbers called a token. Small patches keep edges sharp, because each token only speaks for a tiny square. This is like leaning in to a painting with a magnifying glass.'},
+ {t:'Let nearby tokens talk',show:[0,1],dur:2600,cap:'Self-attention lets each token look at others and blend in what is relevant. Comparing every pair gets expensive on a fine grid, so early stages can attend only inside local windows. Try the window buttons and watch the cost.'},
+ {t:'Merge each 2×2 group into one token',show:[1,2],dur:4500,cap:'Four neighbouring tokens are joined into one long list, then projected down to a shorter one. The grid halves in each direction, while the channels per token double. One token now covers 8×8 pixels.'},
+ {t:'Repeat: fewer tokens, richer tokens',show:[1,2,3],dur:3800,cap:'Attend, merge, attend again. By Stage 3 only 4 tokens remain, so letting all of them see each other is cheap. Make a prediction to see how the total amount of data changes.'},
+ {t:'The whole pyramid, all controls live',show:[0,1,2,3],dur:6000,cap:'The model hands every stage’s grid to later parts of the system, not just the last one. Fine maps say exactly where an edge is, and coarse maps summarise large regions. Draw on the image and watch every number update.'}];
 
-  let selectedX = 2; // base 8x8 coords
-  let selectedY = 2;
+function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
+function ease(x){x=clamp(x,0,1);return x*x*(3-2*x)}
+function fmt(v){var s=Math.abs(v).toFixed(2);if(s==='0.00')return '0';if(s.charAt(0)==='0')s=s.slice(1);return (v<0?'−':'')+s}
+function num(n){return String(n).replace(/\B(?=(\d{3})+$)/g,',')}
 
-  const c1 = document.getElementById('c1');
-  const c2 = document.getElementById('c2');
-  const c3 = document.getElementById('c3');
-  const readout = document.getElementById('readout');
+/* ---------- the model ---------- */
+function loadPreset(name){
+  preset=name;
+  for(var y=0;y<N;y++)for(var x=0;x<N;x++){
+    var v=0.05,cx=x+0.5,cy=y+0.5;
+    if(name==='face'){
+      var e=Math.pow((cx-16)/11,2)+Math.pow((cy-16.5)/13,2);
+      if(e<1){v=0.5;if(cy<9)v=0.85;
+        if(Math.hypot(cx-11.5,cy-14.5)<2||Math.hypot(cx-20.5,cy-14.5)<2)v=0.95;
+        if(Math.abs(cx-16)<1.2&&cy>16&&cy<20)v=0.65;
+        if(Math.abs(cx-16)<5&&Math.abs(cy-(24-Math.pow((cx-16)/4,2)))<0.9)v=0.9;}
+    }else if(name==='house'){
+      if(y>=15&&y<=28&&x>=6&&x<=25)v=0.5;
+      if(y>=4&&y<15&&Math.abs(cx-16)<(y-3)*1.15)v=0.8;
+      if(y>=21&&y<=28&&x>=14&&x<=17)v=0.95;
+      if(y>=18&&y<=20&&((x>=8&&x<=11)||(x>=20&&x<=23)))v=0.9;
+    }
+    img[y*N+x]=v;
+  }
+}
+function embed(){
+  var out=[];
+  for(var r=0;r<8;r++)for(var c=0;c<8;c++){
+    var f=[0,0,0,0];
+    for(var y=0;y<4;y++)for(var x=0;x<4;x++){
+      var v=img[(r*4+y)*N+c*4+x],sx=x<2?-1:1,sy=y<2?-1:1;
+      f[0]+=v/16;f[1]+=sx*v/8;f[2]+=sy*v/8;f[3]+=sx*sy*v/8;
+    }
+    out.push(f);
+  }
+  return out;
+}
+function attend(X,n,w){
+  var C=X[0].length,out=[],W=[];
+  var U=X.map(function(x){return x.map(function(v,i){return i===0?2*v-1:2*v})});
+  for(var i=0;i<n*n;i++){
+    var r0=Math.floor(Math.floor(i/n)/w)*w,c0=Math.floor((i%n)/w)*w,L=[],mx=-1e9;
+    for(var r=r0;r<r0+w;r++)for(var c=c0;c<c0+w;c++){
+      var j=r*n+c,s=0;for(var k=0;k<C;k++)s+=U[i][k]*U[j][k];
+      s*=beta/Math.sqrt(C);mx=Math.max(mx,s);L.push({j:j,s:s,w:0});
+    }
+    var z=0;L.forEach(function(o){o.w=Math.exp(o.s-mx);z+=o.w});
+    var mix=new Array(C).fill(0);
+    L.forEach(function(o){o.w/=z;for(var k=0;k<C;k++)mix[k]+=o.w*X[o.j][k]});
+    out.push(X[i].map(function(v,k){return 0.5*v+0.5*mix[k]}));W.push(L);
+  }
+  return {out:out,W:W};
+}
+function kids(R,C,n){return [2*R*n+2*C,2*R*n+2*C+1,(2*R+1)*n+2*C,(2*R+1)*n+2*C+1]}
+function merge(X,n){
+  var out=[],h=n/2;
+  for(var R=0;R<h;R++)for(var C=0;C<h;C++){
+    var k=kids(R,C,n).map(function(i){return X[i]});
+    var avg=k[0].map(function(_,i){return (k[0][i]+k[1][i]+k[2][i]+k[3][i])/4});
+    var dif=k[0].map(function(_,i){return (k[2][i]+k[3][i]-k[0][i]-k[1][i])/2});
+    out.push(avg.concat(dif));
+  }
+  return out;
+}
+function compute(){
+  M.x1=embed();M.A1=attend(M.x1,8,win);M.a1=M.A1.out;
+  M.m2=merge(M.a1,8);M.A2=attend(M.m2,4,4);M.a2=M.A2.out;
+  M.m3=merge(M.a2,4);M.A3=attend(M.m3,2,2);M.a3=M.A3.out;
+}
+function data(k){return k===1?(step<=2?M.x1:M.a1):k===2?(step===3?M.m2:M.a2):M.a3}
+function idx(k){var g=G[k];return Math.floor(sel.y/g.p)*g.n+Math.floor(sel.x/g.p)}
+var BASE=['darkness','right − left','bottom − top','diagonal contrast'];
+function chName(k,c){
+  if(k===1)return BASE[c];
+  var h=G[k].c/2;
+  return c<h?'average of '+(k===3?'('+chName(k-1,c)+')':chName(k-1,c)):'lower minus upper half of ('+chName(k-1,c-h)+')';
+}
 
-  function drawStage(canvas, gridDim, activeGX, activeGY, patchScale) {
-    const ctx = canvas.getContext('2d');
-    const w = canvas.width;
-    const h = canvas.height;
-    const step = w / gridDim;
-    ctx.clearRect(0, 0, w, h);
+/* ---------- drawing helpers ---------- */
+function fit(cv,w,h){
+  var d=window.devicePixelRatio||1;w=Math.max(40,Math.floor(w));h=Math.floor(h);
+  var W=Math.round(w*d),H=Math.round(h*d);
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;cv.style.width=w+'px';cv.style.height=h+'px'}
+  var g=cv.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);
+  g.font='13px system-ui,sans-serif';g.textAlign='center';g.textBaseline='middle';
+  return g;
+}
+function mixc(a,b,f){return 'rgb('+a.map(function(v,i){return Math.round(v+(b[i]-v)*f)}).join(',')+')'}
+function colour(v,signed){
+  if(!signed)return mixc([255,255,255],[25,25,25],clamp(v,0,1));
+  var f=clamp(Math.abs(v)*1.6,0,1);
+  return v>=0?mixc([255,255,255],[47,91,211],f):mixc([255,255,255],[8,115,96],f);
+}
+function ink(v,signed){return (signed?Math.abs(v)*1.6:v)>0.52?'#fff':'#141414'}
+function box(g,x,y,s,col,lw){
+  g.strokeStyle=col==='#ffe600'?'#141414':'#fff';g.lineWidth=lw+2.5;g.strokeRect(x,y,s,s);
+  g.strokeStyle=col;g.lineWidth=lw;g.strokeRect(x,y,s,s);
+}
+function sizeOf(id){return Math.min(340,$(id).querySelector('.wrap').clientWidth||240)}
+function cellBox(g,k,S,col,lw){var p=G[k].p/N*S;box(g,Math.floor(sel.x/G[k].p)*p+1.5,Math.floor(sel.y/G[k].p)*p+1.5,p-3,col,lw)}
 
-    // Draw base pixel patches
-    const pxSize = w / 8;
-    for (let r = 0; r < 8; r++) {
-      for (let c = 0; c < 8; c++) {
-        ctx.fillStyle = colorMap[pixelMap[r][c]];
-        ctx.fillRect(c * pxSize, r * pxSize, pxSize, pxSize);
+function drawImage(){
+  var S=sizeOf('p0'),g=fit($('c0'),S,S),u=S/N,x,y,i;
+  for(y=0;y<N;y++)for(x=0;x<N;x++){g.fillStyle=colour(img[y*N+x]);g.fillRect(x*u,y*u,u+0.6,u+0.6)}
+  g.strokeStyle='rgba(120,120,120,.35)';g.lineWidth=1;
+  for(i=0;i<=8;i++){g.beginPath();g.moveTo(i*4*u,0);g.lineTo(i*4*u,S);g.moveTo(0,i*4*u);g.lineTo(S,i*4*u);g.stroke()}
+  if(step===5){cellBox(g,3,S,'#141414',3);cellBox(g,2,S,'#2f5bd3',3)}
+  if(step===2&&win<8){var w=win*4;g.setLineDash([6,4]);g.strokeStyle='#2f5bd3';g.lineWidth=3;g.strokeRect(Math.floor(sel.x/w)*w*u+2,Math.floor(sel.y/w)*w*u+2,w*u-4,w*u-4);g.setLineDash([])}
+  cellBox(g,1,S,'#ffe600',3);
+  if(step===1&&t<1){i=Math.min(63,Math.floor(t*64));g.fillStyle='rgba(255,230,0,.7)';g.fillRect((i%8)*4*u,Math.floor(i/8)*4*u,4*u,4*u)}
+  $('s0').textContent=step===5?'Boxes: yellow, blue and black show the same spot’s Stage 1, 2 and 3 tokens.':step===2?'Yellow = selected patch. '+(win<8?'Blue dashes = its window.':'Its window is the whole image.'):'Yellow = the selected 4×4 patch. Thin lines = patch borders.';
+  $('r0').textContent=hover&&hover.k===0?'Pixel row '+(hover.y+1)+', column '+(hover.x+1)+': darkness '+fmt(img[hover.y*N+hover.x]):'Selected pixel: row '+(sel.y+1)+', column '+(sel.x+1)+', darkness '+fmt(img[sel.y*N+sel.x]);
+}
+function reveal(k){
+  if(step===1)return t;
+  if(step===2)return 1;
+  if(step===3)return k===1?1:clamp(t*2-1,0,1);
+  if(step===4)return k===1?1:clamp(t*2-(k-2),0,1);
+  return clamp(t*3-(k-1),0,1);
+}
+function drawGrid(k){
+  var g0=G[k],S=sizeOf('p'+k),g=fit($('c'+k),S,S),n=g0.n,u=S/n,X=data(k),c=ch[k],rv=reveal(k),me=idx(k),i;
+  var weights=null;
+  if(step===2&&k===1){weights={};M.A1.W[me].forEach(function(o){weights[o.j]=o.w})}
+  for(i=0;i<n*n;i++){
+    var x=(i%n)*u,y=Math.floor(i/n)*u,v=X[i][c],label='',tc='#141414';
+    if(weights){
+      if(weights[i]===undefined)g.fillStyle='#ededea';
+      else{var mx=Math.max.apply(null,M.A1.W[me].map(function(o){return o.w}));g.fillStyle=mixc([255,255,255],[255,230,0],weights[i]/mx);label=(weights[i]*100<1?'<1':String(Math.round(weights[i]*100)))}
+    }else if(i/(n*n)<rv){g.fillStyle=colour(v,c>0);label=fmt(v);tc=ink(v,c>0)}
+    else g.fillStyle='#f1f1ee';
+    g.fillRect(x,y,u,u);g.strokeStyle='#d0d0cc';g.lineWidth=1;g.strokeRect(x+0.5,y+0.5,u-1,u-1);
+    if(label&&u>=28){g.font=(k===1?13:k===2?15:17)+'px system-ui,sans-serif';g.fillStyle=tc;g.fillText(label,x+u/2,y+u/2)}
+  }
+  if(weights){
+    var qx=(me%n+0.5)*u,qy=(Math.floor(me/n)+0.5)*u;
+    M.A1.W[me].forEach(function(o){
+      if(o.j===me)return;
+      var ox=(o.j%n+0.5)*u,oy=(Math.floor(o.j/n)+0.5)*u;
+      if(t<1){
+        g.strokeStyle='rgba(47,91,211,'+clamp(0.12+o.w*3,0,0.8)+')';g.lineWidth=1+o.w*14;
+        g.beginPath();g.moveTo(ox,oy);g.lineTo(qx,qy);g.stroke();
+        var e=ease(t);g.fillStyle='#2f5bd3';g.beginPath();g.arc(ox+(qx-ox)*e,oy+(qy-oy)*e,2+Math.sqrt(o.w)*9,0,7);g.fill();
       }
-    }
-
-    // Grid token boundaries
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = 'rgba(20, 20, 20, 0.25)';
-    for (let i = 0; i <= gridDim; i++) {
-      ctx.beginPath();
-      ctx.moveTo(i * step, 0); ctx.lineTo(i * step, h);
-      ctx.moveTo(0, i * step); ctx.lineTo(w, i * step);
-      ctx.stroke();
-    }
-
-    // Highlight token
-    const hx = activeGX * step;
-    const hy = activeGY * step;
-
-    ctx.fillStyle = 'rgba(255, 230, 0, 0.55)';
-    ctx.fillRect(hx, hy, step, step);
-
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = '#141414';
-    ctx.strokeRect(hx + 1.5, hy + 1.5, step - 3, step - 3);
-
-    // Blue inner anchor dot
-    ctx.fillStyle = '#2f5bd3';
-    ctx.beginPath();
-    ctx.arc(hx + step / 2, hy + step / 2, 4, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Scale label badge
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(hx + 4, hy + 4, 38, 16);
-    ctx.strokeStyle = '#141414';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(hx + 4, hy + 4, 38, 16);
-    ctx.fillStyle = '#141414';
-    ctx.font = 'bold 10px system-ui';
-    ctx.fillText(`${patchScale}px`, hx + 8, hy + 16);
-  }
-
-  function getFeatureName(x, y) {
-    const type = pixelMap[y][x];
-    if (type === 2) return "an Eye detail";
-    if (type === 3) return "a Smile corner";
-    if (type === 1) return y <= 1 ? "Hair border" : "Face boundary";
-    if (type === 4) return "Clothing/Neck";
-    return "Background empty sky";
-  }
-
-  function update() {
-    const s2X = Math.floor(selectedX / 2);
-    const s2Y = Math.floor(selectedY / 2);
-    const s3X = Math.floor(selectedX / 4);
-    const s3Y = Math.floor(selectedY / 4);
-
-    drawStage(c1, 8, selectedX, selectedY, 4);
-    drawStage(c2, 4, s2X, s2Y, 8);
-    drawStage(c3, 2, s3X, s3Y, 16);
-
-    const feat = getFeatureName(selectedX, selectedY);
-    readout.innerHTML = `Observing <span class="highlight-tag">${feat}</span>: ` +
-      `<b>Stage 1</b> keeps 64 high-resolution tokens (4×4px, 64d) for fine edges; ` +
-      `<b>Stage 2</b> groups 2×2 neighbors into 16 tokens (8×8px, 128d); ` +
-      `<b>Stage 3</b> pools down to 4 global tokens (16×16px, 256d) encoding overall facial semantics.`;
-  }
-
-  function handleCanvasClick(e, gridDim, multiplier) {
-    const rect = e.target.getBoundingClientRect();
-    const x = Math.floor(((e.clientX - rect.left) / rect.width) * gridDim);
-    const y = Math.floor(((e.clientY - rect.top) / rect.height) * gridDim);
-    selectedX = Math.min(7, Math.max(0, x * multiplier));
-    selectedY = Math.min(7, Math.max(0, y * multiplier));
-    clearActiveButtons();
-    update();
-  }
-
-  c1.addEventListener('pointerdown', (e) => handleCanvasClick(e, 8, 1));
-  c2.addEventListener('pointerdown', (e) => handleCanvasClick(e, 4, 2));
-  c3.addEventListener('pointerdown', (e) => handleCanvasClick(e, 2, 4));
-
-  const buttons = [
-    { id: 'btn-eye', x: 2, y: 2 },
-    { id: 'btn-mouth', x: 3, y: 4 },
-    { id: 'btn-hair', x: 3, y: 0 },
-    { id: 'btn-bg', x: 0, y: 0 }
-  ];
-
-  function clearActiveButtons() {
-    buttons.forEach(b => document.getElementById(b.id).classList.remove('active'));
-  }
-
-  buttons.forEach(b => {
-    const el = document.getElementById(b.id);
-    el.addEventListener('click', () => {
-      clearActiveButtons();
-      el.classList.add('active');
-      selectedX = b.x;
-      selectedY = b.y;
-      update();
     });
+  }
+  if(k<3&&step>=3&&step>k)cellBox(g,k+1,S,k===1?'#2f5bd3':'#141414',2.5);
+  cellBox(g,k,S,['','#ffe600','#2f5bd3','#141414'][k],3.5);
+  $('s'+k).textContent=weights?'Numbers = attention weight (%) the selected token gives each token. Grey = outside its window.':
+    'Each token covers '+g0.p+'×'+g0.p+' pixels. Showing channel '+(c+1)+(step===3?(k===1?', after attention.':', just merged.'):step>3?', after attention.':'.');
+  var V=X[me],vg=fit($('v'+k),S,62),bw=S/g0.c;
+  $('v'+k+'l').textContent='Selected token: '+g0.c+' channels. Tap a bar to show it.';
+  vg.strokeStyle='#999';vg.lineWidth=1;
+  V.forEach(function(v,j){
+    if(j===c){vg.fillStyle='#fff6a0';vg.fillRect(j*bw,0,bw,62)}
+    vg.fillStyle=me/(n*n)<rv?(j===0?'#555':v>=0?'#2f5bd3':'#087360'):'#ddd';
+    var h=clamp(v,-1,1)*29;vg.fillRect(j*bw+bw*0.15,31-Math.max(0,h),bw*0.7,Math.max(1.5,Math.abs(h)));
   });
+  vg.beginPath();vg.moveTo(0,31);vg.lineTo(S,31);vg.stroke();
+  var txt='Channel '+(c+1)+' = '+chName(k,c)+': '+fmt(V[c]);
+  if(hover&&hover.k===k){
+    if(hover.bar!==undefined)txt='Channel '+(hover.bar+1)+' = '+chName(k,hover.bar)+': '+fmt(V[hover.bar]);
+    else{var hi=hover.i;txt='Token row '+(Math.floor(hi/n)+1)+', column '+(hi%n+1)+': '+(weights?(weights[hi]===undefined?'outside the window, not compared':'weight '+(weights[hi]*100).toFixed(1)+'%'):fmt(X[hi][c]))}
+  }
+  $('r'+k).textContent=txt;
+}
 
-  update();
+/* ---------- benches ---------- */
+function barLine(label,frac,val,col){return '<div class="line"><span>'+label+'</span><span class="track"><div class="bar" style="width:'+(clamp(frac,0,1)*100).toFixed(1)+'%;background:'+col+'"></div></span><span>'+val+'</span></div>'}
+function bench1(){
+  var S=184,g=fit($('zoom'),S,S),u=S/4,x0=Math.floor(sel.x/4)*4,y0=Math.floor(sel.y/4)*4;
+  for(var y=0;y<4;y++)for(var x=0;x<4;x++){
+    var v=img[(y0+y)*N+x0+x];g.fillStyle=colour(v);g.fillRect(x*u,y*u,u,u);g.strokeStyle='#bbb';g.lineWidth=1;g.strokeRect(x*u+0.5,y*u+0.5,u-1,u-1);
+    g.fillStyle=ink(v);g.font='14px system-ui,sans-serif';g.fillText(fmt(v),x*u+u/2,y*u+u/2);
+  }
+  box(g,2,2,S-4,'#ffe600',3);
+  var f=M.x1[idx(1)];
+  $('emb').innerHTML=f.map(function(v,i){return barLine(BASE[i],Math.abs(v),fmt(v),i===0?'#555':v>=0?'#2f5bd3':'#087360')}).join('');
+}
+function bench2(){
+  var me=idx(1),L=M.A1.W[me].slice().sort(function(a,b){return b.w-a.w}).slice(0,4);
+  $('att').innerHTML=L.map(function(o){return barLine(o.j===me?'itself':'row '+(Math.floor(o.j/8)+1)+', col '+(o.j%8+1),o.w/L[0].w,(o.w*100).toFixed(1)+'%','#ffe600')}).join('');
+  var p=64*win*win;
+  $('cost').innerHTML=barLine('your window',p/4096,num(p),'#2f5bd3')+barLine('all 64 tokens',1,'4,096','#e4572e');
+  $('mixnote').textContent='New token = half its old self + half the weighted mix. Its darkness goes from '+fmt(M.x1[me][0])+' to '+fmt(M.a1[me][0])+'. Tokens with similar content score higher.';
+}
+function bench3(){
+  var W=Math.min(560,$('mrg').parentNode.clientWidth||300),cw=Math.min(46,(W-14)/8),h=27,g=fit($('mrg'),W,372);
+  var R=Math.floor(sel.y/8),C=Math.floor(sel.x/8),k=kids(R,C,8),out=M.m2[R*4+C];
+  var names=['top-left','top-right','bottom-left','bottom-right'];
+  function strip(vals,x,y,a){
+    g.globalAlpha=a;vals.forEach(function(v,i){g.fillStyle=colour(v,i>0);g.fillRect(x+i*cw,y,cw,h);g.strokeStyle='#aaa';g.lineWidth=1;g.strokeRect(x+i*cw+0.5,y+0.5,cw-1,h-1);g.fillStyle=ink(v,i>0);g.font='13px system-ui,sans-serif';g.textAlign='center';g.fillText(fmt(v),x+i*cw+cw/2,y+h/2+1)});g.globalAlpha=1;
+  }
+  function text(s,x,y,b){g.textAlign='left';g.fillStyle='#141414';g.font=(b?'600 ':'')+'14px system-ui,sans-serif';g.fillText(s,x,y)}
+  text('1. Four tokens, 4 numbers each',0,9,true);
+  var A=k.map(function(_,i){return [(i%2)*(4*cw+12),40+(i>>1)*50]}),B=k.map(function(_,i){return [0,166+i*(h+1)]});
+  var e1=ease(t/0.45),e2=ease((t-0.5)/0.45);
+  k.forEach(function(id,i){text(names[i],A[i][0],A[i][1]-10);strip(M.a1[id],A[i][0],A[i][1],t>0?0.45:1)});
+  text('2. Joined: 16 numbers',0,152,true);
+  k.forEach(function(id,i){strip(M.a1[id],A[i][0]+(B[i][0]-A[i][0])*e1,A[i][1]+(B[i][1]-A[i][1])*e1,1);if(e1>0.95)text(names[i],4*cw+10,B[i][1]+h/2)});
+  text('3. Projected: 8 numbers',0,297,true);
+  if(e2>0){
+    if(e2<1)k.forEach(function(id,i){strip(M.a1[id],0,B[i][1]+(311-B[i][1])*e2,0.5*(1-e2))});
+    strip(out.slice(0,4),0,311,e2);strip(out.slice(4),0,339,e2);
+    g.globalAlpha=e2;text('column average',4*cw+10,325);text('lower − upper',4*cw+10,353);g.globalAlpha=1;
+  }
+}
+var qBuilt=-2;
+function bench4(){
+  if(qBuilt===answer)return;qBuilt=answer;
+  var show=answer>=0,h='',cols=['#ffe600','#2f5bd3','#141414'];
+  [['Tokens',[64,16,4],64],['Channels per token',[32,64,128],128],['Total numbers',[2048,1024,512],2048]].forEach(function(m){
+    h+='<p class="sub" style="margin:8px 0 0">'+m[0]+'</p>';
+    m[1].forEach(function(v,i){h+=barLine('Stage '+(i+1),(show||i===0)?(i&&!calm?0:v/m[2]):0,(show||i===0)?num(v):'?',cols[i]).replace('class="bar"','class="bar" data-w="'+((show||i===0)?v/m[2]*100:0)+'"')});
+  });
+  $('qbars').innerHTML=h;
+  if(show&&!calm)requestAnimationFrame(function(){requestAnimationFrame(function(){all('#qbars .bar').forEach(function(b){b.style.width=b.getAttribute('data-w')+'%'})})});
+  $('qres').textContent=show?(answer===1?'Correct. ':'Not quite: it halves. ')+'There are 4 times fewer tokens, but each has 2 times more channels, so 2,048 becomes 1,024.':'Pick an answer to reveal Stages 2 and 3.';
+  all('#quiz button').forEach(function(b){b.classList.toggle('on',+b.getAttribute('data-a')===answer)});
+}
+function maskFor(p){
+  var out=new Uint8Array(N*N),wrong=0;
+  for(var r=0;r<N;r+=p)for(var c=0;c<N;c+=p){
+    var s=0,y,x;for(y=0;y<p;y++)for(x=0;x<p;x++)if(img[(r+y)*N+c+x]>0.3)s++;
+    var on=s>p*p/2;
+    for(y=0;y<p;y++)for(x=0;x<p;x++){var i=(r+y)*N+c+x,tr=img[i]>0.3;if(tr!==on){out[i]=2;wrong++}else out[i]=on?1:0}
+  }
+  return {m:out,wrong:wrong};
+}
+function bench5(){
+  var S=150,res=[maskFor(1),maskFor(G[fin].p),maskFor(16)],ps=[0,G[fin].p,16];
+  res.forEach(function(r,q){
+    var g=fit($('k'+q),S,S),u=S/N;
+    for(var i=0;i<N*N;i++){g.fillStyle=['#f1f1ee','#555','#e4572e'][r.m[i]];g.fillRect((i%N)*u,Math.floor(i/N)*u,u+0.5,u+0.5)}
+    if(ps[q]){g.strokeStyle='rgba(255,255,255,.8)';g.lineWidth=1;for(var j=0;j<=N;j+=ps[q]){g.beginPath();g.moveTo(j*u,0);g.lineTo(j*u,S);g.moveTo(0,j*u);g.lineTo(S,j*u);g.stroke()}}
+    g.strokeStyle='#bbb';g.lineWidth=1;g.strokeRect(0.5,0.5,S-1,S-1);
+  });
+  $('finv').textContent='Stage '+fin;
+  $('k1t').innerHTML='<b>With pyramid</b> ('+G[fin].p+'-px squares)<br>'+res[1].wrong+' of 1,024 wrong';
+  $('k2t').innerHTML='<b>Without</b> (16-px squares)<br>'+res[2].wrong+' of 1,024 wrong';
+  return [res[1].wrong,res[2].wrong];
+}
+
+/* ---------- render ---------- */
+function where(k){var i=idx(k);return 'row '+(Math.floor(i/G[k].n)+1)+', column '+(i%G[k].n+1)}
+function live(w){
+  var s='',a=idx(1);
+  if(step===1){var f=M.x1[a],e=Math.max(Math.abs(f[1]),Math.abs(f[2]),Math.abs(f[3]));
+    s='The selected patch ('+where(1)+') has average darkness '+fmt(f[0])+'. '+(e>0.15?'Its strongest contrast number is '+fmt(e)+' in size, so an edge or detail passes through this tiny square.':'Its contrast numbers are all small (at most '+fmt(e)+' in size), so this square is nearly uniform.')+(t<1?' '+Math.floor(t*64)+' of 64 patches converted so far.':' All 64 patches are now tokens.')}
+  else if(step===2){var L=M.A1.W[a],b=L.reduce(function(p,o){return o.w>p.w?o:p}),self=L.filter(function(o){return o.j===a})[0];
+    s='The token at '+where(1)+' compares itself with '+L.length+' tokens (including itself). It gives itself '+(self.w*100).toFixed(1)+'% and its largest single weight is '+(b.w*100).toFixed(1)+'%. '+(beta===0?'Sharpness is 0, so every weight is equal.':'')+' Stage 1 makes '+num(64*win*win)+' comparisons'+(win<8?', '+(64/(win*win))+' times fewer than comparing everything.':', the maximum: no window is saving work.')}
+  else if(step===3){var m=M.m2[idx(2)];
+    s=t<0.5?'Joining the four Stage 1 tokens inside the blue box: 4 tokens × 4 numbers = 16 numbers.':'Those 16 numbers are projected to 8, giving the Stage 2 token at '+where(2)+'. Its average darkness is '+fmt(m[0])+', and its lower half is '+(Math.abs(m[4])<0.005?'as dark as':fmt(Math.abs(m[4]))+(m[4]>0?' darker than':' lighter than'))+' its upper half.'}
+  else if(step===4)s='The spot you picked is held by one token per stage, covering 4×4, then 8×8, then 16×16 pixels. The grid goes 64 → 16 → 4 tokens. In Stage 3, attention links all 4 tokens, so each can draw on the whole image.';
+  else s='Your spot is Stage 1 token '+where(1)+', Stage 2 token '+where(2)+' and Stage 3 token '+where(3)+', with darkness '+fmt(M.a1[a][0])+', '+fmt(M.a2[idx(2)][0])+' and '+fmt(M.a3[idx(3)][0])+'. For the outline, the Stage '+fin+' map gets '+w[0]+' pixels wrong and the 16-pixel grid alone gets '+w[1]+' wrong.';
+  if($('live').textContent!==s)$('live').textContent=s;
+}
+function render(){
+  var sh=STEPS[step].show,w=null;
+  if(sh.indexOf(0)>=0)drawImage();
+  [1,2,3].forEach(function(k){if(sh.indexOf(k)>=0)drawGrid(k)});
+  if(step===1)bench1();else if(step===2)bench2();else if(step===3)bench3();else if(step===4)bench4();else w=bench5();
+  live(w);
+  $('prog').value=Math.round(t*100);$('play').textContent=playing?'Pause':t>=1?'Replay':'Play';
+}
+function marks(){
+  all('[data-tool]').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-tool')===tool)});
+  all('[data-win]').forEach(function(b){b.classList.toggle('on',+b.getAttribute('data-win')===win)});
+  all('[data-pre]').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-pre')===preset)});
+  $('c0').style.touchAction=tool==='pick'?'pan-y':'none';
+  $('c0').style.cursor=tool==='pick'?'pointer':'crosshair';
+}
+function go(s){
+  step=clamp(s,1,5);hover=null;var d=STEPS[step];
+  $('ind').textContent='Step '+step+' of 5';$('ttl').textContent=d.t;$('cap').textContent=d.cap;
+  $('back').disabled=step===1;$('next').disabled=step===5;
+  [0,1,2,3].forEach(function(k){$('p'+k).hidden=d.show.indexOf(k)<0});
+  all('[data-bench]').forEach(function(b){b.hidden=+b.getAttribute('data-bench')!==step;b.style.gridColumn=step===5?'1 / -1':step===4?'span 1':'span 2'});
+  all('[data-steps]').forEach(function(b){b.hidden=b.getAttribute('data-steps').split(' ').indexOf(String(step))<0});
+  t=calm?1:0;playing=false;if(!calm)start();
+  render();
+}
+function start(){if(t>=1)t=0;if(!playing){playing=true;last=0;requestAnimationFrame(tick)}}
+var rafId=0;
+function tick(now){
+  if(!playing)return;
+  if(rafId===now)return;rafId=now;
+  if(last)t+=Math.min(60,now-last)*speed/STEPS[step].dur;
+  last=now;
+  if(t>=1){t=1;playing=false}
+  render();
+  if(playing)requestAnimationFrame(tick);
+}
+
+/* ---------- input ---------- */
+function at(e,cv,n,m){var r=cv.getBoundingClientRect();return {x:clamp(Math.floor((e.clientX-r.left)/r.width*n),0,n-1),y:clamp(Math.floor((e.clientY-r.top)/r.height*(m||n)),0,(m||n)-1)}}
+function grab(cv,e){try{cv.setPointerCapture(e.pointerId)}catch(_){}}
+function paint(p){
+  for(var y=p.y;y<=Math.min(N-1,p.y+1);y++)for(var x=p.x;x<=Math.min(N-1,p.x+1);x++)img[y*N+x]=tool==='draw'?0.9:0.05;
+  preset='';marks();compute();
+}
+var down0=false,lastP=null;
+function use(p){
+  if(tool!=='pick'){
+    var q=lastP||p,n=Math.max(1,Math.abs(p.x-q.x),Math.abs(p.y-q.y));
+    for(var i=0;i<=n;i++)paint({x:Math.round(q.x+(p.x-q.x)*i/n),y:Math.round(q.y+(p.y-q.y)*i/n)});
+    lastP=p;
+  }
+  sel={x:p.x,y:p.y};
+}
+var c0=$('c0');
+c0.addEventListener('pointerdown',function(e){down0=true;lastP=null;grab(c0,e);use(at(e,c0,N));render()});
+c0.addEventListener('pointermove',function(e){var p=at(e,c0,N);hover={k:0,x:p.x,y:p.y};if(down0)use(p);render()});
+['pointerup','pointercancel'].forEach(function(n){window.addEventListener(n,function(){down0=false;lastP=null})});
+c0.addEventListener('pointerleave',function(){hover=null;render()});
+c0.addEventListener('keydown',function(e){
+  var d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+  if(d){e.preventDefault();sel={x:clamp(sel.x+d[0],0,N-1),y:clamp(sel.y+d[1],0,N-1)};render()}
+});
+[1,2,3].forEach(function(k){
+  var cv=$('c'+k),v=$('v'+k),g=G[k],dn=false;
+  cv.style.touchAction='pan-y';
+  function pick(p){
+    if(Math.floor(sel.x/g.p)!==p.x||Math.floor(sel.y/g.p)!==p.y)sel={x:p.x*g.p+(k===1?1:g.p/2-1),y:p.y*g.p+(k===1?1:g.p/2-1)};
+  }
+  cv.addEventListener('pointerdown',function(e){dn=true;grab(cv,e);pick(at(e,cv,g.n));render()});
+  cv.addEventListener('pointermove',function(e){var p=at(e,cv,g.n);hover={k:k,i:p.y*g.n+p.x};if(dn)pick(p);render()});
+  ['pointerup','pointercancel'].forEach(function(n){cv.addEventListener(n,function(){dn=false})});
+  cv.addEventListener('pointerleave',function(){hover=null;render()});
+  v.addEventListener('pointermove',function(e){hover={k:k,bar:at(e,v,g.c,1).x};render()});
+  v.addEventListener('pointerleave',function(){hover=null;render()});
+  v.addEventListener('pointerdown',function(e){ch[k]=at(e,v,g.c,1).x;render()});
+});
+$('zoom').addEventListener('pointerdown',function(e){
+  var p=at(e,$('zoom'),4),i=(Math.floor(sel.y/4)*4+p.y)*N+Math.floor(sel.x/4)*4+p.x;
+  img[i]=img[i]>0.5?0.05:0.95;preset='';marks();compute();render();
+});
+$('back').onclick=function(){go(step-1)};
+$('next').onclick=function(){go(step+1)};
+$('play').onclick=function(){if(playing)playing=false;else start();render()};
+$('prog').oninput=function(){playing=false;t=+this.value/100;render()};
+$('speed').oninput=function(){speed=+this.value;$('speedv').textContent=speed+'×'};
+$('beta').oninput=function(){beta=+this.value;$('betav').textContent=beta;compute();render()};
+$('fin').oninput=function(){fin=+this.value;render()};
+all('[data-tool]').forEach(function(b){b.onclick=function(){tool=b.getAttribute('data-tool');marks()}});
+all('[data-win]').forEach(function(b){b.onclick=function(){win=+b.getAttribute('data-win');marks();compute();render()}});
+all('[data-pre]').forEach(function(b){b.onclick=function(){loadPreset(b.getAttribute('data-pre'));marks();compute();render()}});
+all('#quiz button').forEach(function(b){b.onclick=function(){answer=+b.getAttribute('data-a');if(!calm){t=0;start()}render()}});
+var lw=0;
+function resized(){var w=$('root').clientWidth;if(w!==lw){lw=w;render()}}
+loadPreset('face');compute();marks();go(1);lw=$('root').clientWidth;
+window.addEventListener('resize',resized);
+if(window.ResizeObserver)new ResizeObserver(function(){requestAnimationFrame(resized)}).observe($('root'));
 })();
 </script>
 <script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');

@@ -1,270 +1,608 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Label Assignment Demo</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Label assignment: which guess belongs to which object?</title>
 <style>
-  :root {
-    --bg: #ffffff;
-    --text: #141414;
-    --accent: #ffe600;
-    --blue: #2f5bd3;
-    --red: #d93838;
-    --green: #28a745;
-    --border: #cccccc;
-  }
-  body {
-    margin: 0;
-    padding: 16px;
-    background-color: var(--bg);
-    color: var(--text);
-    font-family: system-ui, -apple-system, sans-serif;
-    font-size: 15px;
-    line-height: 1.4;
-  }
-  .container {
-    max-width: 540px;
-    margin: 0 auto;
-  }
-  h1 {
-    font-size: 18px;
-    margin: 0 0 4px 0;
-  }
-  .instruction {
-    font-size: 14px;
-    color: #444;
-    margin-bottom: 12px;
-  }
-  .controls {
-    background: #f9f9f9;
-    border: 1px solid var(--border);
-    padding: 10px 12px;
-    border-radius: 6px;
-    margin-bottom: 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .control-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-  label {
-    font-weight: 600;
-    font-size: 14px;
-  }
-  input[type="range"] {
-    width: 60%;
-    cursor: pointer;
-  }
-  .canvas-wrap {
-    position: relative;
-    width: 100%;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    overflow: hidden;
-    background: #fafafa;
-  }
-  canvas {
-    display: block;
-    width: 100%;
-    height: auto;
-    touch-action: none;
-  }
-  .readout {
-    margin-top: 8px;
-    padding: 8px 10px;
-    background: #f4f6fc;
-    border-left: 4px solid var(--blue);
-    font-size: 14px;
-    border-radius: 0 4px 4px 0;
-  }
-  .legend {
-    display: flex;
-    gap: 12px;
-    margin-top: 8px;
-    font-size: 13px;
-    flex-wrap: wrap;
-  }
-  .legend-item {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-  }
-  .dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 2px;
-  }
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#ffffff;color:#141414;font:15px/1.45 system-ui,sans-serif}
+.wrap{max-width:1160px;margin:0 auto;padding:16px}
+h1{font-size:22px;line-height:1.25;margin:0 0 4px}
+h2{font-size:17px;margin:0 0 4px}
+h3{font-size:15px;margin:0 0 8px}
+p{margin:0}
+.first{color:#444;margin-bottom:12px}
+.tour{background:#f5f6f8;border-radius:14px;padding:12px 16px;margin-bottom:14px;border-left:6px solid #ffe600}
+.nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px}
+button{font:600 15px system-ui,sans-serif;color:#141414;background:#fff;border:1.5px solid #b9bec7;border-radius:10px;padding:8px 14px;cursor:pointer;min-height:38px}
+button:hover{border-color:#141414}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+button.main{background:#ffe600;border-color:#141414}
+button.dim{opacity:.45}
+.dots{display:flex;gap:6px}
+.dots i{width:10px;height:10px;border-radius:50%;background:#cfd3da}
+.dots i.on{background:#ffe600;box-shadow:0 0 0 1.5px #141414}
+.cols{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;align-items:start}
+.panel{border:1px solid #dfe2e7;border-radius:14px;padding:12px;min-width:0}
+canvas{display:block;width:100%;border-radius:8px}
+#scene{cursor:grab}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;color:#333;margin-top:8px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{display:inline-block;width:18px;height:12px;border-radius:3px;flex:none}
+.chips{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:10px;font-size:14px}
+.chips button{padding:2px 0;width:32px;min-height:32px;font-size:14px;border-radius:8px}
+.chips button.on{background:#2f5bd3;color:#fff;border-color:#2f5bd3}
+.live{margin:14px 0;padding:12px 16px;border-radius:12px;background:#fffbd1;font-size:16px;min-height:70px}
+.controls{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center}
+.controls label{display:flex;align-items:center;gap:8px}
+input[type=range]{accent-color:#2f5bd3;width:170px;max-width:46vw;height:28px}
+input[type=checkbox]{width:20px;height:20px;accent-color:#2f5bd3;flex:none}
+.quiz{margin-top:14px;border:1px solid #dfe2e7;border-radius:14px;padding:12px 16px}
+.quiz .opts{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+.quiz button{font-weight:500;text-align:left}
+.quiz button.right{background:#d9f2e3;border-color:#1b8a4b}
+.quiz button.wrong{background:#fde5de;border-color:#e4572e}
+#qout{margin-top:10px}
+table{border-collapse:separate;border-spacing:3px;width:100%;font-variant-numeric:tabular-nums;font-size:14px}
+th{font-weight:600;color:#444;text-align:center;padding:2px}
+td{text-align:center;padding:3px 2px;border-radius:6px;background:#f5f6f8}
+tr[data-i],.row[data-i]{cursor:pointer}
+tr.sel td:first-child,.row.sel b:first-child{background:#2f5bd3;color:#fff}
+.row{display:grid;grid-template-columns:26px minmax(0,1fr) 38px 104px;gap:8px;align-items:center;font-size:14px;font-variant-numeric:tabular-nums}
+.row b:first-child{text-align:center;border-radius:6px}
+.track{position:relative;height:28px;border-left:1.5px solid #8a909b}
+.fill{position:absolute;left:0;top:6px;height:16px;border-radius:0 4px 4px 0}
+.line{position:absolute;top:0;height:28px;width:4px;margin-left:-2px;background:#ffe600;border-left:1px solid #141414;border-right:1px solid #141414}
+.calc{display:grid;grid-template-columns:auto 1fr auto;gap:8px 10px;align-items:center;font-variant-numeric:tabular-nums}
+.calc b{text-align:right}
+.big{font-size:17px;margin:14px 0 8px;padding:10px;background:#f5f6f8;border-radius:10px;font-variant-numeric:tabular-nums}
+.meter{position:relative;height:22px;background:#eceef2;border-radius:6px;overflow:hidden}
+.meter i{position:absolute;left:0;top:0;bottom:0;background:#ffe600;border-right:2px solid #141414}
+.ends{display:flex;justify-content:space-between;font-size:14px;color:#444;margin-top:3px}
+.note{font-size:14px;color:#444;margin-top:10px}
+.stat{font-size:14px;margin:8px 0 0}
+@media(max-width:760px){.cols{grid-template-columns:minmax(0,1fr)}.wrap{padding:12px}.live{min-height:96px}}
 </style>
 </head>
 <body>
+<div class="wrap">
+<h1>Label assignment: which guess belongs to which object?</h1>
+<p class="first">Try this first: drag a lettered box around the picture, then press Next to see how it gets its label.</p>
 
-<div class="container">
-  <h1>Label Assignment in Object Detection</h1>
-  <div class="instruction">Drag/click to move the target (Yellow). Adjust threshold to assign predictions.</div>
+<section class="tour">
+  <h2 id="stTitle"></h2>
+  <p id="stCap"></p>
+  <div class="nav">
+    <button id="back">Back</button>
+    <button id="next" class="main">Next</button>
+    <span id="stNum"></span>
+    <span class="dots" id="dots" aria-hidden="true"></span>
+  </div>
+</section>
 
-  <div class="controls">
-    <div class="control-row">
-      <label for="threshSlider">IoU Threshold: <span id="threshVal">0.30</span></label>
-      <input type="range" id="threshSlider" min="0.05" max="0.70" step="0.05" value="0.30">
+<div class="cols">
+  <section class="panel">
+    <h3 id="leftHead"></h3>
+    <canvas id="scene" role="img" aria-label="A picture with a dog and a ball, their true boxes, and ten lettered predicted boxes that can be dragged"></canvas>
+    <p class="stat" id="statA" hidden></p>
+    <div class="legend" id="legend"></div>
+    <div class="chips" id="chips"><span>Look at box:</span></div>
+  </section>
+  <section class="panel">
+    <h3 id="rightHead"></h3>
+    <div id="side"></div>
+    <div id="trainSide" hidden>
+      <canvas id="scene2" role="img" aria-label="The same boxes trained without label assignment"></canvas>
+      <p class="stat" id="statB"></p>
+      <h3 style="margin-top:14px">Loss with assignment (lower is better)</h3>
+      <canvas id="loss" role="img" aria-label="Line chart of confidence loss and box loss by training step"></canvas>
     </div>
-  </div>
+  </section>
+</div>
 
-  <div class="canvas-wrap">
-    <canvas id="simCanvas" width="500" height="320"></canvas>
-  </div>
+<p class="live" id="live"></p>
 
-  <div class="legend">
-    <div class="legend-item"><div class="dot" style="background:var(--accent)"></div> Ground-Truth Target</div>
-    <div class="legend-item"><div class="dot" style="background:var(--green)"></div> Positive (Match)</div>
-    <div class="legend-item"><div class="dot" style="background:var(--red)"></div> Negative (Background)</div>
-  </div>
+<div class="controls">
+  <button id="play" class="main"></button>
+  <label>Speed <input id="speed" type="range" min="0.25" max="3" step="0.25" value="1"><span id="speedV">1x</span></label>
+  <label id="thrL">Threshold <input id="thr" type="range" min="0.05" max="0.95" step="0.01" value="0.5"><b id="thrV">0.50</b></label>
+  <label id="forceL"><input id="force" type="checkbox"> Always keep each object's best box</label>
+  <button id="reset">Reset everything</button>
+</div>
 
-  <div class="readout" id="readoutText">
-    Loading simulation...
+<section class="quiz" id="quiz">
+  <b>Predict first:</b> <span>with the original boxes, we raise the threshold from 0.50 to 0.70. What happens to the ball?</span>
+  <div class="opts">
+    <button data-q="0">It keeps only its best, most accurate boxes</button>
+    <button data-q="1">It ends up with no positive box at all</button>
+    <button data-q="2">Nothing changes for the ball</button>
   </div>
+  <p id="qout" hidden></p>
+</section>
 </div>
 
 <script>
-(function() {
-  const canvas = document.getElementById('simCanvas');
-  const ctx = canvas.getContext('2d');
-  const slider = document.getElementById('threshSlider');
-  const threshVal = document.getElementById('threshVal');
-  const readoutText = document.getElementById('readoutText');
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+const GW=16,GH=11,L='ABCDEFGHIJ';
+const GREEN=[27,138,75],RED=[228,87,46],GREY=[112,119,131],BLUE=[47,91,211];
+const GT0=[{n:'dog',x:1.5,y:3.5,w:6,h:5},{n:'ball',x:11,y:6,w:3,h:3}];
+// x, y, w, h (grid squares), tag corner, starting confidence logit
+const P0=[
+ [1.9,3.7,5.2,4.62,'tl',.4],[5.2,1.5,3.8,3.8,'tl',.6],[2.5,4.2,6,5,'br',-.3],
+ [.5,2,4.5,5.5,'tl',.5],[1,2.9,6.2,5.2,'tr',.1],[11.3,5.7,3,3,'tr',-.4],
+ [9.7,6.5,3,3,'bl',.7],[10.6,5.4,4,4,'br',-.1],[12,1,3,2.5,'tl',.8],[6.5,5.5,6.5,3.6,'tl',.3]];
+const N=P0.length,MAXSTEP=60;
+let gts,p,init,stage=0,sel=0,thr=.5,force=false,speed=1,playing=false;
+let reveal=N,scored=N,phase=0,trainAcc=0,step=0,hist=[],quizT=-1,hover=null,drag=null;
+const vis=P0.map(()=>({c:GREY.slice(),a:1}));
+let tagR=[];
 
-  // Simulation state
-  const gtBox = { x: 180, y: 100, w: 120, h: 120 };
-  let predictions = [];
-  let isDragging = false;
+function defaults(){
+  gts=GT0.map(g=>({...g}));
+  p=P0.map(a=>({x:a[0],y:a[1],w:a[2],h:a[3],tag:a[4],s:a[5],s2:a[5]}));
+  init=p.map(b=>({...b}));
+}
+function restore(){ // undo playback and training, keep the learner's own edits
+  p=init.map(b=>({...b}));step=0;hist=[];trainAcc=0;phase=0;
+}
 
-  // Generate fixed random candidate boxes across the image
-  function initPredictions() {
-    predictions = [];
-    const sizes = [50, 80, 110, 140, 160];
-    // Seeded pseudo-random layout for stability
-    let cx = 60, cy = 60;
-    for (let i = 0; i < 18; i++) {
-      let w = sizes[i % sizes.length];
-      let h = sizes[(i + 2) % sizes.length];
-      let x = (cx * 37) % (canvas.width - w);
-      let y = (cy * 53) % (canvas.height - h);
-      predictions.push({ x, y, w, h });
-      cx += 75;
-      cy += 55;
-    }
-  }
-
-  // Calculate Intersection over Union (IoU)
-  function getIoU(boxA, boxB) {
-    let xA = Math.max(boxA.x, boxB.x);
-    let yA = Math.max(boxA.y, boxB.y);
-    let xB = Math.min(boxA.x + boxA.w, boxB.x + boxB.w);
-    let yB = Math.min(boxA.y + boxA.h, boxB.y + boxB.h);
-
-    let interArea = Math.max(0, xB - xA) * Math.max(0, yB - yA);
-    if (interArea === 0) return 0;
-
-    let boxAArea = boxA.w * boxA.h;
-    let boxBArea = boxB.w * boxB.h;
-
-    return interArea / (boxAArea + boxBArea - interArea);
-  }
-
-  function update() {
-    const threshold = parseFloat(slider.value);
-    threshVal.textContent = threshold.toFixed(2);
-
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    let positiveCount = 0;
-    let evaluated = predictions.map(pred => {
-      let iou = getIoU(gtBox, pred);
-      let isPos = iou >= threshold;
-      if (isPos) positiveCount++;
-      return { pred, iou, isPos };
-    });
-
-    // Draw predictions
-    evaluated.forEach(({ pred, iou, isPos }) => {
-      ctx.beginPath();
-      ctx.rect(pred.x, pred.y, pred.w, pred.h);
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = isPos ? 'var(--green)' : 'var(--red)';
-      ctx.fillStyle = isPos ? 'rgba(40, 167, 69, 0.12)' : 'rgba(217, 56, 56, 0.04)';
-      ctx.fill();
-      ctx.stroke();
-
-      // Show IoU score on box if it's large enough
-      if (pred.w > 45 && pred.h > 25) {
-        ctx.fillStyle = isPos ? '#155724' : '#721c24';
-        ctx.font = '11px system-ui';
-        ctx.fillText(iou.toFixed(2), pred.x + 4, pred.y + 14);
-      }
-    });
-
-    // Draw Ground-Truth Box
-    ctx.beginPath();
-    ctx.rect(gtBox.x, gtBox.y, gtBox.w, gtBox.h);
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = '#d4be00'; // darker yellow for contrast
-    ctx.fillStyle = 'rgba(255, 230, 0, 0.2)';
-    ctx.fill();
-    ctx.stroke();
-
-    // GT Label
-    ctx.fillStyle = '#141414';
-    ctx.font = 'bold 12px system-ui';
-    ctx.fillText("Ground Truth", gtBox.x + 6, gtBox.y + 18);
-
-    // Live Readout Sentence
-    readoutText.textContent = `At threshold ${threshold.toFixed(2)}, ${positiveCount} out of ${predictions.length} candidate boxes overlap enough to be assigned as positive training targets.`;
-  }
-
-  // Interactivity: Drag ground truth box
-  function getCanvasPos(e) {
-    const rect = canvas.getBoundingClientRect();
-    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-    return {
-      x: (clientX - rect.left) * (canvas.width / rect.width),
-      y: (clientY - rect.top) * (canvas.height / rect.height)
-    };
-  }
-
-  canvas.addEventListener('pointerdown', (e) => {
-    const pos = getCanvasPos(e);
-    if (pos.x >= gtBox.x && pos.x <= gtBox.x + gtBox.w &&
-        pos.y >= gtBox.y && pos.y <= gtBox.y + gtBox.h) {
-      isDragging = true;
-      canvas.setPointerCapture(e.pointerId);
+/* ---------- the real maths ---------- */
+function overlap(a,b){
+  const x=Math.max(a.x,b.x),y=Math.max(a.y,b.y);
+  const w=Math.max(0,Math.min(a.x+a.w,b.x+b.w)-x),h=Math.max(0,Math.min(a.y+a.h,b.y+b.h)-y);
+  const inter=w*h,uni=a.w*a.h+b.w*b.h-inter;
+  return {x,y,w,h,inter,uni,iou:inter/uni};
+}
+const gap=(a,b)=>Math.hypot(a.x+a.w/2-b.x-b.w/2,a.y+a.h/2-b.y-b.h/2);
+function assign(boxes){
+  const r=boxes.map(b=>{
+    const o=gts.map(g=>overlap(b,g).iou);
+    let best=o[1]>o[0]?1:0;
+    if(o[0]===0&&o[1]===0)best=gap(b,gts[1])<gap(b,gts[0])?1:0;
+    const m=o[best];
+    return {o,best,m,pos:Math.round(m*100)>=Math.round(thr*100),kept:false};
+  });
+  if(force)gts.forEach((g,k)=>{
+    let bi=-1,bv=0;
+    r.forEach((q,i)=>{if(q.o[k]>bv){bv=q.o[k];bi=i;}});
+    if(bi>=0&&!r[bi].pos){r[bi].pos=true;r[bi].kept=true;r[bi].best=k;r[bi].m=bv;}
+  });
+  return r;
+}
+const sig=z=>1/(1+Math.exp(-z));
+function losses(a){
+  let c=0,b=0,n=0;
+  p.forEach((q,i)=>{
+    const s=Math.min(1-1e-7,Math.max(1e-7,sig(q.s)));
+    c-=Math.log(a[i].pos?s:1-s);
+    if(a[i].pos){
+      const g=gts[a[i].best];n++;
+      b+=((q.x-g.x)**2+(q.y-g.y)**2+(q.x+q.w-g.x-g.w)**2+(q.y+q.h-g.y-g.h)**2)/4;
     }
   });
-
-  canvas.addEventListener('pointermove', (e) => {
-    if (!isDragging) return;
-    const pos = getCanvasPos(e);
-    gtBox.x = Math.max(0, Math.min(canvas.width - gtBox.w, pos.x - gtBox.w / 2));
-    gtBox.y = Math.max(0, Math.min(canvas.height - gtBox.h, pos.y - gtBox.h / 2));
-    update();
+  return {c:c/N,b:n?b/n:0,n};
+}
+function trainStep(){
+  if(!hist.length)hist=[losses(assign(p))];
+  const a=assign(p);
+  p.forEach((q,i)=>{
+    q.s-=.35*(sig(q.s)-(a[i].pos?1:0));
+    q.s2-=.35*(sig(q.s2)-1);
+    if(a[i].pos){
+      const g=gts[a[i].best],k=.1;
+      q.x+=k*(g.x-q.x);q.y+=k*(g.y-q.y);q.w+=k*(g.w-q.w);q.h+=k*(g.h-q.h);
+    }
   });
-
-  canvas.addEventListener('pointerup', (e) => {
-    isDragging = false;
-    try { canvas.releasePointerCapture(e.pointerId); } catch(err) {}
+  step++;hist.push(losses(assign(p)));
+}
+function score(boxes,key){
+  let fa=0;const found=[false,false];
+  boxes.forEach((b,i)=>{
+    if(sig(p[i][key])<=.5)return;
+    const o=gts.map(g=>overlap(b,g).iou),m=Math.max(o[0],o[1]);
+    if(m<.5)fa++;
+    o.forEach((v,k)=>{if(v>=.5)found[k]=true;});
   });
+  return 'Objects found: <b>'+found.filter(Boolean).length+' of 2</b>. False alarms: <b>'+fa+'</b>.';
+}
 
-  slider.addEventListener('input', update);
+/* ---------- tour text ---------- */
+const ST=[
+ {t:'1. The model guesses, but its guesses have no names on them',
+  c:'The yellow boxes are the answer key: where the dog and the ball really are. The lettered boxes are the model\'s guesses. Like a teacher with a pile of unnumbered answers, we must first decide which guess goes with which question.',
+  l:'The picture, the answer key and the guesses',r:'What the model outputs',p:'Play: make the guesses'},
+ {t:'2. Measure how well one guess fits one object',
+  c:'Intersection over Union (IoU) divides the area two boxes share by the total area they cover together. It is 1 for a perfect fit and 0 for no contact. Dividing by the union matters: a giant box covers the whole object, yet still scores low.',
+  l:'Drag the blue box, or pull its corner',r:'IoU, worked out live',p:'Play: slide the box'},
+ {t:'3. Score every guess against every object',
+  c:'We repeat that sum for every pair of guess and object. Each guess is then compared with the object it overlaps most. This grid is what turns a pile of boxes into candidates for a particular object.',
+  l:'The chosen box and its best match',r:'IoU of each box with each object',p:'Play: score every box'},
+ {t:'4. Draw a line: positive or negative',
+  c:'A guess whose best IoU reaches the threshold becomes a positive for that object. The rest become negatives, meaning background. Move the threshold: too low lets sloppy boxes in, too high can leave an object with nothing.',
+  l:'Green solid = positive, red dashed = negative',r:'Best IoU of each box against the threshold',p:'Play: sweep the threshold'},
+ {t:'5. The labels steer the training',
+  c:'Positives are pulled onto their object and told to be confident. Negatives are only told to lower their confidence. Press Play and compare: without assignment, every box is told "you are an object", and no box knows where to move.',
+  l:'With label assignment',r:'Without assignment: every box is told "object"',p:'Play: train'}];
 
-  // Initialize and run
-  initPredictions();
-  update();
+/* ---------- drawing ---------- */
+function fit(c,ratio){
+  const w=c.clientWidth||300,h=Math.round(w*ratio),d=window.devicePixelRatio||1;
+  if(c.width!==Math.round(w*d)||c.height!==Math.round(h*d)){
+    c.width=Math.round(w*d);c.height=Math.round(h*d);c.style.height=h+'px';
+  }
+  const x=c.getContext('2d');x.setTransform(d,0,0,d,0,0);x.clearRect(0,0,w,h);
+  return {x,w,h};
+}
+const rgb=(c,a)=>'rgba('+c.map(Math.round).join(',')+','+(a===undefined?1:a)+')';
+function ell(x,cx,cy,rx,ry,col){x.fillStyle=col;x.beginPath();x.ellipse(cx,cy,rx,ry,0,0,7);x.fill();}
+function drawObject(x,g,u){
+  const X=v=>(g.x+v*g.w)*u,Y=v=>(g.y+v*g.h)*u,w=g.w*u,h=g.h*u;
+  if(g.n==='ball'){
+    ell(x,X(.5),Y(.5),w/2,h/2,'#cfd6e2');
+    x.strokeStyle='#aab3c2';x.lineWidth=2;
+    x.beginPath();x.ellipse(X(.5),Y(.5),w*.2,h/2,0,0,7);x.stroke();
+    x.beginPath();x.moveTo(X(0),Y(.5));x.lineTo(X(1),Y(.5));x.stroke();return;
+  }
+  const c='#d3cabf',d='#b9ad9e';
+  x.strokeStyle=c;x.lineWidth=Math.max(4,w*.05);x.lineCap='round';
+  x.beginPath();x.moveTo(X(.18),Y(.5));x.quadraticCurveTo(X(.03),Y(.45),X(.04),Y(.2));x.stroke();x.lineCap='butt';
+  x.fillStyle=d;[.2,.6].forEach(v=>x.fillRect(X(v),Y(.65),w*.08,h*.35));
+  x.fillStyle=c;[.3,.68].forEach(v=>x.fillRect(X(v),Y(.65),w*.08,h*.35));
+  ell(x,X(.47),Y(.57),w*.32,h*.19,c);
+  ell(x,X(.79),Y(.28),w*.15,h*.19,c);
+  ell(x,X(.92),Y(.33),w*.08,h*.09,c);
+  ell(x,X(.7),Y(.2),w*.06,h*.2,d);
+  ell(x,X(.83),Y(.23),w*.015+1,w*.015+1,'#141414');
+  ell(x,X(.97),Y(.3),w*.02+1,w*.02+1,'#141414');
+}
+function label(x,t,l,top,w,bg,fg){
+  x.fillStyle=bg;x.fillRect(l,top,w,18);x.fillStyle=fg;x.textAlign='center';x.textBaseline='middle';
+  x.fillText(t,l+w/2,top+9.5);
+}
+function drawScene(cv,boxes,a,main){
+  const f=fit(cv,GH/GW),x=f.x,W=f.w,H=f.h,u=W/GW;
+  x.fillStyle='#fafbfc';x.fillRect(0,0,W,H);
+  x.strokeStyle='#e9ecf0';x.lineWidth=1;x.beginPath();
+  for(let i=0;i<=GW;i++){x.moveTo(i*u,0);x.lineTo(i*u,H);}
+  for(let i=0;i<=GH;i++){x.moveTo(0,i*u);x.lineTo(W,i*u);}
+  x.stroke();
+  gts.forEach(g=>drawObject(x,g,u));
+  if(main&&(stage===1||stage===2)){
+    const g=gts[a[sel].best],b=boxes[sel],o=overlap(b,g);
+    x.fillStyle='rgba(47,91,211,.14)';
+    x.beginPath();x.rect(b.x*u,b.y*u,b.w*u,b.h*u);x.fill();
+    x.fillRect(g.x*u,g.y*u,g.w*u,g.h*u);
+    x.fillStyle='rgba(255,230,0,.6)';x.fillRect(o.x*u,o.y*u,o.w*u,o.h*u);
+  }
+  gts.forEach(g=>{
+    x.strokeStyle='#141414';x.lineWidth=6;x.strokeRect(g.x*u,g.y*u,g.w*u,g.h*u);
+    x.strokeStyle='#ffe600';x.lineWidth=3.5;x.strokeRect(g.x*u,g.y*u,g.w*u,g.h*u);
+  });
+  const order=boxes.map((_,i)=>i).filter(i=>i!==sel).concat(sel);
+  x.font='600 13px system-ui,sans-serif';
+  order.forEach(i=>{
+    const b=boxes[i],v=vis[i];
+    let c=main?v.c:GREEN,al=main?v.a:1;
+    if(stage===4)al*=.25+.75*sig(main?p[i].s:p[i].s2);
+    if(al<.02){if(main)tagR[i]=null;return;}
+    x.globalAlpha=al;x.strokeStyle=rgb(c);x.lineWidth=i===sel?3.5:2;
+    x.setLineDash(main&&stage>=3&&!a[i].pos?[6,4]:[]);
+    x.strokeRect(b.x*u,b.y*u,b.w*u,b.h*u);x.setLineDash([]);
+    let t=L[i];
+    if(stage===3)t+=a[i].pos?' +':' \u2212';
+    if(stage===4)t+=' '+Math.round(100*sig(main?p[i].s:p[i].s2))+'%';
+    const w=x.measureText(t).width+8;
+    let l=b.tag[1]==='l'?b.x*u:(b.x+b.w)*u-w,top=b.tag[0]==='t'?b.y*u-18:(b.y+b.h)*u;
+    l=Math.max(0,Math.min(W-w,l));top=Math.max(0,Math.min(H-18,top));
+    x.globalAlpha=stage===4?Math.max(.75,al):Math.max(al,main?v.a:1);
+    label(x,t,l,top,w,rgb(c),'#fff');
+    if(main)tagR[i]={l,top,w};
+    x.globalAlpha=1;
+  });
+  x.font='700 13px system-ui,sans-serif';
+  gts.forEach(g=>{
+    const w=x.measureText(g.n).width+14,cx=(g.x+g.w/2)*u,cy=(g.y+g.h/2)*u;
+    x.fillStyle='#141414';x.fillRect(cx-w/2-1.5,cy-10.5,w+3,21);
+    label(x,g.n,cx-w/2,cy-9,w,'#ffe600','#141414');
+  });
+  if(!main)return;
+  const hd=(b,c)=>{x.fillStyle=c;x.strokeStyle='#141414';x.lineWidth=1.5;
+    x.fillRect((b.x+b.w)*u-5,(b.y+b.h)*u-5,10,10);x.strokeRect((b.x+b.w)*u-5,(b.y+b.h)*u-5,10,10);};
+  gts.forEach(g=>hd(g,'#ffe600'));hd(boxes[sel],'#fff');
+  if(hover&&!drag){
+    const h=hover.h;let t;
+    if(h.t==='g')t='True box: '+gts[h.i].n+' (drag it)';
+    else t='Box '+L[h.i]+': '+(a[h.i].m>0?'IoU '+a[h.i].m.toFixed(2)+' with '+gts[a[h.i].best].n:'touches no object');
+    x.font='13px system-ui,sans-serif';
+    const w=x.measureText(t).width+14,l=Math.max(0,Math.min(W-w,hover.x+12)),tp=hover.y>34?hover.y-30:hover.y+18;
+    label(x,t,l,tp,w,'#141414','#fff');
+  }
+}
+function drawLoss(){
+  const cv=$('loss'),f=fit(cv,Math.min(.5,150/(cv.clientWidth||300))),x=f.x,W=f.w,H=f.h;
+  const l=44,r=W-10,t=28,b=H-24;
+  const h=hist.length?hist:[losses(assign(p))];
+  const mx=Math.max(.5,...h.map(q=>Math.max(q.c,q.b)));
+  x.font='13px system-ui,sans-serif';x.fillStyle='#444';x.textBaseline='middle';
+  x.strokeStyle='#b9bec7';x.lineWidth=1;x.beginPath();x.moveTo(l,t);x.lineTo(l,b);x.lineTo(r,b);x.stroke();
+  x.textAlign='right';x.fillText(mx.toFixed(1),l-6,t+2);x.fillText('0',l-6,b);x.fillText('loss',l-6,(t+b)/2);
+  x.textAlign='left';x.fillText('0',l,b+13);x.textAlign='center';x.fillText('training step',(l+r)/2,b+13);
+  x.textAlign='right';x.fillText(String(MAXSTEP),r,b+13);
+  [['c','#2f5bd3'],['b','#141414']].forEach(s=>{
+    x.strokeStyle=x.fillStyle=s[1];x.lineWidth=2.5;x.beginPath();
+    h.forEach((q,i)=>{const X=l+(r-l)*i/MAXSTEP,Y=b-(b-t)*q[s[0]]/mx;i?x.lineTo(X,Y):x.moveTo(X,Y);});
+    x.stroke();
+    const q=h[h.length-1];x.beginPath();x.arc(l+(r-l)*(h.length-1)/MAXSTEP,b-(b-t)*q[s[0]]/mx,4,0,7);x.fill();
+  });
+  const q=h[h.length-1];x.textAlign='left';
+  const t1='confidence '+q.c.toFixed(2);
+  x.fillStyle='#2f5bd3';x.fillText(t1,l,10);
+  x.fillStyle='#141414';x.fillText(q.n?'box position '+q.b.toFixed(2):'box: no positives',l+x.measureText(t1).width+16,10);
+}
+
+/* ---------- side panel and words ---------- */
+const cache={};
+function put(id,html){if(cache[id]!==html){cache[id]=html;$(id).innerHTML=html;}}
+const sw=(bg,bd)=>'<i class="sw" style="background:'+bg+';border:2px '+(bd||'solid #141414')+'"></i>';
+function sidePanel(a){
+  const tr=i=>'<tr data-i="'+i+'"'+(i===sel?' class="sel"':'')+'><td><b>'+L[i]+'</b></td>';
+  if(stage===0){
+    let h='<table><tr><th>Box</th><th>x</th><th>y</th><th>width</th><th>height</th><th>object?</th></tr>';
+    p.forEach((b,i)=>{const s=i<reveal;h+=tr(i)+[b.x,b.y,b.w,b.h].map(v=>'<td>'+(s?v.toFixed(1):'&nbsp;')+'</td>').join('')+
+      '<td style="background:#ffe600"><b>?</b></td></tr>';});
+    return h+'</table><p class="note">Units are grid squares, and x and y mark the top left corner. The yellow column is what label assignment will fill in. Real detectors make thousands of guesses; we use ten.</p>';
+  }
+  if(stage===1){
+    const b=p[sel],g=gts[a[sel].best],o=overlap(b,g);
+    return '<div class="calc">'+
+     sw('#fff','solid #2f5bd3')+'<span>Area of box '+L[sel]+': '+b.w.toFixed(1)+' \u00d7 '+b.h.toFixed(1)+'</span><b>'+(b.w*b.h).toFixed(1)+'</b>'+
+     sw('#ffe600')+'<span>Area of the '+g.n+': '+g.w.toFixed(1)+' \u00d7 '+g.h.toFixed(1)+'</span><b>'+(g.w*g.h).toFixed(1)+'</b>'+
+     sw('#fff27a','solid #fff27a')+'<span><b>Intersection</b>, the shared area: '+o.w.toFixed(1)+' \u00d7 '+o.h.toFixed(1)+'</span><b>'+o.inter.toFixed(1)+'</b>'+
+     sw('#dfe6f8','solid #dfe6f8')+'<span><b>Union</b>, both areas minus the shared part</span><b>'+o.uni.toFixed(1)+'</b></div>'+
+     '<div class="big">IoU = '+o.inter.toFixed(1)+' \u00f7 '+o.uni.toFixed(1)+' = <b>'+o.iou.toFixed(2)+'</b></div>'+
+     '<div class="meter"><i style="width:'+(o.iou*100).toFixed(1)+'%"></i></div><div class="ends"><span>0: no contact</span><span>1: perfect fit</span></div>'+
+     '<p class="note">Areas are in grid squares, rounded to one decimal. Try pulling the corner until the box fills the picture: the whole object is covered, but the union grows and IoU falls.</p>';
+  }
+  if(stage===2){
+    let h='<table><tr><th>Box</th><th>with dog</th><th>with ball</th><th>best match</th></tr>';
+    a.forEach((q,i)=>{const s=i<scored;h+=tr(i)+q.o.map((v,k)=>'<td style="background:'+(s?'rgba(255,230,0,'+(.06+.94*v).toFixed(2)+')':'#f5f6f8')+
+      (s&&k===q.best&&v>0?';box-shadow:inset 0 0 0 2px #141414':'')+'">'+(s?v.toFixed(2):'&nbsp;')+'</td>').join('')+
+      '<td>'+(s?(q.m>0?gts[q.best].n:'none'):'&nbsp;')+'</td></tr>';});
+    return h+'</table><p class="note">Stronger yellow means higher IoU. The outlined cell is the best match in that row. Tap a row to see that box.</p>';
+  }
+  if(stage===3){
+    const ord=a.map((_,i)=>i).sort((i,j)=>a[j].m-a[i].m);
+    return ord.map(i=>{const q=a[i],c=q.pos?'#1b8a4b':'#e4572e';
+      return '<div class="row'+(i===sel?' sel':'')+'" data-i="'+i+'"><b>'+L[i]+'</b><div class="track"><div class="fill" style="width:'+(q.m*100).toFixed(1)+'%;background:'+c+'"></div><div class="line" style="left:'+(thr*100).toFixed(1)+'%"></div></div><span>'+q.m.toFixed(2)+'</span><span>'+
+      (q.pos?'<b>+ '+gts[q.best].n+(q.kept?' (kept)':'')+'</b>':'\u2212 background')+'</span></div>';}).join('')+
+      '<div class="row" style="margin-top:2px"><span></span><div class="ends"><span>0</span><span>IoU</span><span>1</span></div><span></span><span></span></div>'+
+      '<p class="note">The yellow line is the threshold, now '+thr.toFixed(2)+'. Bars that reach it are positive.</p>';
+  }
+  return '';
+}
+function liveText(a){
+  const q=a[sel],b=p[sel],g=gts[q.best],n='Box '+L[sel];
+  const cnt=[0,0];a.forEach(r=>{if(r.pos)cnt[r.best]++;});
+  const miss=gts.filter((_,k)=>!cnt[k]).map(o=>'the '+o.n);
+  if(stage===0)return '<b>'+Math.min(N,Math.floor(reveal))+' guesses on screen.</b> '+n+' covers '+(b.w*b.h).toFixed(1)+' grid squares, but nothing in its numbers says whether it is meant to be the dog, the ball or neither.';
+  if(stage===1){const o=overlap(b,g);
+    return o.inter>0?'<b>'+n+' scores '+o.iou.toFixed(2)+' with the '+g.n+'.</b> They share '+o.inter.toFixed(1)+' of the '+o.uni.toFixed(1)+' squares they cover together. '+(o.iou>=.7?'That is a close fit.':o.iou>=.4?'That is a partial fit.':'That is a poor fit.')
+      :'<b>'+n+' scores 0.00.</b> It shares no area with either object, so there is nothing to divide.';}
+  if(stage===2)return '<b>'+n+' scores '+q.o[0].toFixed(2)+' with the dog and '+q.o[1].toFixed(2)+' with the ball.</b> '+(q.m>0?'Its best match is the '+g.n+', so only that score goes on to the next step.':'It touches neither, so it has no match.');
+  if(stage===3)return '<b>At threshold '+thr.toFixed(2)+', '+(cnt[0]+cnt[1])+' of '+N+' boxes are positive: '+cnt[0]+' for the dog and '+cnt[1]+' for the ball.</b> '+
+    (miss.length?'With no positive box for '+miss.join(' or ')+', nothing teaches the model to find it.':
+    n+' has IoU '+q.m.toFixed(2)+(q.kept?', below the threshold, but it is kept as the best box for the '+g.n+'.':q.pos?', which reaches the threshold, so it is a positive for the '+g.n+'.':', which is under the threshold, so it is labelled background.'));
+  const c=Math.round(100*sig(b.s));
+  return '<b>Training step '+step+' of '+MAXSTEP+'.</b> '+n+' is '+(q.pos?'positive: it is pulled onto the '+g.n+' (IoU '+q.m.toFixed(2)+') and its confidence is pushed up, now '+c+'%.':'negative: it stays where it is and its confidence is pushed down, now '+c+'%.')+
+    (miss.length?' There is no positive box for '+miss.join(' or ')+', so the model is learning to stay silent there.':'');
+}
+function legend(){
+  let h='<span>'+sw('#ffe600')+'true box (answer key)</span>';
+  if(stage===0)h+='<span>'+sw('#fff','solid #707783')+'guess, not labelled yet</span>';
+  if(stage===1||stage===2)h+='<span>'+sw('#fff','solid #2f5bd3')+'chosen guess</span><span>'+sw('#fff27a','solid #fff27a')+'shared area</span><span>'+sw('#dfe6f8','solid #dfe6f8')+'rest of the union</span>';
+  if(stage>=3)h+='<span>'+sw('#fff','solid #1b8a4b')+'positive</span><span>'+sw('#fff','dashed #e4572e')+'negative</span>';
+  if(stage===4)h+='<span>% = confidence that the box holds an object; fainter means less confident</span>';
+  return h+'<span>Drag boxes to move them; drag a small square to resize.</span>';
+}
+
+/* ---------- main loop ---------- */
+let raf=0,last=0;
+function kick(){if(!raf){last=0;raf=requestAnimationFrame(loop);}}
+function setThr(v){thr=Math.round(v*100)/100;$('thr').value=thr;}
+function advance(dt){
+  if(quizT>=0){
+    quizT=Math.min(1,quizT+dt/1.6);
+    const e=quizT*quizT*(3-2*quizT);setThr(.5+.2*e);
+    if(quizT>=1)endQuiz();
+  }
+  if(!playing)return;
+  const d=dt*speed;
+  if(stage===0){reveal=Math.min(N,reveal+d*3);if(reveal>=N)playing=false;}
+  else if(stage===1){
+    phase+=d*1.3;const b=p[sel],o=init[sel];
+    if(phase>=2*Math.PI){phase=0;playing=false;b.x=o.x;}
+    else b.x=Math.max(0,Math.min(GW-b.w,o.x+4.5*Math.sin(phase)));
+  }
+  else if(stage===2){
+    scored=Math.min(N,scored+d*1.6);sel=Math.min(N-1,Math.floor(scored));
+    if(scored>=N)playing=false;
+  }
+  else if(stage===3){
+    phase+=d*.8;
+    if(phase>=2*Math.PI){phase=0;playing=false;setThr(.5);}else setThr(.5+.45*Math.sin(phase));
+  }
+  else{
+    trainAcc+=d*10;
+    while(trainAcc>=1&&step<MAXSTEP){trainAcc--;trainStep();}
+    if(step>=MAXSTEP){playing=false;trainAcc=0;}
+  }
+}
+function loop(ts){
+  raf=0;
+  const dt=last?Math.min(.05,(ts-last)/1000):.016;last=ts;
+  advance(dt);
+  const a=assign(p);let moving=false;
+  const k=1-Math.exp(-dt*9);
+  vis.forEach((v,i)=>{
+    const c=stage>=3?(a[i].pos?GREEN:RED):(i===sel?BLUE:GREY);
+    let al=1;
+    if(stage===0)al=i<Math.floor(reveal)?1:0;
+    if(stage===1)al=i===sel?1:.22;
+    if(stage===2)al=i===sel?1:.4;
+    for(let j=0;j<3;j++){const e=c[j]-v.c[j];if(Math.abs(e)>1){v.c[j]+=e*k;moving=true;}else v.c[j]=c[j];}
+    const e=al-v.a;if(Math.abs(e)>.01){v.a+=e*k;moving=true;}else v.a=al;
+  });
+  render(a);
+  if(playing||quizT>=0||moving)raf=requestAnimationFrame(loop);
+}
+function render(a){
+  const s=ST[stage];
+  put('stTitle',s.t);put('stCap',s.c);put('leftHead',s.l);put('rightHead',s.r);
+  put('stNum','Step '+(stage+1)+' of '+ST.length);
+  put('dots',ST.map((_,i)=>'<i'+(i===stage?' class="on"':'')+'></i>').join(''));
+  put('next',stage===ST.length-1?'Start over':'Next');
+  $('back').classList.toggle('dim',stage===0);$('back').setAttribute('aria-disabled',stage===0);
+  put('legend',legend());
+  $('thrL').hidden=$('forceL').hidden=$('quiz').hidden=stage<3;
+  $('side').hidden=stage===4;$('trainSide').hidden=$('statA').hidden=stage!==4;
+  put('play',playing?'Pause':s.p);
+  put('thrV',thr.toFixed(2));put('speedV',speed+'x');
+  put('side',sidePanel(a));put('live',liveText(a));
+  chipBtns.forEach((b,i)=>{b.classList.toggle('on',i===sel);b.setAttribute('aria-pressed',i===sel);});
+  drawScene($('scene'),p,a,true);
+  if(stage===4){
+    drawScene($('scene2'),init,a,false);drawLoss();
+    put('statA',score(p,'s'));
+    put('statB',score(init,'s2')+' <span style="color:#444">A false alarm is a box over 50% confident with IoU below 0.50. In this toy each box is updated directly; in a real detector all boxes share one network.</span>');
+  }
+}
+
+/* ---------- controls ---------- */
+function go(n){
+  if(quizT>=0){setThr(.7);endQuiz();}
+  stage=n;playing=false;reveal=scored=N;hover=null;drag=null;restore();kick();
+}
+function pick(i){
+  if(stage===1&&i!==sel){playing=false;restore();}
+  if(stage===2&&playing){playing=false;scored=N;}
+  sel=i;kick();
+}
+const chipBtns=[...L].map((c,i)=>{
+  const b=document.createElement('button');b.textContent=c;b.setAttribute('aria-label','Look at box '+c);
+  b.onclick=()=>pick(i);$('chips').appendChild(b);return b;
+});
+$('back').onclick=()=>{if(stage>0)go(stage-1);};
+$('next').onclick=()=>go((stage+1)%ST.length);
+$('play').onclick=()=>{
+  playing=!playing;
+  if(playing){
+    if(quizT>=0){setThr(.7);endQuiz();}
+    if(stage===0&&reveal>=N)reveal=0;
+    if(stage===2&&scored>=N)scored=0;
+    if(stage===4&&step>=MAXSTEP)restore();
+  }
+  kick();
+};
+$('speed').oninput=e=>{speed=+e.target.value;kick();};
+$('thr').oninput=e=>{
+  if(quizT>=0)endQuiz();
+  if(stage===3){playing=false;phase=0;}
+  thr=+e.target.value;if(step===0)hist=[];kick();
+};
+$('force').onchange=e=>{force=e.target.checked;if(step===0)hist=[];kick();};
+const qBtns=[...document.querySelectorAll('[data-q]')];
+function clearQuiz(){quizT=-1;$('qout').hidden=true;qBtns.forEach(b=>b.className='');}
+$('reset').onclick=()=>{
+  playing=false;clearQuiz();defaults();restore();setThr(.5);force=false;$('force').checked=false;
+  sel=0;reveal=scored=N;speed=1;$('speed').value=1;kick();
+};
+let qPick=0;
+qBtns.forEach(b=>b.onclick=()=>{
+  playing=false;clearQuiz();defaults();restore();force=false;$('force').checked=false;setThr(.5);
+  qPick=+b.dataset.q;sel=5;quizT=0;
+  $('qout').hidden=false;$('qout').textContent='Watch the ball\'s boxes, F and H, as the threshold rises...';kick();
+});
+function endQuiz(){
+  quizT=-1;
+  qBtns.forEach((b,i)=>{b.className=i===1?'right':i===qPick?'wrong':'';});
+  $('qout').innerHTML='<b>'+(qPick===1?'Correct.':'Not quite.')+'</b> The ball\'s best guess, box F, has an IoU of only 0.68, so at 0.70 every guess near the ball is labelled background. Tick "Always keep each object\'s best box" to see a common fix.';
+}
+$('side').addEventListener('pointerdown',e=>{
+  const r=e.target.closest('[data-i]');if(r)pick(+r.dataset.i);
+});
+
+/* ---------- dragging ---------- */
+const cv=$('scene');
+function at(e){const r=cv.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top,u:r.width/GW};}
+function hit(m){
+  const u=m.u,X=m.x,Y=m.y;
+  const corner=b=>Math.hypot(X-(b.x+b.w)*u,Y-(b.y+b.h)*u)<14;
+  const inside=(b,q)=>X>b.x*u-q&&X<(b.x+b.w)*u+q&&Y>b.y*u-q&&Y<(b.y+b.h)*u+q;
+  if(corner(p[sel]))return {t:'c',i:sel,m:'size'};
+  for(let i=0;i<2;i++)if(corner(gts[i]))return {t:'g',i,m:'size'};
+  for(let i=0;i<2;i++){const g=gts[i];
+    if(Math.abs(X-(g.x+g.w/2)*u)<24&&Math.abs(Y-(g.y+g.h/2)*u)<14)return {t:'g',i,m:'move'};}
+  for(let i=0;i<N;i++){const r=tagR[i];
+    if(r&&X>=r.l-3&&X<=r.l+r.w+3&&Y>=r.top-3&&Y<=r.top+21)return {t:'c',i,m:'move'};}
+  let bi=-1,bd=7;
+  p.forEach((b,i)=>{
+    if(!inside(b,7))return;
+    const d=Math.min(Math.abs(X-b.x*u),Math.abs(X-(b.x+b.w)*u),Math.abs(Y-b.y*u),Math.abs(Y-(b.y+b.h)*u));
+    if(d<bd){bd=d;bi=i;}
+  });
+  if(bi>=0)return {t:'c',i:bi,m:'move'};
+  if(inside(p[sel],0))return {t:'c',i:sel,m:'move'};
+  let ar=1e9;
+  p.forEach((b,i)=>{if(inside(b,0)&&b.w*b.h<ar){ar=b.w*b.h;bi=i;}});
+  if(bi>=0)return {t:'c',i:bi,m:'move'};
+  for(let i=0;i<2;i++)if(inside(gts[i],0))return {t:'g',i,m:'move'};
+  return null;
+}
+cv.addEventListener('touchstart',e=>{
+  if(e.touches.length===1&&hit(at(e.touches[0])))e.preventDefault(); // empty areas still scroll the page
+},{passive:false});
+cv.addEventListener('pointerdown',e=>{
+  const m=at(e),h=hit(m);if(!h)return;
+  if(quizT>=0){setThr(.7);endQuiz();}
+  if(stage===0){playing=false;reveal=N;}
+  if(stage===1){
+    playing=false;phase=0;
+    if(h.t==='c'&&h.i!==sel)restore();
+  }
+  if(h.t==='c')pick(h.i);
+  const b=h.t==='c'?p[h.i]:gts[h.i];
+  drag={h,mx:m.x,my:m.y,x:b.x,y:b.y,w:b.w,h0:b.h};hover=null;
+  try{cv.setPointerCapture(e.pointerId);}catch(_){}
+  cv.style.cursor='grabbing';kick();
+});
+cv.addEventListener('pointermove',e=>{
+  const m=at(e);
+  if(!drag){
+    const h=hit(m);hover=h&&e.pointerType!=='touch'?{h,x:m.x,y:m.y}:null;
+    cv.style.cursor=h?(h.m==='size'?'nwse-resize':'grab'):'default';kick();return;
+  }
+  const d=drag,b=d.h.t==='c'?p[d.h.i]:gts[d.h.i],dx=(m.x-d.mx)/m.u,dy=(m.y-d.my)/m.u;
+  const cl=(v,lo,hi)=>Math.max(lo,Math.min(hi,Math.round(v*10)/10));
+  if(d.h.m==='size'){b.w=cl(d.w+dx,1,GW-b.x);b.h=cl(d.h0+dy,1,GH-b.y);}
+  else{b.x=cl(d.x+dx,0,GW-b.w);b.y=cl(d.y+dy,0,GH-b.h);}
+  if(d.h.t==='c')Object.assign(init[d.h.i],{x:b.x,y:b.y,w:b.w,h:b.h});
+  if(step===0)hist=[];
+  kick();
+});
+const drop=()=>{drag=null;cv.style.cursor='grab';kick();};
+cv.addEventListener('pointerup',drop);
+cv.addEventListener('pointercancel',drop);
+cv.addEventListener('pointerleave',()=>{if(!drag){hover=null;kick();}});
+window.addEventListener('resize',kick);
+if(window.ResizeObserver)new ResizeObserver(kick).observe(document.querySelector('.cols'));
+
+defaults();kick();
 })();
 </script>
-
 <script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
 addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
 </html>
