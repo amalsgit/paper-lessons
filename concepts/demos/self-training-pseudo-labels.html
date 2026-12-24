@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Self-training with pseudo labels</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#ffffff;color:#141414;font:15px/1.45 system-ui,sans-serif}
+#app{max-width:1160px;margin:0 auto;padding:16px}
+h1{font-size:23px;line-height:1.2;margin:0 0 4px}
+h2{font-size:15px;margin:0 0 6px}
+p{margin:0}
+.tour{background:#f6f6f4;border-radius:14px;padding:12px 14px;margin:12px 0}
+.nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.nav b{flex:1 1 200px}
+.cap{min-height:66px}
+button{font:600 15px system-ui,sans-serif;color:#141414;background:#fff;border:1.5px solid #bbb;border-radius:10px;padding:8px 14px;cursor:pointer;min-height:40px}
+button:hover{border-color:#141414}
+button.main{background:#ffe600;border-color:#141414}
+button.sel{background:#e6ecfb;border-color:#2f5bd3}
+button:disabled{opacity:.4;cursor:default}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.card{border:1px solid #dcdcdc;border-radius:14px;padding:12px;min-width:0}
+.wide{grid-column:1/-1}
+canvas{display:block;width:100%}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;margin-top:6px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{display:inline-block;flex:none}
+.read{font-size:14px;color:#555;min-height:41px;margin-top:4px}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin:12px 0}
+.ctl label{display:inline-flex;align-items:center;gap:8px;font-size:14px}
+input[type=range]{width:130px;accent-color:#2f5bd3}
+input[type=checkbox]{width:18px;height:18px;accent-color:#e4572e}
+#live{background:#fffbd0;border-left:5px solid #ffe600;border-radius:8px;padding:10px 12px;min-height:64px}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:3px 6px;border-bottom:1px solid #eee}
+th{font-weight:600;color:#555}
+.sum{margin-top:8px;font-variant-numeric:tabular-nums}
+.two{display:grid;grid-template-columns:3fr 2fr;gap:20px}
+.two>div{min-width:0}
+.bar{margin:0 0 10px;font-size:14px}
+.bar div{height:16px;background:#eee;border-radius:5px;overflow:hidden;margin-top:3px}
+.bar div i{display:block;height:100%}
+.opts{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.calc{font-size:16px;line-height:1.75;font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}
+@media(max-width:599px){.grid,.two{grid-template-columns:1fr}#app{padding:12px}.cap{min-height:0}.opts button{width:100%}}
+</style>
+</head>
+<body>
+<div id="app">
+<h1>Self-training: a teacher labels, a student learns</h1>
+<p><b>Try first:</b> watch the teacher learn from six labeled photos, then press Next. You can drag the large dots at any time.</p>
+
+<div class="tour">
+  <div class="nav"><b id="stepName"></b><button id="back">Back</button><button id="next" class="main">Next</button></div>
+  <p class="cap" id="cap"></p>
+</div>
+
+<div class="grid">
+  <div class="card">
+    <h2 id="tTitle">Teacher</h2>
+    <canvas id="cT" aria-label="Teacher's map of photos with its dividing line"></canvas>
+    <div class="legend" id="legT"></div>
+    <p class="read" id="readT"></p>
+  </div>
+  <div class="card" id="cardS">
+    <h2>Student</h2>
+    <canvas id="cS" aria-label="Student's map of photos with its dividing line"></canvas>
+    <div class="legend" id="legS"></div>
+    <p class="read" id="readS"></p>
+  </div>
+  <div class="card" id="cardN">
+    <div id="nums"></div>
+    <div id="quiz">
+      <h2>Predict: the student practises on exactly the photos the teacher saw. Where does its line end up?</h2>
+      <div class="opts">
+        <button data-a="0">On the true split</button>
+        <button data-a="1">Almost on the teacher's line</button>
+        <button data-a="2">Close to where it started</button>
+      </div>
+      <p id="verdict"></p>
+    </div>
+    <div class="two" id="results">
+      <div><h2>Photos judged correctly, as the student trains</h2><canvas id="cC" aria-label="Accuracy against number of updates"></canvas></div>
+      <div><h2>Score on 600 fresh photos</h2><div id="bars"></div></div>
+    </div>
+  </div>
+</div>
+
+<div class="ctl" id="ctl">
+  <button id="play" class="main">Play</button>
+  <button id="one">One update</button>
+  <button id="again">Restart</button>
+  <label>Speed <input type="range" id="speed" min="0.25" max="3" step="0.25" value="1"><span id="speedV">1×</span></label>
+  <label id="jitL">Harder job: shove each photo by <input type="range" id="jit" min="0" max="1.5" step="0.1" value="1"><span id="jitV">1.0</span></label>
+  <label id="misL"><input type="checkbox" id="mis" checked> Reveal mistakes</label>
+  <button id="undo">Reset teacher</button>
+</div>
+<p id="live"></p>
+</div>
+
+<script>
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id);};
+var YEL='#ffe600',BLU='#2f5bd3',RED='#e4572e',INK='#141414';
+var TMAX=60,NMAX=400;
+
+/* ---------- data ---------- */
+function rngMake(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function gauss(r){return Math.sqrt(-2*Math.log(1-r()))*Math.cos(6.283185*r());}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+function photos(n,seed){
+  var r=rngMake(seed),o=[];
+  for(var i=0;i<n;i++){var c=i%2;o.push({x:clamp((c?1.3:-1.3)+0.45*gauss(r),-2.8,2.8),y:clamp(0.7*gauss(r),-2.6,2.6),c:c});}
+  return o;
+}
+var LAB0=[[0.6,1.3,1],[0.9,1.8,1],[0.8,1.6,1],[-0.6,-1.4,0],[-1.0,-1.9,0],[-0.8,-1.5,0]];
+var lab=LAB0.map(function(a){return{x:a[0],y:a[1],c:a[2]};});
+var unl=photos(60,11).sort(function(a,b){return a.x-b.x;});
+var test=photos(600,99);
+
+/* ---------- the model: chance of cat = sigmoid(w1*ears + w2*brightness + b) ---------- */
+function sig(z){return 1/(1+Math.exp(-z));}
+function prob(m,x,y){return sig(m.w1*x+m.w2*y+m.b);}
+function loss(p,t){p=clamp(p,1e-6,1-1e-6);return -(t*Math.log(p)+(1-t)*Math.log(1-p));}
+function descend(m,items,lr){
+  var a=0,b=0,c=0,k=items.length;
+  items.forEach(function(q){var e=prob(m,q.x,q.y)-q.t;a+=e*q.x;b+=e*q.y;c+=e;});
+  return{w1:m.w1-lr*a/k,w2:m.w2-lr*b/k,b:m.b-lr*c/k};
+}
+function acc(m){var k=0;test.forEach(function(q){if((m.w1*q.x+m.w2*q.y+m.b>0)===(q.c===1))k++;});return k/test.length;}
+function angle(m,k){
+  var d=(m.w1*k.w1+m.w2*k.w2)/((Math.hypot(m.w1,m.w2)*Math.hypot(k.w1,k.w2))||1);
+  return Math.acos(clamp(d,-1,1))*180/Math.PI;
+}
+
+/* ---------- state ---------- */
+var stage=1,playing=false,carry=0,dirty=true;
+var T,tN=0,tilted=false,labN=0,userSel=null,picked=null;
+var E,H,dE,dH,n=0,batch=[],histE=[],histH=[],rng,jit=1,accT=0;
+
+function trainTeacher(k){
+  var m={w1:-0.2,w2:-0.3,b:0.1},items=lab.map(function(q){return{x:q.x,y:q.y,t:q.c};});
+  for(var i=0;i<k;i++)m=descend(m,items,0.5);
+  T=m;tN=k;tilted=false;relabel();
+}
+function relabel(){unl.forEach(function(q){q.p=prob(T,q.x,q.y);});accT=acc(T);}
+function wrong(q){return (q.p>0.5)!==(q.c===1);}
+function nextBatch(){
+  batch=[];var i,q;
+  for(i=0;i<2;i++){q=lab[Math.floor(rng()*lab.length)];batch.push({real:true,x:q.x,y:q.y,hx:q.x,hy:q.y,t:q.c});}
+  for(i=0;i<6;i++){
+    q=unl[Math.floor(rng()*unl.length)];
+    var gx=gauss(rng),gy=gauss(rng);
+    batch.push({real:false,x:q.x,y:q.y,hx:q.x+jit*gx,hy:q.y+jit*gy,t:q.p});
+  }
+}
+function resetStudent(){
+  rng=rngMake(7);n=0;
+  E={w1:0.1,w2:-0.8,b:0.4};H={w1:0.1,w2:-0.8,b:0.4};
+  histE=[acc(E)];histH=[acc(H)];nextBatch();
+}
+function rate(){return 0.8/(1+n/100);}
+function studentUpdate(){
+  if(n>=NMAX)return;
+  var lr=rate();
+  E=descend(E,batch,lr);
+  H=descend(H,batch.map(function(q){return{x:q.hx,y:q.hy,t:q.t};}),lr);
+  n++;histE.push(acc(E));histH.push(acc(H));nextBatch();
+}
+function teacherChanged(){
+  relabel();resetStudent();
+  if(stage===5||(stage===4&&picked!==null)){while(n<NMAX)studentUpdate();playing=false;}
+  dirty=true;
+}
+
+/* ---------- one "process" per stage, sharing Play / One / Restart ---------- */
+function done(){return stage===1?tN>=TMAX:stage===2?labN>=unl.length:n>=NMAX;}
+function tick(){if(stage===1)trainTeacher(Math.min(TMAX,tN+1));else if(stage===2)labN=Math.min(unl.length,labN+1);else studentUpdate();}
+function restart(){if(stage===1)trainTeacher(0);else if(stage===2){labN=0;userSel=null;}else{resetStudent();}carry=0;dirty=true;}
+function perSec(){return stage===1?14:stage===2?18:stage===3?3:80;}
+
+var INFO=[null,
+ ['Train the teacher','Each dot is a photo, placed by two clues: how pointy the ears are and how bright the photo is. We can afford only six real labels, and by bad luck the cats were shot in bright light and the dogs in the dark. The teacher learns a dividing line from those six, so it wrongly trusts brightness.'],
+ ['Freeze and label','The teacher is now frozen: its weights stop changing. It looks at 60 unlabeled photos, and its output for each one becomes a pseudo label. Most are right, but bright dogs and dark cats fool it (red rings).'],
+ ['Start a fresh student, mix the batch','The student begins with its own fresh weights, not the teacher\'s. Each batch mixes 2 photos with real labels and 6 with pseudo labels. The student guesses, all 8 losses are averaged, and one update moves its line. Press "One update" and watch.'],
+ ['Predict: can a copy beat the original?','The student now trains for 400 updates on the same photos the teacher labeled, unchanged. Pick what you expect, then watch the line move.'],
+ ['Give the student a harder job','Now a second student gets the same pseudo labels, but each unlabeled photo is shoved to a random nearby spot first. Shoving drowns the weak brightness clue, while the wide gap in ear shape survives. Tilt the teacher or change the shove, and both students retrain at once.']
+];
+function go(s){
+  stage=clamp(s,1,5);playing=false;carry=0;userSel=null;
+  if(stage===1){trainTeacher(0);labN=0;playing=true;}
+  else{
+    if(tN<TMAX)trainTeacher(TMAX);
+    if(stage===2){labN=0;playing=true;}else labN=unl.length;
+    picked=null;resetStudent();dE=copy(E);dH=copy(H);
+    if(stage===5)playing=true;
+  }
+  $('stepName').textContent='Step '+stage+' of 5: '+INFO[stage][0];
+  $('cap').textContent=INFO[stage][1];
+  $('back').disabled=stage===1;$('next').disabled=stage===5;
+  $('cardS').hidden=stage<3;$('cardN').className=stage<3?'card':'card wide';
+  $('nums').hidden=stage>3;$('quiz').hidden=stage!==4;
+  $('jitL').hidden=stage!==5;$('misL').hidden=stage<2;$('undo').hidden=stage<2;
+  $('one').textContent=stage===2?'Label one photo':'One update';
+  legends();dirty=true;
+}
+function copy(m){return{w1:m.w1,w2:m.w2,b:m.b};}
+
+function legends(){
+  var sw=function(css,t){return '<span><i style="'+css+'"></i>'+t+'</span>';};
+  var cat=sw('width:13px;height:13px;border-radius:50%;background:'+YEL+';border:1.5px solid '+INK,'cat'),
+      dog=sw('width:12px;height:12px;background:'+BLU+';border:1.5px solid '+INK,'dog'),
+      ln=function(c,st,t){return sw('width:24px;height:0;border-top:4px '+st+' '+c,t);};
+  var h=cat+dog+sw('width:17px;height:17px;border-radius:50%;background:#fff;border:3px solid '+INK,'large = real label');
+  if(stage>1)h+=sw('width:11px;height:11px;border-radius:50%;background:#bbb','no label yet')+sw('width:15px;height:15px;border-radius:50%;border:2.5px solid '+RED,'wrong pseudo label');
+  h+=ln(INK,'solid',"teacher's line");
+  if(stage>3)h+=ln('#999','dotted','true split');
+  $('legT').innerHTML=h;
+  var s=ln('#777','dashed',"teacher's line");
+  if(stage===5)s+=ln(RED,'solid','student, same photos')+sw('width:24px;height:8px;background:'+YEL+';border:1.5px solid '+INK,'student, harder job');
+  else s+=sw('width:24px;height:8px;background:'+YEL+';border:1.5px solid '+INK,"student's line");
+  if(stage>3)s+=ln('#999','dotted','true split');
+  s+=sw('width:15px;height:15px;border-radius:50%;border:2.5px solid '+INK,'in the current batch');
+  $('legS').innerHTML=s;
+}
+
+/* ---------- drawing ---------- */
+function fit(cv,h){
+  var w=Math.max(200,Math.floor(cv.parentElement.clientWidth-(cv.parentElement.classList.contains('card')?24:0))),r=window.devicePixelRatio||1;
+  if(cv._w!==w||cv._h!==h||cv._r!==r){cv.width=Math.round(w*r);cv.height=Math.round(h*r);cv.style.height=h+'px';cv._w=w;cv._h=h;cv._r=r;}
+  var c=cv.getContext('2d');c.setTransform(r,0,0,r,0,0);c.clearRect(0,0,w,h);c.font='14px system-ui,sans-serif';return c;
+}
+function halfPlane(M,m,sign){
+  var pts=[[-M.X,-M.Y],[M.X,-M.Y],[M.X,M.Y],[-M.X,M.Y]],out=[];
+  var f=function(p){return sign*(m.w1*p[0]+m.w2*p[1]+m.b);};
+  for(var i=0;i<4;i++){
+    var a=pts[i],b=pts[(i+1)%4],fa=f(a),fb=f(b);
+    if(fa>=0)out.push(a);
+    if((fa>=0)!==(fb>=0)){var t=fa/(fa-fb);out.push([a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])]);}
+  }
+  return out;
+}
+function plane(cv,m){
+  var narrow=window.innerWidth<600,h=narrow?320:350,c=fit(cv,h),w=cv._w;
+  var L=26,B=26,pw=w-L-2,ph=h-B-2,s=Math.min(ph/5.6,pw/6);
+  var M={s:s,cx:L+pw/2,cy:1+ph/2,X:pw/2/s,Y:ph/2/s};
+  M.px=function(x){return M.cx+x*s;};M.py=function(y){return M.cy-y*s;};
+  cv._m=M;
+  c.save();c.beginPath();c.rect(L,1,pw,ph);c.clip();
+  [[1,'#fffbd6'],[-1,'#e9eefb']].forEach(function(k){
+    var p=halfPlane(M,m,k[0]);if(p.length<3)return;
+    c.beginPath();p.forEach(function(q,i){c[i?'lineTo':'moveTo'](M.px(q[0]),M.py(q[1]));});c.closePath();c.fillStyle=k[1];c.fill();
+    var ax=0,ay=0;p.forEach(function(q){ax+=q[0]/p.length;ay+=q[1]/p.length;});
+    M[k[0]>0?'catAt':'dogAt']=[ax,ay];
+  });
+  c.restore();
+  c.strokeStyle='#ccc';c.lineWidth=1;c.strokeRect(L,1,pw,ph);
+  c.fillStyle='#444';c.textAlign='center';c.textBaseline='alphabetic';
+  c.fillText('ear pointiness →',M.cx,h-7);
+  c.save();c.translate(17,M.cy);c.rotate(-Math.PI/2);c.fillText('photo brightness →',0,0);c.restore();
+  M.clip=function(){c.save();c.beginPath();c.rect(L,1,pw,ph);c.clip();};
+  M.c=c;return M;
+}
+function line(M,m,col,w,dash,casing){
+  var k=m.w1*m.w1+m.w2*m.w2;if(k<1e-8)return;
+  var fx=-m.b*m.w1/k,fy=-m.b*m.w2/k,l=Math.sqrt(k),dx=-m.w2/l*30,dy=m.w1/l*30,c=M.c;
+  var path=function(){c.beginPath();c.moveTo(M.px(fx-dx),M.py(fy-dy));c.lineTo(M.px(fx+dx),M.py(fy+dy));};
+  M.clip();
+  if(casing){path();c.strokeStyle=INK;c.lineWidth=w+3;c.stroke();}
+  path();c.setLineDash(dash||[]);c.strokeStyle=col;c.lineWidth=w;c.stroke();c.restore();
+}
+function dot(c,x,y,cls,r,lw,alpha){
+  c.save();c.globalAlpha=alpha==null?1:alpha;c.beginPath();
+  if(cls===0)c.rect(x-r*0.88,y-r*0.88,r*1.76,r*1.76);else c.arc(x,y,r,0,7);
+  c.fillStyle=cls===null?'#bbb':cls?YEL:BLU;c.fill();
+  if(lw){c.lineWidth=lw;c.strokeStyle=INK;c.stroke();}
+  c.restore();
+}
+function ring(c,x,y,r,col,w){c.beginPath();c.arc(x,y,r,0,7);c.strokeStyle=col;c.lineWidth=w;c.stroke();}
+function sideText(M){
+  var c=M.c;c.save();c.font='600 14px system-ui,sans-serif';c.textAlign='center';c.lineWidth=4;c.strokeStyle='#fff';c.fillStyle='#444';
+  [['catAt','says "cat"'],['dogAt','says "dog"']].forEach(function(k){
+    var a=M[k[0]];if(!a)return;
+    var x=clamp(M.px(a[0]*1.25),M.cx-M.X*M.s+42,M.cx+M.X*M.s-42),y=clamp(M.py(a[1]*1.35),20,M.cy+M.Y*M.s-10);
+    c.strokeText(k[1],x,y);c.fillText(k[1],x,y);
+  });
+  c.restore();
+}
+function handle(){
+  var k=T.w1*T.w1+T.w2*T.w2;if(k<1e-8)return null;
+  var l=Math.sqrt(k),fx=-T.b*T.w1/k,fy=-T.b*T.w2/k;
+  return{fx:fx,fy:fy,l:l,x:fx-T.w2/l*2.2,y:fy+T.w1/l*2.2};
+}
+function truth(M){line(M,{w1:1,w2:0,b:0},'#999',2.5,[2,5]);}
+function drawTeacher(){
+  var M=plane($('cT'),T),c=M.c,show=$('mis').checked;
+  if(stage>3)truth(M);
+  line(M,T,INK,3.5);
+  if(stage>1)unl.forEach(function(q,i){
+    var x=M.px(q.x),y=M.py(q.y),on=i<labN;
+    dot(c,x,y,on?(q.p>0.5?1:0):null,5.5,on?1:0);
+    if(on&&show&&wrong(q))ring(c,x,y,10,RED,2.5);
+    if(stage===2&&q===current())ring(c,x,y,14,INK,2);
+  });
+  lab.forEach(function(q){dot(c,M.px(q.x),M.py(q.y),q.c,9,3);});
+  sideText(M);
+  if(stage>1){
+    var h=handle();
+    if(h){var hx=M.px(h.x),hy=M.py(h.y);
+      c.beginPath();c.arc(hx,hy,12,0,7);c.fillStyle='#fff';c.fill();c.lineWidth=3;c.strokeStyle=INK;c.stroke();
+      c.fillStyle=INK;c.textAlign='center';c.textBaseline='middle';c.font='16px system-ui';c.fillText('↻',hx,hy+1);
+      c.font='600 14px system-ui,sans-serif';c.lineWidth=4;c.strokeStyle='#fff';
+      var tx=clamp(hx,72,$('cT')._w-46),ty=hy<40?hy+26:hy-24;
+      c.strokeText('drag to tilt',tx,ty);c.fillText('drag to tilt',tx,ty);c.textBaseline='alphabetic';
+    }
+  }
+}
+function drawStudent(){
+  var main=stage===5?dH:dE,M=plane($('cS'),main),c=M.c;
+  if(stage>3)truth(M);
+  unl.forEach(function(q){dot(c,M.px(q.x),M.py(q.y),q.p>0.5?1:0,4.5,0.8,0.4);});
+  line(M,T,'#777',3,[9,6]);
+  if(stage===5)line(M,dE,RED,3.5);
+  line(M,main,YEL,4,null,true);
+  M.clip();
+  batch.forEach(function(q){
+    var x=M.px(q.x),y=M.py(q.y);
+    if(stage===5&&!q.real){
+      var X=M.px(q.hx),Y=M.py(q.hy);
+      c.beginPath();c.moveTo(x,y);c.lineTo(X,Y);c.strokeStyle='#555';c.lineWidth=1.5;c.stroke();x=X;y=Y;
+    }
+    dot(c,x,y,q.t>0.5?1:0,q.real?9:6,q.real?3:1.5);
+    if(!q.real)ring(c,x,y,10,INK,2);
+  });
+  c.restore();sideText(M);
+}
+function drawCurve(){
+  var cv=$('cC'),c=fit(cv,190),w=cv._w,L=48,R=8,Tm=10,B=38,pw=w-L-R,ph=190-Tm-B;
+  var X=function(i){return L+pw*i/NMAX;},Y=function(a){return Tm+ph*(1-a);};
+  c.lineWidth=1;c.textBaseline='middle';
+  [0,0.5,1].forEach(function(a){c.strokeStyle='#ddd';c.beginPath();c.moveTo(L,Y(a));c.lineTo(w-R,Y(a));c.stroke();c.fillStyle='#444';c.textAlign='right';c.fillText(a*100+'%',L-6,Y(a));});
+  c.textAlign='center';c.textBaseline='alphabetic';
+  [0,200,400].forEach(function(i){c.textAlign=i===400?'right':i?'center':'left';c.fillText(i,X(i),Tm+ph+16);});
+  c.textAlign='center';c.fillText('student updates',L+pw/2,186);
+  c.setLineDash([8,6]);c.strokeStyle='#777';c.lineWidth=2;c.beginPath();c.moveTo(L,Y(accT));c.lineTo(w-R,Y(accT));c.stroke();c.setLineDash([]);
+  c.fillStyle='#444';c.textAlign='right';c.fillText('teacher (dashed)',w-R,accT>0.3?Y(accT)+18:Y(accT)-8);
+  var curve=function(h,col,lw){c.beginPath();h.forEach(function(a,i){c[i?'lineTo':'moveTo'](X(i),Y(a));});c.strokeStyle=col;c.lineWidth=lw;c.stroke();};
+  if(stage===5){curve(histE,RED,2.5);curve(histH,INK,5);curve(histH,YEL,2.5);}
+  else{curve(histE,INK,5);curve(histE,YEL,2.5);}
+}
+
+/* ---------- numbers and words ---------- */
+function pc(v){return Math.round(v*100)+'%';}
+function sg(v){return (v<0?'−':'')+Math.abs(v).toFixed(2);}
+function par(v){return v<0?'('+sg(v)+')':sg(v);}
+function current(){
+  if(userSel)return userSel;
+  if(labN>=unl.length){for(var i=0;i<unl.length;i++)if(wrong(unl[i]))return unl[i];}
+  return labN>0?unl[labN-1]:null;
+}
+function table(rows,m,who){
+  var h='<table><tr><th>Label type</th><th>Target: cat</th><th>'+who+' says</th><th>Loss</th></tr>';
+  rows.forEach(function(q){var p=prob(m,q.x,q.y);h+='<tr><td>'+(q.real?'<b>real</b>':'pseudo')+'</td><td>'+pc(q.t)+'</td><td>'+pc(p)+'</td><td>'+loss(p,q.t).toFixed(2)+'</td></tr>';});
+  return h+'</table>';
+}
+function mean(rows,m){return rows.length?rows.reduce(function(s,q){return s+loss(prob(m,q.x,q.y),q.t);},0)/rows.length:0;}
+function numbers(){
+  var h='';
+  if(stage===1){
+    var rows=lab.map(function(q){return{real:true,x:q.x,y:q.y,t:q.c};});
+    h='<h2>The teacher\'s homework: six real labels</h2>'+table(rows,T,'Teacher')+
+      '<p class="sum">Average loss (penalty for poor guesses): <b>'+mean(rows,T).toFixed(2)+'</b></p>'+
+      '<p class="sum">Weight on ears: <b>'+sg(T.w1)+'</b><br>Weight on brightness: <b>'+sg(T.w2)+'</b><br>Offset: <b>'+sg(T.b)+'</b></p>';
+  }else if(stage===2){
+    var q=current();h='<h2>How one pseudo label is made</h2>';
+    if(q){
+      var z=T.w1*q.x+T.w2*q.y+T.b;
+      h+='<div class="calc">Circled photo: ears '+sg(q.x)+', brightness '+sg(q.y)+'<br>Score = '+sg(T.w1)+' × '+par(q.x)+' + '+par(T.w2)+' × '+par(q.y)+' + '+par(T.b)+' = <b>'+sg(z)+'</b><br>Squeezed to 0–100%: <b>'+pc(q.p)+' cat</b><br>Pseudo label leans: <b>'+(q.p>0.5?'cat':'dog')+'</b>';
+      if($('mis').checked)h+='<br>Hidden truth: <b style="color:'+(wrong(q)?'#b83a16':INK)+'">'+(q.c?'cat':'dog')+(wrong(q)?', so the teacher is wrong':', so the teacher is right')+'</b>';
+      h+='</div>';
+    }else h+='<p>Press Play to let the teacher start labeling.</p>';
+    h+='<p class="sum">Tap any small dot to see its sum. In real life nobody could draw the red rings, because the true labels are unknown.</p>';
+  }else if(stage===3){
+    var A=batch.slice(0,2),B=batch.slice(2);
+    h='<h2>The next batch: 2 real labels + 6 pseudo labels</h2>'+table(batch,E,'Student')+
+      '<p class="sum">Real-label loss '+mean(A,E).toFixed(2)+' (average of 2), pseudo-label loss '+mean(B,E).toFixed(2)+' (average of 6). Average over all 8: <b>'+mean(batch,E).toFixed(2)+'</b>. Learning rate '+rate().toFixed(2)+'.</p>'+
+      '<p class="sum">Student weights: ears <b>'+sg(E.w1)+'</b>, brightness <b>'+sg(E.w2)+'</b>, offset <b>'+sg(E.b)+'</b></p>';
+  }
+  $('nums').innerHTML=h;
+}
+function bars(){
+  var b=function(t,v,col){return '<div class="bar">'+t+': <b>'+(v*100).toFixed(1)+'%</b><div><i style="width:'+v*100+'%;background:'+col+'"></i></div></div>';};
+  var h=b('Teacher',accT,'#777');
+  if(stage===5)h+=b('Student, same photos',acc(E),RED)+b('Student, harder job',acc(H),YEL);
+  else h+=b('Student, same photos',acc(E),YEL);
+  $('bars').innerHTML=h;
+}
+function words(){
+  var s='',bad=unl.filter(wrong).length;
+  if(stage===1){
+    s='After '+tN+' of '+TMAX+' updates, the teacher gives ears a weight of '+sg(T.w1)+' and brightness '+sg(T.w2)+'. ';
+    s+=Math.abs(T.w2)>Math.abs(T.w1)?'It relies more on brightness, which has nothing to do with being a cat.':'It relies more on ears, the clue that really matters.';
+  }else if(stage===2){
+    var k=unl.slice(0,labN).filter(wrong).length;
+    s='The frozen teacher has labeled '+labN+' of 60 photos. ';
+    s+=$('mis').checked?k+' of those pseudo labels '+(k===1?'is':'are')+' wrong, and the student will not be told which.':'Some may be wrong, and nothing in the labels says which.';
+  }else if(stage===3){
+    s='After '+n+' update'+(n===1?'':'s')+', the student\'s line is '+angle(E,T).toFixed(0)+'° away from the teacher\'s. Real and pseudo labels pull on it in the same way: each adds its loss to the average.';
+  }else if(stage===4){
+    s=picked===null?'The student is at its fresh start, '+angle(E,T).toFixed(0)+'° away from the teacher\'s line. Make a prediction to start training.':
+      'Update '+n+' of '+NMAX+': the student is '+angle(E,T).toFixed(0)+'° from the teacher\'s line and judges '+pc(acc(E))+' of fresh photos correctly; the teacher manages '+pc(accT)+'.';
+  }else{
+    var e=acc(E),d=acc(H);
+    s='Update '+n+' of '+NMAX+', with '+bad+' of 60 pseudo labels wrong. Correct on fresh photos: teacher '+pc(accT)+', same-photo student '+pc(e)+', harder-job student '+pc(d)+'. ';
+    if(n>=NMAX){
+      if(jit===0)s+='With no shove, the two students have the same job, so they match.';
+      else if(accT<0.5)s+='The teacher is wrong more often than right, and a harder job cannot be relied on to repair that.';
+      else if(d>accT+0.01)s+='The harder job kept the student from copying the teacher\'s tilt exactly.';
+      else s+='Here the teacher left little to improve, or the harder job did not help.';
+    }
+  }
+  $('live').textContent=s;
+  if(stage===4){
+    var v='';
+    if(picked!==null){
+      if(n<NMAX)v='Training. Watch the yellow line against the dashed one.';
+      else v=(picked===1?'Yes. ':'Not quite. ')+'The student ends '+angle(E,T).toFixed(0)+'° from the teacher\'s line, because matching the teacher\'s outputs is the easiest way to lower its loss. It copies the mistakes too.';
+    }
+    $('verdict').textContent=v;
+  }
+}
+function render(){
+  $('ctl').hidden=stage===4&&picked===null;
+  $('results').hidden=stage<4||(stage===4&&picked===null);
+  $('play').textContent=playing?'Pause':done()?'Play again':'Play';
+  $('tTitle').textContent=stage===1?'Teacher (learning)':tilted?'Teacher (frozen, tilted by you)':'Teacher (frozen)';
+  numbers();words();
+  drawTeacher();
+  if(stage>2)drawStudent();
+  if(!$('results').hidden){drawCurve();bars();}
+  Array.prototype.forEach.call(document.querySelectorAll('#quiz button'),function(b){b.className=picked===+b.dataset.a?'sel':'';});
+}
+
+/* ---------- loop ---------- */
+function ease(d,m){var k=0;['w1','w2','b'].forEach(function(q){var g=m[q]-d[q];k+=Math.abs(g);d[q]+=g*0.25;});return k>0.002;}
+var last=0;
+function frame(t){
+  var dt=Math.min(0.1,(t-last)/1000||0);last=t;
+  if(playing){
+    carry+=dt*perSec()*(+$('speed').value);
+    while(carry>=1&&!done()){tick();carry-=1;dirty=true;}
+    if(done()){playing=false;carry=0;dirty=true;}
+  }
+  var a=ease(dE,E),b=ease(dH,H);
+  if(a||b)dirty=true;
+  if(dirty){dirty=false;render();}
+  requestAnimationFrame(frame);
+}
+
+/* ---------- controls ---------- */
+$('back').onclick=function(){go(stage-1);};
+$('next').onclick=function(){go(stage+1);};
+$('play').onclick=function(){if(stage===4&&picked===null)return;if(!playing&&done())restart();playing=!playing;dirty=true;};
+$('one').onclick=function(){if(stage===4&&picked===null)return;playing=false;if(done())restart();tick();dirty=true;};
+$('again').onclick=function(){playing=false;restart();};
+$('speed').oninput=function(){$('speedV').textContent=(+this.value)+'×';};
+$('jit').oninput=function(){jit=+this.value;$('jitV').textContent=jit.toFixed(1);if(stage===5)teacherChanged();};
+$('mis').onchange=function(){dirty=true;};
+$('undo').onclick=function(){
+  lab.forEach(function(q,i){q.x=LAB0[i][0];q.y=LAB0[i][1];});
+  trainTeacher(TMAX);teacherChanged();
+};
+Array.prototype.forEach.call(document.querySelectorAll('#quiz button'),function(b){
+  b.onclick=function(){picked=+b.dataset.a;resetStudent();carry=0;playing=true;dirty=true;};
+});
+
+/* ---------- pointer: drag and read out ---------- */
+var drag=null;
+function at(cv,e){var r=cv.getBoundingClientRect(),M=cv._m,px=e.clientX-r.left,py=e.clientY-r.top;return{px:px,py:py,x:(px-M.cx)/M.s,y:(M.cy-py)/M.s};}
+function near(cv,p,list,rad){
+  var M=cv._m,best=null,bd=rad;
+  list.forEach(function(q){var d=Math.hypot(M.px(q.x)-p.px,M.py(q.y)-p.py);if(d<bd){bd=d;best=q;}});
+  return best;
+}
+function grab(p){
+  var cv=$('cT');
+  if(stage>1){var h=handle();if(h&&near(cv,p,[h],24))return{tilt:h};}
+  var q=near(cv,p,lab,20);return q?{lab:q}:null;
+}
+var cT=$('cT'),cS=$('cS');
+cT.addEventListener('touchstart',function(e){if(cT._m&&e.touches[0]&&grab(at(cT,e.touches[0])))e.preventDefault();},{passive:false});
+cT.addEventListener('pointerdown',function(e){
+  if(!cT._m)return;
+  var p=at(cT,e);drag=grab(p);
+  if(drag){try{cT.setPointerCapture(e.pointerId);}catch(x){}}
+  hoverT(p);
+});
+function hoverT(p){
+  var q=near(cT,p,lab,16),s='';
+  if(q)s='Real label: '+(q.c?'cat':'dog')+'. Ears '+sg(q.x)+', brightness '+sg(q.y)+'. The teacher says '+pc(prob(T,q.x,q.y))+' cat.';
+  else if(stage>1&&(q=near(cT,p,unl,14))){
+    s='Unlabeled photo: ears '+sg(q.x)+', brightness '+sg(q.y)+'. '+(unl.indexOf(q)<labN?'Pseudo label: '+pc(q.p)+' cat.':'Not labeled yet.');
+    if(stage===2&&unl.indexOf(q)<labN){userSel=q;dirty=true;}
+  }
+  $('readT').textContent=s||hintT();
+}
+function hintT(){return stage===1?'Drag a large dot to change what the teacher learns from.':'Tap a dot for its numbers, drag a large dot, or drag the ↻ handle.';}
+cT.addEventListener('pointermove',function(e){
+  if(!cT._m)return;
+  var p=at(cT,e),M=cT._m;
+  if(drag&&drag.lab){
+    drag.lab.x=clamp(p.x,-M.X+0.25,M.X-0.25);drag.lab.y=clamp(p.y,-M.Y+0.25,M.Y-0.25);
+    trainTeacher(stage===1?tN:TMAX);teacherChanged();
+  }else if(drag){
+    var h=drag.tilt,dx=p.x-h.fx,dy=p.y-h.fy,l=Math.hypot(dx,dy);
+    if(l>0.15){
+      T={w1:dy/l*h.l,w2:-dx/l*h.l,b:0};T.b=-(T.w1*h.fx+T.w2*h.fy);
+      tilted=true;teacherChanged();
+    }
+  }else cT.style.cursor=grab(p)?'grab':'default';
+  hoverT(p);
+});
+function drop(){drag=null;}
+cT.addEventListener('pointerup',drop);cT.addEventListener('pointercancel',drop);
+function hoverS(e){
+  if(!cS._m)return;
+  var q=near(cS,at(cS,e),unl,16);
+  $('readS').textContent=q?'Teacher\'s pseudo label: '+pc(q.p)+' cat. '+(stage===5?'Harder-job student: '+pc(prob(H,q.x,q.y))+' cat, same-photo student: '+pc(prob(E,q.x,q.y))+' cat.':'Student: '+pc(prob(E,q.x,q.y))+' cat.'):HS;
+}
+var HS='Tap a small dot to compare the student\'s guess with the pseudo label.';
+cS.addEventListener('pointermove',hoverS);cS.addEventListener('pointerdown',hoverS);
+$('readS').textContent=HS;
+window.addEventListener('resize',function(){dirty=true;});
+if(window.ResizeObserver)new ResizeObserver(function(){dirty=true;}).observe($('app'));
+
+trainTeacher(0);resetStudent();dE=copy(E);dH=copy(H);
+go(1);$('readT').textContent=hintT();
+render();requestAnimationFrame(frame);
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

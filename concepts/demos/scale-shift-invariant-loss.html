@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scale-and-shift-invariant loss</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#141414;font:15px/1.45 system-ui,sans-serif}
+#root{max-width:1200px;margin:0 auto;padding:14px}
+h1{font-size:22px;line-height:1.2;margin:0 0 4px}
+p{margin:0}
+.card{border:1px solid #e2e2e2;border-radius:14px;padding:12px;min-width:0;background:#fff}
+.tour{background:#f7f7f5;margin:12px 0;display:flex;gap:8px 16px;align-items:center;flex-wrap:wrap}
+.nav{display:flex;gap:8px;align-items:center}
+.cap{flex:1 1 420px;min-width:0}
+.pips{display:flex;gap:4px}
+.pips i{width:16px;height:6px;border-radius:3px;background:#d5d5d5}
+.pips i.on{background:#ffe600;box-shadow:0 0 0 1px #141414}
+button{font:600 14px system-ui,sans-serif;color:#141414;background:#fff;border:1px solid #bbb;border-radius:9px;padding:8px 12px;cursor:pointer;min-height:38px}
+button:hover{border-color:#141414}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+button.key{background:#ffe600;border-color:#141414}
+.plots{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.plots.one{grid-template-columns:1fr}
+.plots.one #cardB{display:none}
+h2{font-size:16px;margin:0 0 4px}
+canvas{display:block;width:100%}
+#cA,#cB{height:270px}
+#cS{height:234px;margin-top:8px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;margin:10px 2px;font-size:14px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.dot{width:13px;height:13px;border-radius:50%;border:2px solid #141414;background:#ffe600}
+.dot.t{background:#2f5bd3;border-color:#2f5bd3}
+.gapk{width:4px;height:16px;background:#e4572e;border-radius:2px}
+.dash{width:22px;border-top:2px dashed #141414}
+#explain{background:#fffbd1;border-left:5px solid #ffe600;border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:16px;min-height:68px}
+.low{display:grid;grid-template-columns:1fr 1fr 1.1fr;gap:12px;align-items:start}
+.stack{display:grid;gap:12px;min-width:0}
+label{display:block;margin-top:8px;font-size:14px}
+label b{float:right}
+input[type=range]{width:100%;height:26px;margin:0;accent-color:#141414;display:block}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tile{border-radius:10px;padding:8px 10px;font-size:14px;border:2px solid #e4572e;min-width:0}
+.tile.inv{border-color:#141414;background:#ffe600}
+.tile strong{display:block;font-size:26px;line-height:1.2;font-variant-numeric:tabular-nums}
+table{border-collapse:separate;border-spacing:2px;width:100%;table-layout:fixed;font-size:13px;font-variant-numeric:tabular-nums}
+th{font-weight:600;text-align:left;padding:3px 2px}
+td{text-align:center;border-radius:5px;padding:5px 0}
+col.first{width:30%}
+th button{width:100%;min-height:28px;padding:2px 0;font-size:13px}
+th button.sel{background:#ffe600;border-color:#141414}
+.math{font-size:14px;margin-top:8px;overflow-wrap:anywhere}
+.math div{margin-top:4px}
+.small{font-size:13px;color:#555;margin-top:6px}
+.hide{display:none!important}
+#answer{margin-top:8px}
+@media(max-width:999px){.low{grid-template-columns:1fr 1fr}.low>#numCard{grid-column:1/-1}}
+@media(max-width:640px){#root{padding:10px}.card{padding:9px}.plots,.low{grid-template-columns:1fr}.cap{flex-basis:100%}}
+</style>
+</head>
+<body>
+<div id="root">
+  <h1>Judge the shape, not the units</h1>
+  <p>Try first: move the <b>scale</b> slider. The predicted scene keeps its shape, yet the raw error swings wildly.</p>
+
+  <div class="card tour">
+    <div class="nav">
+      <button id="back">Back</button>
+      <button id="next" class="key">Next</button>
+      <div><b id="stepText"></b><div class="pips" id="pips"></div></div>
+    </div>
+    <p class="cap" id="caption"></p>
+  </div>
+
+  <div class="plots" id="plots">
+    <div class="card"><h2>Stored values (drag any dot up or down)</h2><canvas id="cA" aria-label="Chart of the stored true and predicted depth values for each pixel"></canvas></div>
+    <div class="card" id="cardB"><h2 id="titleB"></h2><canvas id="cB" aria-label="Chart of both maps being standardized"></canvas></div>
+  </div>
+  <div class="legend">
+    <span><i class="dot t"></i>Ground truth d*</span>
+    <span><i class="dot"></i>Prediction d</span>
+    <span id="legMed"><i class="dash"></i>Dashed line: median of that map</span>
+    <span id="legGap"><i class="gapk"></i>Gap (error) at a pixel</span>
+  </div>
+  <p id="explain"></p>
+
+  <div class="low">
+    <div class="stack">
+      <div class="card">
+        <h2>Controls</h2>
+        <label>Scale a (stretch the prediction)<b id="va"></b><input type="range" id="a" min="0.25" max="3" step="0.05"></label>
+        <label>Shift b (slide the prediction)<b id="vb"></b><input type="range" id="b" min="-4" max="10" step="0.1"></label>
+        <label><span id="bendName"></span><b id="vp"></b><input type="range" id="p" min="0" max="10" step="0.1"></label>
+        <label id="phaseWrap">Progress: stored → centred → standardized<input type="range" id="phase" min="0" max="2" step="0.01"></label>
+        <label>Play speed<b id="vspeed"></b><input type="range" id="speed" min="0.25" max="2" step="0.25" value="1"></label>
+        <div class="btns"><button id="play" class="key"></button></div>
+        <p class="small">Load an example:</p>
+        <div class="btns">
+          <button data-ex="five">5 pixels</button>
+          <button data-ex="lesson">Lesson: 3 pixels</button>
+          <button data-ex="copy">Exact copy: 3d* + 1</button>
+        </div>
+      </div>
+    </div>
+    <div class="stack">
+      <div class="card">
+        <h2>The two scores</h2>
+        <div class="tiles">
+          <div class="tile">Raw loss<strong id="rawL"></strong>average stored gap</div>
+          <div class="tile inv" id="invTile">Invariant loss<strong id="invL"></strong>average standardized gap</div>
+        </div>
+        <div id="sweepWrap"><canvas id="cS" aria-label="Raw and invariant loss for every setting of the last control you moved"></canvas></div>
+      </div>
+      <div class="card" id="quiz">
+        <h2>Predict, then reveal</h2>
+        <p>Start with the 5-pixel example at a = 1, b = 0. Now double every predicted value and add 4. What happens to the losses?</p>
+        <div class="btns">
+          <button data-q="0">Both go up</button>
+          <button data-q="1">Only the raw loss goes up</button>
+          <button data-q="2">Neither changes</button>
+        </div>
+        <p id="answer"></p>
+      </div>
+    </div>
+    <div class="card" id="numCard">
+      <h2>The real numbers</h2>
+      <div id="tableBox"></div>
+      <div class="math" id="math"></div>
+      <p class="small">Tap a pixel number to choose which one the bend slider moves. Yellow cells are positive, grey cells are negative, red cells are gaps. Values are rounded to 2 decimals.</p>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id);};
+var INK='#141414',YEL='#ffe600',BLUE='#2f5bd3',RED='#e4572e',GREY='#e6e6e6',MID='#555';
+var FIVE={truth:[2,5,4,8,6],base:[3,5,4,8,6],a:2,b:6};
+var EX={five:FIVE,lesson:{truth:[2,4,6],base:[2,4,7],a:3,b:4},copy:{truth:[2,4,6],base:[2,4,6],a:3,b:1}};
+var S={stage:1,truth:FIVE.truth.slice(),base:FIVE.base.slice(),a:2,b:6,sel:3,knob:'a',phase:0,target:0,
+  playing:false,theta:0,rc:10,rn:3,hover:null,drag:null,tween:null,quiz:null};
+var calm=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+var dirty=true,geoA=null,geoB=null,cells=null,tableKey='';
+
+var CAPS=[
+ 'Both maps describe the same small strip of a scene, but the prediction is stored in other units: every value is multiplied by a scale a and moved by a shift b. The red gaps compare stored numbers directly. Most of that error comes from the units and says nothing about shape.',
+ 'Find the shift: take the median, the middle value of each map, and subtract it. Each map slides until its own middle sits at 0. Any offset b that was added to a whole map is now gone.',
+ 'Find the scale: measure the average distance from the median, called s, shown by the upright rulers. Divide each map by its own s. Both rulers become exactly 1 unit long, so any stretching is gone too.',
+ 'Now compare. Each red gap is a difference between standardized values, and the loss is their average. Whatever is left is a real disagreement about shape.',
+ 'Everything is live. Move scale or shift: the raw loss swings while the invariant loss stays flat. Then bend one pixel, and the invariant loss can finally respond, because the shape itself changed.'
+];
+
+function clamp(v,l,h){return Math.max(l,Math.min(h,v));}
+function lerp(a,b,t){return a+(b-a)*t;}
+function smooth(t){return t*t*(3-2*t);}
+function f(x){var v=+x.toFixed(2)||0;return String(v).replace('-','−');}
+function f2(x){return (+x.toFixed(2)||0).toFixed(2).replace('-','−');}
+function mean(a){return a.reduce(function(p,q){return p+q;},0)/a.length;}
+
+/* ---------- the concept's actual math ---------- */
+function standardize(d){
+  var t=d.slice().sort(function(x,y){return x-y;})[(d.length-1)/2];
+  var c=d.map(function(v){return v-t;});
+  var s=mean(c.map(Math.abs));
+  var flat=s<1e-9;
+  return {d:d,t:t,c:c,s:s,flat:flat,n:c.map(function(v){return flat?0:v/s;})};
+}
+function compute(base,a,b){
+  var T=standardize(S.truth),P=standardize(base.map(function(v){return a*v+b;}));
+  var rg=P.d.map(function(v,i){return Math.abs(v-T.d[i]);});
+  var ng=P.n.map(function(v,i){return Math.abs(v-T.n[i]);});
+  return {T:T,P:P,rg:rg,ng:ng,raw:mean(rg),inv:mean(ng)};
+}
+
+/* ---------- canvas helpers ---------- */
+function setup(cv){
+  var w=cv.clientWidth,h=cv.clientHeight;
+  if(!w||!h)return null;
+  var r=window.devicePixelRatio||1,W=Math.round(w*r),H=Math.round(h*r);
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;}
+  var g=cv.getContext('2d');
+  g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,w,h);
+  g.lineJoin='round';g.lineCap='round';
+  return {g:g,w:w,h:h};
+}
+function text(g,s,x,y,col,al,bold){
+  g.font=(bold?'600 ':'')+'13px system-ui,sans-serif';
+  g.textAlign=al||'left';g.textBaseline='middle';
+  g.lineWidth=4;g.strokeStyle='#fff';g.strokeText(s,x,y);
+  g.fillStyle=col||INK;g.fillText(s,x,y);
+}
+function line(g,x1,y1,x2,y2,col,w,dash){
+  g.save();g.setLineDash(dash||[]);g.strokeStyle=col;g.lineWidth=w;
+  g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke();g.restore();
+}
+function curve(g,pts,col,w){
+  g.strokeStyle=col;g.lineWidth=w;g.beginPath();
+  pts.forEach(function(p,i){if(i)g.lineTo(p[0],p[1]);else g.moveTo(p[0],p[1]);});g.stroke();
+}
+function circle(g,x,y,r,fill,stroke){
+  g.beginPath();g.arc(x,y,r,0,7);g.fillStyle=fill;g.fill();
+  g.strokeStyle=stroke;g.lineWidth=2;g.stroke();
+}
+function frame(o){
+  var n=S.truth.length,G={x0:42,x1:o.w-8,y0:26,y1:o.h-42},inset=36;
+  G.X=function(i){return G.x0+inset+i*(G.x1-G.x0-2*inset)/(n-1);};
+  return G;
+}
+function xAxis(g,G,h){
+  for(var i=0;i<S.truth.length;i++)text(g,String(i+1),G.X(i),G.y1+14,MID,'center');
+  text(g,'pixel number',(G.x0+G.x1)/2,h-9,MID,'center');
+}
+function series(g,G,tp,pp,gaps,showGaps){
+  if(showGaps)gaps.forEach(function(v,i){
+    var y1=tp[i][1],y2=pp[i][1];
+    line(g,tp[i][0],y1,tp[i][0],y2,RED,4);
+  });
+  curve(g,tp,BLUE,3);curve(g,pp,INK,2.5);
+  tp.forEach(function(p){circle(g,p[0],p[1],7,BLUE,'#fff');});
+  pp.forEach(function(p){circle(g,p[0],p[1],7,YEL,INK);});
+  if(showGaps)gaps.forEach(function(v,i){
+    var y1=tp[i][1],y2=pp[i][1];
+    if(Math.abs(y1-y2)>30)text(g,f(v),tp[i][0]+5,(y1+y2)/2,'#b83a16','left',true);
+  });
+}
+function tip(g,G,which){
+  var h=S.hover;if(!h||h.where!==which)return;
+  var p=(h.kind==='t'?G.tp:G.pp)[h.i];if(!p)return;
+  var s='Pixel '+(h.i+1)+' '+(h.kind==='t'?'truth: ':'prediction: ')+f(G.val(h.kind,h.i));
+  g.font='600 13px system-ui,sans-serif';
+  var w=g.measureText(s).width+16,x=clamp(p[0]-w/2,2,G.x1-w),y=p[1]>G.y0+40?p[1]-38:p[1]+14;
+  g.fillStyle=INK;g.fillRect(x,y,w,24);
+  g.fillStyle='#fff';g.textAlign='left';g.textBaseline='middle';g.fillText(s,x+8,y+12);
+}
+
+/* ---------- drawings ---------- */
+var LO=-5,HI=40;
+function drawA(R){
+  var o=setup($('cA'));if(!o)return;
+  var g=o.g,G=frame(o);
+  G.Y=function(v){return G.y1-(v-LO)/(HI-LO)*(G.y1-G.y0);};
+  G.inv=function(y){return LO+(G.y1-y)/(G.y1-G.y0)*(HI-LO);};
+  for(var v=0;v<=40;v+=10){line(g,G.x0,G.Y(v),G.x1,G.Y(v),v?GREY:'#aaa',1);text(g,String(v),G.x0-7,G.Y(v),MID,'right');}
+  text(g,'stored value',2,9,MID);
+  xAxis(g,G,o.h);
+  G.tp=R.T.d.map(function(v,i){return [G.X(i),G.Y(v)];});
+  G.pp=R.P.d.map(function(v,i){return [G.X(i),G.Y(v)];});
+  G.val=function(k,i){return (k==='t'?R.T:R.P).d[i];};
+  if(S.stage>1){
+    var yt=G.Y(R.T.t),yp=G.Y(R.P.t);
+    if(S.stage===2)line(g,G.x0,yp,G.x1,yp,YEL,7);
+    line(g,G.x0,yp,G.x1,yp,INK,1.5,[6,5]);
+    line(g,G.x0,yt,G.x1,yt,BLUE,1.5,[6,5]);
+  }
+  series(g,G,G.tp,G.pp,R.rg,S.stage===1||S.stage===5);
+  if(S.stage>1){
+    var up=R.P.t>=R.T.t?-1:1;
+    text(g,'t = '+f(R.P.t),G.x0+4,clamp(yp+up*13,G.y0,G.y1-6),INK,'left',true);
+    text(g,'t* = '+f(R.T.t),G.x1-2,clamp(yt-up*13,G.y0,G.y1-6),BLUE,'right',true);
+  }
+  tip(g,G,'A');geoA=G;
+}
+function easedPhase(){var k=Math.min(1,Math.floor(S.phase));return k+smooth(S.phase-k);}
+function ranges(R){
+  function m(a,b){return Math.max.apply(null,a.concat(b).map(Math.abs));}
+  var c=m(R.T.c,R.P.c)*1.12,n=m(R.T.n,R.P.n)*1.12;
+  return {c:c<=5?5:c<=10?10:c<=20?20:34,n:n<=3?3:6};
+}
+function drawB(R){
+  if(S.stage<2){geoB=null;return;}
+  var o=setup($('cB'));if(!o)return;
+  var g=o.g,G=frame(o),e=easedPhase(),mid=(G.y0+G.y1)/2,half=(G.y1-G.y0)/2,want=ranges(R);
+  function yr(v){return G.y1-(v-LO)/(HI-LO)*(G.y1-G.y0);}
+  function yc(v){return mid-v/S.rc*half;}
+  function yn(v){return mid-v/S.rn*half;}
+  function pos(M,c){
+    if(e<=1)return lerp(yr(c+M.t),yc(c),e);
+    return lerp(yc(c),yn(M.flat?0:c/M.s),e-1);
+  }
+  var near=Math.round(e);
+  g.save();g.globalAlpha=clamp(1-2.2*Math.abs(e-near),0,1);
+  var tk=near===0?[0,10,20,30,40]:[-1,-.5,0,.5,1].map(function(q){return q*(near===1?want.c:want.n);});
+  tk.forEach(function(v){
+    var y=(near===0?yr:near===1?yc:yn)(v);
+    if(y<G.y0-3||y>G.y1+3)return;
+    line(g,G.x0,y,G.x1,y,v?GREY:'#aaa',1);text(g,f(v),G.x0-7,y,MID,'right');
+  });
+  g.restore();
+  text(g,near===0?'stored value':near===1?'value − median':'(value − median) ÷ s',2,9,MID);
+  xAxis(g,G,o.h);
+  var zp=pos(R.P,0),zt=pos(R.T,0);
+  if(S.stage===2)line(g,G.x0,zp,G.x1,zp,YEL,7);
+  line(g,G.x0,zp,G.x1,zp,INK,1.5,[6,5]);
+  line(g,G.x0,zt,G.x1,zt,BLUE,1.5,[6,5]);
+  if(S.stage>=3&&e>=.98){
+    var xp=G.x0+9,xt=G.x1-9,done=e>1.97;
+    line(g,xp,zp,xp,pos(R.P,R.P.s),INK,10);line(g,xp,zp,xp,pos(R.P,R.P.s),YEL,6);
+    line(g,xt,zt,xt,pos(R.T,R.T.s),BLUE,8);
+    text(g,R.P.flat?'s = 0':done?'s → 1 unit':'s = '+f(R.P.s),G.x0+3,G.y0+5,INK,'left',true);
+    text(g,R.T.flat?'s* = 0':done?'s* → 1 unit':'s* = '+f(R.T.s),G.x1-2,G.y0+5,BLUE,'right',true);
+  }
+  G.tp=R.T.c.map(function(c,i){return [G.X(i),pos(R.T,c)];});
+  G.pp=R.P.c.map(function(c,i){return [G.X(i),pos(R.P,c)];});
+  G.val=function(k,i){var M=k==='t'?R.T:R.P;return near===0?M.d[i]:near===1?M.c[i]:M.n[i];};
+  series(g,G,G.tp,G.pp,R.ng,S.stage>=4&&e>1.97);
+  tip(g,G,'B');geoB=G;
+  $('titleB').textContent=e<.03?'Copy of the stored values':e<.97?'Subtracting each median…':e<1.03?'Centred: both medians at 0':e<1.97?'Dividing each map by its s…':'Standardized: same middle, same spread';
+}
+function drawSweep(R){
+  if(S.stage<5)return;
+  var o=setup($('cS'));if(!o)return;
+  var g=o.g,k=S.knob,x0=36,x1=o.w-12;
+  var K={a:[.25,3,S.a,'scale a'],b:[-4,10,S.b,'shift b'],p:[0,10,S.base[S.sel],'pixel '+(S.sel+1)]}[k];
+  var raw=[],inv=[],N=80;
+  for(var i=0;i<=N;i++){
+    var v=lerp(K[0],K[1],i/N),bs=S.base;
+    if(k==='p'){bs=S.base.slice();bs[S.sel]=v;}
+    var q=compute(bs,k==='a'?v:S.a,k==='b'?v:S.b);raw.push(q.raw);inv.push(q.inv);
+  }
+  function X(v){return lerp(x0,x1,(v-K[0])/(K[1]-K[0]));}
+  function strip(name,ys,now,y0,y1,top,col){
+    function Y(v){return y1-v/top*(y1-y0);}
+    text(g,name+' as '+K[3]+' changes',2,y0-14,INK,'left',true);
+    line(g,x0,y1,x1,y1,'#aaa',1);line(g,x0,y0,x1,y0,GREY,1);
+    text(g,'0',x0-7,y1,MID,'right');text(g,f(top),x0-7,y0,MID,'right');
+    var pts=ys.map(function(v,i){return [lerp(x0,x1,i/N),Y(v)];});
+    if(col===YEL)curve(g,pts,INK,6);
+    curve(g,pts,col,3.5);
+    line(g,X(K[2]),y0,X(K[2]),y1,'#999',1,[3,4]);
+    circle(g,X(K[2]),Y(now),6,col,INK);
+  }
+  var mr=Math.max.apply(null,raw),mi=Math.max.apply(null,inv);
+  strip('Raw loss',raw,R.raw,28,92,Math.max(10,Math.ceil(mr/5)*5),RED);
+  strip('Invariant loss',inv,R.inv,128,192,Math.max(1,Math.ceil(mi*2)/2),YEL);
+  text(g,f(K[0]),x0,207,MID,'center');text(g,f(K[1]),x1+4,207,MID,'right');
+  text(g,K[3]+' (now '+f(K[2])+')',(x0+x1)/2,224,MID,'center');
+}
+
+/* ---------- numbers and words ---------- */
+var ROWS=[
+ ['Truth d*',1,function(R){return R.T.d;},'v'],
+ ['d* − t*',2,function(R){return R.T.c;},'v'],
+ ['(d* − t*) ÷ s*',3,function(R){return R.T.n;},'v'],
+ ['Prediction d',1,function(R){return R.P.d;},'v'],
+ ['d − t',2,function(R){return R.P.c;},'v'],
+ ['(d − t) ÷ s',3,function(R){return R.P.n;},'v'],
+ ['Raw gap',1,function(R){return R.rg;},'g'],
+ ['Final gap',4,function(R){return R.ng;},'g']
+];
+function table(R){
+  var n=S.truth.length,key=n+'/'+S.stage;
+  if(key!==tableKey){
+    tableKey=key;cells=[];
+    var h='<table><colgroup><col class="first"></colgroup><thead><tr><th>Pixel</th>';
+    for(var i=0;i<n;i++)h+='<th><button data-px="'+i+'" aria-label="Select pixel '+(i+1)+'">'+(i+1)+'</button></th>';
+    h+='</tr></thead><tbody>';
+    ROWS.forEach(function(r){
+      if(r[1]>S.stage)return;
+      h+='<tr><th>'+r[0]+'</th>'+new Array(n+1).join('<td></td>')+'</tr>';
+    });
+    $('tableBox').innerHTML=h+'</tbody></table>';
+    var trs=$('tableBox').querySelectorAll('tbody tr'),j=0;
+    ROWS.forEach(function(r){if(r[1]<=S.stage)cells.push([r,trs[j++].querySelectorAll('td')]);});
+  }
+  cells.forEach(function(c){
+    var vals=c[0][2](R),m=Math.max.apply(null,vals.map(Math.abs).concat([1e-9]));
+    vals.forEach(function(v,i){
+      var q=Math.abs(v)<.005?0:Math.abs(v)/m;
+      c[1][i].textContent=f(v);
+      c[1][i].style.background=c[0][3]==='g'?'rgba(228,87,46,'+(.06+.4*q)+')':v>=0?'rgba(255,230,0,'+(.08+.6*q)+')':'rgba(120,120,120,'+(.08+.27*q)+')';
+    });
+  });
+  Array.prototype.forEach.call($('tableBox').querySelectorAll('button'),function(b,i){b.className=i===S.sel?'sel':'';});
+  function sum(a){return '('+a.map(function(v){return f(Math.abs(v));}).join(' + ')+') ÷ '+n;}
+  var out=[];
+  if(S.stage>=2)out.push('Medians: t* = <b>'+f(R.T.t)+'</b>, t = <b>'+f(R.P.t)+'</b>');
+  if(S.stage>=3){
+    out.push('s* = '+sum(R.T.c)+' = <b>'+f2(R.T.s)+'</b>');
+    out.push('s = '+sum(R.P.c)+' = <b>'+f2(R.P.s)+'</b>');
+  }
+  if(S.stage>=4)out.push('Invariant loss L = '+sum(R.ng)+' = <b>'+f2(R.inv)+'</b>');
+  else if(S.stage===1)out.push('Raw loss = '+sum(R.rg)+' = <b>'+f2(R.raw)+'</b>');
+  $('math').innerHTML=out.map(function(x){return '<div>'+x+'</div>';}).join('');
+}
+function explain(R){
+  var s,k;
+  if(S.stage>=3&&(R.T.flat||R.P.flat)){
+    s='One map is completely flat, so its s is 0 and there is nothing to divide by. Here its standardized values are set to 0. Bend a pixel to give it a shape again.';
+  }else if(S.stage===1){
+    s='The prediction is stored as '+f(S.a)+' × its shape values, plus a shift of '+f(S.b)+'. Compared directly with the truth, the stored numbers are off by '+f2(R.raw)+' on average.';
+  }else if(S.stage===2){
+    s='The prediction’s middle value is '+f(R.P.t)+' and the truth’s is '+f(R.T.t)+'. Subtracting each map’s own median puts both middles at 0, so the shift b = '+f(S.b)+' no longer matters.';
+  }else if(S.stage===3){
+    s='Prediction values sit '+f2(R.P.s)+' from their median on average, and truth values sit '+f2(R.T.s)+' from theirs. Dividing by those numbers makes both average distances exactly 1.';
+  }else if(R.inv<.005){
+    s='The standardized shapes match, so the invariant loss is '+f2(R.inv)+', even though the raw loss is '+f2(R.raw)+'.';
+  }else if(S.stage===4){
+    k=R.ng.indexOf(Math.max.apply(null,R.ng));
+    s='After standardizing, the biggest mismatch is at pixel '+(k+1)+', with a gap of '+f2(R.ng[k])+'. Averaging all '+R.ng.length+' gaps gives an invariant loss of '+f2(R.inv)+'.';
+  }else if(S.knob==='p'){
+    s='Pixel '+(S.sel+1)+' now has truth '+f(R.T.d[S.sel])+' and stored prediction '+f(R.P.d[S.sel])+'. Moving one pixel by itself can change the shape, so the invariant loss can move too: it is now '+f2(R.inv)+'.';
+  }else{
+    s='With a = '+f(S.a)+' and b = '+f(S.b)+', the raw loss is '+f2(R.raw)+'. The invariant loss is '+f2(R.inv)+', and it would be the same for any positive scale and any shift.';
+  }
+  $('explain').textContent=s;
+}
+function render(){
+  var R=compute(S.base,S.a,S.b);
+  $('a').value=S.a;$('b').value=S.b;$('p').value=S.base[S.sel];$('phase').value=S.phase;
+  $('va').textContent='× '+f(S.a);$('vb').textContent=(S.b>=0?'+ ':'')+f(S.b);
+  $('vp').textContent=f(S.base[S.sel]);
+  $('bendName').textContent='Bend pixel '+(S.sel+1)+' (before a and b)';
+  $('vspeed').textContent=$('speed').value+'×';
+  $('rawL').textContent=f2(R.raw);$('invL').textContent=f2(R.inv);
+  $('play').textContent=(S.playing?'Pause: ':'Play: ')+(swings()?'swing scale and shift':'standardize');
+  table(R);explain(R);drawA(R);drawB(R);drawSweep(R);
+  if(S.quiz){
+    $('answer').innerHTML='<b>'+(S.quiz.pick===1?'Correct.':'Not quite: only the raw loss goes up.')+'</b> Raw loss: '+f2(S.quiz.raw)+' → '+f2(S.quiz.now?S.quiz.now.raw:R.raw)+'. Invariant loss: '+f2(S.quiz.inv)+' → '+f2(S.quiz.now?S.quiz.now.inv:R.inv)+'. Doubling and adding 4 is just a scale and a shift, which standardizing removes.';
+  }else $('answer').textContent='';
+}
+
+/* ---------- state changes ---------- */
+function swings(){return S.stage===1||S.stage===5;}
+function halt(){
+  S.playing=false;S.tween=null;
+  if(S.quiz&&!S.quiz.now)S.quiz.now=compute(FIVE.base,2,4);
+  dirty=true;
+}
+function setStage(n){
+  n=clamp(n,1,5);
+  var was=S.stage;halt();S.hover=null;S.drag=null;S.stage=n;
+  if(n===2&&was===1)S.phase=0;
+  S.target=[0,1,2,2,2][n-1];
+  if(calm)S.phase=S.target;
+  $('stepText').textContent='Step '+n+' of 5';
+  $('caption').textContent=CAPS[n-1];
+  $('back').disabled=n===1;$('next').disabled=n===5;
+  Array.prototype.forEach.call($('pips').children,function(p,i){p.className=i<n?'on':'';});
+  $('plots').className='plots'+(n===1?' one':'');
+  $('phaseWrap').classList.toggle('hide',n===1);
+  $('invTile').classList.toggle('hide',n<4);
+  $('sweepWrap').classList.toggle('hide',n<5);
+  $('quiz').classList.toggle('hide',n<4);
+  $('legMed').classList.toggle('hide',n<2);
+  $('legGap').classList.toggle('hide',n===2||n===3);
+}
+function tweenTo(to,ms){
+  S.tween={from:{a:S.a,b:S.b,base:S.base.slice(),truth:S.truth.slice()},to:to,t:0,ms:calm?1:ms};
+}
+function load(ex,snap){
+  if(snap||S.truth.length!==ex.truth.length){
+    S.truth=ex.truth.slice();S.base=ex.base.slice();S.a=ex.a;S.b=ex.b;
+    S.sel=ex.truth.length-1-(ex.truth.length===5?1:0);S.hover=null;S.drag=null;
+  }else tweenTo(ex,700);
+}
+for(var i=0;i<5;i++)$('pips').appendChild(document.createElement('i'));
+$('back').onclick=function(){setStage(S.stage-1);};
+$('next').onclick=function(){setStage(S.stage+1);};
+$('a').oninput=function(){halt();S.a=+this.value;S.knob='a';};
+$('b').oninput=function(){halt();S.b=+this.value;S.knob='b';};
+$('p').oninput=function(){halt();S.base[S.sel]=+this.value;S.knob='p';};
+$('phase').oninput=function(){halt();S.phase=S.target=+this.value;};
+$('speed').oninput=function(){dirty=true;};
+$('play').onclick=function(){
+  if(S.playing){halt();if(!swings())S.target=S.phase;return;}
+  halt();S.playing=true;
+  if(swings()){S.knob='a';return;}
+  var end=S.stage===2?1:2,start=S.stage===3?1:0;
+  if(S.phase>=end-.001||S.phase<start)S.phase=start;
+  S.target=end;
+};
+Array.prototype.forEach.call(document.querySelectorAll('[data-ex]'),function(b){
+  b.onclick=function(){halt();S.quiz=null;S.knob='a';load(EX[b.getAttribute('data-ex')]);};
+});
+Array.prototype.forEach.call(document.querySelectorAll('[data-q]'),function(b){
+  b.onclick=function(){
+    halt();load({truth:FIVE.truth,base:FIVE.base,a:1,b:0},true);S.knob='a';
+    S.phase=S.target=2;
+    var r=compute(S.base,1,0);
+    S.quiz={pick:+b.getAttribute('data-q'),raw:r.raw,inv:r.inv,now:null};
+    tweenTo({truth:FIVE.truth,base:FIVE.base,a:2,b:4},2000);
+  };
+});
+$('tableBox').onclick=function(e){
+  var b=e.target.closest?e.target.closest('[data-px]'):null;
+  if(b){S.sel=+b.getAttribute('data-px');S.knob='p';dirty=true;}
+};
+
+/* ---------- pointer: hover and drag ---------- */
+function hit(cv,G,cx,cy){
+  if(!G||!G.pp)return null;
+  var r=cv.getBoundingClientRect(),x=cx-r.left,y=cy-r.top,best=null,bd=26;
+  [['p',G.pp],['t',G.tp]].forEach(function(s){s[1].forEach(function(p,i){
+    var d=Math.hypot(p[0]-x,p[1]-y);if(d<bd){bd=d;best={kind:s[0],i:i};}
+  });});
+  return best;
+}
+function wire(cv,where){
+  function geo(){return where==='A'?geoA:geoB;}
+  cv.addEventListener('touchstart',function(e){
+    var t=e.touches[0];
+    if(where==='A'&&t&&e.cancelable&&hit(cv,geo(),t.clientX,t.clientY))e.preventDefault();
+  },{passive:false});
+  cv.addEventListener('pointerdown',function(e){
+    var h=hit(cv,geo(),e.clientX,e.clientY);
+    S.hover=h?{where:where,kind:h.kind,i:h.i}:null;dirty=true;
+    if(!h)return;
+    S.sel=h.i;
+    if(where!=='A')return;
+    halt();S.drag=h;S.knob='p';
+    try{cv.setPointerCapture(e.pointerId);}catch(err){}
+  });
+  cv.addEventListener('pointermove',function(e){
+    if(where==='A'&&S.drag&&geoA){
+      var v=geoA.inv(e.clientY-cv.getBoundingClientRect().top),d=S.drag;
+      if(d.kind==='t')S.truth[d.i]=Math.round(clamp(v,0,10)*10)/10;
+      else S.base[d.i]=Math.round(clamp((v-S.b)/S.a,0,10)*10)/10;
+      dirty=true;return;
+    }
+    var h=hit(cv,geo(),e.clientX,e.clientY);
+    cv.style.cursor=h?(where==='A'?'ns-resize':'pointer'):'default';
+    S.hover=h?{where:where,kind:h.kind,i:h.i}:null;dirty=true;
+  });
+  ['pointerup','pointercancel'].forEach(function(n){cv.addEventListener(n,function(){S.drag=null;dirty=true;});});
+  cv.addEventListener('pointerleave',function(){if(!S.drag){S.hover=null;dirty=true;}});
+}
+wire($('cA'),'A');wire($('cB'),'B');
+
+/* ---------- animation loop ---------- */
+var last=0;
+function tick(now){
+  var dt=Math.min(.05,(now-last)/1000||0);last=now;
+  var sp=+$('speed').value;
+  if(S.tween){
+    var w=S.tween;w.t=Math.min(1,w.t+dt*1000/w.ms);
+    var q=smooth(w.t),mix=function(k){return w.from[k].map(function(v,i){return lerp(v,w.to[k][i],q);});};
+    S.a=lerp(w.from.a,w.to.a,q);S.b=lerp(w.from.b,w.to.b,q);S.base=mix('base');S.truth=mix('truth');
+    if(w.t>=1){S.tween=null;if(S.quiz&&!S.quiz.now)S.quiz.now=compute(S.base,S.a,S.b);}
+    dirty=true;
+  }
+  if(S.playing&&swings()){
+    S.theta+=dt*sp*1.3;
+    var m=Math.min(1,dt*4);
+    S.a=clamp(lerp(S.a,1.6+1.3*Math.sin(S.theta),m),.25,3);
+    S.b=clamp(lerp(S.b,3+6.5*Math.sin(S.theta*.6+1),m),-4,10);
+    dirty=true;
+  }
+  if(S.stage>1&&Math.abs(S.phase-S.target)>1e-4){
+    var step=dt*sp*.6,df=S.target-S.phase;
+    S.phase+=clamp(df,-step*2,step);
+    if(Math.abs(S.phase-S.target)<=1e-4)S.phase=S.target;
+    dirty=true;
+  }else if(S.playing&&!swings()){S.playing=false;dirty=true;}
+  if(S.stage>1){
+    var r=ranges(compute(S.base,S.a,S.b));
+    ['c','n'].forEach(function(k){
+      var key='r'+k;
+      if(S[key]!==r[k]){S[key]=Math.abs(S[key]-r[k])<.02?r[k]:lerp(S[key],r[k],Math.min(1,dt*9));dirty=true;}
+    });
+  }
+  if(dirty){dirty=false;render();}
+  requestAnimationFrame(tick);
+}
+window.addEventListener('resize',function(){dirty=true;});
+if(window.ResizeObserver)new ResizeObserver(function(){dirty=true;}).observe($('root'));
+setStage(1);render();
+requestAnimationFrame(tick);
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

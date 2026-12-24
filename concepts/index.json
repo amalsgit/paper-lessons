@@ -267,6 +267,101 @@
   "demo_style": "rich"
  },
  {
+  "id": "strong-perturbations-cutmix",
+  "name": "Data Augmentation: Strong Perturbations and CutMix",
+  "level": "core",
+  "one_liner": "Deliberately altering training images, including pasting part of one into another, so the model must learn sturdier cues.",
+  "prereqs": [
+   "self-training-pseudo-labels",
+   "scale-shift-invariant-loss"
+  ],
+  "explain": [
+   "**Data augmentation** changes a training image in ways that keep it usable, so the model sees more variety. Such changes are also called **perturbations**. A **weak** change, such as a horizontal flip, is mild. **Strong** changes include heavy color jitter (random color changes), blur, or cutting and pasting.",
+   "**CutMix** takes a rectangle from one image and pastes it over another. A **mask** $M$ records which pixels came from which image.",
+   "In teacher-student training, a useful recipe is to give the teacher the **clean** image and the student the **distorted** one. The student must reach the teacher's good answer from worse evidence, so it has something real to learn."
+  ],
+  "how_it_works": [
+   {
+    "step": "Label clean images",
+    "detail": "The teacher predicts on the original images $u_a$ and $u_b$."
+   },
+   {
+    "step": "Distort colors",
+    "detail": "Apply color changes and blur to the student's copies. Object positions do not move, so the labels still fit."
+   },
+   {
+    "step": "Mix",
+    "detail": "Build $u_{ab} = u_a \\odot M + u_b \\odot (1 - M)$, where $\\odot$ means multiply pixel by pixel and $M$ is 1 or 0."
+   },
+   {
+    "step": "Predict once",
+    "detail": "The student predicts depth for the mixed image."
+   },
+   {
+    "step": "Score each region",
+    "detail": "Compare the region from $u_a$ with the teacher's label for $u_a$, and likewise for $u_b$."
+   },
+   {
+    "step": "Weight by area",
+    "detail": "Combine the two losses in proportion to the number of pixels in each region."
+   }
+  ],
+  "how_trained": [
+   "Augmentation has no weights. It happens to the inputs just before they enter the student, often with fresh random choices each time.",
+   "The loss compares the student's prediction on the altered image with the teacher's prediction on the clean ones. Only the student is updated."
+  ],
+  "example": {
+   "setup": "Made-up images of 4 pixels. The mask $[1,1,1,0]$ takes three pixels from image A and one from image B. For simplicity we use plain absolute error without normalization.",
+   "steps": [
+    "A $= [1,2,3,4]$ and B $= [5,6,7,8]$ give the mix $[1,2,3,8]$.",
+    "Teacher labels: A $\\to [10,20,30,40]$, B $\\to [50,60,70,80]$.",
+    "Student predicts $[12,20,33,76]$ on the mix.",
+    "Region A error: $(2 + 0 + 3)/3 = 5/3$.",
+    "Region B error: $|76 - 80| = 4$.",
+    "Weighted loss: $\\frac{3}{4} \\times \\frac{5}{3} + \\frac{1}{4} \\times 4 = 1.25 + 1 = 2.25$."
+   ],
+   "result": "Each pixel is judged against the label of the image it came from, and bigger regions count more."
+  },
+  "analogy": "Practicing to recognize a friend in dim light and behind a fence makes you much better than only studying their clear passport photo.",
+  "check": {
+   "question": "Why does the teacher see the clean image while the student sees the distorted one?",
+   "options": [
+    "To make the teacher train faster",
+    "So the student is updated less often",
+    "So targets stay reliable while the student faces a harder task"
+   ],
+   "answer": 2,
+   "why": "Clean inputs give better pseudo labels, and the harder input forces the student to learn robust cues."
+  },
+  "demo_pitch": "Two tiny pictures with a draggable CutMix rectangle and a color-jitter slider. The mixed input, the stitched target and per-region errors update live, showing the loss weights shift with the rectangle's area.",
+  "first_seen": "2026-12-24-making-millions-of-unlabeled-photos-teach",
+  "lessons": [
+   {
+    "slug": "2026-12-24-making-millions-of-unlabeled-photos-teach",
+    "date": "2026-12-24",
+    "title": "Making millions of unlabeled photos teach depth",
+    "in_this_paper": "Unlabeled images get strong color distortion and, some of the time, CutMix, while labeled images are only flipped. These perturbations are what made the unlabeled data useful."
+   }
+  ],
+  "videos_checked": "2026-12-24",
+  "videos": [
+   {
+    "id": "rfM4DaLTkMs",
+    "title": "Data Augmentation explained",
+    "channel": "deeplizard",
+    "length": "3:20",
+    "why": "A quick, gentle introduction to what data augmentation is and why altering training images helps."
+   },
+   {
+    "id": "MudGcGh999o",
+    "title": "Data Augmentation Explained: Every Technique with the Math (Flip, Crop, Color, Mixup, CutMix)",
+    "channel": "AiQuest Intelligence - En",
+    "length": "38:40",
+    "why": "Goes through the math of individual techniques, including CutMix, so you can work a small example by hand."
+   }
+  ]
+ },
+ {
   "id": "distribution-matching-distillation",
   "name": "Distribution Matching Distillation (DMD)",
   "level": "advanced",
@@ -449,6 +544,88 @@
    }
   ],
   "demo_style": "rich"
+ },
+ {
+  "id": "feature-alignment-cosine",
+  "name": "Feature Alignment with Cosine Similarity and a Frozen Encoder",
+  "level": "advanced",
+  "one_liner": "An extra loss that nudges a model's internal features to point in a similar direction to those of a fixed, knowledgeable encoder.",
+  "prereqs": [
+   "pretrained-vit-encoder-decoder",
+   "self-training-pseudo-labels"
+  ],
+  "explain": [
+   "A model trained only on depth may lose knowledge about **semantics**, meaning what things are. You can ask it to keep that knowledge by comparing its features with those of a **frozen** encoder, one whose weights never change.",
+   "**Cosine similarity** compares the directions of two vectors: $\\cos(f, f') = \\frac{f \\cdot f'}{\\|f\\| \\, \\|f'\\|}$. The top is the **dot product** (multiply matching entries and add), and $\\|f\\|$ is the vector's length. The value is 1 for the same direction, 0 for right angles and $-1$ for opposite.",
+   "Forcing an exact copy would be harmful. A semantic encoder may describe the front and back of a car similarly, yet their depths differ. A **tolerance margin** $\\alpha$ therefore switches the loss off for pixels that are already similar enough."
+  ],
+  "how_it_works": [
+   {
+    "step": "Extract two features",
+    "detail": "For the same image location, get $f$ from the model being trained and $f'$ from the frozen encoder."
+   },
+   {
+    "step": "Measure similarity",
+    "detail": "Compute $\\cos(f, f')$."
+   },
+   {
+    "step": "Apply the margin",
+    "detail": "If $\\cos(f, f') > \\alpha$, ignore that location."
+   },
+   {
+    "step": "Penalize the rest",
+    "detail": "Use $1 - \\cos(f, f')$ as the penalty and average it over locations."
+   },
+   {
+    "step": "Add to other losses",
+    "detail": "Combine it with the depth losses, for example by averaging them."
+   }
+  ],
+  "how_trained": [
+   "The image goes into both encoders. The loss compares their features, not their final outputs, so it needs no human labels.",
+   "Gradients update only the model being trained. The frozen encoder acts purely as a reference."
+  ],
+  "example": {
+   "setup": "Three pixels with made-up 2-number features and margin $\\alpha = 0.85$. Here we average over the pixels that are kept.",
+   "steps": [
+    "Pixel 1: $[3,4]$ and $[4,3]$ give $24/25 = 0.96$, above the margin, so ignore it.",
+    "Pixel 2: $[1,0]$ and $[3,4]$ give $3/5 = 0.6$, so the penalty is $0.4$.",
+    "Pixel 3: $[1,0]$ and $[0,1]$ give $0$, so the penalty is $1$.",
+    "Feature loss: $(0.4 + 1)/2 = 0.7$."
+   ],
+   "result": "Only the clearly mismatched pixels are pushed, and close ones are free to differ for the sake of depth."
+  },
+  "analogy": "A hiking guide lets you wander anywhere within a few steps of the trail and only calls you back when you stray too far.",
+  "check": {
+   "question": "A pixel's similarity is already above the margin. What happens?",
+   "options": [
+    "The frozen encoder is updated",
+    "It adds no feature loss",
+    "It gets the largest penalty"
+   ],
+   "answer": 1,
+   "why": "The margin ignores pixels that are close enough, leaving the model free to differ where depth requires it."
+  },
+  "demo_pitch": "Two arrows from one origin, one fixed (frozen) and one draggable (student), with a shaded tolerance cone set by a margin slider. The learner sees the loss drop to zero the moment the arrow enters the cone, and that arrow length does not matter.",
+  "first_seen": "2026-12-24-making-millions-of-unlabeled-photos-teach",
+  "lessons": [
+   {
+    "slug": "2026-12-24-making-millions-of-unlabeled-photos-teach",
+    "date": "2026-12-24",
+    "title": "Making millions of unlabeled photos teach depth",
+    "in_this_paper": "Student features are pulled towards frozen DINOv2 features, skipping pixels already past the margin. It adds scene understanding without needing segmentation labels, after an attempt using auxiliary (extra) segmentation labels did not improve depth."
+   }
+  ],
+  "videos_checked": "2026-12-24",
+  "videos": [
+   {
+    "id": "e9U0QAFbfLI",
+    "title": "Cosine Similarity, Clearly Explained!!!",
+    "channel": "StatQuest with Josh Starmer",
+    "length": "10:14",
+    "why": "Builds cosine similarity from the basics with small worked numbers, the measure behind the feature alignment loss (it does not cover frozen encoders)."
+   }
+  ]
  },
  {
   "id": "flow-matching",
@@ -786,6 +963,12 @@
     "date": "2026-12-23",
     "title": "Learning Upsampling Kernels Without Reconstruction Loss",
     "in_this_paper": "Provides the conceptual foundation for matching predicted cross-resolution relations to an oracle target without traditional pixel reconstruction loss."
+   },
+   {
+    "slug": "2026-12-24-making-millions-of-unlabeled-photos-teach",
+    "date": "2026-12-24",
+    "title": "Making millions of unlabeled photos teach depth",
+    "in_this_paper": "The same teacher-student pattern is used to pass the teacher's depth predictions to the student, with the aim of learning from far more images rather than shrinking the model."
    }
   ],
   "demo": "demos/knowledge-distillation.html",
@@ -1191,6 +1374,12 @@
     "date": "2026-12-20",
     "title": "Stereo Branching and the Donor Chain",
     "in_this_paper": "StereoGraft uses an off-the-shelf monocular depth estimator (Depth Anything 3, an existing neural network for predicting depth from single images) to predict depth maps from intermediate decoded video latents during the generation process."
+   },
+   {
+    "slug": "2026-12-24-making-millions-of-unlabeled-photos-teach",
+    "date": "2026-12-24",
+    "title": "Making millions of unlabeled photos teach depth",
+    "in_this_paper": "The main model predicts relative depth as disparity. Its trained encoder (the part that reads the image) is then reused to build separate metric depth models for indoor and street scenes."
    }
   ],
   "demo": "demos/monocular-depth-estimation.html",
@@ -1387,6 +1576,101 @@
   "demo_style": "rich"
  },
  {
+  "id": "pretrained-vit-encoder-decoder",
+  "name": "Pretrained Vision Transformer Encoder-Decoder and Fine-Tuning",
+  "level": "basic",
+  "one_liner": "A network that cuts an image into patches, turns them into rich descriptions, and converts those back into one output per pixel, starting from weights (its adjustable numbers) already learned elsewhere.",
+  "prereqs": [
+   "transformer-attention",
+   "monocular-depth-estimation"
+  ],
+  "explain": [
+   "Many vision tasks need an answer for **every pixel**. A common design has two halves: an **encoder** that turns the image into **features** (lists of numbers describing what is where), and a **decoder** that turns those features into the output map, such as depth.",
+   "A **Vision Transformer (ViT)** is one kind of encoder. It chops the image into small square **patches**, turns each into a vector (a list of numbers) called a **token**, and uses attention so every patch can look at every other patch. The **DPT** decoder gathers tokens from several depths of the ViT, reshapes them back into grids, and merges and enlarges them into a full-size map.",
+   "**Transfer learning** means starting from weights learned on another, usually much larger, job. **DINOv2** is a ViT that learned from a huge image collection without human labels, so it already understands a lot about objects and parts. **Fine-tuning** means continuing to train those weights on your own task.",
+   "The same trained encoder can later be given a new decoder for another task. One such task is **semantic segmentation**, which labels every pixel with a category like road, person or sky."
+  ],
+  "how_it_works": [
+   {
+    "step": "Cut into patches",
+    "detail": "With patch size $p$, an $H \\times W$ image gives $(H/p) \\times (W/p)$ patches."
+   },
+   {
+    "step": "Make tokens",
+    "detail": "Each patch's pixels are multiplied by a learned matrix (a grid of numbers) to give a vector, and position information is added."
+   },
+   {
+    "step": "Mix with attention",
+    "detail": "A stack of transformer blocks (repeated processing layers) lets each token gather context from all the others. Bigger ViTs (Small, Base, Large) use wider vectors and more computation."
+   },
+   {
+    "step": "Decode",
+    "detail": "The decoder rearranges tokens into grids, combines several of them and upsamples (enlarges) the result to pixel size."
+   },
+   {
+    "step": "Predict",
+    "detail": "A final small layer outputs one number per pixel."
+   }
+  ],
+  "how_trained": [
+   "**Supervised training** uses images paired with correct answers, called **ground truth**. The image goes in, a depth map comes out, and a **loss** (one number measuring the error) compares the two. The **gradient** says how each weight should change to lower the loss.",
+   "The **learning rate** sets the step size. A pretrained encoder usually gets a small one so its knowledge is not wrecked, while a randomly initialized decoder gets a larger one because it starts from nothing.",
+   "**AdamW** is a popular update rule that adapts the step for each weight and gently shrinks weights to discourage overfitting (memorising the training images instead of learning general patterns). A **linear decay schedule** lowers the learning rate steadily towards zero as training goes on."
+  ],
+  "example": {
+   "setup": "Made-up numbers: a 28 × 42 image, patch size 14, and one weight in each half of the network. We use a plain gradient step instead of AdamW to keep the arithmetic simple.",
+   "steps": [
+    "Patches: $(28/14) \\times (42/14) = 2 \\times 3 = 6$ tokens.",
+    "Encoder weight is $1.0$ with gradient $2$ and learning rate $0.01$.",
+    "New encoder weight: $1.0 - 0.01 \\times 2 = 0.98$.",
+    "Decoder weight is $1.0$ with gradient $2$ and a 10× learning rate of $0.1$.",
+    "New decoder weight: $1.0 - 0.1 \\times 2 = 0.8$."
+   ],
+   "result": "For the same gradient, the fresh decoder moves ten times farther than the pretrained encoder."
+  },
+  "analogy": "You hire an experienced photographer (the pretrained encoder) and a brand-new sketch artist (the decoder). The photographer only needs small adjustments, while the artist has to learn the job quickly.",
+  "check": {
+   "question": "Why give a pretrained encoder a smaller learning rate than a new decoder?",
+   "options": [
+    "The encoder has no gradient",
+    "The encoder already holds useful knowledge, so large changes could destroy it",
+    "The decoder is never updated otherwise"
+   ],
+   "answer": 1,
+   "why": "Pretrained weights start in a good place and need only gentle adjustment, while random weights have far to go."
+  },
+  "demo_pitch": "A small image with a draggable patch-size slider shows the grid of tokens and the token count changing. A second panel has two weight dials with separate learning-rate sliders, so the learner sees the decoder leap while the encoder creeps.",
+  "first_seen": "2026-12-24-making-millions-of-unlabeled-photos-teach",
+  "lessons": [
+   {
+    "slug": "2026-12-24-making-millions-of-unlabeled-photos-teach",
+    "date": "2026-12-24",
+    "title": "Making millions of unlabeled photos teach depth",
+    "in_this_paper": "The depth model is a DINOv2 encoder in several sizes with a DPT decoder, trained with AdamW and a decaying learning rate. The trained encoder is later fine-tuned for metric depth and segmentation."
+   }
+  ],
+  "demo": "demos/pretrained-vit-encoder-decoder.html",
+  "demo_caption": "A small image with a draggable patch-size slider shows the grid of tokens and the token count changing. A second panel has two weight dials with separate learning-rate sliders, so the learner sees the decoder leap while the encoder creeps.",
+  "demo_style": "rich",
+  "videos_checked": "2026-12-24",
+  "videos": [
+   {
+    "id": "j3VNqtJUoz0",
+    "title": "Vision Transformer Quick Guide - Theory and Code in (almost) 15 min",
+    "channel": "DeepFindr",
+    "length": "16:51",
+    "why": "Shows with theory and code how an image is cut into patches and processed by a Vision Transformer, the encoder half of this building block."
+   },
+   {
+    "id": "qU7wO02urYU",
+    "title": "Vision Transformers (ViT) Explained + Fine-tuning in Python",
+    "channel": "James Briggs",
+    "length": "30:27",
+    "why": "Walks through ViT and then fine-tunes a pretrained one in Python, so you can try starting from learned weights yourself (it does classification, not per-pixel output)."
+   }
+  ]
+ },
+ {
   "id": "promptable-segmentation",
   "name": "Promptable Segmentation",
   "level": "core",
@@ -1565,6 +1849,92 @@
   "demo_style": "rich"
  },
  {
+  "id": "scale-shift-invariant-loss",
+  "name": "Scale-and-Shift-Invariant (Affine-Invariant) Loss",
+  "level": "core",
+  "one_liner": "A way of measuring depth error that ignores any overall stretching and offset of the values.",
+  "prereqs": [
+   "monocular-depth-estimation",
+   "pretrained-vit-encoder-decoder"
+  ],
+  "explain": [
+   "Different depth datasets are recorded with different cameras and methods. One may store values in one unit, another in unknown units with an unknown offset. Comparing raw numbers would punish the model for differences that say nothing about the scene's shape.",
+   "An **affine** change means $d' = a d + b$: multiply by a positive **scale** $a$ and add a **shift** $b$. A loss that is **invariant** to it gives the same answer no matter which $a$ and $b$ were applied.",
+   "The trick is to standardize both maps before comparing. Subtract each map's **median** (middle value), then divide by its **mean absolute deviation** (the average distance from that median)."
+  ],
+  "how_it_works": [
+   {
+    "step": "Find the shift",
+    "detail": "Take the median of the map: $t = \\text{median}(d)$."
+   },
+   {
+    "step": "Find the scale",
+    "detail": "Compute $s = \\frac{1}{N}\\sum_i |d_i - t|$, where $N$ is the number of pixels."
+   },
+   {
+    "step": "Normalize",
+    "detail": "Replace each value with $\\hat d_i = \\frac{d_i - t}{s}$."
+   },
+   {
+    "step": "Repeat for both",
+    "detail": "Do this separately for the prediction and for the ground truth, each with its own $t$ and $s$."
+   },
+   {
+    "step": "Compare",
+    "detail": "The loss is $L = \\frac{1}{N}\\sum_i |\\hat d_i - \\hat d^*_i|$, where $*$ marks ground truth."
+   }
+  ],
+  "how_trained": [
+   "This is not a network and has no weights. It sits at the end of training: the model predicts a disparity map, both maps are normalized, and their difference is the loss.",
+   "Gradients flow back through the normalization into the model, and the ground truth stays fixed. The model is rewarded for getting relative structure right, so its raw output is not in metres."
+  ],
+  "example": {
+   "setup": "Three pixels with made-up disparities. Truth is $[2, 4, 6]$ and the prediction is $[10, 16, 25]$.",
+   "steps": [
+    "Truth: median $4$, scale $(2+0+2)/3 = 4/3$.",
+    "Normalized truth: $[-1.5, 0, 1.5]$.",
+    "Prediction: median $16$, scale $(6+0+9)/3 = 5$.",
+    "Normalized prediction: $[-1.2, 0, 1.8]$.",
+    "Loss: $(0.3 + 0 + 0.3)/3 = 0.2$."
+   ],
+   "result": "The large raw gap disappears and only the mismatch in shape remains. A prediction of $[7, 13, 19]$, which is $3d+1$, would score exactly 0."
+  },
+  "analogy": "Two people draw the same mountain skyline on different-sized paper, starting at different heights. You resize and slide both drawings to line up before judging whether the shapes match.",
+  "check": {
+   "question": "A prediction equals the truth multiplied by 5 with 2 added. What is the invariant loss?",
+   "options": [
+    "5",
+    "2",
+    "0"
+   ],
+   "answer": 2,
+   "why": "Median subtraction removes the shift and dividing by the deviation removes the positive scale, so the normalized maps are identical."
+  },
+  "demo_pitch": "Plot a true depth profile and a predicted one, with sliders for scale, shift and individual points. The learner sees the raw error swing wildly with scale and shift while the invariant loss changes only when a point's shape is bent.",
+  "first_seen": "2026-12-24-making-millions-of-unlabeled-photos-teach",
+  "lessons": [
+   {
+    "slug": "2026-12-24-making-millions-of-unlabeled-photos-teach",
+    "date": "2026-12-24",
+    "title": "Making millions of unlabeled photos teach depth",
+    "in_this_paper": "Both the loss on labeled images and the loss on unlabeled images (scored against a model's guesses, called pseudo labels) use this error, following an earlier depth model called MiDaS, so that many mixed datasets can be trained together."
+   }
+  ],
+  "demo": "demos/scale-shift-invariant-loss.html",
+  "demo_caption": "Plot a true depth profile and a predicted one, with sliders for scale, shift and individual points. The learner sees the raw error swing wildly with scale and shift while the invariant loss changes only when a point's shape is bent.",
+  "demo_style": "rich",
+  "videos_checked": "2026-12-24",
+  "videos": [
+   {
+    "id": "324UGvwUkQg",
+    "title": "Scale-Invariant Monocular Depth Estimation via SSI Depth - Full SIGGRAPH Presentation by Mahdi",
+    "channel": "Yağız Aksoy - Computational Photography Lab @ SFU",
+    "length": "8:55",
+    "why": "Shows why single-image depth is often known only up to scale and shift, and how that affects training and results."
+   }
+  ]
+ },
+ {
   "id": "self-distillation",
   "name": "Self-Distillation",
   "level": "core",
@@ -1650,6 +2020,102 @@
   "demo": "demos/self-distillation.html",
   "demo_caption": "Try first: press Next to build the picture. From step 2 you can drag the ball in the video.",
   "demo_style": "rich"
+ },
+ {
+  "id": "self-training-pseudo-labels",
+  "name": "Semi-Supervised Self-Training with Pseudo Labels",
+  "level": "core",
+  "one_liner": "Train a model on a little labeled data, let it label lots of unlabeled data, then train a student on both.",
+  "prereqs": [
+   "knowledge-distillation",
+   "pretrained-vit-encoder-decoder",
+   "scale-shift-invariant-loss"
+  ],
+  "explain": [
+   "Correct labels are expensive, but unlabeled images are everywhere. **Semi-supervised learning** means learning from both kinds together.",
+   "In **self-training**, a teacher first learns from the labeled data. Its predictions on unlabeled images are then treated as if they were answers, called **pseudo labels**. A student learns from the real labels and the pseudo labels.",
+   "This helps because the unlabeled set covers far more kinds of scenes. There is a catch: if the student sees exactly what the teacher saw and can easily imitate it, including its mistakes, it may learn little that is new. The student needs a harder job than the teacher."
+  ],
+  "how_it_works": [
+   {
+    "step": "Train the teacher",
+    "detail": "Use only labeled images and ordinary supervised learning."
+   },
+   {
+    "step": "Freeze and label",
+    "detail": "Freeze the teacher (stop changing its weights), run it on each unlabeled image and use its output as the pseudo label."
+   },
+   {
+    "step": "Restart the student",
+    "detail": "Give the student fresh starting weights (which may include a pretrained encoder), not the teacher's trained weights."
+   },
+   {
+    "step": "Mix batches",
+    "detail": "Each **batch** (the group of images used for one update) holds some labeled and some pseudo-labeled images."
+   },
+   {
+    "step": "Train the student",
+    "detail": "Compute a loss against real labels and another against pseudo labels, combine them and update the student."
+   }
+  ],
+  "how_trained": [
+   "For the teacher, a labeled image goes in, a prediction comes out, and it is compared with ground truth. All teacher weights that are being trained get updated.",
+   "For the student, the targets are ground truth for labeled images and teacher outputs for unlabeled ones. Only the student is updated. The teacher is now just a labeling tool.",
+   "A **re-initialized** student starts again instead of copying the teacher, which helps it avoid inheriting the teacher's habits."
+  ],
+  "example": {
+   "setup": "A made-up one-weight model $y = wx$ with absolute error. The teacher learned $w = 2$, and the fresh student starts at $w = 1$.",
+   "steps": [
+    "Unlabeled input $x = 3$: the teacher's pseudo label is $2 \\times 3 = 6$.",
+    "Labeled pair $x = 1$, $y = 2$: student error $|1 - 2| = 1$.",
+    "Pseudo-labeled pair: student error $|3 - 6| = 3$.",
+    "Average loss: $(1 + 3)/2 = 2$.",
+    "Gradient: $(-1 + -3)/2 = -2$.",
+    "With learning rate $0.2$: $w = 1 - 0.2 \\times (-2) = 1.4$."
+   ],
+   "result": "The pseudo-labeled example pulls the student towards the right answer just as a labeled one does."
+  },
+  "analogy": "A tutor who studied a small answer key writes model answers for a huge pile of practice questions. A new pupil studies both, and learns most if the pupil's questions are made a bit harder.",
+  "check": {
+   "question": "In this kind of student training, what is updated?",
+   "options": [
+    "Only the student",
+    "Both teacher and student",
+    "The pseudo labels and the teacher"
+   ],
+   "answer": 0,
+   "why": "The teacher only supplies targets while the student learns."
+  },
+  "demo_pitch": "Dots on a line, a few labeled and many grey unlabeled ones. The learner clicks to let the teacher color the grey dots and then trains a student, and can tilt the teacher to see its mistakes being copied.",
+  "first_seen": "2026-12-24-making-millions-of-unlabeled-photos-teach",
+  "lessons": [
+   {
+    "slug": "2026-12-24-making-millions-of-unlabeled-photos-teach",
+    "date": "2026-12-24",
+    "title": "Making millions of unlabeled photos teach depth",
+    "in_this_paper": "A large teacher pseudo-labels a very large unlabeled image collection, and a re-initialized student trains on those plus the labeled images. The authors found that doing this naively brought no gain."
+   }
+  ],
+  "demo": "demos/self-training-pseudo-labels.html",
+  "demo_caption": "Dots on a line, a few labeled and many grey unlabeled ones. The learner clicks to let the teacher color the grey dots and then trains a student, and can tilt the teacher to see its mistakes being copied.",
+  "demo_style": "rich",
+  "videos_checked": "2026-12-24",
+  "videos": [
+   {
+    "id": "C3Lr6Waw66g",
+    "title": "What is Semi-Supervised Learning?",
+    "channel": "IBM Technology",
+    "length": "10:14",
+    "why": "Gives a clear overview of how a model can learn from a few labels plus lots of unlabeled data, including pseudo-labeling."
+   },
+   {
+    "id": "oRqbvSeSPj0",
+    "title": "Semi supervised Learning: Self-Training",
+    "channel": "VANDANA BHATTACHARJEE",
+    "length": "6:03",
+    "why": "A short, focused look at the self-training loop of training, labeling new data and retraining."
+   }
+  ]
  },
  {
   "id": "streaming-video-memory",

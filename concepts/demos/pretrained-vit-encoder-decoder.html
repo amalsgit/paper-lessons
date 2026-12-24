@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>From patches to pixels: a pretrained ViT encoder and a fresh decoder</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;background:#ffffff;color:#141414;font-family:system-ui,sans-serif;font-size:15px;line-height:1.45}
+.wrap{max-width:1200px;margin:0 auto;padding:16px 12px 20px}
+h1{font-size:17px;margin:0 0 2px;font-weight:700}
+h2{font-size:15px;margin:0 0 6px;font-weight:700}
+p{margin:0}
+.try{color:#555;margin-bottom:12px}
+.tour{background:#f6f6f4;border-radius:14px;padding:12px 14px;margin-bottom:12px}
+.row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.stagehead{font-weight:700}
+.cap{margin:6px 0 10px;min-height:66px;max-width:900px}
+button{font:inherit;font-size:14px;border:1px solid #c9c9c4;background:#fff;color:#141414;border-radius:9px;padding:7px 13px;cursor:pointer;min-height:36px}
+button:hover{border-color:#141414}
+button:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+button.main{background:#ffe600;border-color:#d8c300;font-weight:600}
+button[aria-pressed="true"]{background:#141414;color:#fff;border-color:#141414}
+button:disabled{opacity:.4;cursor:default}
+.grid{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+.card{min-width:0;border:1px solid #e2e2de;border-top:4px solid #e2e2de;border-radius:14px;padding:10px 12px 12px;background:#fff;animation:rise .45s ease both}
+.card.key{border-top-color:#ffe600}
+.card[hidden]{display:none}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+canvas{display:block;width:100%}
+.note{font-size:14px;color:#555;margin-top:6px}
+.read{font-size:14px;min-height:21px;margin-top:6px;font-variant-numeric:tabular-nums}
+label.sl{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center;font-size:14px;margin-top:6px}
+label.sl span{min-width:112px}
+label.sl b{min-width:58px;font-variant-numeric:tabular-nums}
+input[type=range]{flex:1 1 90px;min-width:80px;width:90px;accent-color:#141414;height:26px;margin:0}
+.live{margin-top:12px;background:#fffbd0;border-left:5px solid #ffe600;border-radius:10px;padding:10px 14px;min-height:64px;font-variant-numeric:tabular-nums}
+.foot{font-size:14px;color:#666;margin-top:10px}
+.mt{margin-top:8px}
+@media(min-width:600px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.grid.all .wide{grid-column:1/-1}}
+@media(min-width:900px){.grid.all{grid-template-columns:repeat(3,minmax(0,1fr))}.cap{min-height:44px}}
+@media(prefers-reduced-motion:reduce){.card{animation:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>From patches to pixels: a pretrained encoder meets a brand-new decoder</h1>
+<p class="try">Try first: slide the patch size and watch the picture get cut up. Then press Next.</p>
+
+<div class="tour">
+  <div class="stagehead" id="head"></div>
+  <p class="cap" id="cap"></p>
+  <div class="row">
+    <button id="back">Back</button>
+    <button id="next" class="main">Next</button>
+    <button id="play">Play</button>
+    <button id="step">One step</button>
+    <label class="sl" style="margin:0;flex:0 1 240px"><span style="min-width:0">Speed</span><input type="range" id="speed" min="0.5" max="3" step="0.5" value="1"><b id="speedV" style="min-width:34px"></b></label>
+  </div>
+</div>
+
+<div class="grid" id="grid">
+  <section class="card" id="c1">
+    <h2>Image, cut into patches</h2>
+    <canvas id="v1" tabindex="0" role="img" aria-label="Image of 12 by 24 pixels cut into patches. Arrow keys move the selected patch."></canvas>
+    <div class="read" id="r1"></div>
+    <label class="sl"><span>Patch size</span><input type="range" id="patch" min="0" max="3" step="1" value="2"><b id="patchV"></b></label>
+    <div class="row mt" id="tools">
+      <button data-t="pick" aria-pressed="true">Pick patch</button>
+      <button data-t="dark" aria-pressed="false">Paint dark</button>
+      <button data-t="light" aria-pressed="false">Paint light</button>
+      <button id="resetImg">Reset image</button>
+    </div>
+  </section>
+
+  <section class="card" id="c2">
+    <h2>One patch becomes one token</h2>
+    <canvas id="v2" role="img" aria-label="The selected patch multiplied by four learned templates to give four numbers"></canvas>
+    <p class="note">Each small square is one row of the learned matrix. Multiply it with the patch pixel by pixel and add up. Blue is positive, orange is negative. Pixels have 0.5 subtracted first.</p>
+  </section>
+
+  <section class="card" id="c3">
+    <h2>Attention: where the token looks</h2>
+    <canvas id="v3" role="img" aria-label="Attention percentages from the selected token to every token"></canvas>
+    <div class="read" id="r3"></div>
+    <p class="note">Numbers in the grid are percentages. Stronger yellow means more attention. Tap any token.</p>
+  </section>
+
+  <section class="card" id="c4">
+    <h2>Decoder: tokens back to pixels</h2>
+    <canvas id="v4" role="img" aria-label="Two token grids merged and enlarged into an output map, beside the true answer"></canvas>
+    <div class="read" id="r4"></div>
+    <p class="note" id="legend4"></p>
+  </section>
+
+  <section class="card" id="c5">
+    <h2>One weight in each half, one step</h2>
+    <canvas id="v5" role="img" aria-label="Two dials showing how far an encoder weight and a decoder weight move"></canvas>
+    <label class="sl"><span>Encoder rate</span><input type="range" id="lrE" min="0" max="0.2" step="0.005" value="0.01"><b id="lrEV"></b></label>
+    <label class="sl"><span>Decoder rate</span><input type="range" id="lrD" min="0" max="0.2" step="0.005" value="0.1"><b id="lrDV"></b></label>
+    <label class="sl"><span>Gradient (both)</span><input type="range" id="gr" min="-3" max="3" step="0.5" value="2"><b id="grV"></b></label>
+  </section>
+
+  <section class="card" id="c6">
+    <h2>Real training: pretrained vs from scratch</h2>
+    <canvas id="v6" role="img" aria-label="Error curves and output maps for the pretrained and from-scratch networks"></canvas>
+    <div class="row mt">
+      <button id="tDepth" aria-pressed="true">Depth decoder</button>
+      <button id="tSeg" aria-pressed="false">New decoder: object or not</button>
+      <button id="resetT">Reset training</button>
+    </div>
+    <p class="note">Both networks use the two rates you set. Only their starting encoder weights differ.</p>
+  </section>
+
+  <section class="card wide" id="c7">
+    <h2>Predict, then reveal</h2>
+    <p>The patch size is halved, from 6 to 3. What happens to the number of tokens?</p>
+    <div class="row mt" id="quiz">
+      <button data-a="0">It halves</button>
+      <button data-a="1">It doubles</button>
+      <button data-a="2">It becomes 4 times as many</button>
+    </div>
+    <p class="mt" id="quizOut" style="min-height:66px">Pick an answer and the image will show you.</p>
+  </section>
+</div>
+
+<div class="live" id="live"></div>
+<p class="foot">What is simplified: tokens here have 4 numbers (ViT-Small, Base and Large use 384, 768 and 1024), there are two attention-only blocks, and the "pretrained" templates are written by hand to stand in for weights such as DINOv2's. In this toy world, true depth = 0.6 × brightness + 0.4 × height in the picture, because distant things look paler and sit higher. Everything shown is computed live, with plain gradient steps (very large gradients are capped).</p>
+</div>
+
+<script>
+(function(){
+"use strict";
+var $=function(id){return document.getElementById(id);};
+var H=12,W=24,SIZES=[2,3,4,6];
+var BLUE="#2f5bd3",RED="#e4572e",YEL="#ffe600",INK="#141414",MAXSTEP=150;
+var reduce=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ---------- state ---------- */
+var p=4,sel=7,stage=0,tool="pick",task="depth",playing=false,speed=1;
+var lrE=0.01,lrD=0.1,grad=2,img=[],truth=[],up=null;
+var A=null,B=null,steps=0,histA=[],histB=[];
+var cut=0,flow=1,dialE=0.98,dialD=0.8,clock=0,dirty=true,quizTimer=0;
+var FRESH=[0.5,-0.3,0.4,-0.6,-0.4,0.6,0.3,-0.5,0.2];
+
+function fmt(x,d){var s=Math.abs(x).toFixed(d);return (x<0&&Number(s)!==0?"\u2212":"")+s;}
+function clamp(x,a,b){return Math.max(a,Math.min(b,x));}
+function gh(){return H/p;} function gw(){return W/p;}
+
+function makeImage(){
+  img=[];
+  for(var r=0;r<H;r++)for(var c=0;c<W;c++){
+    var v=r<6?0.92-r*0.015:0.62-(r-6)*0.03;
+    if(c>=15&&c<=19&&r>=4&&r<=7)v=0.32;
+    if(c>=5&&c<=7&&r>=3&&r<=9)v=0.1;
+    v+=0.03*((r*7+c*5)%3-1);
+    img.push(clamp(v,0,1));
+  }
+}
+function makeTruth(){
+  truth=img.map(function(v,i){
+    var r=Math.floor(i/W);
+    return task==="depth"?0.6*v+0.4*(1-(r+0.5)/H):(v<0.4?1:0);
+  });
+}
+
+/* ---------- the tiny network ---------- */
+function pretrainedE(){
+  var E=[],k,r,c,s=1/(p*p),m=(p-1)/2;
+  for(k=0;k<4;k++)for(r=0;r<p;r++)for(c=0;c<p;c++)
+    E.push(k===0?s:k===1?s*Math.sign(m-c):k===2?s*Math.sign(m-r):0);
+  return E;
+}
+function scratchE(){
+  var seed=11,E=[];
+  function rnd(){seed=(seed*16807)%2147483647;return seed/2147483647;}
+  for(var i=0;i<4*p*p;i++)E.push(0.02*Math.sqrt(-2*Math.log(rnd()))*Math.cos(2*Math.PI*rnd()));
+  return E;
+}
+function posOf(i){return 0.5-(Math.floor(i/gw())+0.5)/gh();}
+function buildUp(){
+  up=[];
+  var h=gh(),w=gw();
+  for(var r=0;r<H;r++)for(var c=0;c<W;c++){
+    var y=clamp((r+0.5)/p-0.5,0,h-1),x=clamp((c+0.5)/p-0.5,0,w-1);
+    var y0=Math.floor(y),x0=Math.floor(x),y1=Math.min(h-1,y0+1),x1=Math.min(w-1,x0+1),fy=y-y0,fx=x-x0;
+    up.push([y0*w+x0,y0*w+x1,y1*w+x0,y1*w+x1,(1-fy)*(1-fx),(1-fy)*fx,fy*(1-fx),fy*fx]);
+  }
+}
+function block(T,n,keep){
+  var out=new Float64Array(n*4),mix=keep?new Float64Array(n*4):null,att=keep?new Float64Array(n*n):null;
+  var s=new Float64Array(n);
+  for(var i=0;i<n;i++){
+    var a=i*4,mx=-Infinity,sum=0,j,b;
+    for(j=0;j<n;j++){b=j*4;
+      s[j]=8*(T[a]*T[b]+T[a+1]*T[b+1]+T[a+2]*T[b+2]+T[a+3]*T[b+3]);
+      if(s[j]>mx)mx=s[j];}
+    for(j=0;j<n;j++){s[j]=Math.exp(s[j]-mx);sum+=s[j];}
+    var m0=0,m1=0,m2=0,m3=0;
+    for(j=0;j<n;j++){b=j*4;var q=s[j]/sum;if(keep)att[i*n+j]=q;
+      m0+=q*T[b];m1+=q*T[b+1];m2+=q*T[b+2];m3+=q*T[b+3];}
+    if(keep){mix[a]=m0;mix[a+1]=m1;mix[a+2]=m2;mix[a+3]=m3;}
+    out[a]=T[a]+0.5*m0;out[a+1]=T[a+1]+0.5*m1;out[a+2]=T[a+2]+0.5*m2;out[a+3]=T[a+3]+0.5*m3;
+  }
+  return {out:out,mix:mix,att:att};
+}
+function encode(E,keep){
+  var h=gh(),w=gw(),n=h*w,T=new Float64Array(n*4),raw=keep?new Float64Array(n*4):null,pp=p*p;
+  for(var i=0;i<n;i++){
+    var R=Math.floor(i/w)*p,C=(i%w)*p;
+    for(var k=0;k<4;k++){
+      var s=0;
+      for(var j=0;j<pp;j++)s+=E[k*pp+j]*(img[(R+Math.floor(j/p))*W+C+j%p]-0.5);
+      if(keep)raw[i*4+k]=s;
+      T[i*4+k]=s+(k===3?posOf(i):0);
+    }
+  }
+  var b1=block(T,n,keep),b2=block(b1.out,n,false);
+  return {n:n,raw:raw,T0:T,T1:b1.out,T2:b2.out,mix:b1.mix,att:b1.att};
+}
+function decode(e,D){
+  var n=e.n,S1=new Float64Array(n),S2=new Float64Array(n),S=new Float64Array(n),out=new Float64Array(H*W),i,k;
+  for(i=0;i<n;i++){
+    for(k=0;k<4;k++){S1[i]+=D[k]*e.T1[i*4+k];S2[i]+=D[4+k]*e.T2[i*4+k];}
+    S2[i]+=D[8];S[i]=S1[i]+S2[i];
+  }
+  var L=0;
+  for(i=0;i<H*W;i++){
+    var u=up[i];
+    out[i]=u[4]*S[u[0]]+u[5]*S[u[1]]+u[6]*S[u[2]]+u[7]*S[u[3]];
+    var d=out[i]-truth[i];L+=d*d;
+  }
+  return {S1:S1,S2:S2,out:out,loss:L/(H*W)};
+}
+function refresh(M){M.enc=encode(M.E,true);M.dec=decode(M.enc,M.D);}
+function trainStep(M){
+  var eps=1e-3,gE=[],gD=[],i,o,a,b,norm=0;
+  for(i=0;i<M.D.length;i++){
+    o=M.D[i];M.D[i]=o+eps;a=decode(M.enc,M.D).loss;M.D[i]=o-eps;b=decode(M.enc,M.D).loss;M.D[i]=o;
+    gD.push((a-b)/(2*eps));norm+=gD[i]*gD[i];
+  }
+  for(i=0;i<M.E.length;i++){
+    o=M.E[i];M.E[i]=o+eps;a=decode(encode(M.E,false),M.D).loss;M.E[i]=o-eps;b=decode(encode(M.E,false),M.D).loss;M.E[i]=o;
+    gE.push((a-b)/(2*eps));norm+=gE[i]*gE[i];
+  }
+  norm=Math.sqrt(norm);
+  var s=norm>5?5/norm:1;
+  for(i=0;i<gD.length;i++)M.D[i]-=lrD*s*gD[i];
+  for(i=0;i<gE.length;i++)M.E[i]-=lrE*s*gE[i];
+  refresh(M);
+}
+function startCurve(){steps=0;histA=[A.dec.loss];histB=[B.dec.loss];}
+function resetTraining(){
+  A={E:pretrainedE(),D:FRESH.slice()};B={E:scratchE(),D:FRESH.slice()};
+  refresh(A);refresh(B);startCurve();dirty=true;
+}
+function newDecoder(){
+  makeTruth();A.D=FRESH.slice();B.D=FRESH.slice();refresh(A);refresh(B);startCurve();dirty=true;
+}
+function imageChanged(){
+  makeTruth();refresh(A);refresh(B);
+  histA[histA.length-1]=A.dec.loss;histB[histB.length-1]=B.dec.loss;dirty=true;
+}
+function trainOnce(){
+  if(steps>=MAXSTEP)resetTraining();
+  trainStep(A);trainStep(B);steps++;
+  histA.push(A.dec.loss);histB.push(B.dec.loss);
+  if(steps>=MAXSTEP)setPlay(false);
+  dirty=true;
+}
+function setPatch(q){
+  if(q!==p){
+    var cy=(Math.floor(sel/gw())+0.5)*p,cx=(sel%gw()+0.5)*p;
+    p=q;buildUp();
+    sel=clamp(Math.floor(cy/p),0,gh()-1)*gw()+clamp(Math.floor(cx/p),0,gw()-1);
+    resetTraining();
+  }
+  cut=reduce?1:0;$("patch").value=SIZES.indexOf(p);$("patchV").textContent=p+" \u00d7 "+p+" px";dirty=true;
+}
+function select(i){if(i!==sel){sel=i;flow=reduce?1:0;dirty=true;}}
+
+/* ---------- drawing helpers ---------- */
+function mix(a,b,t){return "rgb("+a.map(function(v,i){return Math.round(v+(b[i]-v)*t);}).join(",")+")";}
+function diverge(v,scale){
+  var t=clamp(Math.abs(v)/scale,0,1);
+  return v>=0?mix([245,245,243],[47,91,211],t):mix([245,245,243],[228,87,46],t);
+}
+function mapCol(v){
+  if(task==="seg")return v>0.5?YEL:"#cfd5e4";
+  v=clamp(v,0,1);
+  return v<0.5?mix([255,230,0],[244,244,238],v*2):mix([244,244,238],[47,91,211],(v-0.5)*2);
+}
+function grey(v){var g=Math.round(20+v*232);return "rgb("+g+","+g+","+g+")";}
+function setup(id,hf){
+  var cv=$(id),w=cv.clientWidth;
+  if(w<20)return null;
+  var h=Math.ceil(typeof hf==="function"?hf(w):hf),dpr=window.devicePixelRatio||1;
+  var pw=Math.round(w*dpr),ph=Math.round(h*dpr);
+  if(cv.width!==pw||cv.height!==ph){cv.width=pw;cv.height=ph;cv.style.height=h+"px";}
+  var g=cv.getContext("2d");
+  g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);
+  g.font="13px system-ui, sans-serif";g.textBaseline="middle";g.textAlign="left";
+  return {g:g,w:w,h:h};
+}
+function text(g,s,x,y,o){
+  o=o||{};
+  g.font=(o.bold?"600 ":"")+(o.size||13)+"px system-ui, sans-serif";
+  g.textAlign=o.align||"left";g.fillStyle=o.color||INK;g.fillText(s,x,y);
+}
+var GAP=3;
+function geo(w){var c=(w-(gw()-1)*GAP)/gw();return {cell:c,h:gh()*c+(gh()-1)*GAP};}
+function patchXY(i,w,t){
+  var q=geo(w),c=i%gw(),r=Math.floor(i/gw());
+  var ox=(w-gw()*q.cell)/2,oy=(q.h-gh()*q.cell)/2;
+  return {x:(ox+c*q.cell)*(1-t)+c*(q.cell+GAP)*t,y:(oy+r*q.cell)*(1-t)+r*(q.cell+GAP)*t,s:q.cell};
+}
+function hitPatch(x,y,w){
+  var s=geo(w).cell+GAP;
+  return clamp(Math.floor(y/s),0,gh()-1)*gw()+clamp(Math.floor(x/s),0,gw()-1);
+}
+function outline(g,x,y,w,h){
+  g.lineWidth=5;g.strokeStyle=INK;g.strokeRect(x+2.5,y+2.5,w-5,h-5);
+  g.lineWidth=3;g.strokeStyle=YEL;g.strokeRect(x+2.5,y+2.5,w-5,h-5);
+}
+
+/* ---------- panels ---------- */
+function draw1(){
+  var o=setup("v1",function(w){return geo(w).h;});if(!o)return;
+  var g=o.g,t=1-Math.pow(1-cut,3),n=gh()*gw();
+  for(var i=0;i<n;i++){
+    var q=patchXY(i,o.w,t),px=q.s/p,R=Math.floor(i/gw())*p,C=(i%gw())*p,avg=0;
+    for(var r=0;r<p;r++)for(var c=0;c<p;c++){
+      var v=img[(R+r)*W+C+c];avg+=v/(p*p);
+      g.fillStyle=grey(v);g.fillRect(q.x+c*px,q.y+r*px,px+0.4,px+0.4);
+    }
+    if(stage===0||p>2)text(g,String(i+1),q.x+q.s/2,q.y+q.s/2,{align:"center",color:avg>0.45?INK:"#fff",bold:true});
+  }
+  var s=patchXY(sel,o.w,t);outline(g,s.x,s.y,s.s,s.s);
+}
+function draw2(){
+  var o=setup("v2",262);if(!o)return;
+  var g=o.g,w=o.w,S=clamp(w*0.29,78,150),px=S/p,e=A.enc,pp=p*p;
+  var R=Math.floor(sel/gw())*p,C=(sel%gw())*p,j,k;
+  text(g,"Patch "+(sel+1),0,10,{bold:true});
+  for(j=0;j<pp;j++){
+    var v=img[(R+Math.floor(j/p))*W+C+j%p],x=(j%p)*px,y=24+Math.floor(j/p)*px;
+    g.fillStyle=grey(v);g.fillRect(x,y,px+0.4,px+0.4);
+    if(px>=30)text(g,v.toFixed(2),x+px/2,y+px/2,{align:"center",color:v>0.45?INK:"#fff"});
+  }
+  outline(g,0,24,S,S);
+  text(g,p+" \u00d7 "+p+" = "+pp,0,24+S+16);text(g,"pixels in",0,24+S+34);
+  var x0=S+18,tx=x0+44,names=["1 brightness","2 left vs right","3 top vs bottom","4 height in image"];
+  text(g,"pixels + position = token",x0,10,{bold:true});
+  var mx=0.0001;for(k=0;k<A.E.length;k++)mx=Math.max(mx,Math.abs(A.E[k]));
+  for(k=0;k<4;k++){
+    var y0=26+k*59,m=34/p;
+    for(j=0;j<pp;j++){g.fillStyle=diverge(A.E[k*pp+j],mx);g.fillRect(x0+(j%p)*m,y0+Math.floor(j/p)*m,m+0.3,m+0.3);}
+    g.lineWidth=1;g.strokeStyle="#999";g.strokeRect(x0+0.5,y0+0.5,34,34);
+    var raw=e.raw[sel*4+k],tok=e.T0[sel*4+k];
+    text(g,names[k],tx,y0+7,{color:"#555"});
+    text(g,fmt(raw,2)+" + "+fmt(k===3?posOf(sel):0,2)+" = "+fmt(tok,2),tx,y0+25);
+    var bw=Math.min(w-tx-4,220),mid=tx+bw/2;
+    g.fillStyle="#ededea";g.fillRect(tx,y0+38,bw,8);
+    var len=clamp(tok/0.6,-1,1)*bw/2;
+    g.fillStyle=tok>=0?BLUE:RED;g.fillRect(Math.min(mid,mid+len),y0+38,Math.abs(len),8);
+    g.fillStyle=INK;g.fillRect(mid-0.5,y0+35,1,14);
+  }
+}
+function draw3(){
+  var o=setup("v3",function(w){return geo(w).h+116;});if(!o)return;
+  var g=o.g,w=o.w,e=A.enc,n=e.n,mx=0,i,q;
+  for(i=0;i<n;i++)mx=Math.max(mx,e.att[sel*n+i]);
+  for(i=0;i<n;i++){
+    q=patchXY(i,w,1);var a=e.att[sel*n+i];
+    g.fillStyle=mix([242,242,239],[255,230,0],a/mx);g.fillRect(q.x,q.y,q.s,q.s);
+    text(g,a<0.005?"0":String(Math.round(a*100)),q.x+q.s/2,q.y+q.s/2,{align:"center"});
+  }
+  var s=patchXY(sel,w,1),cx=s.x+s.s/2,cy=s.y+s.s/2;
+  if(flow<1){
+    var t=flow*flow*(3-2*flow);
+    for(i=0;i<n;i++)if(i!==sel){
+      q=patchXY(i,w,1);var x=q.x+q.s/2,y=q.y+q.s/2;
+      g.beginPath();g.arc(x+(cx-x)*t,y+(cy-y)*t,1.5+6*Math.sqrt(e.att[sel*n+i]/mx),0,7);
+      g.fillStyle=BLUE;g.globalAlpha=0.75;g.fill();g.globalAlpha=1;
+    }
+  }
+  outline(g,s.x,s.y,s.s,s.s);
+  var y0=geo(w).h+12,lab=88,cw=(w-lab)/4,rows=[["before",e.T0],["gathered",e.mix],["after",e.T1]];
+  text(g,"token "+(sel+1),0,y0+4,{bold:true});
+  for(var k=0;k<4;k++)text(g,"no. "+(k+1),lab+cw*(k+0.5),y0+4,{align:"center",color:"#555"});
+  rows.forEach(function(r,ri){
+    var y=y0+16+ri*28;text(g,r[0],0,y+12);
+    for(var k=0;k<4;k++){
+      var v=r[1][sel*4+k];
+      g.fillStyle=diverge(v,1.2);g.fillRect(lab+k*cw,y,cw-3,24);
+      text(g,fmt(v,2),lab+k*cw+(cw-3)/2,y+12,{align:"center",color:Math.abs(v)>0.75?"#fff":INK});
+    }
+  });
+}
+function pixMap(g,arr,x,y,w,col){
+  var s=w/W;
+  for(var i=0;i<H*W;i++){g.fillStyle=col(arr[i]);g.fillRect(x+(i%W)*s,y+Math.floor(i/W)*s,s+0.4,s+0.4);}
+  g.lineWidth=1;g.strokeStyle="#aaa";g.strokeRect(x+0.5,y+0.5,w-1,w/2-1);
+}
+function half4(w){return (w-28)/2;}
+function draw4(){
+  var o=setup("v4",function(w){return half4(w)+82;});if(!o)return;
+  var g=o.g,h=half4(o.w),x2=h+28,d=A.dec,y2=h/2+66;
+  function tokGrid(S,x,name){
+    text(g,name,x,9,{bold:true});
+    var s=h/gw();
+    for(var i=0;i<S.length;i++){
+      var X=x+(i%gw())*s,Y=22+Math.floor(i/gw())*s;
+      g.fillStyle=diverge(S[i],1);g.fillRect(X,Y,s-1,s-1);
+      if(s>=34)text(g,fmt(S[i],1),X+s/2,Y+s/2,{align:"center",color:Math.abs(S[i])>0.65?"#fff":INK});
+    }
+    outline(g,x+(sel%gw())*s,22+Math.floor(sel/gw())*s,s,s);
+  }
+  tokGrid(d.S1,0,"After block 1");tokGrid(d.S2,x2,"After block 2");
+  text(g,"+",h+14,22+h/4,{align:"center",size:17,bold:true});
+  text(g,"\u2193 add, then enlarge "+p+"\u00d7",0,h/2+34,{color:"#555"});
+  text(g,"Network output",0,y2-12,{bold:true});text(g,"True answer",x2,y2-12,{bold:true});
+  pixMap(g,d.out,0,y2,h,mapCol);pixMap(g,truth,x2,y2,h,mapCol);
+}
+function draw5(){
+  var o=setup("v5",function(w){return Math.min(w*0.2,84)+92;});if(!o)return;
+  var g=o.g,R=Math.min(o.w*0.2,84);
+  function dial(cx,v,lr,name,col){
+    var cy=R+30,a0=Math.PI*1.5,a=Math.PI+clamp(v,0,2)/2*Math.PI;
+    text(g,name,cx,9,{align:"center",bold:true});
+    g.lineWidth=12;g.strokeStyle="#e8e8e4";g.beginPath();g.arc(cx,cy,R-8,Math.PI,2*Math.PI);g.stroke();
+    if(Math.abs(a-a0)>0.001){g.strokeStyle=col;g.beginPath();g.arc(cx,cy,R-8,Math.min(a,a0),Math.max(a,a0));g.stroke();}
+    g.lineWidth=2;g.setLineDash([3,3]);g.strokeStyle="#888";g.beginPath();g.moveTo(cx,cy);g.lineTo(cx,cy-R+2);g.stroke();g.setLineDash([]);
+    g.lineWidth=3;g.strokeStyle=INK;g.beginPath();g.moveTo(cx,cy);g.lineTo(cx+Math.cos(a)*(R-4),cy+Math.sin(a)*(R-4));g.stroke();
+    g.fillStyle=INK;g.beginPath();g.arc(cx,cy,4,0,7);g.fill();
+    text(g,"0",cx-R+8,cy+11,{align:"center",color:"#666"});text(g,"2",cx+R-8,cy+11,{align:"center",color:"#666"});
+    text(g,"1.0 \u2212 "+lr.toFixed(3)+" \u00d7 "+(grad<0?"("+fmt(grad,1)+")":fmt(grad,1)),cx,cy+30,{align:"center"});
+    text(g,"= "+fmt(1-lr*grad,3),cx,cy+50,{align:"center",bold:true,size:15});
+  }
+  dial(o.w*0.25,dialE,lrE,"Encoder weight",YEL);
+  dial(o.w*0.75,dialD,lrD,"Decoder weight",BLUE);
+}
+function draw6(){
+  var o=setup("v6",function(w){return 196+(w-16)/6;});if(!o)return;
+  var g=o.g,w=o.w,x0=42,x1=w-8,y0=26,y1=134,mx=0.01,i;
+  for(i=0;i<histA.length;i++)mx=Math.max(mx,histA[i],histB[i]);
+  mx*=1.08;
+  text(g,"Error (mean squared, lower is better)",0,9,{color:"#555"});
+  g.lineWidth=1;g.strokeStyle="#bbb";g.beginPath();g.moveTo(x0,y0);g.lineTo(x0,y1);g.lineTo(x1,y1);g.stroke();
+  text(g,mx>=100?mx.toExponential(0):mx.toFixed(2),x0-5,y0+5,{align:"right",color:"#666"});text(g,"0",x0-5,y1,{align:"right",color:"#666"});
+  var span=Math.max(30,steps);
+  text(g,"0",x0,y1+13,{color:"#666"});text(g,"training steps",(x0+x1)/2,y1+13,{align:"center",color:"#666"});text(g,String(span),x1,y1+13,{align:"right",color:"#666"});
+  function curve(h,col){
+    g.lineWidth=3;g.strokeStyle=col;g.beginPath();
+    h.forEach(function(v,i){var x=x0+(x1-x0)*i/span,y=y1-(y1-y0)*v/mx;if(i)g.lineTo(x,y);else g.moveTo(x,y);});
+    g.stroke();
+    var n=h.length-1;g.fillStyle=col;g.beginPath();g.arc(x0+(x1-x0)*n/span,y1-(y1-y0)*h[n]/mx,4,0,7);g.fill();
+  }
+  curve(histB,RED);curve(histA,BLUE);
+  text(g,"\u25cf from scratch",x1,y0+4,{align:"right",color:"#b93c17",bold:true});
+  text(g,"\u25cf pretrained",x1,y0+22,{align:"right",color:BLUE,bold:true});
+  var mw=(w-16)/3,ym=182;
+  [["Pretrained",A.dec.out,BLUE],["Scratch",B.dec.out,"#b93c17"],["True answer",truth,INK]].forEach(function(m,i){
+    var x=i*(mw+8);text(g,m[0],x,ym-13,{bold:true,color:m[2]});pixMap(g,m[1],x,ym,mw,mapCol);
+  });
+}
+
+/* ---------- words ---------- */
+var STAGES=[
+ ["Cut into patches","A Vision Transformer does not read pixels one at a time. It chops the image into small squares called patches, and each patch will become one token. Smaller patches keep more detail but create many more tokens to process.",["c1","c7"],"c1"],
+ ["Make tokens","The selected patch is multiplied by a learned matrix, which turns its pixels into a short list of numbers. Position information is added, because otherwise the network could not tell where the patch came from. That list is the token.",["c1","c2"],"c2"],
+ ["Mix with attention","So far each token only knows its own square. Attention lets it look at every other token and gather more from the ones that match it best. Pick another patch and watch the information flow in.",["c1","c3"],"c3"],
+ ["Decode back to pixels","The decoder takes tokens from two depths of the encoder, lays them back out as grids, merges them and enlarges the result to one number per pixel. Its weights are still random, so the output is wrong. That is what training must fix.",["c1","c4"],"c4"],
+ ["Fine-tune gently","The encoder starts with useful weights, so it gets a small learning rate. The new decoder has everything to learn, so it gets a larger one. Press Play to train two real tiny networks and see what the pretrained start buys.",["c5","c6"],"c6"],
+ ["The whole mechanism","Everything is live: paint the image, change the patch size, adjust the rates, or train. Then swap in a new decoder that labels each pixel \u201cobject\u201d or \u201cnot object\u201d. The encoder keeps what it learned.",["c1","c2","c3","c4","c5","c6","c7"],"c4"]
+];
+function words(){
+  var n=gh()*gw(),e=A.enc,s="",i;
+  var cutS="Patch size "+p+" cuts the 12 \u00d7 24 image into (12/"+p+") \u00d7 (24/"+p+") = "+gh()+" \u00d7 "+gw()+" = "+n+" patches, so "+n+" tokens.";
+  var err="after "+steps+" training steps the error is "+A.dec.loss.toFixed(4)+" with the pretrained start and "+B.dec.loss.toFixed(4)+" from scratch";
+  if(stage===0)s=cutS+" Patch "+(sel+1)+" is highlighted and holds "+p*p+" pixels.";
+  else if(stage===1){
+    var t=[];for(i=0;i<4;i++)t.push(fmt(e.T0[sel*4+i],2));
+    s="Patch "+(sel+1)+" went in as "+p*p+" pixels and came out as the token ["+t.join(", ")+"]. Number 1 describes its brightness, and number 4 says it sits "+(posOf(sel)>0.01?"above":posOf(sel)<-0.01?"below":"at")+" the middle of the image.";
+  }else if(stage===2){
+    var best=-1;for(i=0;i<n;i++)if(i!==sel&&(best<0||e.att[sel*n+i]>e.att[sel*n+best]))best=i;
+    s="Token "+(sel+1)+" gives "+(e.att[sel*n+sel]*100).toFixed(1)+"% of its attention to itself. Among the others it looks most at token "+(best+1)+" ("+(e.att[sel*n+best]*100).toFixed(1)+"%). Its new value is: before + 0.5 \u00d7 gathered.";
+  }else if(stage===3)
+    s="Token "+(sel+1)+" contributes "+fmt(A.dec.S1[sel],2)+" from block 1 and "+fmt(A.dec.S2[sel],2)+" from block 2, which add to "+fmt(A.dec.S1[sel]+A.dec.S2[sel],2)+". All "+n+" sums are enlarged to 288 pixel values. The average squared error is "+A.dec.loss.toFixed(4)+(steps===0?", because this decoder is untrained.":" after "+steps+" training steps.");
+  else{
+    var mE=Math.abs(lrE*grad),mD=Math.abs(lrD*grad);
+    var cmp=grad===0?"With a gradient of 0, neither dial moves.":"On the dials, one step moves the encoder weight by "+mE.toFixed(3)+" and the decoder weight by "+mD.toFixed(3)+(lrE>0&&lrD>0?" ("+(lrD>=lrE?(lrD/lrE).toFixed(1)+" times as far)":(lrE/lrD).toFixed(1)+" times less than the encoder)"):"")+".";
+    s=(stage===5?cutS+" ":"")+cmp+" In the real networks, "+err+".";
+  }
+  $("live").textContent=s;
+  $("legend4").textContent=task==="depth"?"Lower maps: yellow is near (0), blue is far (1). Upper grids: blue is positive, orange is negative.":"Lower maps: yellow is \u201cobject\u201d (score above 0.5), grey is \u201cnot object\u201d. Upper grids: blue is positive, orange is negative.";
+}
+function setPlay(v){playing=v;clock=0;playLabel();}
+function playLabel(){$("play").textContent=playing?"Pause":stage>=4?"Play training":"Play: visit each patch";}
+function setStage(i){
+  stage=i;var S=STAGES[i];playing=false;playLabel();
+  $("head").textContent="Step "+(i+1)+" of "+STAGES.length+": "+S[0];
+  $("cap").textContent=S[1];
+  $("back").disabled=i===0;$("next").textContent=i===STAGES.length-1?"Start again":"Next";
+  for(var k=1;k<=7;k++){
+    var c=$("c"+k);c.hidden=S[2].indexOf("c"+k)<0;c.classList.toggle("key",S[3]==="c"+k);
+  }
+  $("grid").classList.toggle("all",i===5);
+  if(!reduce){flow=0;if(i===0)cut=0;}
+  dirty=true;
+}
+function advance(){
+  if(stage>=4)trainOnce();else select((sel+1)%(gh()*gw()));
+}
+
+/* ---------- controls ---------- */
+$("back").onclick=function(){if(stage>0)setStage(stage-1);};
+$("next").onclick=function(){setStage((stage+1)%STAGES.length);};
+$("play").onclick=function(){setPlay(!playing);};
+$("step").onclick=function(){setPlay(false);advance();};
+$("speed").oninput=function(){speed=+this.value;$("speedV").textContent=speed+"\u00d7";};
+$("patch").oninput=function(){clearTimeout(quizTimer);setPatch(SIZES[+this.value]);};
+function rates(){
+  lrE=+$("lrE").value;lrD=+$("lrD").value;grad=+$("gr").value;
+  $("lrEV").textContent=lrE.toFixed(3);$("lrDV").textContent=lrD.toFixed(3);$("grV").textContent=fmt(grad,1);dirty=true;
+}
+$("lrE").oninput=$("lrD").oninput=$("gr").oninput=rates;
+$("resetT").onclick=function(){setPlay(false);resetTraining();};
+$("resetImg").onclick=function(){makeImage();imageChanged();};
+function setTask(t){
+  if(t===task)return;
+  task=t;$("tDepth").setAttribute("aria-pressed",String(t==="depth"));$("tSeg").setAttribute("aria-pressed",String(t==="seg"));
+  $("r4").textContent="";setPlay(false);newDecoder();
+}
+$("tDepth").onclick=function(){setTask("depth");};
+$("tSeg").onclick=function(){setTask("seg");};
+var toolBtns=[].slice.call(document.querySelectorAll("#tools [data-t]"));
+toolBtns.forEach(function(b){b.onclick=function(){
+  tool=b.getAttribute("data-t");
+  toolBtns.forEach(function(x){x.setAttribute("aria-pressed",String(x===b));});
+};});
+[].slice.call(document.querySelectorAll("#quiz button")).forEach(function(b){b.onclick=function(){
+  var ok=b.getAttribute("data-a")==="2";
+  clearTimeout(quizTimer);setPlay(false);setPatch(6);
+  $("quizOut").textContent="Patch size 6: 2 \u00d7 4 = 8 tokens. Now halving it\u2026";
+  quizTimer=setTimeout(function(){
+    setPatch(3);
+    $("quizOut").textContent=(ok?"Correct. ":"Not quite. ")+"The count goes from 8 to 32, which is 4 times as many, because twice as many patches fit across and twice as many fit down. Attention compares every pair, so its table grows 16 times, from 64 to 1,024 entries.";
+  },1300);
+};});
+
+function at(ev,cv){var r=cv.getBoundingClientRect();return {x:ev.clientX-r.left,y:ev.clientY-r.top,w:r.width};}
+var v1=$("v1"),down=false;v1.style.touchAction="none";v1.style.cursor="pointer";
+function on1(ev){
+  var q=at(ev,v1),i=hitPatch(q.x,q.y,q.w),s=patchXY(i,q.w,1),px=s.s/p;
+  var r=Math.floor(i/gw())*p+clamp(Math.floor((q.y-s.y)/px),0,p-1),c=(i%gw())*p+clamp(Math.floor((q.x-s.x)/px),0,p-1);
+  if(down){
+    select(i);
+    if(tool!=="pick"){
+      for(var a=0;a<2;a++)for(var b=0;b<2;b++)if(r+a<H&&c+b<W)img[(r+a)*W+c+b]=tool==="dark"?0.08:0.95;
+      imageChanged();
+    }
+  }
+  $("r1").textContent="Row "+(r+1)+", column "+(c+1)+": brightness "+img[r*W+c].toFixed(2)+", in patch "+(i+1);
+}
+v1.addEventListener("pointerdown",function(ev){down=true;try{v1.setPointerCapture(ev.pointerId);}catch(e){}on1(ev);});
+v1.addEventListener("pointermove",on1);
+["pointerup","pointercancel"].forEach(function(n){v1.addEventListener(n,function(){down=false;});});
+v1.addEventListener("keydown",function(ev){
+  var r=Math.floor(sel/gw()),c=sel%gw(),k=ev.key;
+  if(k==="ArrowLeft")c--;else if(k==="ArrowRight")c++;else if(k==="ArrowUp")r--;else if(k==="ArrowDown")r++;else return;
+  ev.preventDefault();select(clamp(r,0,gh()-1)*gw()+clamp(c,0,gw()-1));
+});
+var v3=$("v3");v3.style.cursor="pointer";
+function on3(ev){
+  var q=at(ev,v3);if(q.y>geo(q.w).h)return;
+  var i=hitPatch(q.x,q.y,q.w);
+  if(ev.type==="pointerdown")select(i);
+  $("r3").textContent="Token "+(sel+1)+" gives token "+(i+1)+" "+(A.enc.att[sel*A.enc.n+i]*100).toFixed(2)+"% of its attention";
+}
+v3.addEventListener("pointerdown",on3);v3.addEventListener("pointermove",on3);
+var v4=$("v4");
+function on4(ev){
+  var q=at(ev,v4),h=half4(q.w),y=q.y-(h/2+66),x=q.x>h+14?q.x-h-28:q.x;
+  if(y<0||x<0||x>=h)return;
+  var r=clamp(Math.floor(y/h*W),0,H-1),c=clamp(Math.floor(x/h*W),0,W-1),i=r*W+c;
+  $("r4").textContent="Row "+(r+1)+", column "+(c+1)+": output "+fmt(A.dec.out[i],2)+", true "+fmt(truth[i],2);
+}
+v4.addEventListener("pointerdown",on4);v4.addEventListener("pointermove",on4);
+
+/* ---------- main loop ---------- */
+var last=0;
+function frame(now){
+  var dt=Math.min(100,now-last||16);last=now;
+  if(cut<1){cut=Math.min(1,cut+dt/700);dirty=true;}
+  if(flow<1){flow=Math.min(1,flow+dt/800*Math.max(1,speed));dirty=true;}
+  var tE=1-lrE*grad,tD=1-lrD*grad,k=reduce?1:1-Math.exp(-dt/110);
+  if(Math.abs(tE-dialE)+Math.abs(tD-dialD)>0.0005){dialE+=(tE-dialE)*k;dialD+=(tD-dialD)*k;dirty=true;}
+  if(playing){
+    clock+=dt;
+    if(clock>(stage>=4?150:1200)/speed){clock=0;advance();}
+  }
+  if(dirty){
+    dirty=false;
+    draw1();draw2();draw3();draw4();draw5();draw6();words();
+  }
+  requestAnimationFrame(frame);
+}
+if(window.ResizeObserver)new ResizeObserver(function(){dirty=true;}).observe($("grid"));
+window.addEventListener("resize",function(){dirty=true;});
+
+makeImage();makeTruth();buildUp();resetTraining();setPatch(4);rates();
+$("speedV").textContent="1\u00d7";
+$("r1").textContent="Point at the image to read a pixel";
+$("r3").textContent="Point at a token to read its exact share";
+$("r4").textContent="Point at a lower map to read a pixel";
+setStage(0);
+requestAnimationFrame(frame);
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

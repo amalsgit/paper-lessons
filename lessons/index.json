@@ -511,5 +511,94 @@
       "kl-divergence",
       "rotary-positional-encoding"
     ]
+  },
+  {
+    "slug": "2026-12-24-making-millions-of-unlabeled-photos-teach",
+    "date": "2026-12-24",
+    "path": "lessons/2026-12-24-making-millions-of-unlabeled-photos-teach/",
+    "title": "Making millions of unlabeled photos teach depth",
+    "subtitle": "You will understand why a student that copies its teacher learns little, and how harder practice and gentle guidance from a second model fix this.",
+    "paper_title": "Depth Anything: Unleashing the Power of Large-Scale Unlabeled Data",
+    "arxiv_id": "2401.10891",
+    "minutes": 22,
+    "tags": [
+      "data augmentation",
+      "depth estimation",
+      "distillation",
+      "foundation models",
+      "self-training"
+    ],
+    "model": "Claude (claude-sonnet-5-6)",
+    "glossary": [
+      {
+        "term": "Labeled / unlabeled image",
+        "meaning": "A labeled image comes with the correct answer, here depth. An unlabeled image is just the photo."
+      },
+      {
+        "term": "Teacher / student",
+        "meaning": "The teacher is a model whose predictions serve as answers. The student is the model that learns from them."
+      },
+      {
+        "term": "Pseudo label",
+        "meaning": "A model's guess that is used as if it were the correct answer."
+      },
+      {
+        "term": "Disparity",
+        "meaning": "A depth value that behaves like the inverse of distance, so near things get large values and very far things approach zero."
+      },
+      {
+        "term": "Encoder / decoder",
+        "meaning": "The encoder turns an image into features. The decoder turns those features into the output, such as a depth map."
+      },
+      {
+        "term": "Frozen",
+        "meaning": "A model whose weights, its adjustable numbers, are not changed during training."
+      },
+      {
+        "term": "Perturbation",
+        "meaning": "A deliberate change to a training image, such as colour shifts, blur or pasted patches."
+      },
+      {
+        "term": "Features",
+        "meaning": "The lists of numbers a network uses internally to describe parts of an image."
+      },
+      {
+        "term": "DINOv2",
+        "meaning": "A pretrained Vision Transformer encoder whose features capture well what objects and scene parts are."
+      },
+      {
+        "term": "Semantics",
+        "meaning": "Information about what things are, such as car, road or sky."
+      },
+      {
+        "term": "Tolerance margin",
+        "meaning": "A similarity level above which the alignment loss stops pushing a pixel."
+      },
+      {
+        "term": "Zero-shot",
+        "meaning": "Testing on datasets that were not used in training."
+      },
+      {
+        "term": "AbsRel",
+        "meaning": "Average of |prediction − truth| / truth. Lower is better."
+      },
+      {
+        "term": "Semantic segmentation",
+        "meaning": "Assigning a category, such as road or person, to every pixel."
+      },
+      {
+        "term": "mIoU",
+        "meaning": "Mean intersection over union: how well predicted regions overlap the true ones, averaged over categories. Higher is better."
+      }
+    ],
+    "concepts": [
+      "monocular-depth-estimation",
+      "pretrained-vit-encoder-decoder",
+      "scale-shift-invariant-loss",
+      "knowledge-distillation",
+      "self-training-pseudo-labels",
+      "strong-perturbations-cutmix",
+      "feature-alignment-cosine"
+    ]
   }
 ]

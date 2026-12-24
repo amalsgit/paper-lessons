@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guidance with a tolerance margin</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#ffffff;color:#141414;font:15px/1.45 system-ui,sans-serif}
+main{max-width:1080px;margin:0 auto;padding:14px 12px 20px}
+h1{font-size:22px;line-height:1.2;margin:0 0 4px}
+p{margin:0}
+.try{color:#444}
+.nav{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0 8px}
+button{font:inherit;color:#141414;background:#fff;border:1px solid #bbb;border-radius:9px;padding:7px 13px;cursor:pointer;min-height:38px}
+button:hover{border-color:#141414}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+button:disabled{color:#767676;background:#f4f4f4;cursor:default;border-color:#ddd}
+button.main{background:#ffe600;border-color:#d9c300;font-weight:600}
+.count{font-weight:600;margin:0 4px}
+.dots{display:flex;gap:5px}
+.dots i{width:22px;height:6px;border-radius:3px;background:#ddd}
+.dots i.on{background:#ffe600;box-shadow:0 0 0 1px #b9a700}
+.cap{background:#f6f6f6;border-radius:12px;padding:11px 14px;min-height:88px;margin-bottom:10px}
+.cap b{display:block;font-size:16px;margin-bottom:2px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.panel{border:1px solid #e2e2e2;border-radius:14px;padding:10px;min-width:0}
+.panel h2{font-size:15px;margin:0 0 2px}
+.sub{font-size:14px;color:#555}
+canvas{display:block;width:100%}
+#feat{cursor:grab}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;color:#333}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend svg{flex:none}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}
+.card{border:1px solid #e2e2e2;border-radius:12px;padding:9px 11px;font-size:14px;min-width:0;border-top-width:5px}
+.card.hot{box-shadow:0 0 0 2px #ffe600}
+.card h3{font-size:15px;margin:0 0 3px}
+.num{font-variant-numeric:tabular-nums}
+.bar{position:relative;height:12px;background:#ececec;border-radius:6px;margin:5px 0}
+.bar .fill{position:absolute;left:0;top:0;bottom:0;border-radius:6px}
+.bar .mk{position:absolute;top:-4px;bottom:-4px;width:4px;margin-left:-2px;background:#ffe600;border:1px solid #6d6200}
+.bad{color:#b8391a;font-weight:600}
+.ok{font-weight:600}
+.ctl{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-top:10px}
+.ctl label{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+input[type=range]{accent-color:#2f5bd3;width:190px;max-width:100%;height:28px}
+input[type=checkbox]{width:20px;height:20px;accent-color:#2f5bd3}
+.live{margin-top:10px;border-left:6px solid #ffe600;background:#fffbd6;border-radius:8px;padding:9px 12px;min-height:62px}
+.quiz{margin-top:10px;border:2px solid #ffe600;border-radius:12px;padding:11px 13px}
+.quiz .opts{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.quiz button.pick{border:2px solid #141414}
+[hidden]{display:none!important}
+@media(max-width:699px){
+ .two,.cards{grid-template-columns:1fr}
+ .cap{min-height:0}
+}
+</style>
+</head>
+<body>
+<main>
+<h1>Close to the expert, but not a copy</h1>
+<p class="try"><b>Try first:</b> drag a solid arrow around the circle and watch its similarity to DINOv2 change. Then press Next.</p>
+
+<div class="nav">
+ <button id="back">Back</button>
+ <span class="count" id="count">Step 1 of 5</span>
+ <button id="next" class="main">Next</button>
+ <span class="dots" id="dots" aria-hidden="true"></span>
+</div>
+<div class="cap" id="cap" aria-live="polite"></div>
+
+<div class="two">
+ <div class="panel">
+  <h2>Features: which way does each patch point?</h2>
+  <canvas id="feat" aria-label="Circle with student and DINOv2 feature arrows. Drag the solid arrows."></canvas>
+  <div class="legend">
+   <span><svg width="26" height="10"><path d="M0 5H26" stroke="#141414" stroke-width="4"/></svg>student (drag)</span>
+   <span><svg width="26" height="10"><path d="M0 5H26" stroke="#141414" stroke-width="2" stroke-dasharray="5 4"/></svg>DINOv2 (frozen)</span>
+   <span id="lgCone"><svg width="18" height="14"><rect width="18" height="14" rx="3" fill="#ffe600"/></svg>tolerance zone</span>
+   <span id="lgPull"><svg width="26" height="10"><path d="M0 5H26" stroke="#e4572e" stroke-width="4"/></svg>alignment pull</span>
+  </div>
+ </div>
+ <div class="panel">
+  <h2 id="depTitle">Depth: how far away is each patch?</h2>
+  <canvas id="dep" aria-label="Side view of a toy car with target and predicted distances"></canvas>
+ </div>
+</div>
+
+<div class="cards" id="cards"></div>
+
+<div class="ctl" id="ctl">
+ <button id="play" class="main">Play</button>
+ <button id="step">Step</button>
+ <button id="reset">Reset arrows</button>
+ <label>Speed <input id="speed" type="range" min="0.25" max="3" step="0.25" value="1"><span id="speedV" class="num">1x</span></label>
+ <label id="mWrap">Tolerance margin <input id="margin" type="range" min="0.3" max="1" step="0.01" value="0.85"><b id="marginV" class="num">0.85</b></label>
+ <label id="gWrap"><input id="guide" type="checkbox" checked>Use DINOv2 guidance</label>
+</div>
+
+<div class="quiz" id="quiz">
+ <b>Predict: training has settled with margin 0.85. We raise the margin to 0.99. What happens to the car?</b>
+ <div class="opts" id="opts">
+  <button data-k="0">Front and back look more alike, so the car gets squashed</button>
+  <button data-k="1">Front and back grow more different, so the car stretches</button>
+  <button data-k="2">Nothing changes</button>
+ </div>
+ <p id="ans">Pick an answer to see it happen.</p>
+</div>
+
+<div class="live" id="live"></div>
+
+<div id="final">
+ <div class="cards" id="cmp"></div>
+ <div class="panel" style="margin-top:10px">
+  <h2>Which margin works in this toy?</h2>
+  <p class="sub">Average depth error after a fresh training run at each margin. Tap or drag on the chart to set the margin.</p>
+  <canvas id="chart" aria-label="Chart of average depth error against tolerance margin"></canvas>
+ </div>
+</div>
+<p class="sub" style="margin-top:10px">This is a toy: real features have hundreds of numbers, not 2, and a real depth head is learned. Here depth is simply read from the left-right number: depth = 6 + 5 × (left-right number), in metres.</p>
+</main>
+
+<script>
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id);};
+var RAD=Math.PI/180, W=0.2, LR=0.1;
+var P=[
+ {n:'front',full:'Car front',c:'#141414',phi:93*RAD,t:-0.4,s:93*RAD+Math.acos(0.9),lr:0.87},
+ {n:'back',full:'Car back',c:'#2f5bd3',phi:87*RAD,t:0.4,s:87*RAD-Math.acos(0.6),lr:0.62},
+ {n:'road',full:'Road',c:'#7a7a7a',phi:-60*RAD,t:0.8,s:20*RAD,lr:0.75}
+];
+var STARTS=P.map(function(p){return p.s;});
+function depth(x){return 6+5*x;}
+function wrap(a){return Math.atan2(Math.sin(a),Math.cos(a));}
+function sim(t,i){return Math.cos(t-P[i].phi);}
+function outside(t,i,m){return Math.abs(wrap(t-P[i].phi))>Math.acos(m)+1e-7;}
+function penalty(t,i,m,g){return g&&outside(t,i,m)?1-sim(t,i):0;}
+
+/* One gradient step on: 0.2 * depth loss + (1 - cosine), the latter only outside the margin */
+function advance(t,i,m,g){
+ var p=P[i],gd=-W*(Math.cos(t)-p.t)*Math.sin(t);
+ if(!g)return t-LR*gd;
+ var lim=Math.acos(m),off=wrap(t-p.phi),out=outside(t,i,m);
+ var n=t-LR*(gd+(out?Math.sin(off):0)),no=wrap(n-p.phi);
+ var edge=p.phi+(off<0?-1:1)*lim;
+ if(out&&Math.abs(no)<lim)return edge;
+ if(!out&&Math.abs(no)>lim){
+  var push=Math.abs(gd);
+  if(Math.sin(lim)>=push)return p.phi+(no<0?-1:1)*lim;
+ }
+ return n;
+}
+function solve(m,g){
+ return STARTS.map(function(t,i){
+  for(var k=0;k<2500;k++)t=advance(t,i,m,g);
+  return t;
+ });
+}
+function avgErr(a){
+ return a.reduce(function(s,t,i){return s+Math.abs(depth(Math.cos(t))-depth(P[i].t));},0)/3;
+}
+
+var CAPS=[
+ ['Two descriptions of the same patches','Each patch gets a feature: a list of numbers, drawn here as an arrow. Solid arrows are the student\'s, dashed arrows are the frozen DINOv2\'s. Cosine similarity measures how well they line up: 1 means exactly the same direction. Notice that DINOv2 describes the car\'s front and back almost identically.'],
+ ['Copy the expert exactly?','Now every patch is pulled toward its DINOv2 arrow, however close it already is. The road learns to point the road way, which is good. But the car\'s front and back are squeezed into nearly the same description, so their predicted depths squeeze together too.'],
+ ['Add a tolerance margin','The yellow zone holds every direction with similarity above 0.85. The front, at 0.90, is inside, so its penalty is 0. The back, at 0.60, is outside, so it is pulled with penalty 1 − 0.60 = 0.40. Press Play: once inside, a patch is free to move for depth.'],
+ ['Your turn to predict','Raising the margin makes the yellow zone narrower, so the student must match DINOv2 more closely. Decide what that does to the car before you look.'],
+ ['The whole mechanism','DINOv2 supplies meaning, the depth loss supplies distance, and the margin decides when DINOv2 stops correcting. The paper adds this extra loss next to its two depth losses, on the unlabeled images. There it is also a second signal besides the teacher\'s imperfect depth guesses.']
+];
+var st={stage:0,th:STARTS.slice(),m:0.85,g:true,play:false,speed:1,acc:0,tween:null,drag:-1,hot:-1,mt:null,picked:-1,quiet:0};
+var fade={cone:0,dep:0};
+
+for(var d=0;d<5;d++)$('dots').appendChild(document.createElement('i'));
+
+function setHTML(el,s){if(el._h!==s){el._h=s;el.innerHTML=s;}}
+function setMargin(v){
+ st.m=Math.max(0.3,Math.min(1,v));
+ $('margin').value=st.m;
+ $('marginV').textContent=st.m.toFixed(2);
+ if(st.stage===4)drawCompare();
+}
+function setPlay(v){st.play=v;st.quiet=0;$('play').textContent=v?'Pause':'Play';}
+function tweenTo(to,then){st.tween={a:st.th.slice(),b:to.slice(),t:0,then:then||null};}
+function setGuide(v){st.g=v;$('guide').checked=v;}
+function settled85(){return solve(0.85,true);}
+
+function go(s){
+ st.stage=Math.max(0,Math.min(4,s));
+ s=st.stage;st.mt=null;st.drag=-1;
+ setPlay(false);setGuide(true);
+ setMargin(s===1?1:0.85);
+ $('count').textContent='Step '+(s+1)+' of 5';
+ $('back').disabled=s===0;$('next').disabled=s===4;
+ Array.prototype.forEach.call($('dots').children,function(e,i){e.className=i<=s?'on':'';});
+ $('cap').innerHTML='<b>'+CAPS[s][0]+'</b>'+CAPS[s][1];
+ $('play').hidden=$('step').hidden=s===0;
+ $('speed').parentNode.hidden=s===0;
+ $('mWrap').hidden=s<2;$('gWrap').hidden=s!==4;
+ $('quiz').hidden=s!==3;$('final').hidden=s!==4;
+ $('lgCone').hidden=s<2;$('lgPull').hidden=s<1;
+ $('depTitle').textContent=s===0?'The toy scene, seen from the side':'Depth: how far away is each patch?';
+ st.picked=-1;$('ans').textContent='Pick an answer to see it happen.';
+ Array.prototype.forEach.call($('opts').children,function(b){b.className='';});
+ if(s===3)tweenTo(settled85());
+ else tweenTo(STARTS,s===1||s===4?function(){setPlay(true);}:null);
+ resize();
+}
+
+/* ---------- drawing helpers ---------- */
+var cv={};
+['feat','dep','chart'].forEach(function(k){cv[k]={el:$(k),x:$(k).getContext('2d'),w:0,h:0};});
+function size(c,h){
+ var w=Math.floor(c.el.parentNode.clientWidth-20);
+ if(w<50)return;
+ var r=window.devicePixelRatio||1;
+ c.w=w;c.h=h;c.el.style.height=h+'px';
+ c.el.width=Math.round(w*r);c.el.height=Math.round(h*r);
+ c.x.setTransform(c.el.width/w,0,0,c.el.height/h,0,0);
+}
+function resize(){size(cv.feat,330);size(cv.dep,350);if(st.stage===4){size(cv.chart,210);drawChart();}}
+function txt(x,s,px,py,al,col,bold){
+ x.font=(bold?'600 ':'')+'14px system-ui,sans-serif';
+ x.textAlign=al||'left';x.textBaseline='middle';x.fillStyle=col||'#141414';x.fillText(s,px,py);
+}
+function line(x,a,b,c,e,col,w,dash){
+ x.beginPath();x.setLineDash(dash||[]);x.moveTo(a,b);x.lineTo(c,e);x.strokeStyle=col;x.lineWidth=w;x.stroke();x.setLineDash([]);
+}
+function rr(x,a,b,w,h,r){
+ r=Math.max(0,Math.min(r,w/2,h/2));
+ x.beginPath();x.moveTo(a+r,b);x.arcTo(a+w,b,a+w,b+h,r);x.arcTo(a+w,b+h,a,b+h,r);x.arcTo(a,b+h,a,b,r);x.arcTo(a,b,a+w,b,r);x.closePath();
+}
+function head(x,px,py,ang,s,col){
+ x.beginPath();x.moveTo(px,py);
+ x.lineTo(px-s*Math.cos(ang-0.45),py-s*Math.sin(ang-0.45));
+ x.lineTo(px-s*Math.cos(ang+0.45),py-s*Math.sin(ang+0.45));
+ x.closePath();x.fillStyle=col;x.fill();
+}
+function geom(){var c=cv.feat;return{cx:c.w/2,cy:c.h/2,R:Math.min(c.w/2-52,c.h/2-46)};}
+
+function drawFeat(now){
+ var c=cv.feat,x=c.x,q=geom(),cx=q.cx,cy=q.cy,R=q.R;
+ if(!c.w)return;
+ x.clearRect(0,0,c.w,c.h);
+ var lim=Math.acos(st.m);
+ if(fade.cone>0.01){
+  [0,1,2].forEach(function(i){
+   var l=Math.max(lim,0.012);
+   x.beginPath();x.moveTo(cx,cy);x.arc(cx,cy,R,-(P[i].phi+l),-(P[i].phi-l));x.closePath();
+   x.globalAlpha=fade.cone*(st.g?(i===2?0.6:0.4):0.08);x.fillStyle='#ffe600';x.fill();x.globalAlpha=1;
+  });
+ }
+ x.beginPath();x.arc(cx,cy,R,0,7);x.strokeStyle='#cfcfcf';x.lineWidth=1.5;x.stroke();
+ line(x,cx-R,cy,cx+R,cy,'#e6e6e6',1);line(x,cx,cy-R,cx,cy+R,'#e6e6e6',1);
+ txt(x,'↑ car-like',cx,12,'center','#555');
+ txt(x,'↓ road-like',cx,c.h-10,'center','#555');
+ if(fade.dep>0.01){
+  x.globalAlpha=fade.dep;
+  txt(x,'← near',cx-R-5,cy,'right','#555');txt(x,'far →',cx+R+5,cy,'left','#555');
+  x.globalAlpha=1;
+ }
+ P.forEach(function(p,i){
+  var ex=cx+R*Math.cos(p.phi),ey=cy-R*Math.sin(p.phi);
+  line(x,cx,cy,ex,ey,p.c,2,[6,5]);head(x,ex,ey,-p.phi,10,p.c);
+  if(i===0)txt(x,'DINOv2 front',cx-5,cy-R-14,'right',p.c);
+  if(i===1)txt(x,'DINOv2 back',cx+5,cy-R-14,'left',p.c);
+  if(i===2)txt(x,'DINOv2 road',ex+8,ey+10,'left','#5c5c5c');
+ });
+ st.th.forEach(function(t,i){
+  if(st.stage<1||penalty(t,i,st.m,st.g)<=0)return;
+  var off=wrap(t-P[i].phi),sg=off<0?-1:1,e=P[i].phi+sg*lim,span=Math.abs(off)-lim;
+  if(span<0.03)return;
+  var a=P[i].phi+off,r=R+7;
+  x.beginPath();x.arc(cx,cy,r,-a,-e,sg>0?false:true);
+  x.strokeStyle='#e4572e';x.lineWidth=2+4*Math.abs(Math.sin(off));
+  x.setLineDash([9,5]);x.lineDashOffset=-(now/45)%14;x.stroke();x.setLineDash([]);x.lineDashOffset=0;
+  var tx=cx+r*Math.cos(e),ty=cy-r*Math.sin(e);
+  head(x,tx,ty,-e+sg*Math.PI/2,12,'#e4572e');
+ });
+ st.th.forEach(function(t,i){
+  var ex=cx+R*Math.cos(t),ey=cy-R*Math.sin(t);
+  line(x,cx,cy,cx+(R-8)*Math.cos(t),cy-(R-8)*Math.sin(t),P[i].c,i===st.hot?6:4);
+  head(x,ex,ey,-t,16,P[i].c);
+ });
+ st.th.forEach(function(t,i){
+  var r=R*P[i].lr-8,px=cx+r*Math.cos(t),py=cy-r*Math.sin(t);
+  x.font='600 14px system-ui,sans-serif';
+  var w=x.measureText(P[i].n).width+12;
+  rr(x,px-w/2,py-10,w,20,8);x.fillStyle='#fff';x.fill();x.strokeStyle=P[i].c;x.lineWidth=1.5;x.stroke();
+  txt(x,P[i].n,px,py+0.5,'center',i===2?'#5c5c5c':P[i].c,true);
+ });
+ x.beginPath();x.arc(cx,cy,4,0,7);x.fillStyle='#141414';x.fill();
+}
+
+function car(x,f,b,g,ghost){
+ var a=Math.min(f,b),w=Math.max(Math.abs(b-f),3),r=Math.min(9,w*0.2);
+ var fl=b<f;
+ function X(u){return fl?a+w*(1-u):a+w*u;}
+ x.beginPath();x.moveTo(X(0.22),g-34);x.lineTo(X(0.36),g-54);x.lineTo(X(0.8),g-54);x.lineTo(X(0.95),g-34);x.closePath();
+ x.fillStyle=ghost?'#f7f7f7':'#dfe5f3';x.fill();x.strokeStyle='#8a8a8a';x.lineWidth=1.5;x.stroke();
+ rr(x,a,g-35,w,27,6);x.fillStyle=ghost?'#f0f0f0':'#d4d4d4';x.fill();x.stroke();
+ var bw=Math.min(8,w/2);
+ x.fillStyle=P[0].c;x.fillRect(fl?f-bw:f,g-33,bw,23);
+ x.fillStyle=P[1].c;x.fillRect(fl?b:b-bw,g-33,bw,23);
+ [0.24,0.77].forEach(function(u){x.beginPath();x.arc(X(u),g-r,r,0,7);x.fillStyle='#555';x.fill();});
+}
+function drawDep(){
+ var c=cv.dep,x=c.x;if(!c.w)return;
+ x.clearRect(0,0,c.w,c.h);
+ var L=14,S=(c.w-L-18)/12;
+ function X(m){return L+m*S;}
+ function lane(y,ds,ghost){
+  line(x,X(0),y,X(12),y,'#b5b5b5',2);
+  rr(x,X(0)-5,y-30,17,13,3);x.fillStyle='#444';x.fill();
+  x.beginPath();x.moveTo(X(0)+12,y-24);x.lineTo(X(0)+19,y-30);x.lineTo(X(0)+19,y-17);x.closePath();x.fill();
+  line(x,X(0)+3,y-17,X(0)+3,y,'#444',2);
+  car(x,X(ds[0]),X(ds[1]),y,ghost);
+  x.fillStyle=P[2].c;x.fillRect(X(ds[2])-9,y-4,18,8);
+  var swap=ds[0]>ds[1];
+  var fx=X(ds[0]),bx=X(ds[1]);
+  txt(x,'front '+ds[0].toFixed(1)+' m',swap?Math.min(fx-6,c.w-88):Math.max(fx+14,86),y+17,swap?'left':'right',P[0].c,true);
+  txt(x,'back '+ds[1].toFixed(1)+' m',swap?Math.max(bx+6,86):Math.min(bx-10,c.w-84),y+17,swap?'right':'left',P[1].c,true);
+  txt(x,'road '+ds[2].toFixed(1)+' m',Math.max(44,Math.min(X(ds[2]),c.w-44)),y+35,'center','#5c5c5c',true);
+ }
+ var tg=P.map(function(p){return depth(p.t);});
+ txt(x,st.stage===0?'Camera on the left, car facing it':'Target depth (from the teacher, correct here)',4,12,'left','#444');
+ lane(98,tg,true);
+ if(fade.dep>0.01){
+  x.globalAlpha=fade.dep;
+  var ds=st.th.map(function(t){return depth(Math.cos(t));});
+  tg.forEach(function(m){line(x,X(m),180,X(m),250,'#aaa',1.5,[3,4]);});
+  txt(x,'Student\'s predicted depth',4,162,'left','#444');
+  lane(250,ds,false);
+  ds.forEach(function(m,i){if(Math.abs(m-tg[i])>0.05)line(x,X(tg[i]),250+(i-1)*4,X(m),250+(i-1)*4,'#e4572e',3);});
+  x.globalAlpha=1;
+  if(ds.some(function(m,i){return Math.abs(m-tg[i])>0.05;}))txt(x,'red = depth error',c.w-4,180,'right','#b8391a');
+ }else txt(x,'Three patches: car front, car back, road.',4,170,'left','#444');
+ line(x,X(0),303,X(12),303,'#999',1);
+ for(var m=0;m<=12;m+=2){line(x,X(m),303,X(m),308,'#999',1);txt(x,String(m),X(m),318,'center','#555');}
+ txt(x,'distance from the camera (metres)',c.w/2,338,'center','#555');
+}
+
+function f2(v){var s=v.toFixed(2);return s==='-0.00'?'0.00':s.replace('-','−');}
+for(var ci=0;ci<3;ci++){var ce=document.createElement('div');ce.className='card';ce.style.borderTopColor=P[ci].c;$('cards').appendChild(ce);}
+function drawCards(){
+ st.th.forEach(function(t,i){
+  var p=P[i],s=sim(t,i),pen=penalty(t,i,st.m,st.g),h='<h3>'+p.full+'</h3><div class="num">';
+  h+='student ('+f2(Math.cos(t))+', '+f2(Math.sin(t))+')<br>DINOv2 ('+f2(Math.cos(p.phi))+', '+f2(Math.sin(p.phi))+')<br>';
+  h+='cosine similarity <b>'+f2(s)+'</b></div>';
+  h+='<div class="bar" title="similarity, from 0 to 1"><div class="fill" style="width:'+(Math.max(0,s)*100).toFixed(1)+'%;background:'+p.c+'"></div>';
+  if(st.stage>=2&&st.g)h+='<div class="mk" style="left:'+(st.m*100).toFixed(1)+'%"></div>';
+  h+='</div><div class="num">';
+  if(st.stage>=1){
+   if(!st.g)h+='<span>guidance off: no penalty</span>';
+   else if(pen>0)h+='<span class="bad">penalty 1 − '+(s<0?'('+f2(s)+')':f2(s))+' = '+f2(1-s)+'</span>';
+   else h+='<span class="ok">'+(Math.abs(Math.abs(wrap(t-p.phi))-Math.acos(st.m))<1e-5?'penalty 0, held at the edge':'penalty 0, left alone')+'</span>';
+  }else h+='bar runs from 0 to 1';
+  setHTML($('cards').children[i],h+'</div>');
+  $('cards').children[i].className='card'+(st.hot===i?' hot':'');
+ });
+}
+
+function drawLive(){
+ var s=st.th.map(sim),fb=Math.cos(st.th[0]-st.th[1]);
+ var pens=st.th.map(function(t,i){return penalty(t,i,st.m,st.g);});
+ var av=(pens[0]+pens[1]+pens[2])/3,o;
+ var gap=Math.abs(depth(Math.cos(st.th[1]))-depth(Math.cos(st.th[0])));
+ if(st.stage===0){
+  var k=s.indexOf(Math.min.apply(null,s));
+  o='The student\'s <b>'+P[k].n+'</b> arrow disagrees with DINOv2 most (similarity '+f2(s[k])+'). DINOv2\'s own front and back arrows have similarity '+f2(Math.cos(P[0].phi-P[1].phi))+': to it, both are just "car".';
+ }else{
+  var names=P.filter(function(p,i){return pens[i]>0;}).map(function(p){return p.n;});
+  if(!st.g)o='Guidance is off, so only depth shapes the arrows. The road\'s similarity to DINOv2\'s road is '+f2(s[2])+'.';
+  else if(names.length)o='Pulled toward DINOv2 now: <b>'+names.join(', ')+'</b>. Average penalty over the 3 patches: '+f2(av)+'.';
+  else o='Every patch is within the margin of '+st.m.toFixed(2)+', so DINOv2 adds <b>no penalty</b>.';
+  o+=' The student\'s front and back arrows have similarity '+f2(fb)+', and it sees the car as <b>'+gap.toFixed(1)+' m</b> long (target 4.0 m).';
+ }
+ setHTML($('live'),o);
+}
+
+function drawCompare(){
+ var rows=[['No guidance',solve(1,false),'#e4572e'],['Margin 1.00: copy exactly',solve(1,true),'#e4572e'],['Your margin: '+st.m.toFixed(2),solve(st.m,true),'#ffe600']];
+ var h='';
+ rows.forEach(function(r){
+  var a=r[1],x=a.map(function(t){return depth(Math.cos(t))*20;}),e=avgErr(a),rs=sim(a[2],2);
+  var l=Math.min(x[0],x[1]),w=Math.max(4,Math.abs(x[1]-x[0]));
+  var v=rs<0.5?'The road is not described as road.':(e>0.15?'Meaning is right, but depth is squeezed.':'Meaning and depth both fit.');
+  h+='<div class="card" style="border-top-color:'+r[2]+'"><h3>'+r[0]+'</h3>'+
+  '<svg viewBox="0 0 240 46" width="100%" style="display:block;max-width:300px" role="img" aria-label="Predicted car against dashed target outline">'+
+  '<rect x="80" y="4" width="80" height="34" fill="none" stroke="#777" stroke-dasharray="4 3"/>'+
+  '<rect x="'+l+'" y="12" width="'+w+'" height="26" rx="4" fill="#d4d4d4"/>'+
+  '<rect x="'+(x[0]-2)+'" y="12" width="5" height="26" fill="#141414"/><rect x="'+(x[1]-3)+'" y="12" width="5" height="26" fill="#2f5bd3"/>'+
+  '<rect x="'+(x[2]-7)+'" y="35" width="14" height="6" fill="#7a7a7a"/><line x1="0" x2="240" y1="42" y2="42" stroke="#aaa"/></svg>'+
+  '<div class="num">average depth error <b>'+e.toFixed(2)+' m</b><br>road similarity <b>'+f2(rs)+'</b><br>'+v+'<br><span class="sub">grey car = prediction, dashed = target</span></div></div>';
+ });
+ setHTML($('cmp'),h);
+ drawChart();
+}
+var curve=[];
+for(var mi=30;mi<=100;mi++)curve.push([mi/100,avgErr(solve(mi/100,true))]);
+var yMax=Math.max.apply(null,curve.map(function(p){return p[1];}))*1.2;
+function chartX(m){return 42+(m-0.3)/0.7*(cv.chart.w-58);}
+function drawChart(){
+ var c=cv.chart,x=c.x;if(!c.w)return;
+ var y0=c.h-44,Y=function(v){return y0-v/yMax*(y0-24);};
+ x.clearRect(0,0,c.w,c.h);
+ line(x,42,y0,c.w-16,y0,'#999',1);line(x,42,y0,42,20,'#999',1);
+ [0,0.5,1].forEach(function(v){if(v<yMax){line(x,42,Y(v),c.w-16,Y(v),'#ececec',1);txt(x,v.toFixed(1),36,Y(v),'right','#555');}});
+ [0.3,0.5,0.7,0.85,1].forEach(function(m){txt(x,String(m),chartX(m),y0+14,'center','#555');});
+ txt(x,'tolerance margin (loose → strict)',c.w/2,c.h-10,'center','#555');
+ txt(x,'error (m)',4,9,'left','#555');
+ line(x,chartX(st.m),24,chartX(st.m),y0,'#ffe600',7);
+ x.beginPath();curve.forEach(function(p,i){x[i?'lineTo':'moveTo'](chartX(p[0]),Y(p[1]));});
+ x.strokeStyle='#141414';x.lineWidth=2.5;x.stroke();
+ var e=curve[Math.max(0,Math.min(70,Math.round(st.m*100)-30))][1];
+ x.beginPath();x.arc(chartX(st.m),Y(e),6,0,7);x.fillStyle='#ffe600';x.fill();x.strokeStyle='#141414';x.lineWidth=2;x.stroke();
+ txt(x,'road stops early',50,Y(0.33)-16,'left','#444');
+ txt(x,'car squeezed',chartX(0.94),Y(0.95),'right','#444');
+ txt(x,'margin '+st.m.toFixed(2)+': '+e.toFixed(2)+' m',c.w-16,9,'right','#141414',true);
+}
+
+/* ---------- loop ---------- */
+function stepAll(){
+ var mv=0;
+ st.th=st.th.map(function(t,i){
+  if(i===st.drag)return t;
+  var n=advance(t,i,st.m,st.g);mv=Math.max(mv,Math.abs(wrap(n-t)));return n;
+ });
+ return mv;
+}
+var last=0;
+function frame(now){
+ var dt=Math.min(50,now-last||16);last=now;
+ var k=1-Math.exp(-dt/180);
+ fade.cone+=((st.stage>=2?1:0)-fade.cone)*k;
+ fade.dep+=((st.stage>=1?1:0)-fade.dep)*k;
+ if(st.tween){
+  var w=st.tween;w.t=Math.min(1,w.t+dt/600);
+  var e=w.t*w.t*(3-2*w.t);
+  st.th=w.a.map(function(a,i){return a+wrap(w.b[i]-a)*e;});
+  if(w.t>=1){st.th=w.b.slice();st.tween=null;if(w.then)w.then();}
+ }else{
+  if(st.mt!==null){
+   var dm=st.mt-st.m;
+   if(Math.abs(dm)<0.002){setMargin(st.mt);st.mt=null;}else setMargin(st.m+Math.sign(dm)*Math.min(Math.abs(dm),dt*0.00012));
+  }
+  if(st.play){
+   st.acc+=dt/16.7*st.speed;
+   var mv=0,did=false;
+   while(st.acc>=1){st.acc-=1;mv=Math.max(mv,stepAll());did=true;}
+   if(did)st.quiet=mv<4e-5?st.quiet+1:0;
+   if(st.quiet>12&&st.mt===null&&st.drag<0)setPlay(false);
+  }
+ }
+ drawFeat(now);drawDep();drawCards();drawLive();
+ requestAnimationFrame(frame);
+}
+
+/* ---------- controls ---------- */
+function finishTween(){if(st.tween){st.th=st.tween.b.slice();st.tween=null;}}
+$('back').onclick=function(){go(st.stage-1);};
+$('next').onclick=function(){go(st.stage+1);};
+$('play').onclick=function(){finishTween();setPlay(!st.play);};
+$('step').onclick=function(){finishTween();setPlay(false);for(var i=0;i<8;i++)stepAll();};
+$('reset').onclick=function(){setPlay(false);st.mt=null;tweenTo(STARTS);};
+$('speed').oninput=function(){st.speed=+this.value;$('speedV').textContent=st.speed+'x';};
+$('margin').oninput=function(){st.mt=null;finishTween();setMargin(+this.value);if(st.stage>=3)setPlay(true);};
+$('guide').onchange=function(){finishTween();st.g=this.checked;st.mt=null;if(!st.g)tweenTo(STARTS,function(){setPlay(true);});else setPlay(true);};
+Array.prototype.forEach.call($('opts').children,function(b){
+ b.onclick=function(){
+  var k=+b.getAttribute('data-k');
+  Array.prototype.forEach.call($('opts').children,function(o){o.className=o===b?'pick':'';});
+  setPlay(false);st.mt=null;setMargin(0.85);
+  tweenTo(settled85(),function(){st.mt=0.99;setPlay(true);});
+  var a=settled85(),z=solve(0.99,true);
+  function len(q){return (depth(Math.cos(q[1]))-depth(Math.cos(q[0]))).toFixed(1);}
+  $('ans').innerHTML='<b>'+(k===0?'Yes.':'Not quite.')+'</b> The zone narrows around two nearly identical DINOv2 arrows, so front and back are forced together: their similarity goes from '+f2(Math.cos(a[0]-a[1]))+' to '+f2(Math.cos(z[0]-z[1]))+', and the car shrinks from '+len(a)+' m to '+len(z)+' m.';
+ };
+});
+
+var fe=cv.feat.el;
+function hit(ev){
+ var r=fe.getBoundingClientRect(),q=geom(),px=ev.clientX-r.left-q.cx,py=-(ev.clientY-r.top-q.cy),best=-1,bd=30;
+ st.th.forEach(function(t,i){
+  var u=Math.max(0.35*q.R,Math.min(q.R,px*Math.cos(t)+py*Math.sin(t)));
+  var dd=Math.hypot(px-u*Math.cos(t),py-u*Math.sin(t));
+  if(dd<bd){bd=dd;best=i;}
+ });
+ return{i:best,a:Math.atan2(py,px)};
+}
+fe.addEventListener('touchstart',function(e){if(e.touches.length===1&&hit(e.touches[0]).i>=0)e.preventDefault();},{passive:false});
+fe.addEventListener('pointerdown',function(e){
+ var h=hit(e);if(h.i<0)return;
+ finishTween();st.drag=st.hot=h.i;st.th[h.i]=h.a;
+ try{fe.setPointerCapture(e.pointerId);}catch(_){}
+});
+fe.addEventListener('pointermove',function(e){
+ var h=hit(e);
+ if(st.drag>=0)st.th[st.drag]=h.a;else st.hot=h.i;
+});
+function drop(){if(st.drag>=0){st.drag=-1;if(st.stage>=1)setPlay(true);}}
+fe.addEventListener('pointerup',drop);
+fe.addEventListener('pointercancel',drop);
+fe.addEventListener('pointerleave',function(){if(st.drag<0)st.hot=-1;});
+
+var ce2=cv.chart.el,cd=false;ce2.style.touchAction='pan-y';ce2.style.cursor='ew-resize';
+function pickM(e){
+ var r=ce2.getBoundingClientRect(),m=0.3+(e.clientX-r.left-42)/(cv.chart.w-58)*0.7;
+ st.mt=null;finishTween();setMargin(Math.round(m*100)/100);setPlay(true);
+}
+ce2.addEventListener('pointerdown',function(e){cd=true;try{ce2.setPointerCapture(e.pointerId);}catch(_){}pickM(e);});
+ce2.addEventListener('pointermove',function(e){if(cd)pickM(e);});
+['pointerup','pointercancel'].forEach(function(n){ce2.addEventListener(n,function(){cd=false;});});
+
+window.addEventListener('resize',resize);
+go(0);
+requestAnimationFrame(frame);
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>
