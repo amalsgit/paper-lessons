@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Depth maps, point maps and reference frames</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#fff;color:#141414;font:15px/1.5 system-ui,sans-serif}
+.wrap{max-width:1160px;margin:0 auto;padding:14px 10px 22px}
+h1{font-size:17px;line-height:1.3;margin:0 0 4px}
+p{margin:0}
+.try{color:#4c4c4c;margin-bottom:12px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{font:600 14px system-ui,sans-serif;color:#141414;background:#fff;border:1.5px solid #b9bcc2;border-radius:10px;padding:8px 13px;min-height:38px;cursor:pointer}
+button:hover{border-color:#141414}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+button.pri,button.on{background:#ffe600;border-color:#141414}
+.dots{display:flex;gap:5px}
+.dots i{width:18px;height:6px;border-radius:3px;background:#dcdee2}
+.dots i.on{background:#ffe600;box-shadow:0 0 0 1px #141414}
+.cap{background:#fffbd1;border-radius:12px;padding:11px 14px;margin:10px 0}
+.pred{background:#f5f6f8;border-radius:12px;padding:11px 14px;margin:10px 0}
+.pred .bar{margin-top:8px}
+.pred .out{margin-top:8px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.card{border:1px solid #dfe1e5;border-radius:14px;padding:9px;min-width:0;background:#fff}
+.card h2{font-size:15px;margin:0 0 5px;line-height:1.35}
+canvas{display:block;width:100%;border-radius:8px}
+.live{border-left:5px solid #ffe600;padding:7px 12px;margin:12px 0;min-height:54px}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin:12px 0}
+.ctl label{display:flex;align-items:center;gap:8px;font-size:14px;flex-wrap:wrap}
+.ctl output{min-width:52px;font-variant-numeric:tabular-nums}
+input[type=range]{width:130px;accent-color:#2f5bd3;height:28px;margin:0}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.map{display:grid;grid-template-columns:20px repeat(9,minmax(0,1fr));gap:2px;font-size:13px;font-variant-numeric:tabular-nums;text-align:center;margin-bottom:6px}
+.map>*{padding:4px 0;border-radius:4px;line-height:1.3;white-space:nowrap}
+.map .c{cursor:pointer;background:#f3f4f6}
+.map .sel{box-shadow:inset 0 0 0 2px #141414}
+.map .h{font-weight:700}
+.sub{font-size:14px;color:#4c4c4c;margin:3px 0}
+.calc{font-variant-numeric:tabular-nums}
+.calc div{margin:3px 0}
+.eq{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.mx{display:inline-grid;gap:2px;border-left:2px solid #141414;border-right:2px solid #141414;border-radius:5px;padding:2px 4px;font-size:13px;text-align:center}
+.mx span{padding:2px 4px;border-radius:3px;min-width:42px}
+.leg{font-size:14px;color:#4c4c4c;margin-top:8px}
+.y{background:#ffe600;border-radius:3px;padding:0 4px}
+.b{color:#2f5bd3;font-weight:700}
+.r{color:#c23f19;font-weight:700}
+@media(max-width:699px){.grid{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Depth maps, point maps and reference frames</h1>
+<p class="try"><b>Try first:</b> drag the crate in the room below and watch the depth numbers change. Then press Next.</p>
+
+<div class="bar">
+  <button id="back">Back</button>
+  <button id="next" class="pri">Next</button>
+  <b id="stepLab">Step 1 of 6</b>
+  <span class="dots" id="dots" aria-hidden="true"></span>
+</div>
+<div class="cap" id="cap"></div>
+
+<div class="pred" id="pred">
+  <b>Predict:</b> everything becomes 1.5× bigger, including the room, the crate and the gap between the cameras. What happens to the two photos?
+  <div class="bar">
+    <button data-g="0">Things look bigger</button>
+    <button data-g="1">Nothing changes</button>
+    <button data-g="2">Things look smaller</button>
+  </div>
+  <div class="out" id="predOut"></div>
+</div>
+
+<div class="grid">
+  <div class="card"><h2 id="tL">The real room, seen from above</h2><canvas id="cL" aria-label="Top view of a room with cameras, a crate and a star sticker"></canvas></div>
+  <div class="card"><h2 id="tR"></h2><canvas id="cR" aria-label="Plot of the computed values"></canvas></div>
+</div>
+<p class="leg">Surfaces: <b>L</b> left wall, <b>B</b> back wall, <b>R</b> right wall, <b>C</b> crate. <span class="y">Yellow circles</span> come from camera 1<span id="legB">, <span class="b">blue squares</span> from camera 2. ★ is one sticker both cameras can look for</span>.</p>
+<p class="live" id="live"></p>
+
+<div class="ctl">
+  <button id="play">Play scan</button>
+  <button id="step">Next pixel</button>
+  <label>Scan speed <input type="range" id="speed" min="0.5" max="5" step="0.5" value="1.5"><output id="speedO"></output></label>
+  <button id="reset">Reset scene</button>
+</div>
+<div class="ctl" id="ctlCam">
+  <div class="seg" id="segFrame">
+    <button id="fOwn">Each camera's own frame</button>
+    <button id="fShared">Camera 1's frame (shared)</button>
+  </div>
+  <label>Camera 2 sideways <input type="range" id="cx" min="-3" max="3" step="0.05"><output id="cxO"></output></label>
+  <label>Camera 2 turn <input type="range" id="th" min="-35" max="35" step="1"><output id="thO"></output></label>
+</div>
+<div class="ctl" id="ctlScale">
+  <label>Scene size <input type="range" id="sc" min="0.5" max="1.5" step="0.05"><output id="scO"></output></label>
+  <button id="norm">Normalize: divide by average distance</button>
+</div>
+
+<div class="grid">
+  <div class="card" id="card0"><h2><span class="y">Camera 1</span> one row of 9 pixels</h2><div id="map0"></div></div>
+  <div class="card" id="card1"><h2><span class="b">Camera 2</span> one row of 9 pixels</h2><div id="map1"></div></div>
+  <div class="card calc"><h2>The arithmetic for the selected pixel</h2><div id="calc"></div></div>
+  <div class="card calc" id="cardS"><h2>★ The same sticker, from both cameras</h2><div id="star"></div></div>
+</div>
+</div>
+<script>
+(function(){
+"use strict";
+var $=function(i){return document.getElementById(i);};
+var N=9,F=4,C0=4,K=4.5,YEL="#ffe600",BLU="#2f5bd3",RED="#e4572e",INK="#141414";
+var SURF={L:"#dccdf0",B:"#cde5d3",R:"#f5d3bf",C:"#c3c8d0"};
+var reduce=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+var S,sel={k:0,u:5},stage=1,playing=false,prog=Infinity,D=null;
+function initial(){return {camX:2,camZ:0.4,th:-25,crX:0.4,crZ:3.6,star:{i:3,w:0.62},s:1};}
+S=initial();
+// animated view values
+S.b=0;S.m=1;S.nb=0;S.h=5.6;
+var own=false,normOn=false,tw={},raf=0,last=0,drag=null;
+
+function n(v,d){if(d===undefined)d=2;var t=v.toFixed(d);if(parseFloat(t)===0)t=(0).toFixed(d);return t.replace("-","\u2212");}
+function cell(v){return Math.abs(v)>=9.95?n(v,0):n(v,1);}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+function lerp(a,b,t){return a+(b-a)*t;}
+
+/* ---------- geometry (base size; multiplied by S.s afterwards) ---------- */
+function segs(){
+  var x0=S.crX-0.8,x1=S.crX+0.8,z0=S.crZ-0.6,z1=S.crZ+0.6;
+  return [["L",-4,-1,-4,6],["B",-4,6,4,6],["R",4,-1,4,6],
+          ["C",x0,z0,x1,z0],["C",x0,z0,x0,z1],["C",x1,z0,x1,z1],["C",x0,z1,x1,z1]];
+}
+function pose(k){return k===0?{x:0,z:0,a:0}:{x:S.camX,z:S.camZ,a:S.th*Math.PI/180};}
+function toWorld(p,x,z){var c=Math.cos(p.a),s=Math.sin(p.a);return {x:x*c+z*s+p.x,z:-x*s+z*c+p.z};}
+function toCam(p,X,Z){var c=Math.cos(p.a),s=Math.sin(p.a),x=X-p.x,z=Z-p.z;return {x:x*c-z*s,z:x*s+z*c};}
+// the ray direction has forward part 1, so the hit parameter IS the depth Z
+function cast(p,u,sg){
+  var q=toWorld({x:0,z:0,a:p.a},(u-C0)/F,1),best=null;
+  sg.forEach(function(g){
+    var ex=g[3]-g[1],ez=g[4]-g[2],den=q.x*ez-q.z*ex;
+    if(Math.abs(den)<1e-10)return;
+    var ax=g[1]-p.x,az=g[2]-p.z,t=(ax*ez-az*ex)/den,w=(ax*q.z-az*q.x)/den;
+    if(t>1e-6&&w>=-1e-9&&w<=1+1e-9&&(!best||t<best.t))best={t:t,s:g[0]};
+  });
+  return best||{t:6,s:"B"};
+}
+function starPos(sg){var g=sg[S.star.i],w=S.star.w;return {x:lerp(g[1],g[3],w),z:lerp(g[2],g[4],w)};}
+function compute(){
+  var sg=segs(),st=starPos(sg),d={sg:sg,cam:[],star:{x:st.x*S.s,z:st.z*S.s},sv:[]},sum=0;
+  for(var k=0;k<2;k++){
+    var p=pose(k),sp={x:p.x*S.s,z:p.z*S.s,a:p.a},px=[];
+    for(var u=0;u<N;u++){
+      var h=cast(p,u,sg),Z=h.t*S.s,X=(u-C0)*Z/F,w=toWorld(sp,X,Z);
+      px.push({u:u,s:h.s,Z:Z,X:X,wx:w.x,wz:w.z});
+      sum+=Math.hypot(w.x,w.z);
+    }
+    d.cam.push({p:sp,px:px});
+    var q=toCam(p,st.x,st.z),v={ok:false};
+    if(q.z>0.05){
+      v.u=C0+F*q.x/q.z;
+      if(v.u>=-0.5&&v.u<=N-0.5&&cast(p,v.u,sg).t>=q.z-1e-3){
+        v.ok=true;v.Z=q.z*S.s;v.X=(v.u-C0)*v.Z/F;
+        var ww=toWorld(sp,v.X,v.Z);v.wx=ww.x;v.wz=ww.z;
+      }
+    }
+    d.sv.push(v);
+  }
+  d.avg=sum/(2*N);
+  var c2=d.cam[1].p,t=toCam({x:0,z:0,a:c2.a},c2.x,c2.z);
+  d.t={x:-t.x,z:-t.z};
+  return d;
+}
+
+/* ---------- animation ---------- */
+function ease(key,to,ms){
+  if(reduce||!ms){delete tw[key];S[key]=to;kick();return;}
+  tw[key]={from:S[key],to:to,t0:performance.now(),ms:ms};kick();
+}
+function kick(){if(!raf)raf=requestAnimationFrame(frame);}
+function frame(now){
+  raf=0;
+  var dt=last?Math.min(0.06,(now-last)/1000):0.016;last=now;
+  Object.keys(tw).forEach(function(k){
+    var a=tw[k],t=clamp((now-a.t0)/a.ms,0,1),e=t<0.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+    S[k]=lerp(a.from,a.to,e);if(t>=1){S[k]=a.to;delete tw[k];}
+  });
+  if(playing){
+    prog+=dt*parseFloat($("speed").value);
+    var tot=(stage>=3?2:1)*N;
+    if(prog>=tot){prog=Infinity;playing=false;}
+    else{var i=Math.floor(prog);sel={k:Math.floor(i/N),u:i%N};}
+  }
+  render();
+  if(playing||Object.keys(tw).length)kick();else last=0;
+}
+function shown(k,u){return k*N+u+0.7<=prog;}
+
+/* ---------- drawing ---------- */
+var L={c:$("cL")},R={c:$("cR")};
+function size(v){
+  var w=v.c.clientWidth||300,h=Math.round(Math.min(w*0.857,410)),r=window.devicePixelRatio||1;
+  if(v.w!==w||v.H!==h||v.r!==r){
+    v.w=w;v.H=h;v.r=r;v.c.style.height=h+"px";v.c.width=Math.round(w*r);v.c.height=Math.round(h*r);
+  }
+  v.g=v.c.getContext("2d");v.g.setTransform(r,0,0,r,0,0);
+  v.g.clearRect(0,0,w,h);
+  v.k=Math.min(w/(2*S.h),h/(1.714*S.h));
+  v.X=function(x){return w/2+x*v.k;};
+  v.Y=function(z){return h-(z+0.32*S.h)*v.k;};
+}
+function line(g,a,b,c,d,col,w,dash){
+  g.save();g.strokeStyle=col;g.lineWidth=w||1;g.setLineDash(dash||[]);
+  g.beginPath();g.moveTo(a,b);g.lineTo(c,d);g.stroke();g.restore();
+}
+function text(g,s,x,y,o){
+  o=o||{};g.save();g.font=(o.b?"700 ":"")+"13px system-ui,sans-serif";g.textAlign=o.a||"left";g.textBaseline="middle";
+  g.lineJoin="round";g.lineWidth=4;g.strokeStyle="rgba(255,255,255,.93)";g.strokeText(s,x,y);
+  g.fillStyle=o.c||INK;g.fillText(s,x,y);g.restore();
+}
+function axes(v,step,unit,dec,xMode){
+  var g=v.g,i,p;
+  for(i=-12;i<=12;i++){
+    p=v.X(i*step);
+    if(p>0&&p<v.w)line(g,p,0,p,v.H,"#eff0f2",1);
+    p=v.Y(i*step);
+    if(p>0&&p<v.H)line(g,0,p,v.w,p,"#eff0f2",1);
+    p=v.Y(i*step);
+    if(i>=0&&p>30&&p<v.H-34)text(g,n(i*step/unit,dec),5,p,{c:"#666"});
+  }
+  if(xMode==="pix"){
+    for(i=0;i<N;i++)text(g,String(i),v.X(i-C0),v.H-10,{a:"center",c:"#666"});
+    text(g,"pixel u",v.w-6,v.H-28,{a:"right",c:"#444"});
+  }else{
+    for(i=-12;i<=12;i++){p=v.X(i*step);if(p>26&&p<v.w-16)text(g,n(i*step/unit,dec),p,v.H-10,{a:"center",c:"#666"});}
+    text(g,"X right "+(xMode||"(m)")+" \u2192",v.w-6,v.H-28,{a:"right",c:"#444"});
+  }
+  text(g,"\u2191 Z forward "+(xMode&&xMode!=="pix"?xMode:"(m)"),5,12,{c:"#444"});
+}
+function camera(v,x,z,a,col,lab,above){
+  var g=v.g;g.save();g.translate(v.X(x),v.Y(z));g.rotate(a);
+  g.fillStyle=col;g.strokeStyle=INK;g.lineWidth=1.5;
+  g.beginPath();g.rect(-9,-2,18,13);g.fill();g.stroke();
+  g.beginPath();g.moveTo(-4,-2);g.lineTo(-8,-10);g.lineTo(8,-10);g.lineTo(4,-2);g.closePath();g.fill();g.stroke();
+  g.restore();
+  if(lab)text(g,lab,v.X(x),v.Y(z)+(above?-24:23),{a:"center",b:1});
+}
+function mark(v,k,x,z,big){
+  var g=v.g,r=big?7.5:5;g.save();g.fillStyle=k?BLU:YEL;g.strokeStyle=INK;g.lineWidth=big?2.2:1.2;g.beginPath();
+  if(k)g.rect(v.X(x)-r+.5,v.Y(z)-r+.5,2*r-1,2*r-1);else g.arc(v.X(x),v.Y(z),r,0,7);
+  g.fill();g.stroke();g.restore();
+}
+function starShape(v,x,z,col){
+  var g=v.g,i,a,r;g.save();g.translate(v.X(x),v.Y(z));g.beginPath();
+  for(i=0;i<10;i++){a=i*Math.PI/5-Math.PI/2;r=i%2?5:11.5;g.lineTo(Math.cos(a)*r,Math.sin(a)*r);}
+  g.closePath();g.fillStyle=col;g.fill();g.strokeStyle=INK;g.lineWidth=1.5;g.stroke();g.restore();
+}
+function tag(v,s,x,z){
+  var g=v.g;g.save();g.font="700 13px system-ui,sans-serif";
+  var w=g.measureText(s).width+12,X=clamp(v.X(x)-w/2,3,v.w-w-3),Y=v.Y(z)-34;
+  if(Y<4)Y=v.Y(z)+13;Y=clamp(Y,4,v.H-26);
+  g.fillStyle=INK;g.fillRect(X,Y,w,22);g.fillStyle="#fff";g.textBaseline="middle";g.fillText(s,X+6,Y+11.5);g.restore();
+}
+function drawLeft(){
+  size(L);var v=L,g=v.g,s=S.s,sg=D.sg;
+  axes(v,2,1,0);
+  sg.slice(0,3).forEach(function(q){
+    line(g,v.X(q[1]*s),v.Y(q[2]*s),v.X(q[3]*s),v.Y(q[4]*s),INK,9);
+    line(g,v.X(q[1]*s),v.Y(q[2]*s),v.X(q[3]*s),v.Y(q[4]*s),SURF[q[0]],7);
+  });
+  var f=sg[3],b=sg[6],x=v.X(f[1]*s),y=v.Y(b[2]*s),w=(f[3]-f[1])*s*v.k,h=(b[2]-f[2])*s*v.k;
+  g.fillStyle=SURF.C;g.strokeStyle=INK;g.lineWidth=1.5;g.fillRect(x,y,w,h);g.strokeRect(x,y,w,h);
+  text(g,"L",v.X(-4*s)+13,v.Y(1.2*s),{a:"center",b:1});
+  text(g,"R",v.X(4*s)-13,v.Y(1.2*s),{a:"center",b:1});
+  text(g,"B",v.X(-3.3*s),v.Y(6*s)+18,{a:"center",b:1});
+  var ncam=stage>=3?2:1,k,cur=sel;
+  for(k=0;k<ncam;k++){
+    D.cam[k].px.forEach(function(p){
+      if(!shown(k,p.u))return;
+      var c=D.cam[k].p;
+      line(g,v.X(c.x),v.Y(c.z),v.X(p.wx),v.Y(p.wz),k?"rgba(47,91,211,.28)":"rgba(150,130,0,.35)",1);
+    });
+  }
+  // selected pixel: forward leg Z, then sideways leg X
+  var c1=D.cam[cur.k].p,p1=D.cam[cur.k].px[cur.u],fr=1;
+  if(playing)fr=clamp((prog-Math.floor(prog))/0.7,0,1);
+  line(g,v.X(c1.x),v.Y(c1.z),v.X(lerp(c1.x,p1.wx,fr)),v.Y(lerp(c1.z,p1.wz,fr)),cur.k?BLU:INK,2.2);
+  if(fr<1){g.fillStyle=RED;g.beginPath();g.arc(v.X(lerp(c1.x,p1.wx,fr)),v.Y(lerp(c1.z,p1.wz,fr)),5,0,7);g.fill();}
+  else{
+    var e=toWorld(c1,0,p1.Z);
+    line(g,v.X(c1.x),v.Y(c1.z),v.X(e.x),v.Y(e.z),INK,7);
+    line(g,v.X(c1.x),v.Y(c1.z),v.X(e.x),v.Y(e.z),cur.k?"#9db4f0":YEL,4.5);
+    line(g,v.X(e.x),v.Y(e.z),v.X(p1.wx),v.Y(p1.wz),INK,1.6,[5,4]);
+  }
+  for(k=0;k<ncam;k++)D.cam[k].px.forEach(function(p){if(shown(k,p.u))mark(v,k,p.wx,p.wz,cur.k===k&&cur.u===p.u);});
+  if(stage>=3)starShape(v,D.star.x,D.star.z,"#fff");
+  text(g,"crate",v.X(S.crX*s),v.Y(S.crZ*s),{a:"center",b:1});
+  camera(v,0,0,0,YEL,"cam 1");
+  if(ncam>1){var c2=D.cam[1].p;camera(v,c2.x,c2.z,c2.a,"#7f9be6","cam 2",Math.abs(c2.x*v.k)<48&&c2.z*v.k<30);}
+  if(fr>=1){
+    var m=toWorld(c1,0,p1.Z*0.55);
+    text(g,"Z = "+n(p1.Z)+" m",v.X(m.x)+9,v.Y(m.z),{b:1});
+  }
+}
+// where a camera-k point is plotted on the right, in the current (possibly mid-change) frame
+function plotPose(k){var p=D.cam[k].p;return k?{x:p.x*S.m,z:p.z*S.m,a:p.a*S.m}:p;}
+function fac(){return lerp(1,K/D.avg,S.nb);}
+function rightPos(k,X,Z,u){
+  var q=toWorld(plotPose(k),X,Z),f=fac();
+  if(k===0&&u!==undefined)q.x=lerp(u-C0,q.x,S.b);
+  return {x:q.x*f,z:q.z*f};
+}
+function drawRight(){
+  size(R);var v=R,g=v.g,f=fac(),k,ncam=stage>=3?2:1,s=S.s;
+  if(S.nb>0.5)axes(v,K/2,K,1,"(\u00d7 avg)");
+  else axes(v,2,1,0,S.b<0.5?"pix":undefined);
+  if(S.b>0){
+    g.save();g.globalAlpha=S.b;
+    D.sg.forEach(function(q){line(g,v.X(q[1]*s*f),v.Y(q[2]*s*f),v.X(q[3]*s*f),v.Y(q[4]*s*f),"#b4b8bf",1.6,[5,4]);});
+    g.restore();
+    if(S.b>0.9)text(g,"dashed: true surfaces",v.w-6,12,{a:"right",c:"#666"});
+  }
+  if(S.b<1){
+    g.save();g.globalAlpha=1-S.b;
+    D.cam[0].px.forEach(function(p){
+      if(!shown(0,p.u))return;
+      var q=rightPos(0,p.X,p.Z,p.u),w=v.k*0.62;
+      g.fillStyle=p.u===sel.u?YEL:"#fff7a0";g.strokeStyle=INK;g.lineWidth=p.u===sel.u?2:1;
+      g.fillRect(v.X(q.x)-w/2,v.Y(q.z),w,v.Y(0)-v.Y(q.z));g.strokeRect(v.X(q.x)-w/2,v.Y(q.z),w,v.Y(0)-v.Y(q.z));
+    });
+    g.restore();
+  }
+  if(stage>=5){
+    g.save();g.strokeStyle="#8b8f97";g.setLineDash([2,4]);g.lineWidth=1.6;g.beginPath();
+    g.arc(v.X(0),v.Y(0),D.avg*f*v.k,Math.PI,2*Math.PI);g.stroke();g.restore();
+    text(g,S.nb>0.5?"average = 1":"average "+n(D.avg)+" m",v.X(0),v.Y(D.avg*f)-11,{a:"center",c:"#444"});
+  }
+  for(k=0;k<ncam;k++)D.cam[k].px.forEach(function(p){
+    if(!shown(k,p.u))return;
+    var q=rightPos(k,p.X,p.Z,p.u);mark(v,k,q.x,q.z,sel.k===k&&sel.u===p.u);
+  });
+  if(stage>=2){
+    if(ncam===1)camera(v,0,0,0,YEL,"cam 1");
+    else{
+      var c2=plotPose(1),near=S.m<0.05;
+      if(!near)camera(v,0,0,0,YEL,"cam 1");
+      camera(v,c2.x*f,c2.z*f,c2.a,"#7f9be6",near?"both cameras at (0, 0)":"cam 2",!near&&Math.abs(c2.x*f*v.k)<48&&c2.z*f*v.k<30);
+      if(near)camera(v,0,0,0,YEL,"");
+      var a=D.sv[0],b=D.sv[1],pa,pb;
+      if(a.ok)pa=rightPos(0,a.X,a.Z);
+      if(b.ok)pb=rightPos(1,b.X,b.Z);
+      if(pa&&pb){
+        var gap=Math.hypot(pa.x-pb.x,pa.z-pb.z);
+        if(gap>0.03){
+          line(g,v.X(pa.x),v.Y(pa.z),v.X(pb.x),v.Y(pb.z),RED,3);
+          text(g,"same \u2605, "+n(gap/f)+" m apart",clamp(v.X((pa.x+pb.x)/2),75,v.w-75),Math.max(v.Y(pa.z),v.Y(pb.z))+22,{a:"center",b:1,c:"#c23f19"});
+        }
+      }
+      if(pb)starShape(v,pb.x,pb.z,"#7f9be6");
+      if(pa)starShape(v,pa.x,pa.z,YEL);
+    }
+  }
+  if(shown(sel.k,sel.u)){
+    var p=D.cam[sel.k].px[sel.u],q=rightPos(sel.k,p.X,p.Z,p.u);
+    if(stage===1)tag(v,"u = "+p.u+": Z = "+n(p.Z)+" m",q.x,q.z);
+    else{var c=coords(sel.k,p);tag(v,"("+n(c.x)+", 0, "+n(c.z)+")",q.x,q.z);}
+  }
+}
+function coords(k,p){
+  var x=p.X,z=p.Z;
+  if(k===1&&!own&&stage>=4){x=p.wx;z=p.wz;}
+  if(normOn){x/=D.avg;z/=D.avg;}
+  return {x:x,z:z};
+}
+
+/* ---------- number grids ---------- */
+var maps=[0,1].map(function(k){
+  var host=$("map"+k),m={rows:{}};
+  function sub(id){var e=document.createElement("div");e.className="sub";host.appendChild(e);m[id]=e;return e;}
+  function grid(rows){
+    var g=document.createElement("div");g.className="map";host.appendChild(g);
+    rows.forEach(function(r){
+      var h=document.createElement("div");h.className="h";h.textContent=r[1];g.appendChild(h);
+      m.rows[r[0]]=[];
+      for(var u=0;u<N;u++)(function(u){
+        var c=document.createElement("div");c.className="c";g.appendChild(c);m.rows[r[0]].push(c);
+        c.addEventListener("click",function(){pick(k,u);});
+      })(u);
+    });
+    return g;
+  }
+  sub("s0").textContent="Photo: which surface each pixel sees";
+  grid([["u","u"],["ph",""]]);
+  sub("s1").textContent="Depth map: 1 number per pixel, in m (stronger colour = nearer)";
+  grid([["d","Z"]]);
+  sub("s2");
+  m.pm=grid([["X","X"],["Y","Y"],["Z","Z"]]);
+  return m;
+});
+function pick(k,u){playing=false;prog=Infinity;sel={k:k,u:u};kick();}
+function drawMaps(){
+  maps.forEach(function(m,k){
+    m.s2.hidden=m.pm.hidden=stage<2;
+    var fr=k===1&&!own&&stage>=4?"camera 1's frame":stage>=3?"camera "+(k+1)+"'s own frame":"camera 1's frame";
+    m.s2.textContent="Point map: 3 numbers per pixel, in "+fr+(normOn?", divided by "+n(D.avg)+" m":", in m");
+    D.cam[k].px.forEach(function(p,u){
+      var ok=shown(k,u),c=coords(k,p),a=clamp(1.05-p.Z/(7.5*S.s),0.08,1);
+      var col=k?"rgba(47,91,211,"+(a*0.5)+")":"rgba(255,230,0,"+a+")",on=sel.k===k&&sel.u===u;
+      function put(r,t,bg){var e=m.rows[r][u];if(e.textContent!==t)e.textContent=t;e.style.background=bg||"";e.className=on?"c sel":"c";}
+      put("u",String(u));put("ph",p.s,SURF[p.s]);
+      put("d",ok?cell(p.Z):"\u00b7",ok?col:"");
+      put("X",ok?cell(c.x):"\u00b7");put("Y",ok?"0":"\u00b7");put("Z",ok?cell(c.z):"\u00b7",ok?col:"");
+    });
+  });
+}
+function mx(rows,tint){
+  var c=rows[0].length;
+  return '<span class="mx" style="grid-template-columns:repeat('+c+',auto)">'+rows.map(function(r){return r.map(function(v){
+    var a=Math.min(1,Math.abs(v))*0.35;
+    var bg=tint?(v>=0?"rgba(47,91,211,"+a+")":"rgba(228,87,46,"+a+")"):"#f3f4f6";
+    return '<span style="background:'+bg+'">'+n(v)+"</span>";}).join("");}).join("")+"</span>";
+}
+function drawCalc(){
+  var k=sel.k,p=D.cam[k].px[sel.u],h="<div><b>Camera "+(k+1)+", pixel u = "+p.u+"</b> (f = 4, c<sub>x</sub> = 4)</div>";
+  if(stage===1){
+    h+="<div>Depth, measured straight forward: <b class='y'>Z = "+n(p.Z)+" m</b></div>"+
+       "<div>Length of the slanted ray: "+n(Math.hypot(p.X,p.Z))+" m</div>"+
+       "<div>The depth map stores the first number, not the second. They match only at the centre pixel, u = 4.</div>";
+  }else{
+    h+="<div>X = (u \u2212 c<sub>x</sub>) \u00d7 Z / f = ("+p.u+" \u2212 4) \u00d7 "+n(p.Z)+" / 4 = <b>"+n(p.X)+"</b></div>"+
+       "<div>Y = 0, because this pixel row sits at the camera's own height</div>"+
+       "<div>Point in camera "+(k+1)+"'s frame: <b>("+n(p.X)+", 0, "+n(p.Z)+")</b></div>";
+    if(stage>=4){
+      if(k===0)h+="<div>Camera 1's frame is the shared frame, so nothing needs converting. Select a camera 2 pixel to see a conversion.</div>";
+      else{
+        var a=D.cam[1].p.a,c=Math.cos(a),s=Math.sin(a),x=p.X-D.t.x,z=p.Z-D.t.z;
+        h+="<div>Subtract t = ("+n(D.t.x)+", 0, "+n(D.t.z)+"): gives ("+n(x)+", 0, "+n(z)+")</div>"+
+           "<div>Undo the turn with R<sup>\u22121</sup> (X and Z rows; Y is untouched):</div>"+
+           "<div class='eq'>"+mx([[c,s],[-s,c]],true)+"\u00d7"+mx([[x],[z]])+"="+mx([[p.wx],[p.wz]])+"</div>"+
+           "<div>Point in the shared frame: <b>("+n(p.wx)+", 0, "+n(p.wz)+")</b></div>";
+      }
+    }
+    if(stage>=5){
+      var c2=D.cam[1].p;
+      h+="<div>Average distance of all 18 points from camera 1: <b>"+n(D.avg)+" m</b></div>"+
+         "<div>Normalized point: <b>("+n(p.wx/D.avg)+", 0, "+n(p.wz/D.avg)+")</b></div>"+
+         "<div>Camera translation t is divided too: ("+n(D.t.x/D.avg)+", 0, "+n(D.t.z/D.avg)+")</div>";
+    }
+  }
+  $("calc").innerHTML=h;
+  if(stage<3)return;
+  h="";
+  D.sv.forEach(function(v,i){
+    h+="<div><span class='"+(i?"b":"y")+"'>Camera "+(i+1)+"</span> ";
+    if(!v.ok){h+="cannot see the sticker from here. Drag \u2605 or move camera 2.</div>";return;}
+    h+="sees it at u = "+n(v.u)+", depth "+n(v.Z)+" m, so its own frame says <b>("+n(v.X)+", 0, "+n(v.Z)+")</b></div>";
+    if(i&&stage>=4)h+="<div>Converted to camera 1's frame: <b>("+n(v.wx)+", 0, "+n(v.wz)+")</b></div>";
+  });
+  if(D.sv[0].ok&&D.sv[1].ok)h+=stage>=4?"<div>Different pixels and different local coordinates, yet one shared position.</div>":
+    "<div class='r'>Two different answers for one physical spot.</div>";
+  h+="<div class='sub'>The sticker can land between pixel centres, so its u need not be a whole number.</div>";
+  $("star").innerHTML=h;
+}
+
+/* ---------- words ---------- */
+var CAP=[
+ "<b>A depth map stores one number per pixel.</b> Camera 1 looks into a room, and each pixel records Z, how far <i>forward</i> its surface is. On the right those numbers are bars: the picture has no sideways positions yet, only depth.",
+ "<b>A point map stores a full position per pixel.</b> The pixel number tells us the direction and the depth tells us how far, so together they give X. Each bar top slid sideways to its true place, and the room's shape appeared.",
+ "<b>A second camera gives its own answers.</b> Camera 2 also measures from itself, as if it stood at (0, 0) facing forward. Plot both sets of numbers together and they clash: the red line joins two positions for the same sticker.",
+ "<b>Pick one shared frame.</b> We keep camera 1's frame and convert camera 2's points using where it stands (t) and how it is turned (R). Drag camera 2 anywhere: the blue points still land on the real surfaces.",
+ "<b>How big is the scene?</b> Make your prediction below, then try the Scene size slider and compare the photo rows with the depth numbers. Afterwards, press Normalize and move the slider again.",
+ "<b>The whole pipeline.</b> Depth becomes points, points move to one shared frame, the clouds merge, and the scale is normalized. Everything is live: drag the crate, the sticker or camera 2, and switch each step off to see what it was doing."
+];
+function live(){
+  var p=D.cam[sel.k].px[sel.u],nm={L:"the left wall",B:"the back wall",R:"the right wall",C:"the crate"}[p.s],a=D.sv[0],b=D.sv[1],both=a.ok&&b.ok,t;
+  if(playing)return "Scanning: camera "+(sel.k+1)+", pixel "+sel.u+" is looking along its ray and meets "+nm+" at depth "+n(p.Z)+" m.";
+  if(stage===1)return "Pixel "+p.u+" sees "+nm+", "+n(p.Z)+" m forward. The depth map keeps only that one number for this pixel.";
+  if(stage===2)return "Pixel "+p.u+" sees "+nm+". Its depth of "+n(p.Z)+" m puts it "+(Math.abs(p.X)<0.005?"straight ahead of the camera":n(Math.abs(p.X))+" m to the "+(p.X<0?"left":"right"))+", so the point map stores ("+n(p.X)+", 0, "+n(p.Z)+").";
+  if(own){
+    if(!both)return "Each cloud is drawn as if its camera were the origin. At the moment one camera cannot see the sticker, so drag \u2605 to a spot both can see.";
+    var gap=Math.hypot(a.X-b.X,a.Z-b.Z);
+    return gap<0.01?"The two frames currently agree on the sticker. Move or turn camera 2 to make them disagree.":
+      "Camera 1 puts the sticker at ("+n(a.X)+", 0, "+n(a.Z)+") and camera 2 at ("+n(b.X)+", 0, "+n(b.Z)+"). Neither is wrong; they measure from different places.";
+  }
+  if(stage===4)return "Camera 2 stands at ("+n(D.cam[1].p.x)+", 0, "+n(D.cam[1].p.z)+") and is turned "+n(Math.abs(S.th),0)+"\u00b0"+(S.th?(S.th<0?" left":" right"):"")+". After conversion all 9 blue points lie on real surfaces"+(both?", and both cameras put the sticker at ("+n(a.wx)+", 0, "+n(a.wz)+").":".");
+  t="At "+n(S.s)+"\u00d7 size, points are "+n(D.avg)+" m away on average. ";
+  return t+(normOn?"After dividing by that, the average is exactly 1, so changing the scene size leaves the plotted cloud unmoved.":
+    "Changing the size changes every depth, but every photo pixel still sees the same surface.");
+}
+function titles(){
+  return stage===1?"The depth map, drawn as bars":stage===2?"The point map, plotted":
+    own?"Both point maps, each in its own frame":normOn?"One point cloud, shared frame, normalized":"One point cloud, in camera 1's frame";
+}
+function render(){
+  D=compute();
+  drawLeft();drawRight();drawMaps();drawCalc();
+  $("live").textContent=live();$("tR").textContent=titles();
+  $("play").textContent=playing?"Pause":(prog!==Infinity?"Resume scan":"Play scan");
+  $("speedO").textContent=n(parseFloat($("speed").value),1)+" px/s";
+  $("cx").value=S.camX;$("cxO").textContent=n(S.camX*S.s)+" m";
+  $("th").value=S.th;$("thO").textContent=n(S.th,0)+"\u00b0";
+  $("sc").value=S.s;$("scO").textContent=n(S.s)+"\u00d7";
+  $("fOwn").className=own?"on":"";$("fShared").className=own?"":"on";
+  $("norm").className=normOn?"on":"";
+  $("fOwn").setAttribute("aria-pressed",own);$("fShared").setAttribute("aria-pressed",!own);$("norm").setAttribute("aria-pressed",normOn);
+}
+
+/* ---------- controls ---------- */
+function setFrame(o,ms){own=o;if(o&&normOn)setNorm(false);ease("m",o?0:1,ms===undefined?1100:ms);}
+function setNorm(o){normOn=o;if(o&&own)setFrame(false);ease("nb",o?1:0,900);}
+function go(k){
+  var prev=stage;stage=clamp(k,1,6);playing=false;prog=Infinity;
+  if(stage<3&&sel.k===1)sel={k:0,u:5};
+  if(stage===4&&prev===3)sel={k:1,u:3};
+  $("stepLab").textContent="Step "+stage+" of 6";
+  $("back").disabled=stage===1;$("next").disabled=stage===6;
+  $("cap").innerHTML=CAP[stage-1];
+  Array.prototype.forEach.call($("dots").children,function(e,i){e.className=i<stage?"on":"";});
+  $("pred").hidden=stage<5;$("ctlScale").hidden=stage<5;$("ctlCam").hidden=stage<3;
+  $("card1").hidden=$("cardS").hidden=$("legB").hidden=stage<3;
+  ease("b",stage>=2?1:0,1100);
+  ease("h",stage>=5?6.6:5.6,700);
+  if(stage<5)ease("s",1,500);
+  setNorm(stage===6);
+  setFrame(stage===3,prev<3?0:1200);
+}
+for(var i=0;i<6;i++)$("dots").appendChild(document.createElement("i"));
+$("back").onclick=function(){go(stage-1);};
+$("next").onclick=function(){go(stage+1);};
+$("play").onclick=function(){
+  if(playing)playing=false;else{if(prog===Infinity)prog=0;playing=true;last=0;}
+  kick();
+};
+$("step").onclick=function(){
+  var tot=(stage>=3?2:1)*N,j=(sel.k*N+sel.u+1)%tot;pick(Math.floor(j/N),j%N);
+};
+$("speed").oninput=kick;
+$("reset").onclick=function(){
+  var a=initial();tw={};Object.keys(a).forEach(function(k){S[k]=a[k];});
+  $("predOut").textContent="";sel={k:0,u:5};go(stage);
+};
+$("fOwn").onclick=function(){setFrame(true);};
+$("fShared").onclick=function(){setFrame(false);};
+$("norm").onclick=function(){setNorm(!normOn);};
+$("cx").oninput=function(){S.camX=parseFloat(this.value);kick();};
+$("th").oninput=function(){S.th=parseFloat(this.value);kick();};
+$("sc").oninput=function(){delete tw.s;S.s=parseFloat(this.value);kick();};
+Array.prototype.forEach.call(document.querySelectorAll("[data-g]"),function(b){
+  b.onclick=function(){
+    var ok=b.getAttribute("data-g")==="1";
+    playing=false;prog=Infinity;setNorm(false);setFrame(false);
+    delete tw.s;S.s=1;ease("s",1.5,2200);
+    $("predOut").innerHTML="<b>"+(ok?"Correct.":"Not quite: nothing changes.")+"</b> Everything is 1.5\u00d7 larger but also 1.5\u00d7 farther away, so every pixel sees the same thing. Photos alone cannot reveal the size: this is <b>scale ambiguity</b>.";
+  };
+});
+
+/* ---------- pointer ---------- */
+function at(v,e){var r=v.c.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top};}
+function handle(q){
+  if(!D||!L.X)return null;
+  function ds(x,z){return Math.hypot(q.x-L.X(x),q.y-L.Y(z));}
+  if(stage>=3){
+    var a=ds(D.star.x,D.star.z),c=D.cam[1].p,b=ds(c.x,c.z);
+    if(a<20&&a<=b)return "star";
+    if(b<26)return "cam";
+  }
+  var s=S.s;
+  if(q.x>L.X((S.crX-0.8)*s)-4&&q.x<L.X((S.crX+0.8)*s)+4&&q.y>L.Y((S.crZ+0.6)*s)-4&&q.y<L.Y((S.crZ-0.6)*s)+4)return "crate";
+  return null;
+}
+function hover(v,q){
+  if(playing||!D||!v.X)return;
+  var best=18,hit=null;
+  for(var k=0;k<(stage>=3?2:1);k++)D.cam[k].px.forEach(function(p){
+    var r=v===L?{x:p.wx,z:p.wz}:rightPos(k,p.X,p.Z,p.u),d=Math.hypot(q.x-v.X(r.x),q.y-v.Y(r.z));
+    if(v===R&&stage===1&&Math.abs(q.x-v.X(r.x))<v.k*0.4&&q.y>v.Y(r.z)&&q.y<v.Y(0))d=0;
+    if(d<best){best=d;hit={k:k,u:p.u};}
+  });
+  if(hit&&(hit.k!==sel.k||hit.u!==sel.u)){sel=hit;prog=Infinity;kick();}
+}
+function moveTo(q){
+  var x=(q.x-L.w/2)/L.k/S.s,z=((L.H-q.y)/L.k-0.32*S.h)/S.s;
+  if(drag.t==="cam"){S.camX=clamp(x-drag.dx,-3,3);S.camZ=clamp(z-drag.dz,-0.3,1.7);}
+  else if(drag.t==="crate"){S.crX=clamp(x-drag.dx,-3.1,3.1);S.crZ=clamp(z-drag.dz,2.9,5.3);}
+  else{
+    var best=1e9;
+    segs().slice(0,6).forEach(function(g,i){
+      var ex=g[3]-g[1],ez=g[4]-g[2],w=clamp(((x-g[1])*ex+(z-g[2])*ez)/(ex*ex+ez*ez),0.02,0.98);
+      var d=Math.hypot(g[1]+w*ex-x,g[2]+w*ez-z);
+      if(d<best){best=d;S.star={i:i,w:w};}
+    });
+  }
+  kick();
+}
+L.c.addEventListener("pointerdown",function(e){
+  var q=at(L,e),t=handle(q);
+  if(!t){hover(L,q);return;}
+  var x=(q.x-L.w/2)/L.k/S.s,z=((L.H-q.y)/L.k-0.32*S.h)/S.s,o=t==="cam"?[S.camX,S.camZ]:[S.crX,S.crZ];
+  drag={t:t,dx:x-o[0],dz:z-o[1]};
+  try{L.c.setPointerCapture(e.pointerId);}catch(err){}
+  L.c.style.cursor="grabbing";
+});
+L.c.addEventListener("pointermove",function(e){
+  var q=at(L,e);
+  if(drag){moveTo(q);return;}
+  L.c.style.cursor=handle(q)?"grab":"default";hover(L,q);
+});
+function end(){drag=null;L.c.style.cursor="default";}
+L.c.addEventListener("pointerup",end);L.c.addEventListener("pointercancel",end);
+L.c.addEventListener("touchstart",function(e){
+  if(e.touches.length===1&&handle(at(L,e.touches[0]))&&e.cancelable)e.preventDefault();
+},{passive:false});
+R.c.addEventListener("pointermove",function(e){hover(R,at(R,e));});
+R.c.addEventListener("pointerdown",function(e){hover(R,at(R,e));});
+window.addEventListener("resize",kick);
+if(window.ResizeObserver)new ResizeObserver(function(){
+  if(L.c.clientWidth!==L.w||R.c.clientWidth!==R.w)kick();
+}).observe(document.querySelector(".wrap"));
+
+go(1);
+render();
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

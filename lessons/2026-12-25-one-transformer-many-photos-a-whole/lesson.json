@@ -1,0 +1,1020 @@
+{
+ "title": "One transformer, many photos, a whole 3D scene",
+ "subtitle": "You will understand how a single network can turn a set of photos into cameras, depth, 3D points and tracks in one pass, and why asking it for overlapping answers helps.",
+ "minutes": 25,
+ "intro": [
+  "A few photos of a room contain a lot of hidden 3D information: where each camera stood, how far away each surface is, and which pixels in different photos show the same spot. Recovering all of this is called **3D reconstruction**.",
+  "The classic approach makes a rough guess and then corrects it over many rounds. Today's ideas ask whether one large network can simply answer in one go, and what you must decide so that its answer is well defined.",
+  "The paper is **VGGT** (Visual Geometry Grounded Transformer). It feeds all the photos into one **transformer** (a kind of network that lets pieces of its input share information) and reads out four things together: cameras (where each one stood and how it saw), **depth maps** (a distance for every pixel), **point maps** (a 3D position for every pixel) and **point tracks** (where a chosen spot appears in each photo)."
+ ],
+ "tags": [
+  "3d reconstruction",
+  "camera pose",
+  "depth estimation",
+  "multi-task learning",
+  "transformers"
+ ],
+ "ideas": [
+  {
+   "name": "Feed-forward 3D reconstruction",
+   "headline": "Learn to answer directly instead of solving each new scene by trial and correction.",
+   "body": [
+    "**Optimization** means starting with a guess, measuring how wrong it is, nudging it, and repeating. In classic 3D work the main example is **bundle adjustment**: it nudges camera positions and 3D points until the points, projected back into each photo, land on the pixels where they were seen.",
+    "**Feed-forward** means the input goes through the network once and the answer comes out. The slow repeated work happens earlier, during training, where the network sees many scenes with known 3D answers, called **ground truth**.",
+    "A toy picture: with made-up numbers, an optimizer's error for one camera might shrink 40 pixels, 12, 3, 1 over successive rounds, and it must do this again for every new scene. A feed-forward network outputs its single estimate immediately, which may be very good but gets no second look.",
+    "**In the paper:** VGGT is feed-forward and takes from one to hundreds of photos at once. An earlier network, DUSt3R, looks at two photos at a time and then needs an optimization step to stitch the pairs together. VGGT can still use bundle adjustment afterwards as an optional polish."
+   ],
+   "analogy": "A new visitor finds the station by trying streets and backtracking. A local who has walked thousands of streets just points.",
+   "check": {
+    "question": "A feed-forward model gives a slightly inaccurate camera position. What could improve it without retraining?",
+    "options": [
+     "Running the identical network on the identical photos again",
+     "Using its output as the starting guess for an optimization such as bundle adjustment",
+     "Deleting the ground truth it was trained on"
+    ],
+    "answer": 1,
+    "why": "Repeating the same pass gives essentially the same answer. Optimization checks the estimate against the pixels and corrects it, and a good starting guess makes that easier."
+   }
+  },
+  {
+   "name": "One agreed origin and ruler",
+   "headline": "Photos alone don't say where zero is or how big a metre is, so training must pick a convention.",
+   "body": [
+    "Take the camera model from the foundations: a point at sideways position $X$ and depth $Z$ lands $u = fX/Z$ pixels from the image center, where $f$ is the focal length in pixels. With toy values $f=100$, $X=1$, $Z=4$, we get $u=25$.",
+    "Now double the whole world, including the distances between cameras: $X=2$, $Z=8$. Still $u=25$. The photos cannot tell a small nearby scene from a large distant one, and this is called **scale ambiguity**.",
+    "The choice of origin is also free. So we **normalize**, which means rewriting every ground-truth answer in one standard way. For example, if three points are 2, 4 and 6 units from the origin, their average distance is 4, and dividing by it gives 0.5, 1 and 1.5.",
+    "**In the paper:** the first camera is the reference frame, and the average distance of the 3D points from that origin sets the unit of length. Only the ground truth is rescaled. The network's outputs are not forcibly rescaled, so it has to learn the convention itself."
+   ],
+   "analogy": "Two people drawing maps of the same town must agree on where the center is and what one grid square means, or their correct maps will never match.",
+   "check": {
+    "question": "A scene and all the camera positions are made three times bigger, with the same lenses and viewing directions. What happens to the photos?",
+    "options": [
+     "Every object looks three times bigger",
+     "Every object looks three times smaller",
+     "They stay the same"
+    ],
+    "answer": 2,
+    "why": "In $fX/Z$, both $X$ and $Z$ are tripled, so the factor cancels."
+   }
+  },
+  {
+   "name": "Camera tokens and register tokens",
+   "headline": "Add a few extra tokens to each photo to collect camera information and to mark the reference view.",
+   "body": [
+    "Patch tokens each stand for a piece of an image. But a camera's pose belongs to the whole photo, not to one patch. A transformer can be given an extra, learned token whose job is to gather that whole-photo information through attention.",
+    "A **head**, the small output part you met in the foundations, then reads the camera numbers from that token: its rotation, its position, and its **field of view** (how wide an angle the lens sees).",
+    "**Register tokens** are further spare tokens. The model can use them as scratch space during attention, and they are thrown away at the end.",
+    "**In the paper:** each photo gets one camera token and a few register tokens. The first photo starts with a different learned set from all the others, which tells the network \"measure everything from here\". The other photos share the same starting set, so reordering them just reorders their outputs."
+   ],
+   "analogy": "Each team at a meeting sends a note-taker to sum up its view. The host's note-taker wears a red badge, so everyone knows whose seat directions are measured from.",
+   "check": {
+    "question": "Why does the first photo need different starting tokens from the others?",
+    "options": [
+     "So the network can tell which view defines the coordinate system",
+     "So the first photo can skip global attention",
+     "Because the first photo has more pixels"
+    ],
+    "answer": 0,
+    "why": "Attention alone has no built-in notion of which photo comes first. A distinct token gives the network that signal."
+   }
+  },
+  {
+   "name": "Over-complete predictions",
+   "headline": "Ask for answers that overlap, because learning each one can help the others.",
+   "body": [
+    "Some 3D answers can be computed from others. If you know the camera and a pixel's depth, you can run the camera model backwards to get its 3D point. This is called **unprojection**.",
+    "Toy example: a pixel is 25 pixels right of center, $f=100$ and depth is 8. Then $X = 25 \\times 8 / 100 = 2$. So a point map is, in principle, redundant once you have depth and camera.",
+    "Redundant targets can still be useful in training. Each one is another way of telling the shared network what is geometrically true, much as checking a sum two ways exposes mistakes. A set of outputs with such overlap is called **over-complete**.",
+    "**In the paper:** VGGT is trained to output cameras, depth, point maps and tracking features together, adding their losses as in the multi-task foundation. At use time there are then two routes to 3D points: read the point map, or unproject depth using the predicted camera. Which is better is a puzzle for later."
+   ],
+   "analogy": "A cooking student is graded on taste, texture and timing. The grades overlap, but practising all three builds a better sense of the dish.",
+   "check": {
+    "question": "Depth and camera together determine the point map. Why might training a network to predict all of them still help?",
+    "options": [
+     "It guarantees the three outputs never disagree",
+     "The extra losses give the shared network more guidance about the same geometry",
+     "It removes the need for ground truth"
+    ],
+    "answer": 1,
+    "why": "All the losses shape the same shared features. Separate outputs can still disagree, since nothing forces them to match exactly."
+   }
+  }
+ ],
+ "together": {
+  "summary": [
+   "VGGT is **feed-forward**: all photos go in and all answers come out in one pass. A **pretrained** image encoder called DINOv2 makes patch tokens, **camera and register tokens** are added, and the main transformer alternates **frame-wise and global attention**, with 24 layers of each. This main shared network is called the **backbone**.",
+   "Separate heads then read out the **over-complete** set of answers, all in the **agreed origin and ruler** set by the first camera and the normalized training data. The whole model has about 1.2 billion parameters (adjustable weights)."
+  ],
+  "steps": [
+   {
+    "title": "Photos to tokens",
+    "role": "data",
+    "short": "DINOv2 turns each photo's patches into tokens.",
+    "detail": "Every photo is cut into patches, and each patch becomes a token. Position information is added so the model knows where each patch came from."
+   },
+   {
+    "title": "Add helper tokens",
+    "role": "data",
+    "short": "Attach camera and register tokens to every photo.",
+    "detail": "The first photo gets its own distinct set. This marks it as the reference view."
+   },
+   {
+    "title": "Alternate attention",
+    "role": "model",
+    "short": "Look within each photo, then across all photos, repeatedly.",
+    "detail": "Frame-wise attention organizes information inside one photo. Global attention lets patches in different photos compare notes."
+   },
+   {
+    "title": "Read the cameras",
+    "role": "output",
+    "short": "A camera head turns camera tokens into camera numbers.",
+    "detail": "The head applies a little more attention and a simple final layer. It gives each photo's rotation, position and field of view."
+   },
+   {
+    "title": "Read per-pixel outputs",
+    "role": "output",
+    "short": "A dense head makes depth, points, confidence and features.",
+    "detail": "A head called DPT turns patch tokens back into full-resolution grids. Besides depth and point maps, it gives per-pixel uncertainty and features for tracking."
+   },
+   {
+    "title": "Track chosen points",
+    "role": "output",
+    "short": "Match one point's features across the other photos.",
+    "detail": "A tracking module uses feature correlation to find a chosen pixel elsewhere. It does not assume the photos are frames of a video in time order."
+   },
+   {
+    "title": "Score everything together",
+    "role": "loss",
+    "short": "Add camera, depth, point and tracking errors.",
+    "detail": "During training, the outputs are compared with normalized ground truth. Depth and point errors are weighted by predicted uncertainty, and the tracking loss is turned down with a weight of 0.05."
+   }
+  ]
+ },
+ "built_from": {
+  "summary": "The system combines a DINOv2 patch encoder, a large alternating-attention transformer, a DPT dense head and a tracker design from CoTracker2 (an earlier point tracker). The transformer and tracking module are trained together on many 3D-annotated datasets.",
+  "parts": [
+   {
+    "name": "DINOv2",
+    "what_it_is": "A pretrained vision model that turns image patches into tokens.",
+    "role": "Makes the input tokens.",
+    "status": "not stated"
+   },
+   {
+    "name": "Alternating-attention transformer",
+    "what_it_is": "A large stack of layers that switches between within-photo and across-photo attention.",
+    "role": "Shared backbone for all outputs.",
+    "status": "not stated"
+   },
+   {
+    "name": "DPT head",
+    "what_it_is": "A module that turns coarse patch tokens into detailed per-pixel features.",
+    "role": "Supplies depth, point maps, uncertainty and tracking features.",
+    "status": "not stated"
+   },
+   {
+    "name": "CoTracker2-style tracking head",
+    "what_it_is": "A design for following points by comparing features.",
+    "role": "Predicts where query points appear in other photos.",
+    "status": "not stated"
+   },
+   {
+    "name": "CoTracker2 for moving scenes",
+    "what_it_is": "A video point tracker whose feature extractor is swapped for pretrained VGGT.",
+    "role": "A follow-on task showing that VGGT's features can be reused.",
+    "status": "fine-tuned"
+   },
+   {
+    "name": "ALIKED",
+    "what_it_is": "A tool that picks out distinctive points in an image.",
+    "role": "Chooses points to match in one of the tests.",
+    "status": "used as a tool"
+   }
+  ],
+  "training": [
+   {
+    "title": "Prepare the examples",
+    "detail": "Groups of photos from the same scene are sampled, resized to a maximum dimension of 518 pixels and color-varied. Ground truth is expressed from the first camera and normalized in scale."
+   },
+   {
+    "title": "Train jointly",
+    "detail": "The network predicts all outputs and is updated to reduce their combined loss, for 160 K iterations (update steps)."
+   },
+   {
+    "title": "Reuse for new tasks",
+    "detail": "Pretrained VGGT is then fine-tuned for other jobs, such as tracking points on moving objects or creating a view from a new camera position."
+   }
+  ]
+ },
+ "insight": {
+  "question": "The network has a head trained specifically to output 3D points. Which route gave the most accurate 3D points on a test set called ETH3D?",
+  "options": [
+   "The dedicated point map head, since this is exactly its job",
+   "Both routes scored identically, since they describe the same geometry",
+   "Unprojecting the predicted depth using the predicted camera",
+   "Training without the camera task, so the point head has no distractions"
+  ],
+  "answer": 2,
+  "reveal": [
+   "Combining **depth and camera** won. The error measure here is **Chamfer distance**: roughly, how far predicted points are from true ones and true ones from predicted ones, averaged, so lower is better. Depth plus camera scored 0.677, against 0.709 for the point head.",
+   "This is surprising because the point head is the direct route. The authors suggest that splitting a hard problem into two simpler ones, depth and camera, helps. Yet training all tasks together still mattered: removing the camera task from training made the point head clearly worse."
+  ],
+  "takeaway": "The outputs you train on and the outputs you finally use don't have to be the same.",
+  "evidence": {
+   "caption": "ETH3D point cloud Overall error (Chamfer distance), lower is better",
+   "unit": "",
+   "bars": [
+    {
+     "label": "Point map head",
+     "value": 0.709,
+     "highlight": false
+    },
+    {
+     "label": "Depth + camera",
+     "value": 0.677,
+     "highlight": true
+    }
+   ]
+  }
+ },
+ "results": null,
+ "limits": [
+  {
+   "title": "Unusual lenses and rotations",
+   "text": "It does not support fisheye or panoramic images, and quality drops when input photos are rotated to extremes."
+  },
+  {
+   "title": "Strongly deforming scenes",
+   "text": "It copes with small non-rigid motion, meaning slight changes of shape, but fails when objects deform substantially."
+  },
+  {
+   "title": "Cost grows with photo count",
+   "text": "At 200 photos the backbone alone takes 8.75 s and 40.63 GB of graphics memory on a powerful processor. The fast speeds apply to smaller sets."
+  },
+  {
+   "title": "Optimization still helps",
+   "text": "Adding bundle adjustment improves camera results further. In one benchmark (a standard test), a score where higher is better rose from 71.26 to 84.91."
+  }
+ ],
+ "quiz": [
+  {
+   "kind": "concept",
+   "question": "In a two-photo scene, a patch in photo A needs to find the matching surface in photo B. Which part of alternating attention lets their tokens interact directly?",
+   "options": [
+    "Frame-wise attention",
+    "Global attention",
+    "The camera head"
+   ],
+   "answer": 1,
+   "why": "Frame-wise attention stays inside one photo. Global attention compares tokens across all photos."
+  },
+  {
+   "kind": "apply",
+   "question": "A robot builds maps from photos only, and its map comes out half the real size although all shapes look right. What single extra piece of information would fix it?",
+   "options": [
+    "One known real-world length, such as the width of a door",
+    "More photos from exactly the same positions",
+    "Brighter images"
+   ],
+   "answer": 0,
+   "why": "Images alone leave overall scale open. One known length sets the ruler for the whole map."
+  },
+  {
+   "kind": "apply",
+   "question": "A pixel lies 50 pixels right of the image center, with focal length 100 pixels and depth 6. What is its sideways position $X$?",
+   "options": [
+    "12",
+    "0.5",
+    "3"
+   ],
+   "answer": 2,
+   "why": "Unprojection gives $X = uZ/f = 50 \\times 6 / 100 = 3$."
+  },
+  {
+   "kind": "concept",
+   "question": "A loss lets the network report high uncertainty at a pixel to reduce the penalty for its error there. Why also penalize large uncertainty?",
+   "options": [
+    "So the network cannot escape blame by claiming to be unsure everywhere",
+    "So all pixels get the same depth",
+    "So the camera model is no longer needed"
+   ],
+   "answer": 0,
+   "why": "Without that cost, declaring everything uncertain would lower the loss without improving any prediction."
+  },
+  {
+   "kind": "apply",
+   "question": "You train a network to find road edges in photos. Following the over-complete idea, what is a sensible experiment?",
+   "options": [
+    "Remove all labels so the network is unbiased",
+    "Also train it to predict a related quantity, such as which pixels are road, and check whether edge accuracy improves",
+    "Train two unrelated networks and keep the faster one"
+   ],
+   "answer": 1,
+   "why": "A related, overlapping target can guide shared features. Whether it helps should be tested, not assumed."
+  },
+  {
+   "kind": "concept",
+   "question": "To track a point, its feature is compared with features at every position in another photo, but that photo has many identical tiles. What is the likely difficulty?",
+   "options": [
+    "The camera tokens disappear",
+    "Several positions score similarly, so more surrounding context is needed to choose",
+    "Correlation can only work on the first photo"
+   ],
+   "answer": 1,
+   "why": "Matching relies on features being distinctive. Repeated patterns produce several competing peaks."
+  },
+  {
+   "kind": "result",
+   "question": "What did the paper find about getting 3D points from its trained model?",
+   "options": [
+    "Only the point map head could produce usable points",
+    "Bundle adjustment was required before any points existed",
+    "Unprojecting depth with the predicted camera was more accurate than the point map head"
+   ],
+   "answer": 2,
+   "why": "On ETH3D the combined route had the lower error, although the model is trained to output both."
+  }
+ ],
+ "glossary": [
+  {
+   "term": "Transformer",
+   "meaning": "A kind of network that uses attention to let pieces of its input share information."
+  },
+  {
+   "term": "Depth map",
+   "meaning": "A grid giving, for every pixel, how far forward the surface seen there is."
+  },
+  {
+   "term": "Point map",
+   "meaning": "A grid giving a 3D position for every pixel."
+  },
+  {
+   "term": "Camera pose",
+   "meaning": "Where a camera is and which way it faces."
+  },
+  {
+   "term": "Feed-forward",
+   "meaning": "Producing the answer in one pass through the network, with no repeated correction afterwards."
+  },
+  {
+   "term": "Bundle adjustment",
+   "meaning": "Repeatedly nudging cameras and 3D points until their projections agree with what the photos show."
+  },
+  {
+   "term": "Ground truth",
+   "meaning": "The reference answers that predictions are compared with during training or testing."
+  },
+  {
+   "term": "Scale ambiguity",
+   "meaning": "Photos alone cannot tell a small close scene from an enlarged, farther copy of it."
+  },
+  {
+   "term": "Camera token",
+   "meaning": "An extra learned token per photo from which the camera's settings and pose are read."
+  },
+  {
+   "term": "Register token",
+   "meaning": "A spare token the transformer can use as scratch space, discarded at the end."
+  },
+  {
+   "term": "Unprojection",
+   "meaning": "Turning a pixel plus its depth and camera settings back into a 3D point."
+  },
+  {
+   "term": "Over-complete predictions",
+   "meaning": "Outputs that overlap, where some could be calculated from others."
+  },
+  {
+   "term": "Backbone",
+   "meaning": "The main shared network whose features all the output heads use."
+  },
+  {
+   "term": "Chamfer distance",
+   "meaning": "A measure of how far apart two sets of 3D points are, checked in both directions. Lower is better."
+  }
+ ],
+ "foundations": [
+  {
+   "id": "camera-model-projection",
+   "name": "Camera Model and Projection",
+   "level": "basic",
+   "one_liner": "A camera model is a small set of numbers and formulas that says where a 3D point lands as a pixel in a photo.",
+   "prereqs": [],
+   "explain": [
+    "A photo is flat, but the world has depth. To connect them we need a rule that says which **pixel** (a dot in the image, with column $u$ and row $v$) a 3D point $(X, Y, Z)$ shows up at. Turning a 3D point into a pixel is called **projection**.",
+    "The simplest rule is the **pinhole camera**: light travels in straight lines through one tiny hole. Far things look smaller because we divide by the distance $Z$ in front of the camera.",
+    "**Intrinsics** describe the inside of the camera. They are the **focal length** $f$ (zoom strength, in pixels) and the **principal point** $(c_x, c_y)$ (the pixel straight ahead of the lens). The **field of view** (the angle the camera can see) carries the same information as $f$: $f = \\frac{W/2}{\\tan(\\text{fov}/2)}$ for image width $W$.",
+    "**Extrinsics** describe where the camera is and which way it faces. They are a **rotation** $R$ (turning) and a **translation** $t$ (shifting). A rotation can be stored as 4 numbers called a **quaternion**, a compact code for \"turn by this angle around this axis\"."
+   ],
+   "how_it_works": [
+    {
+     "step": "Move the point into camera coordinates",
+     "detail": "Compute $X_{cam} = R X + t$. Now the point is described as seen from the camera, with $Z$ pointing forward."
+    },
+    {
+     "step": "Divide by depth",
+     "detail": "Compute $X_{cam}/Z_{cam}$ and $Y_{cam}/Z_{cam}$. This creates the effect that distant things look small."
+    },
+    {
+     "step": "Scale and shift to pixels",
+     "detail": "$u = f \\cdot X_{cam}/Z_{cam} + c_x$ and $v = f \\cdot Y_{cam}/Z_{cam} + c_y$."
+    },
+    {
+     "step": "Reverse it if you know the depth",
+     "detail": "$X_{cam} = (u - c_x) Z / f$ and $Y_{cam} = (v - c_y) Z / f$. Without $Z$, a pixel only tells you a ray (a line of possible points)."
+    }
+   ],
+   "how_trained": [
+    "The projection formulas have nothing to learn. They are fixed geometry.",
+    "A network can be trained to **predict** the camera numbers. A photo goes in, and predicted rotation, translation and field of view come out. A **loss** (a number measuring how wrong the answer is) compares them with the true values, and only the network's **weights** (its adjustable numbers) are updated."
+   ],
+   "example": {
+    "setup": "Made-up camera: $f = 500$, principal point $(320, 240)$, no rotation, translation $t = (0, 0, 1)$. The world point is $(1, 0.5, 4)$.",
+    "steps": [
+     "Camera coordinates: $(1, 0.5, 4) + (0, 0, 1) = (1, 0.5, 5)$",
+     "Divide by depth: $1/5 = 0.2$ and $0.5/5 = 0.1$",
+     "Column: $u = 500 \\times 0.2 + 320 = 420$",
+     "Row: $v = 500 \\times 0.1 + 240 = 290$",
+     "Reverse with depth 5: $X = (420 - 320) \\times 5 / 500 = 1$"
+    ],
+    "result": "The point appears at pixel $(420, 290)$, and knowing its depth lets us recover its 3D position."
+   },
+   "analogy": "Looking through a window and tracing what you see onto the glass with a marker: where you stand is the extrinsics, and the size and distance of the glass are the intrinsics.",
+   "demo_pitch": "A top-down view of a camera and one draggable 3D point, next to the resulting image. The learner drags the point farther away or changes the focal length and watches the pixel move toward the centre or spread out. Sliding the point along one ray shows that the pixel does not change at all.",
+   "in_this_paper": "Each image's camera is predicted as 9 numbers: a rotation quaternion (4), a translation (3) and a field of view (2), with the principal point assumed to be at the image centre.",
+   "check": {
+    "question": "A point moves to twice the distance along the camera's forward axis, with $X$ and $Y$ unchanged. What happens to its pixel?",
+    "options": [
+     "It moves twice as far from the principal point",
+     "It moves halfway toward the principal point",
+     "It stays exactly where it was"
+    ],
+    "answer": 1,
+    "why": "The offset from the principal point is $fX/Z$, so doubling $Z$ halves it."
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/camera-model-projection.html",
+    "caption": "A top-down view of a camera and one draggable 3D point, next to the resulting image. The learner drags the point farther away or changes the focal length and watches the pixel move toward the centre or spread out. Sliding the point along one ray shows that the pixel does not change at all."
+   },
+   "videos": [
+    {
+     "id": "_EhY31MSbNM",
+     "title": "Pinhole and Perspective Projection | Image Formation",
+     "channel": "First Principles of Computer Vision",
+     "length": "20:43",
+     "why": "Builds pinhole projection from first principles, showing with geometry how a 3D point lands on a 2D pixel."
+    },
+    {
+     "id": "ND2fa08vxkY",
+     "title": "Camera Intrinsics and Extrinsics - 5 Minutes with Cyrill",
+     "channel": "Cyrill Stachniss",
+     "length": "5:59",
+     "why": "Short explanation of intrinsics (the camera's internal numbers) versus extrinsics (where the camera is and which way it points)."
+    }
+   ]
+  },
+  {
+   "id": "depth-point-maps-frames",
+   "name": "Depth Maps, Point Maps and Reference Frames",
+   "level": "basic",
+   "one_liner": "A depth map stores one distance per pixel, a point map stores one full 3D position per pixel, and a reference frame says what those positions are measured from.",
+   "prereqs": [
+    "camera-model-projection",
+    "monocular-depth-estimation"
+   ],
+   "explain": [
+    "A **depth map** is an image-sized grid where each cell holds $Z$, how far forward that pixel's surface is. A **point map** is a grid of the same size where each cell holds three numbers $(X, Y, Z)$.",
+    "A **reference frame** (or coordinate system) is the choice of origin and axis directions. \"Two metres ahead\" means nothing until you say ahead of whom.",
+    "With several photos, each camera has its own viewpoint. To build one 3D scene, all points must be written in **one shared frame**. A common choice is the first camera: it sits at the origin and everything else is measured from it.",
+    "Photos alone usually cannot tell a small nearby scene from a large distant one. This is **scale ambiguity**. A common fix is to divide all distances by their average, so that only the shape matters."
+   ],
+   "how_it_works": [
+    {
+     "step": "Unproject each pixel",
+     "detail": "Use depth and intrinsics to get a 3D point in that camera's own frame: $X = (u - c_x) Z / f$, and the same for $Y$."
+    },
+    {
+     "step": "Convert to the shared frame",
+     "detail": "If $X_i = R X_1 + t$ takes camera 1 coordinates to camera $i$, go back with $X_1 = R^{-1}(X_i - t)$, where $R^{-1}$ undoes the rotation."
+    },
+    {
+     "step": "Merge the points",
+     "detail": "Points from all images now live in one space and form a **point cloud** (a set of 3D dots showing the scene)."
+    },
+    {
+     "step": "Normalize the scale",
+     "detail": "Compute the average distance of the points from the origin and divide every coordinate and camera translation by it."
+    }
+   ],
+   "how_trained": [
+    "The conversions are fixed geometry. A network learns to output the depth or point values: images go in, a grid of numbers comes out, and the loss compares each pixel with the true depth or 3D point.",
+    "The true values are first written in the chosen frame and scale. The network then learns to answer in that same convention."
+   ],
+   "example": {
+    "setup": "Made-up cameras with $f = 2$ and $c_x = c_y = 1$. Camera 2 sits 1 unit to the right of camera 1, facing the same way, so $t = (-1, 0, 0)$. All pixels are in row $v = 1$, so $Y = 0$.",
+    "steps": [
+     "Image 1 pixel $u = 3$, depth 4: $X = (3 - 1) \\times 4 / 2 = 4$, giving $(4, 0, 4)$",
+     "Image 2 pixel $u = 2.5$, depth 4: $X = (2.5 - 1) \\times 4 / 2 = 3$, giving $(3, 0, 4)$ in camera 2's frame",
+     "Move it to camera 1's frame: $(3, 0, 4) - (-1, 0, 0) = (4, 0, 4)$",
+     "Both pixels give the same 3D point, so they show the same physical spot"
+    ],
+    "result": "Different pixels and different local coordinates agree once everything is written in one shared frame."
+   },
+   "analogy": "Friends describing where a lamp is from their own chairs sound like they disagree, until everyone agrees to measure from the front door.",
+   "demo_pitch": "Two cameras view a few points from above, with a toggle between \"each camera's own frame\" and \"first camera's frame\". In the first mode the two point clouds are misaligned. The learner drags camera 2 and sees that in the shared frame the clouds still snap together.",
+   "in_this_paper": "The network predicts both depth maps and point maps, with point maps in the first camera's frame and the **ground truth** (the known correct answers) scale-normalized. At test time, unprojecting the predicted depth with the predicted cameras gives better points than the point map output itself.",
+   "check": {
+    "question": "What does a point map give that a depth map alone does not?",
+    "options": [
+     "The colour of every pixel",
+     "A faster way to store the same single number",
+     "A full 3D position per pixel, here already in a shared frame"
+    ],
+    "answer": 2,
+    "why": "Depth is one number along a camera's forward axis. Turning it into a shared-frame 3D point also needs that camera's intrinsics and pose (where it is and which way it faces)."
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/depth-point-maps-frames.html",
+    "caption": "Two cameras view a few points from above, with a toggle between \"each camera's own frame\" and \"first camera's frame\". In the first mode the two point clouds are misaligned. The learner drags camera 2 and sees that in the shared frame the clouds still snap together."
+   },
+   "videos": [
+    {
+     "id": "nRVuLFQ_Bng",
+     "title": "Mapping the 3D World to an Image - 5 Minutes with Cyrill",
+     "channel": "Cyrill Stachniss",
+     "length": "5:33",
+     "why": "Shows how 3D world points map to image pixels through coordinate frames, the groundwork for knowing what depth and 3D positions are measured from."
+    },
+    {
+     "id": "LOjMSo6GYKc",
+     "title": "Create Depth Maps and Point Clouds from a Single Image",
+     "channel": "Nicolai Nielsen",
+     "length": "11:23",
+     "why": "A hands-on demo turning one image into a depth map and then a point cloud, something you can try in Python."
+    }
+   ]
+  },
+  {
+   "id": "transformer-attention",
+   "name": "Transformer Attention",
+   "known": true,
+   "recap": "Each **token** (a vector, meaning a list of numbers, standing for a piece of the input) makes a query, a key and a value. It compares its query with other tokens' keys, turns the scores into weights with **softmax** (a function that makes them positive and sum to 1), and takes a weighted sum of their values. In **self-attention**, all of these come from the same set of tokens, and a transformer stacks many such layers with small per-token networks.",
+   "in_this_paper": "The backbone (the main body of the network) is a large transformer that uses only self-attention to exchange information between image tokens.",
+   "full": {
+    "id": "transformer-attention",
+    "name": "Transformer Attention",
+    "level": "basic",
+    "one_liner": "A mechanism that lets a neural network dynamically weigh which parts of an input to focus on when processing data.",
+    "prereqs": [],
+    "explain": [
+     "When you read a sentence or look at a video frame, certain words or regions matter more than others depending on context. Traditional neural networks (computer models inspired by biological brains that learn patterns from data) process inputs with fixed weights, but **Transformer Attention** lets the model compute relationships between all elements simultaneously.",
+     "It works by comparing every element (like a patch of an image or a word in a sentence) against every other element using **queries**, **keys**, and **values**. Think of a query as a question, a key as an index tag, and a value as the actual content. By taking the dot product (a mathematical way to measure how aligned two vectors are) of queries and keys, the model calculates a **compatibility score** that determines how much focus or 'attention' one element should place on another."
+    ],
+    "how_it_works": [
+     {
+      "step": "Compute Similarity",
+      "detail": "Multiply the query vector of an element by the key vectors of all elements to get raw matching scores."
+     },
+     {
+      "step": "Apply Softmax",
+      "detail": "Pass the scores through a softmax function to turn them into positive weights that sum to 1."
+     },
+     {
+      "step": "Weighted Sum",
+      "detail": "Multiply these attention weights by the value vectors and sum them up to produce the final contextualized output."
+     }
+    ],
+    "how_trained": [
+     "Attention mechanisms do not learn in isolation; they are embedded inside a larger neural network called a **Transformer**. The network is trained end-to-end using gradient descent (an optimization method that incrementally adjusts model parameters to reduce errors) to minimize a loss function (a mathematical formula measuring the gap between predicted and true answers), such as predicting the next token (a basic chunk of data, like a word piece or image patch) in text or the next frame in video.",
+     "During training, the weights of the query, key, and value projection matrices (grids of learned mathematical weights that transform data) are updated continuously based on how well the computed attention helps the model make accurate predictions."
+    ],
+    "example": {
+     "setup": "Imagine an attention mechanism with a query for the word 'it' and two keys representing 'dog' and 'ball', with key vectors [1, 0] and [0, 1]. The query vector is [1, 0].",
+     "steps": [
+      "Calculate dot products (scores): query dot key_dog = (1*1 + 0*0) = 1. Query dot key_ball = (1*0 + 0*1) = 0.",
+      "Apply exponential and softmax to scores: weight for dog = e^1 / (e^1 + e^0) roughly 0.73; weight for ball = e^0 / (e^1 + e^0) roughly 0.27.",
+      "Assume value vectors are V_dog = [5, 5] and V_ball = [1, 1].",
+      "Compute weighted sum: 0.73 * [5, 5] + 0.27 * [1, 1] = [3.65 + 0.27, 3.65 + 0.27] = [3.92, 3.92]."
+     ],
+     "result": "The output vector [3.92, 3.92] heavily blends the value of 'dog' because 'it' attended more to 'dog' than 'ball'."
+    },
+    "analogy": "Like sitting at a crowded dinner party and instantly tuning your focus to the person speaking across the table while turning down the volume of everyone else.",
+    "check": {
+     "question": "What is the primary purpose of the softmax step in attention?",
+     "options": [
+      "To convert raw matching scores into probability-like weights that sum to 1",
+      "To increase the dimensionality of the key vectors",
+      "To update the model's loss function directly"
+     ],
+     "answer": 0,
+     "why": "Softmax normalizes raw dot-product scores into positive weights summing to 1 so they can be used to compute a proper weighted average of the values."
+    },
+    "demo": "demos/transformer-attention.html",
+    "demo_caption": "Try first: change the last word of the sentence, or drag the yellow query arrow, and watch the focus shift.",
+    "videos": [
+     {
+      "id": "eMlx5fFNoYc",
+      "title": "Attention in transformers, step-by-step | Deep Learning Chapter 6",
+      "channel": "3Blue1Brown",
+      "length": "26:10",
+      "why": "Unsurpassed geometric and visual explanation of query, key, and value vectors and dot-product attention mechanics."
+     },
+     {
+      "id": "RNF0FvRjGZk",
+      "title": "I Visualised Attention in Transformers",
+      "channel": "Gal Lahat",
+      "length": "13:01",
+      "why": "Visualizes the flow of attention weights dynamically to build deep mechanical intuition for how tokens update one another."
+     }
+    ],
+    "videos_checked": "2026-12-21"
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/transformer-attention.html",
+    "caption": "Try first: change the last word of the sentence, or drag the yellow query arrow, and watch the focus shift."
+   },
+   "videos": [
+    {
+     "id": "eMlx5fFNoYc",
+     "title": "Attention in transformers, step-by-step | Deep Learning Chapter 6",
+     "channel": "3Blue1Brown",
+     "length": "26:10",
+     "why": "Unsurpassed geometric and visual explanation of query, key, and value vectors and dot-product attention mechanics."
+    },
+    {
+     "id": "RNF0FvRjGZk",
+     "title": "I Visualised Attention in Transformers",
+     "channel": "Gal Lahat",
+     "length": "13:01",
+     "why": "Visualizes the flow of attention weights dynamically to build deep mechanical intuition for how tokens update one another."
+    }
+   ]
+  },
+  {
+   "id": "pretrained-vit-encoder-decoder",
+   "name": "Pretrained Vision Transformer Encoder-Decoder and Fine-Tuning",
+   "known": true,
+   "recap": "An image is cut into small **patches**, and each becomes a token that a transformer enriches. A decoder or **head** turns the tokens back into one output per pixel. **Pretrained** means the weights start from earlier learning, and **fine-tuning** means continuing to train them on a new task.",
+   "in_this_paper": "DINOv2 (a ready-made pretrained image model) turns each image into patch tokens, DPT heads (a type of decoder) turn backbone tokens into dense maps (one value or more per pixel), and the finished model is later fine-tuned for tasks such as tracking points on moving objects and creating views from new camera positions.",
+   "full": {
+    "id": "pretrained-vit-encoder-decoder",
+    "name": "Pretrained Vision Transformer Encoder-Decoder and Fine-Tuning",
+    "level": "basic",
+    "one_liner": "A network that cuts an image into patches, turns them into rich descriptions, and converts those back into one output per pixel, starting from weights (its adjustable numbers) already learned elsewhere.",
+    "prereqs": [
+     "transformer-attention",
+     "monocular-depth-estimation"
+    ],
+    "explain": [
+     "Many vision tasks need an answer for **every pixel**. A common design has two halves: an **encoder** that turns the image into **features** (lists of numbers describing what is where), and a **decoder** that turns those features into the output map, such as depth.",
+     "A **Vision Transformer (ViT)** is one kind of encoder. It chops the image into small square **patches**, turns each into a vector (a list of numbers) called a **token**, and uses attention so every patch can look at every other patch. The **DPT** decoder gathers tokens from several depths of the ViT, reshapes them back into grids, and merges and enlarges them into a full-size map.",
+     "**Transfer learning** means starting from weights learned on another, usually much larger, job. **DINOv2** is a ViT that learned from a huge image collection without human labels, so it already understands a lot about objects and parts. **Fine-tuning** means continuing to train those weights on your own task.",
+     "The same trained encoder can later be given a new decoder for another task. One such task is **semantic segmentation**, which labels every pixel with a category like road, person or sky."
+    ],
+    "how_it_works": [
+     {
+      "step": "Cut into patches",
+      "detail": "With patch size $p$, an $H \\times W$ image gives $(H/p) \\times (W/p)$ patches."
+     },
+     {
+      "step": "Make tokens",
+      "detail": "Each patch's pixels are multiplied by a learned matrix (a grid of numbers) to give a vector, and position information is added."
+     },
+     {
+      "step": "Mix with attention",
+      "detail": "A stack of transformer blocks (repeated processing layers) lets each token gather context from all the others. Bigger ViTs (Small, Base, Large) use wider vectors and more computation."
+     },
+     {
+      "step": "Decode",
+      "detail": "The decoder rearranges tokens into grids, combines several of them and upsamples (enlarges) the result to pixel size."
+     },
+     {
+      "step": "Predict",
+      "detail": "A final small layer outputs one number per pixel."
+     }
+    ],
+    "how_trained": [
+     "**Supervised training** uses images paired with correct answers, called **ground truth**. The image goes in, a depth map comes out, and a **loss** (one number measuring the error) compares the two. The **gradient** says how each weight should change to lower the loss.",
+     "The **learning rate** sets the step size. A pretrained encoder usually gets a small one so its knowledge is not wrecked, while a randomly initialized decoder gets a larger one because it starts from nothing.",
+     "**AdamW** is a popular update rule that adapts the step for each weight and gently shrinks weights to discourage overfitting (memorising the training images instead of learning general patterns). A **linear decay schedule** lowers the learning rate steadily towards zero as training goes on."
+    ],
+    "example": {
+     "setup": "Made-up numbers: a 28 × 42 image, patch size 14, and one weight in each half of the network. We use a plain gradient step instead of AdamW to keep the arithmetic simple.",
+     "steps": [
+      "Patches: $(28/14) \\times (42/14) = 2 \\times 3 = 6$ tokens.",
+      "Encoder weight is $1.0$ with gradient $2$ and learning rate $0.01$.",
+      "New encoder weight: $1.0 - 0.01 \\times 2 = 0.98$.",
+      "Decoder weight is $1.0$ with gradient $2$ and a 10× learning rate of $0.1$.",
+      "New decoder weight: $1.0 - 0.1 \\times 2 = 0.8$."
+     ],
+     "result": "For the same gradient, the fresh decoder moves ten times farther than the pretrained encoder."
+    },
+    "analogy": "You hire an experienced photographer (the pretrained encoder) and a brand-new sketch artist (the decoder). The photographer only needs small adjustments, while the artist has to learn the job quickly.",
+    "check": {
+     "question": "Why give a pretrained encoder a smaller learning rate than a new decoder?",
+     "options": [
+      "The encoder has no gradient",
+      "The encoder already holds useful knowledge, so large changes could destroy it",
+      "The decoder is never updated otherwise"
+     ],
+     "answer": 1,
+     "why": "Pretrained weights start in a good place and need only gentle adjustment, while random weights have far to go."
+    },
+    "demo_pitch": "A small image with a draggable patch-size slider shows the grid of tokens and the token count changing. A second panel has two weight dials with separate learning-rate sliders, so the learner sees the decoder leap while the encoder creeps.",
+    "demo": "demos/pretrained-vit-encoder-decoder.html",
+    "demo_caption": "A small image with a draggable patch-size slider shows the grid of tokens and the token count changing. A second panel has two weight dials with separate learning-rate sliders, so the learner sees the decoder leap while the encoder creeps.",
+    "videos": [
+     {
+      "id": "j3VNqtJUoz0",
+      "title": "Vision Transformer Quick Guide - Theory and Code in (almost) 15 min",
+      "channel": "DeepFindr",
+      "length": "16:51",
+      "why": "Shows with theory and code how an image is cut into patches and processed by a Vision Transformer, the encoder half of this building block."
+     },
+     {
+      "id": "qU7wO02urYU",
+      "title": "Vision Transformers (ViT) Explained + Fine-tuning in Python",
+      "channel": "James Briggs",
+      "length": "30:27",
+      "why": "Walks through ViT and then fine-tunes a pretrained one in Python, so you can try starting from learned weights yourself (it does classification, not per-pixel output)."
+     }
+    ],
+    "videos_checked": "2026-12-24"
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/pretrained-vit-encoder-decoder.html",
+    "caption": "A small image with a draggable patch-size slider shows the grid of tokens and the token count changing. A second panel has two weight dials with separate learning-rate sliders, so the learner sees the decoder leap while the encoder creeps."
+   },
+   "videos": [
+    {
+     "id": "j3VNqtJUoz0",
+     "title": "Vision Transformer Quick Guide - Theory and Code in (almost) 15 min",
+     "channel": "DeepFindr",
+     "length": "16:51",
+     "why": "Shows with theory and code how an image is cut into patches and processed by a Vision Transformer, the encoder half of this building block."
+    },
+    {
+     "id": "qU7wO02urYU",
+     "title": "Vision Transformers (ViT) Explained + Fine-tuning in Python",
+     "channel": "James Briggs",
+     "length": "30:27",
+     "why": "Walks through ViT and then fine-tunes a pretrained one in Python, so you can try starting from learned weights yourself (it does classification, not per-pixel output)."
+    }
+   ]
+  },
+  {
+   "id": "alternating-attention",
+   "name": "Multi-View Attention: Frame-Wise and Global",
+   "level": "core",
+   "one_liner": "A way to run a transformer over several images by taking turns between attention inside each image and attention across all of them.",
+   "prereqs": [
+    "transformer-attention",
+    "pretrained-vit-encoder-decoder"
+   ],
+   "explain": [
+    "With several photos of a scene, every photo becomes its own set of patch tokens. The network needs to understand each photo, and also to connect the same object seen in different photos.",
+    "**Frame-wise attention** lets a token look only at tokens from its own image (a **frame** is one image). **Global attention** lets it look at tokens from every image.",
+    "**Alternating** the two gives a rhythm: tidy up your own picture, then compare notes, and repeat. It is the same self-attention operation each time. Only the grouping of tokens changes.",
+    "This differs from **cross-attention**, where one set of tokens asks and a separate set answers. Here no image needs a special querying role, and any number of images can be handled."
+   ],
+   "how_it_works": [
+    {
+     "step": "Arrange the tokens",
+     "detail": "With $N$ images and $K$ tokens each, you have an array of shape $N \\times K \\times C$, where $C$ is the length of each token vector."
+    },
+    {
+     "step": "Frame-wise layer",
+     "detail": "Treat it as $N$ separate sequences of length $K$. Each image attends only to itself."
+    },
+    {
+     "step": "Global layer",
+     "detail": "Reshape into one sequence of length $N \\cdot K$. Every token can attend to every other token."
+    },
+    {
+     "step": "Repeat",
+     "detail": "Stack many such pairs, so information goes back and forth between local detail and cross-view agreement."
+    },
+    {
+     "step": "Mark the reference image",
+     "detail": "If outputs are measured from one particular image, give its tokens a distinct extra signal so the network knows which one it is."
+    }
+   ],
+   "how_trained": [
+    "Images go in, the alternating layers produce updated tokens, and output heads turn them into predictions. The loss compares the predictions with the truth.",
+    "Gradients flow back through both kinds of layer, updating their query, key, value and other weights. The reshaping itself has nothing to learn."
+   ],
+   "example": {
+    "setup": "Two images with two tokens each, using single made-up numbers: image 1 is $[2, 4]$ and image 2 is $[6, 8]$. To keep it simple, assume equal attention weights and new token = old token + average of what it attends to.",
+    "steps": [
+     "Frame-wise, image 1: average is 3, so the tokens become $[5, 7]$",
+     "Frame-wise, image 2: average is 7, so the tokens become $[13, 15]$",
+     "Global: average of $5, 7, 13, 15$ is 10",
+     "Add it: image 1 becomes $[15, 17]$ and image 2 becomes $[23, 25]$",
+     "Pair count for 3 images of 4 tokens: frame-wise $3 \\times 4^2 = 48$, global $12^2 = 144$"
+    ],
+    "result": "Only the global step let image 1 feel what was in image 2, and it needs more comparisons than the frame-wise step."
+   },
+   "analogy": "A study group that alternates between each person reading their own notes and everyone discussing around the table.",
+   "demo_pitch": "Three tiny images of coloured tokens with attention links drawn between them. The learner toggles frame-wise and global layers in any order and watches colour spread. With only frame-wise layers, information never crosses between images, however many are stacked.",
+   "in_this_paper": "This alternation is the heart of the backbone. It also adds a camera token (an extra token used to read out that image's camera) per image, treats the first image's special tokens differently to mark the reference frame, and compares against a cross-attention variant that performs worse.",
+   "check": {
+    "question": "If a network used only frame-wise attention, what would it be unable to do?",
+    "options": [
+     "Relate a point in one image to the same point in another",
+     "Relate two patches within the same image",
+     "Accept more than one patch per image"
+    ],
+    "answer": 0,
+    "why": "Frame-wise attention never lets tokens from different images interact."
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/alternating-attention.html",
+    "caption": "Three tiny images of coloured tokens with attention links drawn between them. The learner toggles frame-wise and global layers in any order and watches colour spread. With only frame-wise layers, information never crosses between images, however many are stacked."
+   }
+  },
+  {
+   "id": "multitask-uncertainty-loss",
+   "name": "Multi-Task Training with Uncertainty-Weighted Regression",
+   "level": "core",
+   "one_liner": "Training one network on several outputs by adding their losses, while letting it say how confident it is about each pixel.",
+   "prereqs": [
+    "depth-point-maps-frames"
+   ],
+   "explain": [
+    "**Regression** means predicting numbers, and the **loss** measures how wrong they are. **Multi-task learning** trains one shared network on several outputs and adds the losses. Related tasks can help each other, because they rely on shared understanding.",
+    "Some pixels are much harder than others, such as shiny surfaces or thin edges. **Aleatoric uncertainty** is doubt that comes from the data itself. The network predicts a **confidence** $c > 0$ per pixel along with the value.",
+    "The loss is $c \\cdot |e| - \\alpha \\log c$, where $e$ is the error and $\\alpha$ is a fixed number. Low confidence shrinks the penalty for error, but the $-\\alpha \\log c$ term charges a price for it, so the network cannot simply doubt everything.",
+    "Two more tools are common. The **Huber loss** is squared for small errors and linear for large ones, so a few wild values do not dominate. A **gradient loss** compares how values change between neighbouring pixels, which keeps edges sharp."
+   ],
+   "how_it_works": [
+    {
+     "step": "Predict value and confidence",
+     "detail": "For each pixel the network outputs a number, such as depth, and a positive confidence $c$."
+    },
+    {
+     "step": "Measure errors",
+     "detail": "Take $e = $ prediction minus truth. For the gradient term, also compare neighbour differences in the prediction with those in the truth."
+    },
+    {
+     "step": "Weight by confidence",
+     "detail": "Compute $c|e| - \\alpha \\log c$, with $\\log$ the natural logarithm. The best $c$ for a given error is $\\alpha / |e|$, so bigger errors call for lower confidence."
+    },
+    {
+     "step": "Add the tasks",
+     "detail": "Total loss is the sum of the task losses, each with a chosen weight to keep any one from dominating."
+    }
+   ],
+   "how_trained": [
+    "Inputs pass through the shared backbone and then through separate **heads** (small output networks, one per task). Each head's output is compared with its own ground truth.",
+    "The weighted sum gives one number, and its gradient updates the heads and the shared backbone together. The confidence has no true label: it is learned only through this loss. $\\alpha$ and the task weights are fixed by the designer."
+   ],
+   "example": {
+    "setup": "Made-up values: $\\alpha = 0.2$, pixel A has error 0.1 and pixel B has error 2.",
+    "steps": [
+     "A with $c = 1$: $1 \\times 0.1 - 0.2 \\log 1 = 0.10$",
+     "A with $c = 2$: $0.2 - 0.2 \\times 0.69 = 0.06$, so confidence pays off",
+     "B with $c = 1$: $2.00$",
+     "B with $c = 0.1$: $0.2 - 0.2 \\times (-2.30) = 0.66$, so doubt pays off",
+     "Adding tasks with made-up losses (camera 0.5, depth 0.3, point 0.4, tracking 4): $0.5 + 0.3 + 0.4 + 0.05 \\times 4 = 1.4$"
+    ],
+    "result": "The network lowers its loss by being confident where it is accurate and cautious where it is not."
+   },
+   "analogy": "A quiz where you bet on each answer: a big bet on a wrong answer costs a lot, but always betting tiny costs you too.",
+   "demo_pitch": "A curve of loss against confidence for one pixel, with sliders for error and $\\alpha$. The learner increases the error and watches the lowest point of the curve slide toward low confidence. Setting $\\alpha = 0$ shows the cheat: confidence collapses to zero.",
+   "in_this_paper": "Camera, depth, point map and tracking losses are summed, with tracking weighted by 0.05. The camera loss is Huber, and the depth and point losses use predicted uncertainty plus a gradient-based term.",
+   "check": {
+    "question": "Why is the $-\\alpha \\log c$ term needed?",
+    "options": [
+     "It makes all pixels equally confident",
+     "It converts depth into 3D points",
+     "It stops the network from setting confidence near zero to hide its errors"
+    ],
+    "answer": 2,
+    "why": "As $c$ approaches zero, $-\\alpha \\log c$ grows very large, so doubting everything is expensive."
+   },
+   "videos": [
+    {
+     "id": "ckQuvrksP4k",
+     "title": "Multi-Task Learning | Explained in 5 Minutes",
+     "channel": "Leo Isikdogan",
+     "length": "5:40",
+     "why": "Explains how one network learns several tasks by sharing layers and combining losses. It is an introduction to multi-task learning, so don't expect per-pixel uncertainty weighting."
+    }
+   ]
+  },
+  {
+   "id": "correlation-point-tracking",
+   "name": "Point Tracking by Feature Correlation",
+   "level": "core",
+   "one_liner": "Finding where one chosen point appears in other images by comparing its feature vector with the features at many positions there.",
+   "prereqs": [
+    "convolution",
+    "transformer-attention",
+    "pretrained-vit-encoder-decoder"
+   ],
+   "explain": [
+    "**Point tracking** asks: given a dot on one image, where is that same physical spot in the others? The dot you choose is the **query point**.",
+    "Comparing raw colours fails because many pixels look alike and lighting changes. So a network produces a **feature map**: a grid holding a vector at each position that describes its surroundings.",
+    "**Correlation** compares the query's vector with every vector in another image using a **dot product** (multiply matching entries and add). High scores mark likely matches, and the grid of scores forms a heat map.",
+    "A **tracker head** reads these scores, proposes positions, and often refines them over a few rounds. It also predicts **visibility**, meaning whether the point can be seen at all or is hidden."
+   ],
+   "how_it_works": [
+    {
+     "step": "Extract features",
+     "detail": "Turn each image into a feature map."
+    },
+    {
+     "step": "Sample the query",
+     "detail": "Read the feature vector at the chosen point in its image."
+    },
+    {
+     "step": "Correlate",
+     "detail": "Take its dot product with the features at positions in each other image."
+    },
+    {
+     "step": "Estimate the position",
+     "detail": "A simple way is to softmax the scores into weights and average the positions. Learned trackers feed the scores into a further network that refines the guess."
+    },
+    {
+     "step": "Predict visibility",
+     "detail": "Output a probability that the point is actually visible there."
+    }
+   ],
+   "how_trained": [
+    "Images and query points go in, and predicted positions and visibility come out. Ground-truth tracks often come from synthetic (computer-generated) scenes or 3D reconstructions.",
+    "The position loss measures the distance to the true pixel. The visibility loss is **binary cross-entropy**, which penalizes confident wrong yes-or-no answers. Both update the tracker head, and can also update the network that makes the features; the dot product itself has no weights."
+   ],
+   "example": {
+    "setup": "Made-up query feature $(1, 0)$. Another image has three positions $x = 10, 20, 30$ with features $(0, 1)$, $(2, 0)$ and $(1, 1)$.",
+    "steps": [
+     "Dot products: $0$, $2$, $1$",
+     "Exponentials: $1$, $7.39$, $2.72$, with sum $11.11$",
+     "Softmax weights: $0.09$, $0.665$, $0.245$",
+     "Position: $10 \\times 0.09 + 20 \\times 0.665 + 30 \\times 0.245 = 21.55$",
+     "If the truth is $20$, the error is $1.55$ pixels"
+    ],
+    "result": "The estimate lands near the best-matching position, and training would sharpen the features to shrink the remaining error."
+   },
+   "analogy": "Looking for a friend in a crowd by checking each face against the photo in your hand.",
+   "demo_pitch": "Two small images, the second a shifted copy of the first. The learner clicks a point and sees a heat map of correlation scores on the other image. Clicking a distinctive corner gives one bright spot, while clicking a plain wall gives a blur.",
+   "in_this_paper": "The backbone produces dense tracking features, and a head built on the design of CoTracker2 (an earlier point tracker) correlates them to find matches across images, without assuming they are in time order. It is trained jointly with the backbone.",
+   "check": {
+    "question": "Which query point is likely hardest to track?",
+    "options": [
+     "A sharp corner of a printed logo",
+     "A spot in the middle of a blank white wall",
+     "A dark dot on a light table"
+    ],
+    "answer": 1,
+    "why": "Many positions on a blank wall have nearly identical features, so no single match stands out."
+   },
+   "videos": [
+    {
+     "id": "1_hwFc8PXVE",
+     "title": "Template Matching by Correlation | Image Processing I",
+     "channel": "First Principles of Computer Vision",
+     "length": "7:01",
+     "why": "Shows with images how sliding a patch and scoring correlation finds its match, the basic idea behind comparing feature vectors to track a point."
+    }
+   ]
+  }
+ ],
+ "date": "2026-12-25",
+ "slug": "2026-12-25-one-transformer-many-photos-a-whole",
+ "model": "Claude (claude-sonnet-5-6)",
+ "paper": {
+  "title": "VGGT: Visual Geometry Grounded Transformer",
+  "arxiv_id": "2503.11651",
+  "url": "https://arxiv.org/abs/2503.11651",
+  "upvotes": 0,
+  "venue": "CVPR",
+  "citations": 2836,
+  "authors": "Jianyuan Wang et al."
+ },
+ "notes": {
+  "removed_numbers": 0,
+  "source": "full text",
+  "why_this_paper": "VGGT is a clear, highly influential example of core ideas the learner will meet again (patch tokens, attention within and across images, a pretrained DINO backbone, and multi-task prediction heads), showing how one transformer can infer cameras, depth and 3D points in a single forward pass, which can be taught from the basics with analogies and small numeric examples."
+ },
+ "demo": {
+  "where": "idea",
+  "index": 1,
+  "file": "demo.html",
+  "caption": "A top-down view of one camera and three points sits beside the photo it takes. The learner drags a scale slider and watches the world grow while the photo stays frozen, then presses \"normalize\" to see every scale snap to the same average distance of 1."
+ },
+ "videos": [
+  {
+   "id": "eoN6VTDZi5g",
+   "title": "Ep#8 VGGT: Visual Geometry Grounded Transformer",
+   "channel": "RoboPapers",
+   "length": "58:38",
+   "why": "A long RoboPapers episode on VGGT, suited to going through how the model works in depth."
+  },
+  {
+   "id": "tPERIN9TSr4",
+   "title": "Understand VGGT",
+   "channel": "rabbit hole",
+   "length": "1:13:16",
+   "why": "A detailed walkthrough of over an hour aimed at understanding VGGT's building blocks."
+  }
+ ]
+}

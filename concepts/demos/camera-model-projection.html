@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>From a 3D point to a pixel</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#ffffff;color:#141414;font-family:system-ui,sans-serif;font-size:15px;line-height:1.45}
+#root{max-width:1200px;margin:0 auto;padding:14px 12px 18px}
+h1{font-size:17px;margin:0 0 2px}
+p{margin:0}
+.sub{color:#555}
+.tour{display:flex;gap:14px;align-items:center;background:#f6f6f4;border-radius:14px;padding:12px 14px;margin:10px 0;border-left:6px solid #ffe600}
+.tour .txt{flex:1;min-width:0}
+.tour .step{font-size:14px;color:#555}
+.tour strong{font-size:16px}
+.nav{display:flex;gap:8px}
+button{font:inherit;color:#141414;background:#fff;border:1px solid #bbb;border-radius:10px;padding:8px 14px;cursor:pointer;min-height:40px}
+button:hover{border-color:#141414}
+button:disabled{color:#888;cursor:default;border-color:#ddd}
+button.main{background:#ffe600;border-color:#d8c300;font-weight:600}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+.panel{border:1px solid #e2e2e2;border-radius:14px;padding:10px;min-width:0}
+.panel h2{font-size:15px;margin:0 0 4px}
+canvas{display:block;width:100%}
+.read{font-size:14px;color:#555;min-height:21px;margin-top:4px}
+#imgs{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+#imgs.side{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.hide{display:none!important}
+.live{background:#fffbd1;border-radius:12px;padding:10px 14px;margin:10px 0;min-height:44px}
+.controls{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap;margin-bottom:10px}
+.play{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#sliders{flex:1 1 420px;min-width:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:6px 16px}
+label{font-size:14px;display:block;min-width:0}
+label b{font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;margin:4px 0 0;accent-color:#2f5bd3;height:22px;display:block}
+.cards{display:flex;flex-wrap:wrap;gap:10px}
+.card{border:1px solid #e2e2e2;border-top:5px solid #ddd;border-radius:12px;padding:8px 10px;flex:1 1 230px;min-width:0;font-variant-numeric:tabular-nums}
+.card.wide{flex:1.3 1 292px}
+.card.on{border-top-color:#ffe600;background:#fffdea}
+.card h3{font-size:14px;margin:0 0 4px}
+.card .n{font-size:14px;color:#555}
+.mat{display:flex;gap:3px;align-items:flex-end}
+.mat .op{padding-bottom:26px;font-size:14px}
+.mat .cap{font-size:13px;text-align:center;color:#555}
+.cells{display:grid;gap:2px}
+.cells span{width:37px;height:23px;border-radius:4px;font-size:13px;line-height:23px;text-align:center;border:1px solid #ddd;line-height:21px}
+.quiz{border:1px solid #e2e2e2;border-radius:14px;padding:10px 14px;margin-top:10px}
+.quiz .opts{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 4px}
+button.right{background:#ffe600}
+button.wrong{border:2px solid #e4572e}
+@media(max-width:759px){
+ .grid{grid-template-columns:minmax(0,1fr)}
+ .tour{flex-direction:column;align-items:stretch}
+ .nav button{flex:1}
+ #sliders{flex-basis:100%}
+}
+</style>
+</head>
+<body>
+<div id="root">
+<h1>From a 3D point to a pixel: how a camera model works</h1>
+<p class="sub">Try this first: drag the yellow point in the top-down view and watch its pixel move in the photo.</p>
+
+<div class="tour">
+  <div class="txt" aria-live="polite">
+    <div class="step" id="stepNo"></div>
+    <strong id="stTitle"></strong>
+    <p id="stText"></p>
+  </div>
+  <div class="nav"><button id="back">Back</button><button id="next" class="main">Next</button></div>
+</div>
+
+<div class="grid">
+  <div class="panel">
+    <h2>The world, seen from above</h2>
+    <canvas id="top" role="img" aria-label="Top-down view of the camera, its glass and the 3D point"></canvas>
+    <div class="read" id="readTop"></div>
+  </div>
+  <div class="panel" id="rightCol">
+    <div id="imgs">
+      <div><h2 id="imgTitle">The photo (640 × 480 pixels)</h2><canvas id="img" role="img" aria-label="The resulting photo"></canvas></div>
+      <div id="noBox"><h2 style="color:#b83a16">Without dividing</h2><canvas id="imgNo" role="img" aria-label="The photo if we did not divide by depth"></canvas></div>
+    </div>
+    <div id="plotBox"><h2 style="margin-top:8px">Pixel's sideways distance from the centre</h2><canvas id="plot" role="img" aria-label="Curve of pixel distance from centre against depth"></canvas></div>
+    <div class="read" id="readImg"></div>
+  </div>
+</div>
+
+<div class="live" id="live"></div>
+
+<div class="controls">
+  <div class="play">
+    <button id="play" class="main">Play</button>
+    <button id="reset">Reset</button>
+    <label style="width:120px">Speed <b id="spV">1×</b><input id="speed" type="range" min="0.25" max="2" step="0.25" value="1"></label>
+  </div>
+  <div id="sliders"></div>
+</div>
+
+<div class="cards">
+  <div class="card wide" id="cA"><h3>1. Move into camera coordinates</h3><div class="mat" id="mat"></div><div class="n" id="quat"></div></div>
+  <div class="card" id="cB"><h3>2. Divide by depth</h3><div id="tB"></div></div>
+  <div class="card" id="cC"><h3>3. Scale and shift to pixels</h3><div id="tC"></div></div>
+  <div class="card" id="cD"><h3>Reverse: pixel + depth → 3D</h3><div id="tD"></div></div>
+</div>
+
+<div class="quiz" id="quiz">
+  <strong>Predict:</strong> the point moves back to twice its depth (5 → 10), and at the same time we double the focal length (500 → 1000). What does its pixel do?
+  <div class="opts" id="opts">
+    <button data-a="0">Moves toward the centre</button>
+    <button data-a="1">Stays where it is</button>
+    <button data-a="2">Moves away from the centre</button>
+  </div>
+  <p id="quizOut" aria-live="polite">Pick an answer to see it happen.</p>
+</div>
+</div>
+
+<script>
+(function(){
+"use strict";
+var $=function(id){return document.getElementById(id);};
+var W=640,H=480,UNIT=250;            // 1 world unit on the glass = 250 image pixels
+var YEL="#ffe600",BLUE="#2f5bd3",RED="#e4572e",INK="#141414",GREY="#8a8a8a";
+var DEF={X:1,Y:0.5,Z:4,f:500,cx:320,cy:240,yaw:0,Cx:0,Cz:-1};
+var S=Object.assign({},DEF);
+var stage=1,playing=false,speed=1,phase=0,tween=null,trail=[],photon=0,last=0,queued=false,drag=null,quizRun=0;
+var POSTS=[];[1,3,5,7].forEach(function(z){POSTS.push([-1.6,z+1],[1.6,z+1]);});
+
+/* ---------- the actual camera maths ---------- */
+function toCam(X,Y,Z){var a=S.yaw*Math.PI/180,c=Math.cos(a),s=Math.sin(a),dx=X-S.Cx,dz=Z-S.Cz;
+  return {x:c*dx-s*dz,y:Y,z:s*dx+c*dz};}
+function toWorld(p){var a=S.yaw*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+  return {X:c*p.x+s*p.z+S.Cx,Y:p.y,Z:-s*p.x+c*p.z+S.Cz};}
+function extr(){var a=S.yaw*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+  return {R:[[c,0,-s],[0,1,0],[s,0,c]],t:[-(c*S.Cx-s*S.Cz),0,-(s*S.Cx+c*S.Cz)],q:[Math.cos(a/2),0,-Math.sin(a/2),0]};}
+function proj(p,noDiv){var d=noDiv?5:p.z;return {u:S.f*p.x/d+S.cx,v:S.f*p.y/d+S.cy};}
+function me(){return toCam(S.X,S.Y,S.Z);}
+function setCam(p){var w=toWorld(p);S.X=w.X;S.Y=w.Y;S.Z=w.Z;}
+function setDepth(z){var p=me();p.z=z;setCam(p);}
+function setRay(z){var p=me();if(p.z<0.05)return;var k=z/p.z;setCam({x:p.x*k,y:p.y*k,z:z});}
+function fov(){return (Math.atan(S.cx/S.f)+Math.atan((W-S.cx)/S.f))*180/Math.PI;}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+function n(v,d){d=d===undefined?2:d;var r=+v.toFixed(d);if(r===0)r=0;return String(r).replace("-","\u2212");}
+function inside(q){return q.u>=0&&q.u<=W&&q.v>=0&&q.v<=H;}
+
+/* ---------- stages ---------- */
+var ST=[null,
+{t:"A photo is a tracing on glass",x:"Light from the 3D point flies in a straight line to one tiny hole, the pinhole. Where that line crosses the glass is the point's pixel. (In a real pinhole camera the picture forms behind the hole, upside down; drawing the glass in front gives the same picture the right way up.)",
+ s:["px","py","dep"],c:[],p:"Play: send light"},
+{t:"Dividing by depth makes far things small",x:"The big triangle (depth and sideways distance) and the small one inside the glass have the same shape. So the pixel depends on the ratio X ÷ Z: move the point back and its pixel slides toward the centre. Skip the division and depth leaves no trace: all the blue posts pile up.",
+ s:["px","py","dep"],c:["cB"],p:"Play: move the point"},
+{t:"Intrinsics: the inside of the camera",x:"The focal length f is how far the glass sits from the hole, measured in pixels. A bigger f zooms in, so the field of view gets narrower. The principal point (cx, cy) is the pixel straight ahead of the hole; changing it shifts the whole picture.",
+ s:["f","cx","cy"],c:["cB","cC"],p:"Play: zoom"},
+{t:"Extrinsics: where the camera stands and faces",x:"Now drag the camera itself, or turn it. The world point keeps its coordinates, but the camera needs it described from its own viewpoint, so we rotate by R and shift by t first. The 4-number quaternion stores the same turn as R.",
+ s:["yaw","Cx","Cz"],c:["cA","cB","cC"],p:"Play: turn the camera"},
+{t:"Going backwards: one pixel is a whole ray",x:"Slide the point along its ray. The 3D position changes, but the pixel does not move at all. A pixel alone therefore only gives you a line of possible points; add the depth and you get the exact one back.",
+ s:["ray"],c:["cC","cD"],p:"Play: slide along the ray"},
+{t:"The whole camera model",x:"World point, then camera coordinates, then divide by depth, then scale and shift to a pixel. Everything is live: drag the point, the camera or the pixel and follow the numbers through the cards. Then try the prediction at the bottom.",
+ s:["wx","wy","wz","f","cx","cy","yaw","Cx","Cz"],c:["cA","cB","cC","cD"],p:"Play: walk through the steps"}];
+
+function sl(k){return [function(){return S[k];},function(v){S[k]=v;}];}
+var SL={
+ px:["X, sideways",-3,3,0.05,function(){return me().x;},function(v){var p=me();p.x=v;setCam(p);}],
+ py:["Y, down is +",-1.5,1.5,0.05].concat(sl("Y")),
+ dep:["Depth Z",0.6,10,0.1,function(){return me().z;},setDepth],
+ ray:["Depth Z along the ray",0.6,10,0.1,function(){return me().z;},setRay],
+ wx:["World X",-4,4,0.05].concat(sl("X")),
+ wy:["World Y, down is +",-1.5,1.5,0.05].concat(sl("Y")),
+ wz:["World Z",-2,9,0.05].concat(sl("Z")),
+ f:["Focal length f (px)",250,1000,5].concat(sl("f")),
+ cx:["Principal point cx (px)",160,480,5].concat(sl("cx")),
+ cy:["Principal point cy (px)",120,360,5].concat(sl("cy")),
+ yaw:["Camera turn (°, right is +)",-40,40,1].concat(sl("yaw")),
+ Cx:["Camera position X",-3,3,0.05].concat(sl("Cx")),
+ Cz:["Camera position Z",-2,2,0.05].concat(sl("Cz"))
+};
+Object.keys(SL).forEach(function(k){
+  var d=SL[k],l=document.createElement("label"),b=document.createElement("b"),i=document.createElement("input");
+  l.appendChild(document.createTextNode(d[0]+" "));l.appendChild(b);
+  i.type="range";i.min=d[1];i.max=d[2];i.step=d[3];i.value=d[4]();l.appendChild(i);
+  i.addEventListener("input",function(){hands();d[5](parseFloat(i.value));ask();});
+  $("sliders").appendChild(l);d.el=l;d.b=b;d.i=i;
+});
+
+/* matrix cells */
+var cells={};
+(function(){
+  function block(key,cap,cols){var d=document.createElement("div"),c=document.createElement("div"),g=document.createElement("div");
+    c.className="cap";c.textContent=cap;g.className="cells";g.style.gridTemplateColumns="repeat("+cols+",37px)";cells[key]=[];
+    for(var i=0;i<3*cols;i++){var s=document.createElement("span");g.appendChild(s);cells[key].push(s);}
+    d.appendChild(c);d.appendChild(g);$("mat").appendChild(d);}
+  function op(t){var s=document.createElement("span");s.className="op";s.textContent=t;$("mat").appendChild(s);}
+  block("R","R",3);op("×");block("P","world",1);op("+");block("t","t",1);op("=");block("C","cam",1);
+})();
+function paint(key,vals,scale){vals.forEach(function(v,i){var e=cells[key][i],a=Math.min(1,Math.abs(v)/scale)*0.6;
+  e.textContent=n(v);e.style.background=Math.abs(v)<0.005?"#fff":v>0?"rgba(255,230,0,"+a+")":"rgba(47,91,211,"+a*0.55+")";});}
+
+/* ---------- drawing helpers ---------- */
+function fit(cv,h){var w=Math.max(120,cv.clientWidth),r=window.devicePixelRatio||1;
+  if(cv.style.height!==h+"px")cv.style.height=h+"px";
+  var pw=Math.round(w*r),ph=Math.round(h*r);if(cv.width!==pw||cv.height!==ph){cv.width=pw;cv.height=ph;}
+  var g=cv.getContext("2d");g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,w,h);g.font="14px system-ui,sans-serif";g.lineJoin="round";return {g:g,w:w,h:h};}
+function line(g,x1,y1,x2,y2,col,lw,dash){g.save();g.strokeStyle=col;g.lineWidth=lw||1;if(dash)g.setLineDash(dash);
+  g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke();g.restore();}
+function dot(g,x,y,r,fill,str,lw){g.beginPath();g.arc(x,y,r,0,7);if(fill){g.fillStyle=fill;g.fill();}if(str){g.strokeStyle=str;g.lineWidth=lw||2;g.stroke();}}
+function text(g,s,x,y,al,col,w){var m=g.measureText(s).width;al=al||"left";
+  var left=al==="left"?x:al==="right"?x-m:x-m/2;if(w)left=clamp(left,3,Math.max(3,w-m-3));
+  g.textAlign="left";g.lineWidth=4;g.strokeStyle="rgba(255,255,255,.92)";g.strokeText(s,left,y);g.fillStyle=col||INK;g.fillText(s,left,y);}
+
+/* ---------- top-down view ---------- */
+var tv={w:300,h:440,s:35};
+function tx(X){return tv.w/2+X*tv.s;}
+function ty(Z){return tv.h-(Z+2.8)*tv.s;}
+function camPt(x,z){var w=toWorld({x:x,y:0,z:z});return [tx(w.X),ty(w.Z)];}
+function drawTop(){
+  var o=fit($("top"),window.innerWidth<600?400:440),g=o.g;tv.w=o.w;tv.h=o.h;tv.s=o.h/12.3;
+  var world=stage===4||stage===6,i,a,b,p=me(),front=p.z>0.05;
+  // field-of-view wedge
+  var G=S.f/UNIT,L=-S.cx/UNIT,Rr=(W-S.cx)/UNIT,far=16,h0=camPt(0,0),e1=camPt(L/G*far,far),e2=camPt(Rr/G*far,far);
+  g.fillStyle="#f3f3f1";g.beginPath();g.moveTo(h0[0],h0[1]);g.lineTo(e1[0],e1[1]);g.lineTo(e2[0],e2[1]);g.closePath();g.fill();
+  // depth or world grid
+  for(i=0;i<=10;i+=2){if(world&&i>8)break;var yy=ty(world?i:S.Cz+i);if(!world&&i===0)continue;
+    line(g,0,yy,o.w,yy,"#dedede",1);text(g,(world?"Z=":"depth ")+i,4,yy-4,"left","#666");}
+  if(world){for(i=-4;i<=4;i+=2){if(tx(i)<20||tx(i)>o.w-20)continue;line(g,tx(i),0,tx(i),o.h,"#e6e6e6",1);text(g,"X="+n(i),tx(i),o.h-5,"center","#666",o.w);}
+    dot(g,tx(0),ty(0),3,"#666");}
+  // rails and posts
+  [-1.6,1.6].forEach(function(x){line(g,tx(x),ty(2),tx(x),ty(8),"#c3cff0",2);});
+  POSTS.forEach(function(q){g.fillStyle=BLUE;g.fillRect(tx(q[0])-4,ty(q[1])-4,8,8);});
+  text(g,"posts",tx(1.6)+9,ty(8)+5,"left",BLUE,o.w);
+  // optical axis
+  a=camPt(0,far);line(g,h0[0],h0[1],a[0],a[1],"#aaa",1,[5,5]);
+  if(stage!==2){b=camPt(0,9.6);text(g,"straight ahead",b[0]-6,Math.max(16,b[1]),"right","#666",o.w);}
+  // ray
+  var P=[tx(S.X),ty(S.Z)];
+  if(front){
+    if(stage===5){b=camPt(p.x/p.z*far,far);line(g,h0[0],h0[1],b[0],b[1],YEL,7);line(g,h0[0],h0[1],b[0],b[1],INK,1,[3,4]);
+      [2,4,6,8,10].forEach(function(z){var q=camPt(p.x/p.z*z,z);dot(g,q[0],q[1],5,"#fff",INK,1.5);});}
+    else{line(g,h0[0],h0[1],P[0],P[1],YEL,6);line(g,h0[0],h0[1],P[0],P[1],INK,1.2);}
+  }
+  // similar triangles
+  if(stage===2&&front){
+    a=camPt(0,p.z);line(g,h0[0],h0[1],a[0],a[1],INK,2);line(g,a[0],a[1],P[0],P[1],INK,2);
+    b=camPt(0,p.z*0.72);text(g,"Z = "+n(p.z),b[0]-7,b[1],"right",INK,o.w);
+    text(g,"X = "+n(p.x),(a[0]+P[0])/2,a[1]-14,"center",INK,o.w);
+  }
+  // glass
+  a=camPt(L,G);b=camPt(Rr,G);line(g,a[0],a[1],b[0],b[1],stage===3?YEL:"#c9c9c9",8);line(g,a[0],a[1],b[0],b[1],INK,2);
+  text(g,"glass (image)",a[0]-7,a[1]+5,"right",INK,o.w);
+  if(stage===3){a=camPt(0,G);line(g,h0[0],h0[1],a[0],a[1],BLUE,3);b=camPt(0,G/2);
+    text(g,"f = "+n(S.f,0)+" px",b[0]-8,b[1]+5,"right",BLUE,o.w);
+    b=camPt(0,0);text(g,"field of view "+n(fov(),0)+"°",b[0]+16,b[1]-1,"left","#444",o.w);}
+  if(front){a=camPt(p.x/p.z*G,G);dot(g,a[0],a[1],5,YEL,INK,2);}
+  // camera
+  a=camPt(-0.38,-0.6);b=camPt(0.38,-0.6);g.fillStyle=world?YEL:"#d5d5d5";g.strokeStyle=INK;g.lineWidth=1.5;
+  g.beginPath();g.moveTo(h0[0],h0[1]);g.lineTo(a[0],a[1]);g.lineTo(b[0],b[1]);g.closePath();g.fill();g.stroke();
+  dot(g,h0[0],h0[1],4,"#fff",INK,2);
+  text(g,world?"camera (drag me)":"camera hole",h0[0]+20,h0[1]+17,"left",INK,o.w);
+  // travelling light
+  if((stage===1||stage===6)&&playing&&front){a=camPt(p.x*(1-photon),p.z*(1-photon));dot(g,a[0],a[1],6,"#fff",RED,3);
+    text(g,"light",a[0]+10,a[1]+14,"left","#b83a16",o.w);}
+  // the point
+  dot(g,P[0],P[1],10,YEL,INK,2);
+  var side=p.x>=0;text(g,front?"point, depth "+n(p.z,1):"point, behind camera",P[0]+(side?15:-15),P[1]+5,side?"left":"right",INK,o.w);
+}
+
+/* ---------- photo ---------- */
+var iv={x:36,y:22,k:0.5};
+function drawImg(cv,noDiv){
+  var cw=Math.max(120,cv.clientWidth),iw=Math.min(cw-46,540),k=iw/W,o=fit(cv,Math.round(iw*0.75+30)),g=o.g,x0=36,y0=22,i;
+  if(!noDiv)iv={x:x0,y:y0,k:k};
+  function X(u){return x0+u*k;}function Y(v){return y0+v*k;}
+  g.fillStyle="#fafafa";g.fillRect(x0,y0,iw,H*k);
+  text(g,"0",x0,16,"left","#666");text(g,"640",x0+iw,16,"right","#666");text(g,"u, column →",x0+iw/2,16,"center","#444");
+  text(g,"480",x0-5,Y(H),"right","#666");text(g,"v ↓",x0-5,Y(H/2)+5,"right","#444");
+  g.save();g.beginPath();g.rect(x0,y0,iw,H*k);g.clip();
+  for(i=80;i<W;i+=80)line(g,X(i),Y(0),X(i),Y(H),"#ececec",1);
+  for(i=80;i<H;i+=80)line(g,X(0),Y(i),X(W),Y(i),"#ececec",1);
+  // rails on the ground, clipped just in front of the camera
+  [-1.6,1.6].forEach(function(x){var a=toCam(x,1,2),b=toCam(x,1,8),z=0.1;if(a.z<z&&b.z<z)return;
+    function cut(p,q){if(p.z>=z)return p;var t=(z-p.z)/(q.z-p.z);return {x:p.x+t*(q.x-p.x),y:1,z:z};}
+    var A=proj(cut(a,b),noDiv),B=proj(cut(b,a),noDiv);line(g,X(A.u),Y(A.v),X(B.u),Y(B.v),"#c3cff0",2);});
+  POSTS.forEach(function(q){var b=toCam(q[0],1,q[1]),t=toCam(q[0],-0.6,q[1]);if(b.z<0.1)return;
+    var B=proj(b,noDiv),T=proj(t,noDiv);line(g,X(B.u),Y(B.v),X(T.u),Y(T.v),BLUE,noDiv?4:clamp(14/b.z,1.5,8));});
+  // principal point
+  line(g,X(S.cx)-8,Y(S.cy),X(S.cx)+8,Y(S.cy),INK,1.5);line(g,X(S.cx),Y(S.cy)-8,X(S.cx),Y(S.cy)+8,INK,1.5);
+  var small=iw<300;
+  text(g,small?"centre":"straight ahead ("+n(S.cx,0)+", "+n(S.cy,0)+")",X(S.cx),Y(S.cy)-13,"center","#444");
+  var p=me(),msg="";
+  if(p.z>0.05){var q=proj(p,noDiv),x=X(q.u),y=Y(q.v);
+    if(!noDiv)trail.forEach(function(t,j){dot(g,X(t.u),Y(t.v),2.5,"rgba(20,20,20,"+(0.1+0.35*j/trail.length)+")");});
+    line(g,X(S.cx),Y(S.cy),x,y,"#777",1,[3,3]);
+    var G=S.f/UNIT/p.z,hit=photon-Math.max(0,1-G);
+    if(!noDiv&&playing&&(stage===1||stage===6)&&hit>0&&hit<0.3)dot(g,x,y,9+hit*70,null,"rgba(228,87,46,"+(1-hit/0.3)+")",3);
+    dot(g,x,y,8,noDiv?RED:YEL,INK,2);
+    if(inside(q))text(g,"("+n(q.u,0)+", "+n(q.v,0)+")",clamp(x,x0+42,x0+iw-42),y+26>Y(H)-4?y-14:y+26,"center",INK);
+    else msg="The point lands outside the photo";
+  }else msg="Behind the camera: no pixel";
+  if(msg)text(g,msg,x0+iw/2,Y(H)-12,"center","#b83a16");
+  g.restore();
+  g.strokeStyle=INK;g.lineWidth=1.5;g.strokeRect(x0,y0,iw,H*k);
+}
+
+/* ---------- distance-against-depth curve ---------- */
+function drawPlot(){
+  var o=fit($("plot"),165),g=o.g,l=40,r=o.w-12,t=10,b=126,p=me(),ax=Math.abs(p.x);
+  function X(z){return l+z/10.5*(r-l);}function Y(d){return b-d/320*(b-t);}
+  [0,160,320].forEach(function(d){line(g,l,Y(d),r,Y(d),"#e2e2e2");text(g,String(d),l-5,Y(d)+5,"right","#666");});
+  [2,4,6,8,10].forEach(function(z){text(g,String(z),X(z),b+17,"center","#666");});
+  text(g,"depth Z (vertical axis: px from centre)",(l+r)/2,b+35,"center","#444",o.w);
+  g.save();g.beginPath();g.rect(l,t-6,r-l,b-t+10);g.clip();
+  line(g,l,Y(S.f*ax/5),r,Y(S.f*ax/5),RED,2,[6,4]);
+  g.beginPath();for(var z=0.3;z<=10.5;z+=0.05){var y=Y(S.f*ax/z);if(z===0.3)g.moveTo(X(z),y);else g.lineTo(X(z),y);}
+  g.strokeStyle=INK;g.lineWidth=2;g.stroke();
+  if(p.z>0.05)dot(g,X(p.z),Y(Math.min(320,S.f*ax/p.z)),7,YEL,INK,2);
+  g.restore();
+  text(g,"divide by Z",r-4,t+12,"right",INK);text(g,"no divide",r-4,t+30,"right","#b83a16");
+}
+
+/* ---------- words and numbers ---------- */
+function liveText(p,q){
+  if(p.z<=0.05)return "The point is "+n(-p.z)+" units behind the camera (Z_cam = "+n(p.z)+"), so it gets no pixel. Move it in front of the hole.";
+  var px="("+n(q.u,0)+", "+n(q.v,0)+")",out=inside(q)?"":" That is outside the 640 × 480 photo, so it would not be seen.";
+  switch(stage){
+  case 1:return "The point is "+n(Math.abs(p.x))+" to the "+(p.x<0?"left":"right")+" of straight ahead and "+n(p.z)+" in front of the hole. Its light crosses the glass at pixel "+px+"."+out;
+  case 2:var d=proj(p,true);return "Sideways "+n(p.x)+" ÷ depth "+n(p.z)+" = "+n(p.x/p.z,3)+", so the pixel is "+n(Math.abs(q.u-S.cx),0)+" px sideways from the centre. Without dividing (treating every point as if it were 5 away) it would be "+n(Math.abs(d.u-S.cx),0)+" px at any depth."+out;
+  case 3:return "With f = "+n(S.f,0)+" px the camera sees "+n(fov(),0)+"° across, and the point lands at pixel "+px+". "+(S.cx===320?"Check: f = 320 ÷ tan("+n(fov()/2,1)+"°) = "+n(320/Math.tan(fov()*Math.PI/360),0)+".":"The principal point is off-centre, so the view is lopsided and the simple f formula, which assumes a centred one, does not apply.")+out;
+  case 4:return "The world point stays at ("+n(S.X)+", "+n(S.Y)+", "+n(S.Z)+"). From this camera, turned "+n(S.yaw,0)+"°, it is at ("+n(p.x)+", "+n(p.y)+", "+n(p.z)+"), so it lands at pixel "+px+"."+out;
+  case 5:return "Depth is now "+n(p.z)+" and the camera-space point is ("+n(p.x)+", "+n(p.y)+", "+n(p.z)+"), yet the pixel is still "+px+". Every hollow circle on the ray would land there too.";
+  default:return "World ("+n(S.X)+", "+n(S.Y)+", "+n(S.Z)+") → camera ("+n(p.x)+", "+n(p.y)+", "+n(p.z)+") → ratios ("+n(p.x/p.z,3)+", "+n(p.y/p.z,3)+") → pixel "+px+"."+out;}
+}
+function rows(id,arr){$(id).innerHTML=arr.map(function(s,i){return "<div"+(i===arr.length-1?' class="n"':"")+">"+s+"</div>";}).join("");}
+function par(v){return v<0?"("+n(v)+")":n(v);}
+function numbers(){
+  var p=me(),q=proj(p),e=extr(),ok=p.z>0.05;
+  $("live").textContent=liveText(p,q);
+  paint("R",[].concat(e.R[0],e.R[1],e.R[2]),1);paint("P",[S.X,S.Y,S.Z],6);paint("t",e.t,6);paint("C",[p.x,p.y,p.z],6);
+  $("quat").textContent="Same turn as a quaternion (w, x, y, z): ("+e.q.map(function(v){return n(v,3);}).join(", ")+"). Yellow cells are positive, blue negative.";
+  if(ok){
+    var a=p.x/p.z,b=p.y/p.z;
+    rows("tB",["X/Z = "+n(p.x)+" ÷ "+n(p.z)+" = <b>"+n(a,3)+"</b>","Y/Z = "+n(p.y)+" ÷ "+n(p.z)+" = <b>"+n(b,3)+"</b>","Bigger Z, smaller result. X, Y, Z here are camera coordinates."]);
+    rows("tC",["u = "+n(S.f,0)+" × "+n(a,3)+" + "+n(S.cx,0)+" = <b>"+n(q.u,1)+"</b>","v = "+n(S.f,0)+" × "+n(b,3)+" + "+n(S.cy,0)+" = <b>"+n(q.v,1)+"</b>","f scales, (cx, cy) shifts."]);
+    rows("tD",["X = ("+n(q.u,1)+" − "+n(S.cx,0)+") × "+n(p.z)+" ÷ "+n(S.f,0)+" = <b>"+n((q.u-S.cx)*p.z/S.f)+"</b>","Y = ("+n(q.v,1)+" − "+n(S.cy,0)+") × "+n(p.z)+" ÷ "+n(S.f,0)+" = <b>"+n((q.v-S.cy)*p.z/S.f)+"</b>","Needs the depth Z = "+par(p.z)+". Gives camera coordinates."]);
+  }else ["tB","tC","tD"].forEach(function(id){rows(id,["No pixel: Z is not in front of the camera."]);});
+  Object.keys(SL).forEach(function(k){var d=SL[k],v=d[4]();d.b.textContent=n(v,d[3]>=1?0:2);if(document.activeElement!==d.i||tween||playing||drag)d.i.value=v;});
+  var main={2:"cB",3:"cC",4:"cA",5:"cD"}[stage];
+  if(stage===6)main=playing?["cA","cB","cC","cD"][Math.min(3,Math.floor(photon*4))]:null;
+  ["cA","cB","cC","cD"].forEach(function(c){$(c).classList.toggle("on",c===main);});
+}
+function render(){
+  $("imgs").classList.toggle("side",stage===2&&$("rightCol").clientWidth>=500);
+  var p=me();
+  if(p.z>0.05&&(!tween||tween.keep)){var q=proj(p),l=trail[trail.length-1];
+    if(!l||Math.hypot(l.u-q.u,l.v-q.v)>5){trail.push(q);if(trail.length>50)trail.shift();}}
+  drawTop();drawImg($("img"),false);if(stage===2){drawImg($("imgNo"),true);drawPlot();}
+  numbers();
+}
+
+/* ---------- animation loop ---------- */
+var ANIM={2:[function(){return me().z;},setDepth,6,4],3:[function(){return S.f;},function(v){S.f=v;},625,375],
+  4:[function(){return S.yaw;},function(v){S.yaw=v;},0,25],5:[function(){return me().z;},setRay,6,4]};
+function ask(){if(!queued){queued=true;requestAnimationFrame(frame);}}
+function frame(now){
+  queued=false;var dt=Math.min(0.05,Math.max(0,(now-last)/1000));last=now;
+  if(tween){
+    if(tween.t0===null)tween.t0=now;
+    var r=clamp((now-tween.t0)/tween.d,0,1),e=r<0.5?4*r*r*r:1-Math.pow(-2*r+2,3)/2,T=tween;
+    Object.keys(T.to).forEach(function(k){S[k]=T.from[k]+(T.to[k]-T.from[k])*e;});
+    if(r>=1){tween=null;if(T.done)T.done();}
+  }else if(playing){
+    var a=ANIM[stage];
+    if(a){phase+=dt*0.9*speed;a[1](a[2]+a[3]*Math.sin(phase));}
+    else photon=(photon+dt*speed*(stage===6?0.16:0.45))%1;
+  }
+  render();
+  if(tween||playing)ask();
+}
+function go(to,ms,done,keep){tween={from:Object.assign({},S),to:to,d:ms,t0:null,done:done,keep:keep};ask();}
+function setPlay(on){playing=on;
+  if(on){if(tween){Object.assign(S,tween.to);tween=null;quizRun++;}
+    var a=ANIM[stage];if(a)phase=Math.asin(clamp((a[0]()-a[2])/a[3],-1,1));}
+  $("play").textContent=on?"Pause":ST[stage].p;ask();}
+function hands(){quizRun++;tween=null;if(playing)setPlay(false);}
+function show(k,instant){
+  stage=k;quizRun++;photon=0;trail=[];setPlay(false);var s=ST[k];
+  $("stepNo").textContent="Step "+k+" of 6";$("stTitle").textContent=s.t;$("stText").textContent=s.x;
+  $("back").disabled=k===1;$("next").textContent=k===6?"Start over":"Next";
+  Object.keys(SL).forEach(function(q){SL[q].el.classList.toggle("hide",s.s.indexOf(q)<0);});
+  ["cA","cB","cC","cD"].forEach(function(c){$(c).classList.toggle("hide",s.c.indexOf(c)<0);});
+  $("noBox").classList.toggle("hide",k!==2);$("plotBox").classList.toggle("hide",k!==2);$("quiz").classList.toggle("hide",k!==6);
+  $("imgTitle").textContent=k===2?"With dividing (real)":"The photo (640 × 480 pixels)";
+  hint();clearQuiz();
+  if(!instant)go(Object.assign({},DEF),600);
+}
+function hint(){
+  $("readTop").textContent=stage===5?"Drag the yellow point: it is locked to its ray.":stage===4||stage===6?"Drag the yellow point or the camera.":"Drag the yellow point. Grey area: what the camera can see.";
+  $("readImg").textContent="Yellow: your point. Blue: posts. You can drag the yellow pixel too.";}
+$("back").onclick=function(){if(stage>1)show(stage-1);};
+$("next").onclick=function(){show(stage===6?1:stage+1);};
+$("play").onclick=function(){setPlay(!playing);};
+$("reset").onclick=function(){hands();trail=[];photon=0;clearQuiz();go(Object.assign({},DEF),500);};
+$("speed").oninput=function(){speed=parseFloat(this.value);$("spV").textContent=speed+"×";};
+
+/* ---------- prediction ---------- */
+var qb=[].slice.call($("opts").children);
+function clearQuiz(){qb.forEach(function(b){b.className="";});$("quizOut").textContent="Pick an answer to see it happen.";}
+qb.forEach(function(b){b.onclick=function(){
+  hands();clearQuiz();var right=b.dataset.a==="1",run=++quizRun;b.className=right?"right":"wrong";
+  $("quizOut").textContent="Watch the yellow pixel and the blue posts…";
+  go(Object.assign({},DEF),500,function(){trail=[];
+    go(Object.assign({},DEF,{Z:9,f:1000}),3000,function(){if(run!==quizRun)return;qb[1].className="right";var q=proj(me());
+      $("quizOut").textContent=(right?"Yes. ":"Not this time. ")+"It stays at ("+n(q.u,0)+", "+n(q.v,0)+"), because 1000 × 1 ÷ 10 equals 500 × 1 ÷ 5: the two doublings cancel. The posts did not move back, so for them only the zoom counts and they spread out.";
+    },true);});
+};});
+
+/* ---------- dragging ---------- */
+function at(cv,e){var r=cv.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top];}
+function hitTop(m){
+  if(Math.hypot(m[0]-tx(S.X),m[1]-ty(S.Z))<28)return "point";
+  if((stage===4||stage===6)&&Math.hypot(m[0]-tx(S.Cx),m[1]-ty(S.Cz)-8)<30)return "cam";return null;}
+function hitImg(m){var p=me();if(p.z<=0.05)return null;var q=proj(p);
+  return Math.hypot(m[0]-iv.x-q.u*iv.k,m[1]-iv.y-q.v*iv.k)<28?"pix":null;}
+function moveTop(m){
+  var X=(m[0]-tv.w/2)/tv.s,Z=(tv.h-m[1])/tv.s-2.8;
+  if(drag==="cam"){S.Cx=clamp(X,-3,3);S.Cz=clamp(Z,-2,2);return;}
+  if(stage===5){var p=me(),a=p.x/p.z,c=toCam(X,0,Z);setRay(clamp((c.x*a+c.z)/(a*a+1),0.6,10));return;}
+  S.X=clamp(X,-4,4);S.Z=clamp(Z,stage<4?S.Cz+0.6:-2.5,9);}
+function moveImg(m){var u=clamp((m[0]-iv.x)/iv.k,0,W),v=clamp((m[1]-iv.y)/iv.k,0,H),z=me().z;
+  if(z>0.05)setCam({x:(u-S.cx)*z/S.f,y:(v-S.cy)*z/S.f,z:z});}
+function wire(cv,hit,move,over){
+  cv.addEventListener("touchstart",function(e){var t=e.touches[0];if(t&&hit(at(cv,t)))e.preventDefault();},{passive:false});
+  cv.addEventListener("pointerdown",function(e){var h=hit(at(cv,e));if(!h){over(at(cv,e));return;}hands();drag=h;
+    try{cv.setPointerCapture(e.pointerId);}catch(_){}cv.style.cursor="grabbing";ask();});
+  cv.addEventListener("pointermove",function(e){var m=at(cv,e);over(m);if(drag){move(m);ask();}else cv.style.cursor=hit(m)?"grab":"default";});
+  ["pointerup","pointercancel"].forEach(function(t){cv.addEventListener(t,function(){drag=null;cv.style.cursor="default";});});
+  cv.addEventListener("pointerleave",function(){if(!drag)hint();});
+}
+wire($("top"),hitTop,moveTop,function(m){var X=(m[0]-tv.w/2)/tv.s,Z=(tv.h-m[1])/tv.s-2.8,c=toCam(X,0,Z);
+  $("readTop").textContent="Under pointer: "+(stage>3&&stage!==5?"world X "+n(X,1)+", Z "+n(Z,1)+"; ":"sideways "+n(c.x,1)+", ")+"depth "+n(c.z,1);});
+wire($("img"),hitImg,moveImg,function(m){var u=(m[0]-iv.x)/iv.k,v=(m[1]-iv.y)/iv.k;
+  if(u<0||v<0||u>W||v>H){hint();return;}
+  $("readImg").textContent="Under pointer: pixel ("+n(u,0)+", "+n(v,0)+"), its ray has X/Z = "+n((u-S.cx)/S.f)+", Y/Z = "+n((v-S.cy)/S.f);});
+
+window.addEventListener("resize",ask);
+if(window.ResizeObserver){var lw=0;new ResizeObserver(function(){var w=$("root").clientWidth;if(w!==lw){lw=w;ask();}}).observe($("root"));}
+show(1,true);render();
+if(!(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches))setPlay(true);
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

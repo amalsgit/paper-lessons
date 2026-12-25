@@ -600,5 +600,90 @@
       "strong-perturbations-cutmix",
       "feature-alignment-cosine"
     ]
+  },
+  {
+    "slug": "2026-12-25-one-transformer-many-photos-a-whole",
+    "date": "2026-12-25",
+    "path": "lessons/2026-12-25-one-transformer-many-photos-a-whole/",
+    "title": "One transformer, many photos, a whole 3D scene",
+    "subtitle": "You will understand how a single network can turn a set of photos into cameras, depth, 3D points and tracks in one pass, and why asking it for overlapping answers helps.",
+    "paper_title": "VGGT: Visual Geometry Grounded Transformer",
+    "arxiv_id": "2503.11651",
+    "minutes": 25,
+    "tags": [
+      "3d reconstruction",
+      "camera pose",
+      "depth estimation",
+      "multi-task learning",
+      "transformers"
+    ],
+    "model": "Claude (claude-sonnet-5-6)",
+    "glossary": [
+      {
+        "term": "Transformer",
+        "meaning": "A kind of network that uses attention to let pieces of its input share information."
+      },
+      {
+        "term": "Depth map",
+        "meaning": "A grid giving, for every pixel, how far forward the surface seen there is."
+      },
+      {
+        "term": "Point map",
+        "meaning": "A grid giving a 3D position for every pixel."
+      },
+      {
+        "term": "Camera pose",
+        "meaning": "Where a camera is and which way it faces."
+      },
+      {
+        "term": "Feed-forward",
+        "meaning": "Producing the answer in one pass through the network, with no repeated correction afterwards."
+      },
+      {
+        "term": "Bundle adjustment",
+        "meaning": "Repeatedly nudging cameras and 3D points until their projections agree with what the photos show."
+      },
+      {
+        "term": "Ground truth",
+        "meaning": "The reference answers that predictions are compared with during training or testing."
+      },
+      {
+        "term": "Scale ambiguity",
+        "meaning": "Photos alone cannot tell a small close scene from an enlarged, farther copy of it."
+      },
+      {
+        "term": "Camera token",
+        "meaning": "An extra learned token per photo from which the camera's settings and pose are read."
+      },
+      {
+        "term": "Register token",
+        "meaning": "A spare token the transformer can use as scratch space, discarded at the end."
+      },
+      {
+        "term": "Unprojection",
+        "meaning": "Turning a pixel plus its depth and camera settings back into a 3D point."
+      },
+      {
+        "term": "Over-complete predictions",
+        "meaning": "Outputs that overlap, where some could be calculated from others."
+      },
+      {
+        "term": "Backbone",
+        "meaning": "The main shared network whose features all the output heads use."
+      },
+      {
+        "term": "Chamfer distance",
+        "meaning": "A measure of how far apart two sets of 3D points are, checked in both directions. Lower is better."
+      }
+    ],
+    "concepts": [
+      "camera-model-projection",
+      "depth-point-maps-frames",
+      "transformer-attention",
+      "pretrained-vit-encoder-decoder",
+      "alternating-attention",
+      "multitask-uncertainty-loss",
+      "correlation-point-tracking"
+    ]
   }
 ]

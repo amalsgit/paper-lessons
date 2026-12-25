@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Multi-View Attention: Frame-Wise and Global</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#ffffff;color:#141414;font:16px/1.45 system-ui,sans-serif}
+main{max-width:1080px;margin:0 auto;padding:16px 12px 24px}
+h1{font-size:23px;line-height:1.2;margin:0 0 4px}
+p{margin:0}
+.try{margin-bottom:12px;color:#444}
+.panel{border:1px solid #dedede;border-radius:14px;padding:12px;min-width:0;background:#fff}
+.tour{background:#fafafa;margin-bottom:12px}
+.nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.where{font-weight:650;flex:1 1 180px}
+.cap{min-height:70px;max-width:80ch}
+button{font:600 15px system-ui,sans-serif;color:#141414;background:#fff;border:1px solid #b9b9b9;border-radius:9px;padding:8px 12px;min-height:40px;cursor:pointer}
+button:hover{background:#f4f4f4}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+button.key,button.on{background:#ffe600;border-color:#141414}
+.views{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:12px}
+.views.one{grid-template-columns:minmax(0,1fr)}
+canvas{display:block;width:100%;touch-action:pan-y}
+h2{font-size:16px;margin:0 0 6px}
+.small{font-size:14px;color:#444}
+.probe{font-size:14px;min-height:42px;margin-top:6px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;margin-top:4px}
+.sw{display:inline-block;width:13px;height:13px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.live{margin:12px 0;padding:12px 14px;border-radius:12px;background:#f4f4f4;border-left:6px solid #ffe600;min-height:72px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+.row>b{font-size:15px;flex:0 0 auto;margin-right:4px}
+label{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:15px}
+input[type=range]{width:160px;height:30px;accent-color:#2f5bd3}
+.chip.g{background:#2f5bd3;color:#fff}
+.chip.f{background:#ececec}
+.chip.cur{box-shadow:0 0 0 2px #141414,0 0 0 6px #ffe600}
+#chips{gap:14px;display:flex;flex-wrap:wrap;padding:6px}
+.cost{display:grid;grid-template-columns:86px minmax(0,1fr);gap:4px 8px;font-size:14px;margin-top:8px;align-items:center}
+.track{display:flex;align-items:center;gap:6px;min-width:0}
+.bar{height:16px;border-radius:4px;background:#cfcfcf;flex:0 0 auto;border:1px solid #888}
+.bar.on{background:#ffe600;border-color:#141414}
+.cmp{display:grid;grid-template-columns:150px minmax(0,1fr) 150px;gap:8px 12px;align-items:center;font-size:15px;margin-top:8px}
+.stack{display:flex;height:24px;border-radius:6px;overflow:hidden;border:1px solid #888}
+.stack i{display:block;height:100%}
+.quiz{margin-top:12px;border:2px solid #ffe600}
+#verdict{margin-top:10px;min-height:24px}
+.hide{display:none!important}
+@media(max-width:700px){
+ .views{grid-template-columns:minmax(0,1fr)}
+ .cmp{grid-template-columns:minmax(0,1fr);gap:3px}
+ .cmp .cc{margin-bottom:10px}
+ .panel{padding:10px}
+}
+</style>
+</head>
+<body>
+<main>
+<h1>Multi-View Attention: Frame-Wise and Global</h1>
+<p class="try">Try first: drag any token left or right to change its number, then press Next.</p>
+
+<section class="panel tour">
+  <div class="nav">
+    <button id="back">Back</button>
+    <span class="where" id="where"></span>
+    <button id="next" class="key">Next</button>
+  </div>
+  <p class="cap" id="cap"></p>
+</section>
+
+<div class="views" id="views">
+  <section class="panel">
+    <h2>The tokens: one row per image</h2>
+    <canvas id="cvT" role="img" aria-label="Tokens of each image in rows, with attention links between them"></canvas>
+    <div class="legend" id="legend"></div>
+    <p class="probe" id="probeT"></p>
+  </section>
+  <section class="panel" id="matPanel">
+    <h2>Who may look at whom (attention weights, %)</h2>
+    <canvas id="cvM" role="img" aria-label="Grid of attention weights"></canvas>
+    <p class="small" style="margin-top:6px">Each row is a token asking. Each column is a token being looked at. Darker blue means more weight, grey means not allowed.</p>
+    <div class="cost" id="cost">
+      <span>Frame-wise</span><div class="track"><div class="bar" id="bF"></div><span id="nF"></span></div>
+      <span>Global</span><div class="track"><div class="bar" id="bG"></div><span id="nG"></span></div>
+    </div>
+    <p class="small">Bars: token pairs compared in one layer</p>
+    <p class="probe" id="probeM"></p>
+  </section>
+</div>
+
+<p class="live" id="live"></p>
+
+<section class="panel quiz hide" id="quiz">
+  <h2>Predict first</h2>
+  <p>We stack 4 frame-wise layers and no global layer. How much of image 1's mix will come from the other images?</p>
+  <div class="row">
+    <button data-q="0">About two thirds</button>
+    <button data-q="1">A little more with each layer</button>
+    <button data-q="2">None at all</button>
+  </div>
+  <p id="verdict"></p>
+  <button id="fix" class="hide">Now make layer 2 global</button>
+</section>
+
+<section class="panel" id="controls">
+  <div class="row" id="rTransport" style="margin-top:0">
+    <button id="play" class="key">Play</button>
+    <button id="step">Run one layer</button>
+    <button id="rewind">Rewind</button>
+    <label>Speed <input type="range" id="speed" min="0.5" max="3" step="0.5" value="1"><span id="speedV"></span></label>
+  </div>
+  <div class="row" id="rLayers">
+    <b>Layers, in order (click to switch type)</b>
+    <div id="chips"></div>
+    <button id="add">Add layer</button>
+    <button id="del">Remove layer</button>
+  </div>
+  <div class="row hide" id="rPresets">
+    <b>Try a stack</b>
+    <button id="pAlt">Alternating</button>
+    <button id="pF">Frame-wise only</button>
+    <button id="pG">Global only</button>
+    <button id="pLesson">Worked example (2 images × 2 tokens)</button>
+  </div>
+  <div class="row">
+    <label><span id="valL"></span><input type="range" id="val" min="0" max="9" step="1"><span id="valV"></span></label>
+  </div>
+  <div class="row" id="rFocus">
+    <label>Preference for matching patches <input type="range" id="focus" min="0" max="3" step="0.5"><span id="focusV"></span></label>
+  </div>
+  <div class="row" id="rRef"><b>Reference image (★ adds +1)</b><span id="refs" class="row" style="margin:0"></span></div>
+  <div class="row" id="rSize"><b>Images</b><span id="ns" class="row" style="margin:0"></span><b>Tokens each</b><span id="ks" class="row" style="margin:0"></span></div>
+</section>
+
+<section class="panel hide" id="cmpPanel" style="margin-top:12px">
+  <h2 id="cmpT"></h2>
+  <p class="small">Bar colours show which image the selected token's mix came from. All stacks have the same number of layers.</p>
+  <div class="cmp" id="cmp"></div>
+</section>
+
+<p class="small" style="margin-top:14px">Simplified on purpose: each token is a single number (C = 1), and the match between patches is set by what they show. Real networks use long vectors, learn how to compare them, recompute the weights in every layer, and normalise so that numbers do not keep growing.</p>
+</main>
+
+<script>
+(function(){
+"use strict";
+var $=function(id){return document.getElementById(id);};
+var COL=["#2f5bd3","#1b998b","#9254b8","#a0762c"];
+var OBJ=[["sun","tree","door","path"],["tree","sun","path","door"],["sun","tree","path","door"],["tree","sun","door","path"]];
+var ANG={sun:0,tree:1,door:2,path:3};
+var DEF=[[2,4,3,1],[6,8,5,7],[1,9,4,6],[3,5,8,2]];
+var copy=function(){return DEF.map(function(r){return r.slice();});};
+var S={stage:0,N:3,K:4,vals:copy(),layers:["F"],pos:0,t:0,playing:false,stopAt:0,speed:1,focus:0,ref:-1,si:0,sj:0,gl:0,g:0,out:0,answered:-1};
+var hist=[],WF=[],WG=[],hoverM=null,raf=0,last=0;
+var calm=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+var STAGES=[
+ {t:"Photos become tokens",c:"Three photos of one scene are each cut into 4 patches, and every patch becomes a token. That gives an array of 3 images × 4 tokens. Each token starts with only its own image's colour, because no token has looked at any other yet."},
+ {t:"Frame-wise attention",c:"Each yellow box is one separate sequence, so a token looks only at tokens from its own image. It adds the average of what it sees to its old number. This is like everyone in a study group reading their own notes."},
+ {t:"Global attention",c:"The three boxes merge into one sequence of 12 tokens. The operation is exactly the same, but now every token can look at every image, so colours start to mix. Raise the matching slider to make a sun patch look mostly at the other sun patches."},
+ {t:"What if we skip global?",c:"Stacking more layers often lets information travel further. Does that help if every layer is frame-wise? Make a guess below, then watch the colours."},
+ {t:"Marking the reference image",c:"Attention treats all the images alike, so nothing says which one is special. If outputs are measured from one image, its tokens get a distinct extra signal, shown here as +1. Pick a different reference and watch the numbers change."},
+ {t:"The full rhythm",c:"Frame-wise, global, and repeat: tidy up your own picture, then compare notes. Everything is live now, so switch layers, change the number of images, or load the worked example. The comparison at the bottom shows what each stack mixes and what it costs."}
+];
+
+/* ---------- the actual computation ---------- */
+function ob(a){return OBJ[Math.floor(a/S.K)][a%S.K];}
+function img(a){return Math.floor(a/S.K);}
+function weights(type){
+  var n=S.N*S.K,W=[],a,b;
+  for(a=0;a<n;a++){
+    var r=[],sum=0;
+    for(b=0;b<n;b++){
+      var ok=type==="G"||img(a)===img(b);
+      var dot=Math.round(Math.cos((ANG[ob(a)]-ANG[ob(b)])*Math.PI/2));
+      var e=ok?Math.exp(S.focus*dot):0;
+      r.push(e);sum+=e;
+    }
+    W.push(r.map(function(v){return v/sum;}));
+  }
+  return W;
+}
+function run(layers){
+  var n=S.N*S.K,x=[],P=[],a;
+  for(a=0;a<n;a++){
+    x.push(S.vals[img(a)][a%S.K]+(S.ref===img(a)?1:0));
+    var p=[];for(var i=0;i<S.N;i++)p.push(i===img(a)?1:0);
+    P.push(p);
+  }
+  var h=[{x:x,P:P}];
+  layers.forEach(function(ty){
+    var W=ty==="G"?WG:WF,o=h[h.length-1],nx=[],nP=[],avg=[];
+    for(var a=0;a<n;a++){
+      var s=0,q=o.P[a].map(function(){return 0;});
+      for(var b=0;b<n;b++){
+        s+=W[a][b]*o.x[b];
+        for(var i=0;i<S.N;i++)q[i]+=W[a][b]*o.P[b][i];
+      }
+      avg.push(s);nx.push(o.x[a]+s);
+      nP.push(q.map(function(v,i){return (v+o.P[a][i])/2;}));
+    }
+    h.push({x:nx,P:nP,avg:avg});
+  });
+  return h;
+}
+function recompute(){WF=weights("F");WG=weights("G");hist=run(S.layers);}
+function cur(){return Math.min(S.pos,S.layers.length-1);}
+function sel(){return S.si*S.K+S.sj;}
+function fmt(v){return v>=100?String(Math.round(v)):String(Math.round(v*10)/10);}
+function pct(v){return Math.round(v*100)+"%";}
+function ease(u){u=Math.max(0,Math.min(1,u));return u*u*(3-2*u);}
+function other(P,a){var s=0;P[a].forEach(function(v,i){if(i!==img(a))s+=v;});return s;}
+function shown(){
+  var A=hist[S.pos],B=hist[Math.min(S.pos+1,S.layers.length)],m=ease((S.t-0.65)/0.35);
+  return {x:A.x.map(function(v,i){return v+(B.x[i]-v)*m;}),
+    P:A.P.map(function(r,i){return r.map(function(v,j){return v+(B.P[i][j]-v)*m;});})};
+}
+
+/* ---------- drawing ---------- */
+function prep(cv,h){
+  var w=cv.parentNode.clientWidth-parseFloat(getComputedStyle(cv.parentNode).paddingLeft)*2;
+  w=Math.max(200,Math.floor(w));
+  var d=window.devicePixelRatio||1,W=Math.round(w*d),H=Math.round(h*d);
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;cv.style.height=h+"px";}
+  var c=cv.getContext("2d");c.setTransform(d,0,0,d,0,0);c.clearRect(0,0,w,h);
+  return c;
+}
+function widthOf(cv){return Math.max(200,Math.floor(cv.parentNode.clientWidth-parseFloat(getComputedStyle(cv.parentNode).paddingLeft)*2));}
+function rr(c,x,y,w,h,r){
+  r=Math.min(r,w/2,h/2);c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath();
+}
+function txt(c,s,x,y,size,al,col,bold){
+  c.font=(bold?"650 ":"")+size+"px system-ui, sans-serif";c.textAlign=al;c.textBaseline="middle";c.fillStyle=col;c.fillText(s,x,y);
+}
+var TH=52,PITCH=102;
+function geo(){
+  var w=widthOf($("cvT")),pad=10,th=w<480?52:64,x0=pad+th+12,gx=w<480?7:16;
+  var tw=Math.min(112,(w-x0-pad-gx*(S.K-1))/S.K);
+  return {w:w,pad:pad,th:th,x0:x0,gx:gx,tw:tw,h:32+S.N*PITCH+4,right:x0+S.K*tw+(S.K-1)*gx+pad-2};
+}
+function tile(G,a){return {x:G.x0+(a%S.K)*(G.tw+G.gx),y:32+img(a)*PITCH+38};}
+function path(G,b,a){ /* from source b to receiver a */
+  var A=tile(G,a),B=tile(G,b),ax=A.x+G.tw/2,bx=B.x+G.tw/2;
+  if(img(a)===img(b)){
+    var h=(12+18*Math.abs(a-b)/Math.max(1,S.K-1))*1.33;
+    return [bx,B.y,bx,B.y-h,ax,A.y-h,ax,A.y];
+  }
+  var down=B.y<A.y,y0=down?B.y+TH:B.y,y1=down?A.y:A.y+TH,my=(y0+y1)/2;
+  return [bx,y0,bx,my,ax,my,ax,y1];
+}
+function at(p,u){
+  var v=1-u,a=v*v*v,b=3*v*v*u,d=3*v*u*u,e=u*u*u;
+  return [a*p[0]+b*p[2]+d*p[4]+e*p[6],a*p[1]+b*p[3]+d*p[5]+e*p[7]];
+}
+function stroke(c,p){c.beginPath();c.moveTo(p[0],p[1]);c.bezierCurveTo(p[2],p[3],p[4],p[5],p[6],p[7]);c.stroke();}
+function patch(c,name,x,y,s){
+  c.save();c.beginPath();c.rect(x,y,s,s);c.clip();
+  c.fillStyle=name==="sun"||name==="tree"?"#dcecf8":"#dfe9d2";c.fillRect(x,y,s,s);
+  if(name==="sun"){c.fillStyle="#f5b700";c.beginPath();c.arc(x+s/2,y+s/2,s*0.27,0,7);c.fill();}
+  if(name==="tree"){c.fillStyle="#7a5534";c.fillRect(x+s*0.43,y+s*0.55,s*0.14,s*0.45);c.fillStyle="#4d9152";c.beginPath();c.arc(x+s/2,y+s*0.4,s*0.29,0,7);c.fill();}
+  if(name==="door"){c.fillStyle="#d7b89a";c.fillRect(x+s*0.1,y,s*0.8,s*0.9);c.fillStyle="#8a4b2f";c.fillRect(x+s*0.34,y+s*0.25,s*0.32,s*0.65);}
+  if(name==="path"){c.fillStyle="#b9a88c";c.beginPath();c.moveTo(x+s*0.4,y);c.lineTo(x+s*0.6,y);c.lineTo(x+s*0.9,y+s);c.lineTo(x+s*0.1,y+s);c.fill();}
+  c.restore();
+}
+function drawTokens(){
+  var G=geo(),c=prep($("cvT"),G.h),n=S.N*S.K,D=shown(),sa=sel(),a,b,i;
+  var isG=S.layers[cur()]==="G";
+  txt(c,S.stage===0?S.N+" images × "+S.K+" tokens each":(isG?"Global: 1 sequence of "+n+" tokens":"Frame-wise: "+S.N+" separate sequences of "+S.K),G.pad,14,14,"left","#141414",true);
+  /* grouping boxes merge as g goes 0 -> 1 */
+  var top0=28,botAll=32+(S.N-1)*PITCH+38+TH+6;
+  for(i=0;i<S.N;i++){
+    var y0=32+i*PITCH-2,y1=y0+2+38+TH+6;
+    y0+=(top0-y0)*S.g;y1+=(botAll-y1)*S.g;
+    c.globalAlpha=S.out;c.lineWidth=5;c.strokeStyle="#ffe600";rr(c,4,y0+2,G.right-4,y1-y0-2,12);c.stroke();
+    c.lineWidth=1;c.strokeStyle="#8a7d00";rr(c,1.5,y0-0.5,G.right+1,y1-y0+3,14);c.stroke();
+    c.globalAlpha=1;
+  }
+  /* links */
+  if(S.out>0.01){
+    for(a=0;a<n;a++)for(b=0;b<a;b++){
+      var same=img(a)===img(b);
+      c.globalAlpha=S.out*(same?0.5:0.22*S.g);if(c.globalAlpha<0.01)continue;
+      c.strokeStyle="#a5a5a5";c.lineWidth=1;stroke(c,path(G,b,a));
+    }
+    for(b=0;b<n;b++){
+      if(b===sa)continue;
+      var s2=img(b)===img(sa),al=S.out*(s2?1:S.g);if(al<0.01)continue;
+      var w=WF[sa][b]+(WG[sa][b]-WF[sa][b])*S.g;
+      c.globalAlpha=al*0.85;c.strokeStyle=COL[img(b)];c.lineWidth=1.3+8*w;stroke(c,path(G,b,sa));
+    }
+    if(S.t>0&&S.t<0.65&&!calm){
+      var u=ease(S.t/0.65);
+      for(a=0;a<n;a++)for(b=0;b<n;b++){
+        if(a===b||(!isG&&img(a)!==img(b)))continue;
+        var q=at(path(G,b,a),u);
+        c.globalAlpha=a===sa?1:0.55;c.fillStyle=COL[img(b)];
+        c.beginPath();c.arc(q[0],q[1],a===sa?5:2.2,0,7);c.fill();
+      }
+    }
+    c.globalAlpha=1;
+  }
+  for(i=0;i<S.N;i++){
+    var ty=tile(G,i*S.K).y,ps=G.th/2,py=S.K===2?ty+(TH-ps)/2:ty+(TH-G.th)/2+(G.th>TH?4:0);
+    txt(c,(S.ref===i?"★ ":"")+"Image "+(i+1),G.pad,py-11,13,"left",COL[i],true);
+    for(var j=0;j<S.K;j++)patch(c,OBJ[i][j],G.pad+(j%2)*ps,py+Math.floor(j/2)*ps,ps);
+    c.strokeStyle=COL[i];c.lineWidth=2;c.strokeRect(G.pad,py,G.th,ps*S.K/2);
+    if(i===S.si){
+      var qx=G.pad+(S.sj%2)*ps,qy=py+Math.floor(S.sj/2)*ps;
+      c.strokeStyle="#141414";c.lineWidth=4;c.strokeRect(qx+2,qy+2,ps-4,ps-4);
+      c.strokeStyle="#ffe600";c.lineWidth=2;c.strokeRect(qx+2,qy+2,ps-4,ps-4);
+    }
+  }
+  for(a=0;a<n;a++){
+    var T=tile(G,a),x=T.x;
+    if(a===sa){c.fillStyle="#141414";rr(c,x-5,T.y-5,G.tw+10,TH+10,11);c.fill();c.fillStyle="#ffe600";rr(c,x-4,T.y-4,G.tw+8,TH+8,10);c.fill();}
+    c.save();rr(c,x,T.y,G.tw,TH,7);c.clip();
+    c.fillStyle="#fff";c.fillRect(x,T.y,G.tw,TH);
+    var bx=x;
+    for(i=0;i<S.N;i++){var bw=D.P[a][i]*G.tw;c.fillStyle=COL[i];c.fillRect(bx,T.y+19,bw+0.5,TH-19);bx+=bw;}
+    c.restore();
+    c.strokeStyle="#777";c.lineWidth=1;rr(c,x,T.y,G.tw,TH,7);c.stroke();
+    txt(c,ob(a),x+G.tw/2,T.y+10,13,"center","#141414");
+    var s=fmt(D.x[a]);c.font="650 14px system-ui, sans-serif";
+    var pw=Math.min(G.tw-4,c.measureText(s).width+12);
+    c.fillStyle="#fff";rr(c,x+(G.tw-pw)/2,T.y+25,pw,21,7);c.fill();
+    txt(c,s,x+G.tw/2,T.y+36,14,"center","#141414",true);
+  }
+}
+function mgeo(){
+  var w=widthOf($("cvM")),n=S.N*S.K,cell=Math.min(w-66,350)/n;
+  return {w:w,n:n,cell:cell,x:60,y:26,h:26+cell*n+6};
+}
+function drawMatrix(){
+  if($("matPanel").classList.contains("hide"))return;
+  var M=mgeo(),c=prep($("cvM"),M.h),a,b,i,settled=S.g<0.02||S.g>0.98;
+  for(a=0;a<M.n;a++)for(b=0;b<M.n;b++){
+    var x=M.x+b*M.cell,y=M.y+a*M.cell,w=WF[a][b]+(WG[a][b]-WF[a][b])*S.g;
+    var allowed=img(a)===img(b)||S.g>0.02;
+    c.fillStyle="#e9e9e9";c.fillRect(x,y,M.cell,M.cell);
+    if(allowed){
+      var k=Math.sqrt(Math.min(1,w/0.8));
+      c.globalAlpha=img(a)===img(b)?1:S.g;
+      c.fillStyle="rgb("+Math.round(255-208*k)+","+Math.round(255-164*k)+","+Math.round(255-44*k)+")";
+      c.fillRect(x,y,M.cell,M.cell);c.globalAlpha=1;
+      if(settled&&M.cell>=18)txt(c,String(Math.round(w*100)),x+M.cell/2,y+M.cell/2+0.5,13,"center",k>0.62?"#fff":"#141414");
+    }
+    c.strokeStyle="#fff";c.lineWidth=1;c.strokeRect(x,y,M.cell,M.cell);
+  }
+  var B=M.cell*S.K;
+  for(i=0;i<S.N;i++){
+    txt(c,"Image "+(i+1),M.x+(i+0.5)*B,13,13,"center",COL[i],true);
+    txt(c,"Image "+(i+1),M.x-8,M.y+(i+0.5)*B,13,"right",COL[i],true);
+  }
+  c.strokeStyle="#777";c.lineWidth=1;
+  for(i=0;i<=S.N;i++){
+    c.beginPath();c.moveTo(M.x+i*B,M.y);c.lineTo(M.x+i*B,M.y+S.N*B);c.moveTo(M.x,M.y+i*B);c.lineTo(M.x+S.N*B,M.y+i*B);c.stroke();
+  }
+  var ry=M.y+sel()*M.cell;
+  c.strokeStyle="#141414";c.lineWidth=5;c.strokeRect(M.x,ry,M.n*M.cell,M.cell);
+  c.strokeStyle="#ffe600";c.lineWidth=3;c.strokeRect(M.x,ry,M.n*M.cell,M.cell);
+  if(hoverM&&hoverM.a<M.n&&hoverM.b<M.n){c.strokeStyle="#141414";c.lineWidth=2;c.strokeRect(M.x+hoverM.b*M.cell,M.y+hoverM.a*M.cell,M.cell,M.cell);}
+}
+function draw(){drawTokens();drawMatrix();}
+
+/* ---------- animation loop ---------- */
+function kick(){if(!raf){last=0;raf=requestAnimationFrame(frame);}}
+function toward(v,t,d){return v<t?Math.min(t,v+d):Math.max(t,v-d);}
+function frame(now){
+  raf=0;
+  var dt=last?Math.min(50,now-last):16;last=now;
+  var tg=S.stage>0&&S.layers[cur()]==="G"?1:0,to=S.stage>0?1:0,d=calm?1:dt/500;
+  S.gl=toward(S.gl,tg,d);S.g=ease(S.gl);S.out=toward(S.out,to,d);
+  if(S.playing&&S.gl===tg&&S.out===to){
+    S.t+=dt*S.speed/2000;
+    if(S.t>=1){
+      S.t=0;S.pos++;
+      if(S.pos>=S.stopAt||S.pos>=S.layers.length)S.playing=false;
+      ui();
+    }
+  }
+  draw();
+  var ng=S.stage>0&&S.layers[cur()]==="G"?1:0;
+  if(S.playing||S.gl!==ng||S.out!==to)raf=requestAnimationFrame(frame);
+}
+
+/* ---------- text and controls ---------- */
+function set(id,s){if($(id).textContent!==s)$(id).textContent=s;}
+function show(id,on){$(id).classList.toggle("hide",!on);}
+function liveText(){
+  var a=sel(),L=S.layers.length,k=cur(),A="image "+(S.si+1)+"'s "+ob(a)+" token",n=S.N*S.K,G=S.layers[k]==="G";
+  if(S.stage===0)return "The outlined tile is "+A+", holding "+fmt(hist[0].x[a])+". There are "+S.N+" images × "+S.K+" tokens = "+n+" tokens, and none has looked at another yet.";
+  var o=hist[k],m=hist[k+1],s="";
+  if(S.ref>=0&&S.pos===0)s+="Image "+(S.ref+1)+" is the reference, so each of its starting tokens got +1. ";
+  s+="Layer "+(k+1)+" of "+L+" is "+(G?"global":"frame-wise")+(S.pos>=L?" and has run":"")+": "+A+" looks at "+(G?"all "+n+" tokens":"the "+S.K+" tokens of its own image")+" (itself included). Old "+fmt(o.x[a])+" + "+(S.focus===0?"average ":"weighted average ")+fmt(m.avg[a])+" = "+fmt(m.x[a])+". ";
+  var r=other(hist[S.pos].P,a),seen=S.layers.slice(0,S.pos).indexOf("G")>=0;
+  s+=S.pos===0?"So far its mix is 100% from its own image.":"After "+S.pos+(S.pos===1?" layer, ":" layers, ")+pct(r)+" of its mix comes from other images"+(seen?".":", because no global layer has run.");
+  return s;
+}
+function ui(){
+  var st=S.stage,n=S.N*S.K,i;
+  set("where","Step "+(st+1)+" of "+STAGES.length+": "+STAGES[st].t);
+  set("cap",STAGES[st].c);
+  $("back").disabled=st===0;$("next").disabled=st===STAGES.length-1;
+  show("matPanel",st>0);$("views").classList.toggle("one",st===0);
+  show("rTransport",st>0);show("rLayers",st===3||st===5);show("rPresets",st===5);
+  show("rFocus",st===2||st===5);show("rRef",st>=4);show("rSize",st===5);show("quiz",st===3);show("cmpPanel",st===5);
+  set("play",S.playing?"Pause":(S.pos>=S.layers.length?"Play again":"Play"));
+  chips.forEach(function(b,i){
+    var ty=S.layers[i];b.classList.toggle("hide",!ty);if(!ty)return;
+    b.textContent=(i+1)+". "+(ty==="G"?"Global":"Frame-wise")+(i<S.pos?" ✓":"");
+    b.className="chip "+(ty==="G"?"g":"f")+(i===S.pos?" cur":"");
+  });
+  $("add").disabled=S.layers.length>=6;$("del").disabled=S.layers.length<=1;
+  set("valL","Starting number of image "+(S.si+1)+"'s "+ob(sel())+" token");
+  $("val").value=S.vals[S.si][S.sj];set("valV",String(S.vals[S.si][S.sj]));
+  $("focus").value=S.focus;set("focusV",S.focus===0?"0 (equal weights)":String(S.focus));
+  set("speedV",S.speed+"×");
+  refs.forEach(function(b,i){b.classList.toggle("on",S.ref===i-1);b.classList.toggle("hide",i>S.N);});
+  nb.forEach(function(b){b.classList.toggle("on",+b.dataset.v===S.N);});
+  kb.forEach(function(b){b.classList.toggle("on",+b.dataset.v===S.K);});
+  var cf=S.N*S.K*S.K,cg=n*n,isG=S.layers[cur()]==="G";
+  $("bF").style.width=(45*cf/cg)+"%";$("bG").style.width="45%";
+  $("bF").classList.toggle("on",!isG);$("bG").classList.toggle("on",isG);
+  set("nF",S.N+" × "+S.K+"² = "+cf);set("nG",n+"² = "+cg);
+  var lg="";for(i=0;i<S.N;i++)lg+='<span><span class="sw" style="background:'+COL[i]+'"></span>from image '+(i+1)+'</span>';
+  if($("legend").dataset.n!==String(S.N)){$("legend").innerHTML=lg;$("legend").dataset.n=S.N;}
+  set("live",liveText());
+  if(!$("probeT").textContent)set("probeT",tHint);
+  if(!$("probeM").textContent)set("probeM",mHint);
+  if(st===5)compare();
+  if(st===3){
+    show("fix",S.answered>=0);
+    set("verdict",S.answered<0?"":(S.answered===2?"Correct. ":"Not quite: it is none at all. ")+"In a frame-wise layer every token copies only from its own image, so there is never any outside information to pass on, however many layers you stack.");
+  }
+}
+function compare(){
+  var L=S.layers.length,a=sel(),cf=S.N*S.K*S.K,cg=Math.pow(S.N*S.K,2),mk=function(f){var r=[];for(var i=0;i<L;i++)r.push(f(i));return r;};
+  var rows=[["Frame-wise only",mk(function(){return "F";})],["Alternating",mk(function(i){return i%2?"G":"F";})],["Global only",mk(function(){return "G";})],["Your stack",S.layers]];
+  set("cmpT","After "+L+(L===1?" layer":" layers")+": where image "+(S.si+1)+"'s "+ob(a)+" token gets its mix");
+  var h="";
+  rows.forEach(function(r){
+    var P=run(r[1])[L].P,cost=0;r[1].forEach(function(t){cost+=t==="G"?cg:cf;});
+    var o=other(P,a);
+    h+='<div><b'+(o<1e-9?' style="color:#c23f1a"':'')+'>'+r[0]+'</b><br><span class="small">'+pct(o)+' from other images</span></div><div class="stack">';
+    P[a].forEach(function(v,i){h+='<i style="width:'+(v*100)+'%;background:'+COL[i]+'"></i>';});
+    h+='</div><div class="cc">'+cost+' comparisons</div>';
+  });
+  $("cmp").innerHTML=h;
+}
+var tHint="Drag a token sideways to change its starting number. Tap one to select it.";
+var mHint="Point at or tap a cell to read its exact weight.";
+function change(){recompute();ui();kick();}
+function rewind(){S.pos=0;S.t=0;S.playing=false;}
+function play(to){
+  if(S.pos>=S.layers.length){S.pos=0;S.t=0;}
+  S.stopAt=to==null?S.layers.length:S.pos+to;S.playing=true;
+}
+function clampSel(){S.si=Math.min(S.si,S.N-1);S.sj=Math.min(S.sj,S.K-1);if(S.ref>=S.N)S.ref=-1;hoverM=null;$("probeT").textContent=tHint;$("probeM").textContent=mHint;}
+function go(st){
+  S.stage=st;S.N=3;S.K=4;rewind();S.focus=st===5?1.5:0;S.ref=st>=4?0:-1;S.answered=-1;
+  S.layers=[["F"],["F"],["F","G"],["F","F","F","F"],["F","G"],["F","G","F","G"]][st].slice();
+  clampSel();
+  if(st===2)S.pos=1;
+  if(st===1||st===2||st===5)play();
+  change();
+}
+
+/* build repeated buttons */
+var chips=[],refs=[],nb=[],kb=[];
+function mkb(parent,label,fn,list,v){
+  var b=document.createElement("button");b.textContent=label;if(v!=null)b.dataset.v=v;
+  b.addEventListener("click",fn);$(parent).appendChild(b);list.push(b);
+}
+[0,1,2,3,4,5].forEach(function(i){mkb("chips","",function(){if(!S.layers[i])return;S.layers[i]=S.layers[i]==="G"?"F":"G";change();},chips);});
+["None","Image 1","Image 2","Image 3","Image 4"].forEach(function(s,i){mkb("refs",s,function(){S.ref=i-1<S.N?i-1:-1;change();},refs);});
+[2,3,4].forEach(function(v){mkb("ns",String(v),function(){S.N=v;clampSel();rewind();change();},nb,v);});
+[2,4].forEach(function(v){mkb("ks",String(v),function(){S.K=v;clampSel();rewind();change();},kb,v);});
+
+function on(id,ev,fn){$(id).addEventListener(ev,fn);}
+on("back","click",function(){if(S.stage>0)go(S.stage-1);});
+on("next","click",function(){if(S.stage<STAGES.length-1)go(S.stage+1);});
+on("play","click",function(){if(S.playing)S.playing=false;else play();ui();kick();});
+on("step","click",function(){play(1);ui();kick();});
+on("rewind","click",function(){rewind();ui();kick();});
+on("speed","input",function(){S.speed=+this.value;ui();});
+on("add","click",function(){
+  if(S.layers.length<6){S.layers.push(S.layers[S.layers.length-1]==="F"&&S.stage===5?"G":"F");if(S.playing)S.stopAt=S.layers.length;change();}
+});
+on("del","click",function(){
+  if(S.layers.length>1){S.layers.pop();if(S.pos>=S.layers.length){S.pos=S.layers.length;S.t=0;S.playing=false;}change();}
+});
+function preset(f){var L=Math.max(2,S.layers.length);S.layers=[];for(var i=0;i<L;i++)S.layers.push(f(i));rewind();play();change();}
+on("pAlt","click",function(){preset(function(i){return i%2?"G":"F";});});
+on("pF","click",function(){preset(function(){return "F";});});
+on("pG","click",function(){preset(function(){return "G";});});
+on("pLesson","click",function(){S.N=2;S.K=2;S.vals=copy();S.focus=0;S.ref=-1;S.layers=["F","G"];clampSel();rewind();play();change();});
+on("val","input",function(){S.vals[S.si][S.sj]=+this.value;change();});
+on("focus","input",function(){S.focus=+this.value;change();});
+Array.prototype.forEach.call(document.querySelectorAll("[data-q]"),function(b){
+  b.addEventListener("click",function(){S.answered=+b.dataset.q;S.layers=["F","F","F","F"];rewind();play();change();});
+});
+on("fix","click",function(){S.layers=["F","G","F","F"];rewind();play();change();});
+
+/* pointer: tokens */
+var drag=null,cT=$("cvT"),cM=$("cvM");
+function hitT(e){
+  var r=cT.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,G=geo();
+  for(var a=0;a<S.N*S.K;a++){var T=tile(G,a);if(x>=T.x-3&&x<=T.x+G.tw+3&&y>=T.y-3&&y<=T.y+TH+3)return a;}
+  return -1;
+}
+function tellT(a){
+  var D=hist[S.pos],s="Image "+(img(a)+1)+", "+ob(a)+": "+fmt(D.x[a])+" now, started at "+fmt(hist[0].x[a])+". Mix: ";
+  s+=D.P[a].map(function(v,i){return pct(v)+" image "+(i+1);}).join(", ")+".";
+  set("probeT",s);
+}
+cT.addEventListener("pointerdown",function(e){
+  var a=hitT(e);if(a<0)return;
+  S.si=img(a);S.sj=a%S.K;drag={x:e.clientX,v:S.vals[S.si][S.sj],a:a};
+  try{cT.setPointerCapture(e.pointerId);}catch(_){}
+  ui();tellT(a);kick();
+});
+cT.addEventListener("pointermove",function(e){
+  if(drag){
+    var v=Math.max(0,Math.min(9,Math.round(drag.v+(e.clientX-drag.x)/14)));
+    if(v!==S.vals[S.si][S.sj]){S.vals[S.si][S.sj]=v;change();tellT(sel());}
+    return;
+  }
+  var a=hitT(e);cT.style.cursor=a>=0?"ew-resize":"default";
+  if(a>=0)tellT(a);else set("probeT",tHint);
+});
+["pointerup","pointercancel","lostpointercapture"].forEach(function(n){cT.addEventListener(n,function(){drag=null;});});
+/* pointer: matrix */
+function hitM(e){
+  var r=cM.getBoundingClientRect(),M=mgeo(),b=Math.floor((e.clientX-r.left-M.x)/M.cell),a=Math.floor((e.clientY-r.top-M.y)/M.cell);
+  return a>=0&&b>=0&&a<M.n&&b<M.n?{a:a,b:b}:null;
+}
+function tellM(h){
+  hoverM=h;
+  if(!h)set("probeM",mHint);
+  else{
+    var G=S.layers[cur()]==="G",who="Image "+(img(h.a)+1)+"'s "+ob(h.a),what="image "+(img(h.b)+1)+"'s "+ob(h.b);
+    set("probeM",!G&&img(h.a)!==img(h.b)?who+" may not look at "+what+": they are in different images.":who+" gives "+((G?WG:WF)[h.a][h.b]*100).toFixed(1)+"% of its attention to "+(h.a===h.b?"itself":what)+".");
+  }
+  kick();
+}
+cM.addEventListener("pointermove",function(e){tellM(hitM(e));});
+cM.addEventListener("pointerdown",function(e){var h=hitM(e);if(h){S.si=img(h.a);S.sj=h.a%S.K;ui();}tellM(h);});
+cM.addEventListener("pointerleave",function(e){if(e.pointerType!=="touch")tellM(null);});
+
+window.addEventListener("resize",kick);
+if(window.ResizeObserver){
+  var lw=0;new ResizeObserver(function(){var w=$("views").clientWidth;if(w!==lw){lw=w;kick();}}).observe($("views"));
+}
+go(0);draw();
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

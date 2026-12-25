@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>One agreed origin and ruler</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#ffffff;color:#141414;font:16px/1.45 system-ui,sans-serif}
+.wrap{max-width:1080px;margin:0 auto;padding:14px 16px 20px}
+h1{font-size:23px;line-height:1.2;margin:0 0 4px}
+.sub{margin:0 0 12px;color:#444}
+.panel{border:1px solid #dcdcdc;border-radius:14px;padding:12px;background:#fff;min-width:0}
+.tour{background:#f6f6f4;border-color:#e6e6e2;margin-bottom:12px}
+.tourhead{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between}
+.tourhead b{font-size:17px}
+.step{color:#555;font-size:14px;margin-right:8px}
+.tour p{margin:8px 0 0}
+button{font:600 15px system-ui,sans-serif;color:#141414;background:#fff;border:1px solid #a8a8a8;border-radius:9px;padding:8px 13px;cursor:pointer}
+button:hover{background:#f3f3f3}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+button.key{background:#ffe600;border-color:#141414}
+button:disabled{color:#999;border-color:#ddd;cursor:default}
+.main{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+canvas{display:block;width:100%}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 12px;align-items:center;margin-top:10px}
+.ctl label{display:flex;flex:1 1 220px;gap:10px;align-items:center;font-size:15px}
+input[type=range]{flex:1;min-width:90px;height:28px;accent-color:#2f5bd3}
+.live{margin-top:12px;border-left:6px solid #ffe600;background:#fffdE6;border-radius:8px;padding:10px 12px;min-height:46px}
+table{border-collapse:collapse;width:100%;font-size:14px;margin-top:8px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:3px 5px;border-bottom:1px solid #e8e8e8}
+th{font-weight:600;color:#555}
+tr.on td{background:#fff9b8}
+.quiz{margin-top:12px}
+.quiz p{margin:0 0 8px}
+.train{margin-top:12px}
+.train p{margin:0 0 8px;font-size:15px}
+.charts{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+[hidden]{display:none!important}
+@media(max-width:699px){.main,.charts{grid-template-columns:1fr}.wrap{padding:12px 10px 18px}.panel{padding:10px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>One agreed origin and ruler</h1>
+<p class="sub">Try this first: drag point A, B or C in the top-down map and watch where it lands in the photo.</p>
+
+<div class="panel tour">
+  <div class="tourhead">
+    <div><span class="step" id="stepno"></span><b id="stitle"></b></div>
+    <div><button id="back">Back</button> <button id="next" class="key">Next</button></div>
+  </div>
+  <p id="caption"></p>
+</div>
+
+<div class="main">
+  <div class="panel">
+    <canvas id="world" role="img" aria-label="Top-down map with cameras and three draggable points"></canvas>
+    <div class="ctl" id="scaleCtl">
+      <label>World size <input id="scale" type="range" min="0.5" max="2.5" step="0.01" value="1"><span id="scaleVal"></span></label>
+      <button id="play">Play</button>
+    </div>
+    <div class="ctl" id="originCtl">
+      <button id="originCam">Put origin on camera 1</button>
+      <button id="originAny">Pick another origin</button>
+    </div>
+    <div class="ctl" id="normCtl"><button id="norm" class="key">Normalize</button></div>
+  </div>
+  <div class="panel">
+    <canvas id="photo" role="img" aria-label="Photos showing the pixel position of each point"></canvas>
+    <canvas id="bars" role="img" aria-label="Distances before and after normalizing"></canvas>
+    <table id="table"></table>
+  </div>
+</div>
+
+<div class="live" id="live"></div>
+
+<div class="panel quiz" id="quiz">
+  <p><b>Predict:</b> we double the whole world, including the gap between the cameras. What do the dots in the photos do?</p>
+  <div class="ctl" style="margin-top:0">
+    <button data-a="0">Spread apart</button><button data-a="1">Stay put</button><button data-a="2">Squeeze together</button>
+  </div>
+  <p id="quizOut" style="margin:8px 0 0" aria-live="polite"></p>
+</div>
+
+<div class="panel train" id="train">
+  <p><b>Toy training run.</b> This tiny "network" already knows the scene's shape. It has one number left to learn: how big to make its answer. Each step shows it the same photo with a label from a differently sized copy of the world.</p>
+  <div class="charts"><canvas id="cA" role="img" aria-label="Training without a convention"></canvas><canvas id="cB" role="img" aria-label="Training with the convention"></canvas></div>
+  <div class="ctl">
+    <button id="tPlay" class="key">Play training</button><button id="tStep">One step</button><button id="tReset">Reset</button>
+    <label>Speed <input id="speed" type="range" min="1" max="12" step="1" value="5"><span id="speedVal"></span></label>
+  </div>
+</div>
+</div>
+
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const F=100, NAMES=["A","B","C"], INK="#141414", YEL="#ffe600", BLUE="#2f5bd3", RED="#e4572e";
+const P=[{x:1,z:4},{x:0,z:6},{x:-1.5,z:3}];   // positions seen from camera 1, at world size 1
+const CAM=[{x:0,z:0},{x:-2,z:0}];
+const SPREAD=[1,0.5,1.6,0.7,1.4,0.6], MAXSTEP=42, LR=0.25;
+const st={stage:0,s:1,sT:1,o:{x:0,z:0},oT:{x:0,z:0},n:0,nT:0,sel:0,hover:-1,playing:false,phase:0};
+let tr, training=false, acc=0, dirty=true, drag=null, last=0;
+
+const STAGES=[
+ {t:"A photo keeps only a ratio",c:"The camera sees point A at sideways position X and depth Z. It lands u = f·X/Z pixels from the photo's center, with focal length f = 100 pixels. Only the ratio X/Z survives, so the photo never records X or Z separately."},
+ {t:"Grow the world, and the photos freeze",c:"Now resize everything together: the points and the gap between the cameras. Each point slides along its ray from camera 1, so X/Z never changes. This is scale ambiguity: photos cannot tell a small nearby scene from a large distant one."},
+ {t:"Where is zero? You choose",c:"Drag the origin marker. Every written coordinate changes, but nothing in the world or the photos moves. To stop labels from disagreeing, the paper makes the first camera the reference frame: its position is zero and its view sets the axes."},
+ {t:"Agree on a ruler",c:"Measure each point's distance from camera 1, take the average, and divide every coordinate by it. The average distance becomes exactly 1. Press Normalize, then change the world size: the measured numbers move and the normalized ones do not."},
+ {t:"The whole mechanism: a target you can learn",c:"Only the ground truth is normalized. The network's outputs are not forcibly rescaled, so it must learn the convention from its errors. Press Play training to compare targets with and without the convention; every control is live."}
+];
+
+const mean=a=>a.reduce((x,y)=>x+y,0)/a.length;
+const avgBase=()=>mean(P.map(p=>Math.hypot(p.x,p.z)));
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const fmt=(v,d=2)=>{let t=v.toFixed(d);if(Number(t)===0)t=(0).toFixed(d);return t.replace("-","\u2212");};
+const pair=q=>"("+fmt(q.x)+", "+fmt(q.z)+")";
+const rawLabel=p=>({x:st.s*(p.x-st.o.x),z:st.s*(p.z-st.o.z)});
+const normLabel=p=>{const a=avgBase();return{x:p.x/a,z:p.z/a};};
+// The photo is computed from labelled coordinates, relative to the labelled camera.
+function pixel(p,c){const a=rawLabel(p),b=rawLabel(c);return F*(a.x-b.x)/(a.z-b.z);}
+
+function fit(c,h){
+  const w=c.clientWidth;if(!w)return null;
+  const d=window.devicePixelRatio||1,W=Math.round(w*d),H=Math.round(h*d);
+  if(c.width!==W||c.height!==H){c.width=W;c.height=H;c.style.height=h+"px";}
+  const g=c.getContext("2d");g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);
+  g.lineJoin="round";return{g,w,h};
+}
+function txt(g,s,x,y,o){
+  o=o||{};g.font=(o.b?"600 ":"")+(o.size||13)+"px system-ui,sans-serif";
+  g.textAlign=o.a||"left";g.textBaseline="middle";
+  if(o.halo){g.strokeStyle="#fff";g.lineWidth=4;g.setLineDash([]);g.strokeText(s,x,y);}
+  g.fillStyle=o.c||INK;g.fillText(s,x,y);
+}
+function line(g,x1,y1,x2,y2,c,w,dash){
+  g.strokeStyle=c;g.lineWidth=w||1;g.setLineDash(dash||[]);
+  g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke();g.setLineDash([]);
+}
+function dot(g,x,y,r,fill,stroke,name){
+  g.beginPath();g.arc(x,y,r,0,7);g.fillStyle=fill;g.fill();
+  g.strokeStyle=stroke;g.lineWidth=1.8;g.stroke();
+  if(name)txt(g,name,x,y+0.5,{a:"center",b:1});
+}
+
+/* ---------- top-down map ---------- */
+const worldH=()=>window.innerWidth<700?360:390;
+function view(){
+  const w=$("world").clientWidth,h=worldH(),cy=h-70,room=cy-30,a=avgBase();
+  const mix=(p,q)=>Math.exp(Math.log(p)*(1-st.n)+Math.log(q)*st.n);
+  const S=mix(st.s,1/a),ppu=mix(room/15.6,room/2.1);
+  return{w,h,cx:w/2,cy,S,ppu,k:S*ppu,O:{x:st.o.x*(1-st.n),z:st.o.z*(1-st.n)}};
+}
+const toPx=(v,p)=>({x:v.cx+p.x*v.k,y:v.cy-p.z*v.k});
+function camera(g,q,col){
+  g.beginPath();g.moveTo(q.x,q.y);g.lineTo(q.x-8,q.y-13);g.lineTo(q.x+8,q.y-13);g.closePath();
+  g.fillStyle="#fff";g.fill();g.strokeStyle=col;g.lineWidth=2;g.stroke();
+  g.fillStyle=col;g.fillRect(q.x-7,q.y-2,14,10);
+}
+function drawWorld(){
+  const f=fit($("world"),worldH());if(!f)return;
+  const g=f.g,v=view(),op=toPx(v,v.O),step=st.n>0.5?0.5:2,sp=step*v.ppu;
+  const bottom=v.h-38,left=36;
+  // grid measured from the current origin
+  for(let k=Math.ceil((left-op.x)/sp);op.x+k*sp<v.w-4;k++){
+    const x=op.x+k*sp;line(g,x,22,x,bottom,k===0?"#b5b5b5":"#ececec",1);
+    if(x>left+6&&x<v.w-12)txt(g,fmt(k*step,step<1?1:0),x,v.h-26,{a:"center",c:"#666"});
+  }
+  for(let k=Math.ceil((op.y-bottom)/sp);op.y-k*sp>26;k++){
+    const y=op.y-k*sp;line(g,left,y,v.w,y,k===0?"#b5b5b5":"#ececec",1);
+    if(y<bottom-4)txt(g,fmt(k*step,step<1?1:0),left-6,y,{a:"right",c:"#666"});
+  }
+  const unit=st.n>0.5?"normalized units":"units";
+  txt(g,"\u2191 depth Z ("+unit+")",4,10,{c:"#444"});
+  txt(g,"sideways X ("+unit+") \u2192",v.w-4,v.h-8,{a:"right",c:"#444"});
+
+  const c1=toPx(v,CAM[0]),c2=toPx(v,CAM[1]),pts=P.map(p=>toPx(v,p));
+  g.save();g.beginPath();g.rect(left,20,v.w-left,bottom-20);g.clip();
+  if(st.stage>=1&&st.stage!==3)pts.forEach(q=>line(g,c2.x,c2.y,q.x,q.y,"#b9c7ef",1.3,[4,4]));
+  if(st.stage>=3){
+    const r=avgBase()*v.k;
+    pts.forEach(q=>line(g,c1.x,c1.y,q.x,q.y,"#8a8a8a",2));
+    g.beginPath();g.arc(c1.x,c1.y,r,Math.PI,0);g.strokeStyle=INK;g.lineWidth=6;g.stroke();
+    g.strokeStyle=YEL;g.lineWidth=4;g.stroke();
+  }else pts.forEach((q,i)=>{
+    const dx=q.x-c1.x,dy=q.y-c1.y;
+    line(g,c1.x,c1.y,c1.x+dx*20,c1.y+dy*20,i===st.sel?"#8a8a8a":"#d0d0d0",i===st.sel?2:1.3);
+  });
+  g.restore();
+  if(st.stage===1&&Math.abs(st.s-1)>0.04){
+    P.forEach(p=>{const x=v.cx+p.x*v.ppu,y=v.cy-p.z*v.ppu;
+      g.beginPath();g.arc(x,y,7,0,7);g.strokeStyle="#aaa";g.lineWidth=1.3;g.setLineDash([3,3]);g.stroke();g.setLineDash([]);});
+    txt(g,"dashed circles: size 1",v.w-4,10,{a:"right",c:"#666"});
+  }
+  if(st.stage<=1){
+    const p=P[st.sel],q=pts[st.sel];
+    line(g,c1.x,c1.y,c1.x,q.y,INK,1.5,[5,4]);line(g,c1.x,q.y,q.x,q.y,INK,1.5,[5,4]);
+  }
+  camera(g,c1,INK);
+  const atCam=Math.hypot(op.x-c1.x,op.y-c1.y)<5;
+  txt(g,(st.stage>=2&&atCam)?"cam 1 = origin":"cam 1",c1.x-5,c1.y+20,{b:1,halo:1});
+  if(st.stage>=1){camera(g,c2,BLUE);txt(g,"cam 2",c2.x+5,c2.y+20,{a:"right",b:1,c:BLUE,halo:1});}
+  if(st.stage>=2){
+    const r=atCam?5:10;
+    dot(g,op.x,op.y,r,YEL,INK);
+    if(!atCam){line(g,op.x-16,op.y,op.x+16,op.y,INK,1.6);line(g,op.x,op.y-16,op.x,op.y+16,INK,1.6);
+      const right=op.x<v.w-110;txt(g,"origin (0, 0)",op.x+(right?14:-14),op.y+20,{a:right?"left":"right",b:1,halo:1});}
+  }
+  pts.forEach((q,i)=>dot(g,q.x,q.y,i===st.hover?12:10,(i===st.sel&&st.stage<3)?YEL:"#fff",INK,NAMES[i]));
+  if(st.stage<=1){
+    const p=P[st.sel],q=pts[st.sel],side=p.x>=0?-1:1;
+    txt(g,"Z = "+fmt(p.z*st.s),c1.x+side*7,(c1.y+q.y)/2,{a:side<0?"right":"left",b:1,halo:1});
+    txt(g,"X = "+fmt(p.x*st.s),q.x+(p.x>=0?15:-15),q.y,{a:p.x>=0?"left":"right",b:1,halo:1});
+  }
+  if(st.stage>=3){
+    const r=avgBase()*v.k,s="average = "+fmt(avgBase()*v.S);
+    txt(g,s,clamp(c1.x+r*0.8+8,60,v.w-112),c1.y-r*0.6,{b:1,halo:1});
+  }
+  if(st.hover>=0){
+    const i=st.hover,q=pts[i],l=st.n>0.5?normLabel(P[i]):rawLabel(P[i]),s=NAMES[i]+": X "+fmt(l.x)+", Z "+fmt(l.z);
+    g.font="13px system-ui,sans-serif";const tw=g.measureText(s).width+16,x=clamp(q.x-tw/2,2,v.w-tw-2),y=q.y>55?q.y-42:q.y+18;
+    g.fillStyle=INK;g.fillRect(x,y,tw,24);txt(g,s,x+8,y+12,{c:"#fff"});
+  }
+}
+
+/* ---------- photos ---------- */
+function drawPhoto(){
+  const count=st.stage>=1?2:1,f=fit($("photo"),count*104);if(!f)return;
+  const g=f.g,w=f.w,R=160,pad=6,sc=(w-2*pad)/(2*R),mid=w/2;
+  for(let c=0;c<count;c++){
+    const y=c*104,col=c?BLUE:INK;
+    txt(g,"Photo from camera "+(c+1),pad,y+9,{b:1,c:col});
+    txt(g,"u in pixels",w-pad,y+9,{a:"right",c:"#666"});
+    g.fillStyle="#f7f7f5";g.fillRect(pad,y+20,w-2*pad,62);
+    g.strokeStyle=col;g.lineWidth=1.8;g.strokeRect(pad,y+20,w-2*pad,62);
+    [-100,0,100].forEach(t=>{line(g,mid+t*sc,y+21,mid+t*sc,y+81,"#d5d5d5",1);
+      txt(g,t?fmt(t,0):"0 (center)",mid+t*sc,y+92,{a:"center",c:"#666"});});
+    P.forEach((p,i)=>{
+      const u=pixel(p,CAM[c]),out=Math.abs(u)>R-7,x=mid+clamp(u,-R+9,R-9)*sc,yy=y+31+i*20,right=x<w*0.6;
+      dot(g,x,yy,8.5,i===st.sel?YEL:"#fff",col,NAMES[i]);
+      txt(g,(out?"outside photo, ":"")+fmt(u,1),x+(right?13:-13),yy,{a:right?"left":"right",b:i===st.sel});
+    });
+  }
+}
+
+/* ---------- distance bars ---------- */
+function drawBars(){
+  if(st.stage<3)return;
+  const f=fit($("bars"),134);if(!f)return;
+  const g=f.g,half=f.w/2,a=avgBase();
+  const raw=P.map(p=>Math.hypot(p.x,p.z)*st.s);raw.push(mean(raw));
+  const nor=P.map(p=>{const q=normLabel(p);return Math.hypot(q.x,q.z);});nor.push(mean(nor));
+  [[raw,16.5,"Measured distance",1],[nor,2,"Normalized distance",st.n]].forEach((d,j)=>{
+    const x0=j*half+(j?8:0),bx=x0+30,max=half-8-30-44;
+    txt(g,half<190?(j?"Normalized":"Measured"):d[2],x0,16,{b:1});
+    d[0].forEach((v,i)=>{
+      const y=40+i*24,L=max*clamp(v/d[1],0,1)*d[3],av=i===3;
+      txt(g,av?"avg":NAMES[i],x0,y,{b:av});
+      g.fillStyle="#f0f0ee";g.fillRect(bx,y-8,max,16);
+      g.fillStyle=av?(j?YEL:RED):"#a9b3c9";g.fillRect(bx,y-8,L,16);
+      if(av&&L>1){g.strokeStyle=INK;g.lineWidth=1;g.strokeRect(bx,y-8,L,16);}
+      txt(g,d[3]>0.5?fmt(v):"?",bx+max+5,y,{b:av});
+    });
+  });
+}
+
+/* ---------- number table ---------- */
+function drawTable(){
+  const t=$("table");t.hidden=st.stage===4;if(t.hidden)return;
+  const n=st.stage===3,rows=P.map((p,i)=>[NAMES[i],p,i]);
+  if(st.stage>=1)rows.push(["cam 1",CAM[0],-1],["cam 2",CAM[1],-1]);
+  let h="<tr><th></th><th>"+(n?"Measured":"Written label")+" (X, Z)</th><th>"+(n?"Normalized (X, Z)":"Photo 1, u")+"</th></tr>";
+  rows.forEach(r=>{
+    const last=n?(st.n>0.5?pair(normLabel(r[1])):"?"):(r[2]<0?"":fmt(pixel(r[1],CAM[0]),1)+" px");
+    h+="<tr"+(!n&&r[2]===st.sel?" class='on'":"")+"><td><b>"+r[0]+"</b></td><td>"+pair(rawLabel(r[1]))+"</td><td>"+last+"</td></tr>";
+  });
+  t.innerHTML=h;
+}
+
+/* ---------- toy training ---------- */
+function resetTrain(){tr={k:0,a:[],b:[],ga:0.2,gb:0.2};training=false;acc=0;}
+function trainStep(){
+  if(tr.k>=MAXSTEP){training=false;return;}
+  const size=st.s*SPREAD[tr.k%SPREAD.length];
+  const tA=mean(P.map(p=>Math.hypot(p.x*size,p.z*size)));
+  const tB=mean(P.map(p=>Math.hypot(p.x*size/tA,p.z*size/tA)));
+  tr.a.push({g:tr.ga,t:tA});tr.b.push({g:tr.gb,t:tB});
+  // gradient step on the squared error (g - t)^2
+  tr.ga-=LR/2*2*(tr.ga-tA);tr.gb-=LR/2*2*(tr.gb-tB);
+  tr.k++;if(tr.k>=MAXSTEP)training=false;
+}
+const relErr=h=>h.length?100*mean(h.slice(-6).map(q=>Math.abs(q.g-q.t)/q.t)):null;
+function chart(id,h,title,col,minTop){
+  const f=fit($(id),204);if(!f)return;
+  const g=f.g,w=f.w,x0=38,x1=w-10,y0=164,y1=48;
+  const top=Math.max(minTop,...h.map(q=>Math.max(q.t,q.g)*1.1));
+  const X=k=>x0+(x1-x0)*k/(MAXSTEP-1),Y=v=>y0-(y0-y1)*v/top;
+  txt(g,title,2,10,{b:1,size:14});
+  const e=relErr(h);
+  txt(g,e===null?"average distance (units)":"recent error: "+fmt(e,0)+"% of the target",2,30,{c:"#444"});
+  [0,0.5,1].forEach(q=>{const v=q*top;line(g,x0,Y(v),x1,Y(v),q?"#ececec":"#999",1);txt(g,fmt(v,1),x0-5,Y(v),{a:"right",c:"#666"});});
+  h.forEach((q,k)=>{g.beginPath();g.arc(X(k),Y(q.t),4,0,7);g.fillStyle=col;g.fill();g.strokeStyle=INK;g.lineWidth=0.8;g.stroke();});
+  g.beginPath();h.forEach((q,k)=>k?g.lineTo(X(k),Y(q.g)):g.moveTo(X(k),Y(q.g)));
+  g.strokeStyle=BLUE;g.lineWidth=2.6;g.stroke();
+  if(h.length){const q=h[h.length-1];g.beginPath();g.arc(X(h.length-1),Y(q.g),4.5,0,7);g.fillStyle=BLUE;g.fill();}
+  txt(g,"training step (0 to "+(MAXSTEP-1)+") \u2192",x1,y0+13,{a:"right",c:"#666"});
+  g.beginPath();g.arc(8,194,4,0,7);g.fillStyle=col;g.fill();g.strokeStyle=INK;g.lineWidth=0.8;g.stroke();
+  txt(g,"label size",17,194);line(g,92,194,112,194,BLUE,3);txt(g,"network's answer size",118,194);
+}
+function drawTrain(){
+  if(st.stage!==4)return;
+  chart("cA",tr.a,"Without a convention",RED,avgBase()*st.s*1.75);
+  chart("cB",tr.b,"With the convention",YEL,1.5);
+  $("tPlay").textContent=training?"Pause training":(tr.k>=MAXSTEP?"Replay training":"Play training");
+}
+
+/* ---------- words ---------- */
+function liveText(){
+  const i=st.sel,p=P[i],N=NAMES[i],u=pixel(p,CAM[0]),X=fmt(p.x*st.s),Z=fmt(p.z*st.s),a=avgBase();
+  const calc="100 \u00d7 "+X+" \u00f7 "+Z+" = "+fmt(u,1)+" pixels";
+  if(st.stage===0)return"Point "+N+" is at X = "+X+" and Z = "+Z+", so it lands at u = "+calc+" from the center.";
+  if(st.stage===1)return"The world is "+fmt(st.s)+" times its first size and the cameras are "+fmt(2*st.s)+" units apart. Point "+N+" lands at "+calc+" in photo 1, the same pixel at every size.";
+  if(st.stage===2){
+    const l=rawLabel(p),home=Math.hypot(st.o.x,st.o.z)<0.02;
+    return home?"The origin is on camera 1, so "+N+" is written as "+pair(l)+". This is the agreed choice.":"With this origin, "+N+" is written as "+pair(l)+" and camera 1 as "+pair(rawLabel(CAM[0]))+". Photo 1 still shows "+N+" at "+fmt(u,1)+" pixels.";
+  }
+  const base="At world size "+fmt(st.s)+", the measured average distance from camera 1 is "+fmt(a*st.s)+" units. ";
+  if(st.stage===3||!tr.k)return base+(st.nT?"Dividing every coordinate by "+fmt(a*st.s)+" makes the average exactly 1.00.":"Another size would give another number, and the photos could not say which is right.");
+  const A=tr.a[tr.k-1],B=tr.b[tr.k-1];
+  return"Step "+(tr.k-1)+": without a convention the label says "+fmt(A.t)+" and the network says "+fmt(A.g)+", and the next label will jump again. With it, the label says "+fmt(B.t)+" every time and the network says "+fmt(B.g)+".";
+}
+function render(){
+  drawWorld();drawPhoto();drawBars();drawTable();drawTrain();
+  $("live").textContent=liveText();
+  $("scaleVal").textContent=fmt(st.s)+"\u00d7";
+  if(document.activeElement!==$("scale")||st.playing||Math.abs(st.s-st.sT)>0.001)$("scale").value=st.s;
+  $("play").textContent=st.playing?"Pause":"Play resizing";
+  $("norm").textContent=st.nT?"Show measured units":"Normalize";
+  $("speedVal").textContent=$("speed").value+" steps/s";
+}
+
+/* ---------- stages ---------- */
+function go(i){
+  st.stage=i;st.playing=false;training=false;st.hover=-1;drag=null;
+  st.sT=[1,1,1,2,1.5][i];st.nT=i===4?1:0;
+  st.oT=i===2?{x:2,z:2}:{x:0,z:0};
+  if(i===4)resetTrain();
+  $("stepno").textContent="Step "+(i+1)+" of "+STAGES.length;
+  $("stitle").textContent=STAGES[i].t;$("caption").textContent=STAGES[i].c;
+  $("back").disabled=i===0;$("next").textContent=i===STAGES.length-1?"Start over":"Next";
+  $("scaleCtl").hidden=!(i===1||i>=3);
+  $("originCtl").hidden=!(i===2||i===4);
+  $("normCtl").hidden=i<3;$("bars").hidden=i<3;
+  $("quiz").hidden=i!==1;$("quizOut").textContent="";$("train").hidden=i!==4;
+  dirty=true;
+}
+$("back").onclick=()=>go(Math.max(0,st.stage-1));
+$("next").onclick=()=>go((st.stage+1)%STAGES.length);
+$("scale").addEventListener("input",e=>{st.playing=false;st.s=st.sT=clamp(Number(e.target.value)||1,0.5,2.5);dirty=true;});
+$("play").onclick=()=>{
+  st.playing=!st.playing;
+  if(st.playing)st.phase=Math.asin(clamp(st.s-1.5,-1,1));else st.sT=st.s;
+  dirty=true;
+};
+$("norm").onclick=()=>{st.nT=st.nT?0:1;if(st.nT)st.oT={x:0,z:0};dirty=true;};
+$("originCam").onclick=()=>{st.oT={x:0,z:0};dirty=true;};
+let pick=0;
+$("originAny").onclick=()=>{
+  const spots=[{x:-2,z:4.5},{x:2.3,z:5},{x:-0.7,z:1.5},{x:2,z:2}];
+  st.nT=0;st.oT=Object.assign({},spots[pick++%spots.length]);dirty=true;
+};
+document.querySelectorAll("#quiz button").forEach(b=>b.onclick=()=>{
+  st.playing=false;st.s=1;st.sT=2;
+  $("quizOut").textContent=(b.dataset.a==="1"?"Correct: they stay put. ":"Watch closely: they actually stay put. ")+"X and Z both double, so X/Z, and therefore u, is unchanged in both photos.";
+  dirty=true;
+});
+$("tPlay").onclick=()=>{
+  if(training)training=false;
+  else{if(tr.k>=MAXSTEP)resetTrain();training=true;acc=1;}
+  dirty=true;
+};
+$("tStep").onclick=()=>{training=false;if(tr.k>=MAXSTEP)resetTrain();trainStep();dirty=true;};
+$("tReset").onclick=()=>{resetTrain();dirty=true;};
+$("speed").addEventListener("input",()=>{dirty=true;});
+
+/* ---------- dragging ---------- */
+const W=$("world");
+function pos(e){const r=W.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top};}
+function hit(q,rad){
+  const v=view();let best=null,bd=rad;
+  P.forEach((p,i)=>{const s=toPx(v,p),d=Math.hypot(s.x-q.x,s.y-q.y);if(d<bd){bd=d;best={type:"p",i};}});
+  if(!best&&(st.stage===2||st.stage===4)&&st.nT===0){
+    const s=toPx(v,v.O);if(Math.hypot(s.x-q.x,s.y-q.y)<rad)best={type:"o"};
+  }
+  return best;
+}
+function move(q){
+  const v=view(),lx=(q.x-v.cx)/v.ppu,lz=(v.cy-q.y)/v.ppu;
+  if(drag.type==="o"){
+    st.o={x:clamp(lx/v.S,-2.5,2.5),z:clamp(lz/v.S,0,6)};
+    if(Math.hypot(st.o.x,st.o.z)<0.3)st.o={x:0,z:0};
+    st.oT=Object.assign({},st.o);
+  }else{
+    let m=1/v.S;
+    if(st.n>0.99){ // the average depends on this point too, so solve for it exactly
+      const L=Math.min(2.5,Math.hypot(lx,lz)),others=P.reduce((t,p,i)=>i===drag.i?t:t+Math.hypot(p.x,p.z),0);
+      m=others/(3-L);
+    }
+    P[drag.i]={x:clamp(lx*m,-2.5,2.5),z:clamp(lz*m,2,6)};
+  }
+  dirty=true;
+}
+W.addEventListener("touchstart",e=>{
+  const t=e.touches[0];if(t&&hit(pos(t),26)&&e.cancelable)e.preventDefault();
+},{passive:false});
+W.addEventListener("pointerdown",e=>{
+  const h=hit(pos(e),26);if(!h){st.hover=-1;dirty=true;return;}
+  drag=h;if(h.type==="p"){st.sel=h.i;st.hover=h.i;}
+  try{W.setPointerCapture(e.pointerId);}catch(err){}
+  dirty=true;
+});
+W.addEventListener("pointermove",e=>{
+  const q=pos(e);if(drag){move(q);return;}
+  const h=hit(q,18),n=h&&h.type==="p"?h.i:-1;
+  W.style.cursor=h?"grab":"default";
+  if(n!==st.hover){st.hover=n;dirty=true;}
+});
+const end=()=>{drag=null;dirty=true;};
+W.addEventListener("pointerup",end);W.addEventListener("pointercancel",end);
+W.addEventListener("pointerleave",()=>{if(!drag){st.hover=-1;dirty=true;}});
+window.addEventListener("resize",()=>{dirty=true;});
+if(window.ResizeObserver){
+  let lw=0;new ResizeObserver(()=>{const w=document.body.clientWidth;if(w!==lw){lw=w;dirty=true;}}).observe(document.body);
+}
+
+/* ---------- animation loop ---------- */
+function frame(now){
+  const dt=Math.min(0.05,Math.max(0,(now-last)/1000));last=now;
+  const k=1-Math.exp(-dt*5);
+  if(st.playing){st.phase+=dt*1.1;st.s=st.sT=1.5+Math.sin(st.phase);dirty=true;}
+  const ease=(o,key,target)=>{
+    const d=target-o[key];if(d===0)return;
+    o[key]=Math.abs(d)<0.002?target:o[key]+d*k;dirty=true;
+  };
+  ease(st,"s",st.sT);ease(st,"n",st.nT);ease(st.o,"x",st.oT.x);ease(st.o,"z",st.oT.z);
+  if(training){
+    acc+=dt*Number($("speed").value);
+    while(acc>=1&&training){acc-=1;trainStep();}
+    dirty=true;
+  }
+  if(dirty){dirty=false;render();}
+  requestAnimationFrame(frame);
+}
+resetTrain();go(0);render();requestAnimationFrame(frame);
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>
