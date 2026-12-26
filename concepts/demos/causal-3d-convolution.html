@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>3D and Temporally Causal Convolution</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#141414;font:16px/1.5 system-ui,sans-serif}
+main{max-width:1120px;margin:0 auto;padding:14px 12px 20px}
+h1{font-size:22px;line-height:1.25;margin:0 0 4px}
+p{margin:0}
+.try{color:#555;font-size:15px;margin-bottom:12px}
+.nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+.nav b{font-size:15px;margin:0 6px}
+button{font:inherit;font-size:15px;min-height:40px;padding:6px 14px;border:1px solid #bbb;border-radius:10px;background:#fff;color:#141414;cursor:pointer}
+button:hover{border-color:#141414}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+button.main,button[aria-pressed=true]{background:#ffe600;border-color:#141414}
+.cap{background:#f6f6f4;border-radius:12px;padding:10px 14px;margin-bottom:10px;min-height:76px}
+.cap strong{display:block}
+.panel{border:1px solid #e2e2e2;border-radius:14px;padding:10px}
+svg{display:block;width:100%;user-select:none;-webkit-user-select:none}
+svg text{font-family:system-ui,sans-serif}
+svg [data-a]{cursor:pointer}
+svg .drag{touch-action:none}
+svg .bar{cursor:ns-resize}
+.fade{animation:fd .45s ease}
+@keyframes fd{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.fade{animation:none}}
+.live{border-left:5px solid #ffe600;padding:6px 12px;margin:10px 0 2px;min-height:62px}
+.tip{color:#555;font-size:14px;padding:0 17px;min-height:22px}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:flex-end;margin-top:10px}
+.g{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:14px}
+.g>span{width:100%;color:#555}
+label{font-size:14px;color:#555;display:block}
+label b{color:#141414}
+input[type=range]{display:block;width:150px;height:30px;accent-color:#2f5bd3;margin:0}
+.quiz{background:#fffbd6;border-radius:12px;padding:12px 14px;margin-top:12px}
+.quiz div{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+[hidden]{display:none!important}
+@media(max-width:599px){.ctl label{flex:1 1 40%}input[type=range]{width:100%}}
+</style>
+</head>
+<body>
+<main>
+<h1>A filter that slides through time but never sees the future</h1>
+<p class="try">Try first: drag any blue bar up or down and watch which outputs react.</p>
+<div class="nav">
+<button id="back">Back</button><b id="ind">Step 1 of 6</b><button id="next" class="main">Next</button>
+</div>
+<div class="cap" id="cap"></div>
+<div class="panel" id="panel"><svg id="svg" role="img" aria-label="Diagram of a convolution filter sliding over video frames"></svg></div>
+<p class="live" id="live"></p>
+<p class="tip" id="tip"></p>
+<div class="quiz" id="quiz" data-s="3">
+<b>Predict:</b> frame 3 jumps from 30 to 90. Which outputs of the <b>causal</b> filter will change?
+<div><button data-q="0">Outputs 2, 3 and 4</button><button data-q="1">Outputs 3, 4 and 5</button><button data-q="2">All five</button></div>
+<p id="qa">Pick an answer to run the change.</p>
+</div>
+<div class="ctl">
+<div class="g"><button id="play" class="main">Play</button><button id="step">Step</button></div>
+<label>Speed <b id="spv"></b><input type="range" id="speed" min="1" max="5" value="2"></label>
+<label>Current frame <b id="tv"></b><input type="range" id="t" min="1" max="5" value="3"></label>
+<label data-s="123">Its brightness <b id="vv"></b><input type="range" id="val" min="0" max="99" value="30"></label>
+<div class="g" data-s="123"><button id="reset">Reset values</button></div>
+<label data-s="456">Row <b id="rv"></b><input type="range" id="row" min="1" max="6" value="3"></label>
+<label data-s="456">Column <b id="cv"></b><input type="range" id="col" min="1" max="6" value="3"></label>
+<div class="g" data-s="456"><span>Video (resets painted pixels)</span><button data-k="pat" data-v="right">Bar moves right</button><button data-k="pat" data-v="still">Bar stays still</button><button data-k="pat" data-v="left">Bar moves left</button></div>
+<div class="g" data-s="56"><span>Stride in time</span><button data-k="st" data-v="1">1</button><button data-k="st" data-v="2">2</button></div>
+<div class="g" data-s="56"><span>Stride in height and width</span><button data-k="ss" data-v="1">1</button><button data-k="ss" data-v="2">2</button></div>
+<div class="g" data-s="6"><span>Filter position in time</span><button data-k="mode" data-v="causal">Causal</button><button data-k="mode" data-v="centred">Centred</button></div>
+<div class="g" data-s="6"><span>ResNet shortcut</span><button data-k="res" data-v="0">Off</button><button data-k="res" data-v="1">Add input back</button></div>
+<div class="g" data-s="6"><span>Test for leaks</span><button id="fill">Fill frame 5 with 1s</button></div>
+<label data-s="56">Halvings in the network <b id="hv"></b><input type="range" id="halv" min="1" max="3" value="3"></label>
+</div>
+</main>
+<script>
+(function(){
+'use strict';
+const $=id=>document.getElementById(id), svg=$('svg');
+const W3=[0.2,0.3,0.5], DEF=[10,20,30,40,20], T=5, N=6;
+const YEL='#ffe600',BLUE='#2f5bd3',RED='#e4572e',INK='#141414',GREY='#555';
+const OFF={causal:[-2,-1,0],centred:[-1,0,1]};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const fmt=n=>{const r=Math.round(n*10)/10;return String(r===0?0:r).replace('-','−');};
+const reduced=window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches;
+const S={stage:1,t:2,r:2,c:2,wt:2,wr:2,wc:2,v:DEF.slice(),play:false,speed:2,last:0,tween:null,
+ pat:'right',st:1,ss:1,mode:'causal',res:0,halv:3,vid:null,base:null};
+let dirty=true, drag=null;
+
+const CAPS=[
+['Slide over time','Follow one pixel through five frames. A filter of three weights multiplies the current frame and the two before it, then adds the results. Move to frame 1 or 2 and the filter hangs off the start of the video, so there is no output yet.'],
+['Pad the past','Two copies of frame 1 (pale bars) now sit before the video. Every frame gets an output, including frame 1, which depends on nothing later. That is why a single image can be treated as a one-frame video.'],
+['Causal or centred?','Both filters use the same three weights, but the centred one is shifted one frame into the future. The causal one is like a live commentator, who cannot mention a goal that has not been scored yet. Edit a frame and look for red: an output that changed before the edited frame happened.'],
+['Add height and width','Each frame is now a 6×6 image, and the filter is a 3×3×3 block: three slices in time, each covering 3×3 pixels. This block gives a high score to a bar stepping right. Switch the video to see that a still bar scores differently, even though each single frame looks alike.'],
+['Stride: jump to shrink','With stride 2 the block jumps two places at a time, so it produces fewer outputs. Here 6×6 frames become 3×3, and frames 1, 3 and 5 are kept. Repeating the halving is how a network compresses video: three halvings make each side 8× smaller.'],
+['The whole mechanism','Everything is live: paint pixels, change strides, swap the filter, or add the input back as a ResNet block does. Fill frame 5 with 1s, then compare Causal with Centred. The lower strip shows a full network, where the decoder upsamples to restore the frame size.']
+];
+
+/* ---------- the maths ---------- */
+const timeOut=(v,t,mode)=>OFF[mode].reduce((s,o,k)=>s+W3[k]*v[clamp(t+o,0,T-1)],0);
+const w3=(k,j)=>j===k?1:-0.5;
+function makeVideo(p){
+ return Array.from({length:T},(_,f)=>Array.from({length:N},()=>Array.from({length:N},(_,c)=>
+  c===(p==='right'?f+1:p==='left'?5-f:3)?1:0)));
+}
+function pix(vid,f,r,c){return r<0||c<0||r>=N||c>=N?0:vid[clamp(f,0,T-1)][r][c];}
+function slices(vid,t,r,c,mode){
+ return OFF[mode].map((o,k)=>{let s=0;for(let i=0;i<3;i++)for(let j=0;j<3;j++)s+=w3(k,j)*pix(vid,t+o,r+i-1,c+j-1);return s;});
+}
+function out3(vid,t,r,c){
+ const s=slices(vid,t,r,c,S.mode);return s[0]+s[1]+s[2]+(S.res?vid[t][r][c]:0);
+}
+const kept=(n,s)=>{const a=[];for(let i=0;i<n;i+=s)a.push(i);return a;};
+function loadPattern(p){S.pat=p;S.vid=makeVideo(p);S.base=makeVideo(p);}
+loadPattern('right');
+
+/* ---------- drawing helpers ---------- */
+const txt=(x,y,s,o)=>{o=o||{};return `<text x="${x}" y="${y}" font-size="${o.z||14}" fill="${o.f||INK}" text-anchor="${o.a||'middle'}" font-weight="${o.w||400}" ${o.x||''} pointer-events="none">${s}</text>`;};
+const rect=(x,y,w,h,f,o)=>`<rect x="${x}" y="${y}" width="${Math.max(0,w)}" height="${Math.max(0,h)}" fill="${f}" ${o||''}/>`;
+const NP='pointer-events="none"';
+function arrow(x1,y1,x2,y2,col){
+ const a=Math.atan2(y2-y1,x2-x1),q=6;
+ const p=d=>`${x2-q*Math.cos(a+d)},${y2-q*Math.sin(a+d)}`;
+ return `<g ${NP}><line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="1.5"/><polygon points="${x2},${y2} ${p(.5)} ${p(-.5)}" fill="${col}"/></g>`;
+}
+function shade(v){
+ const a=clamp(Math.abs(v)/9,0,1),to=v>0?[255,230,0]:[47,91,211],m=a===0?0:.2+.8*a;
+ return 'rgb('+[243,243,243].map((x,i)=>Math.round(x+(to[i]-x)*m)).join(',')+')';
+}
+
+/* ---------- view 1: one pixel over time ---------- */
+function strip(x,y,w,mode){
+ const p=Math.min(w/8,84),x0=x+(w-8*p)/2,X=i=>x0+(i+2)*p,mid=i=>X(i)+p/2;
+ const cz=mode==='centred',col=cz?RED:INK,offs=OFF[mode],pads=S.stage>1;
+ const top=y+66,H=100,base=top+H;let h='';
+ h+=txt(x0+2,y+16,cz?'Centred: peeks one frame ahead':'Causal: this frame and the past',{a:'start',w:700,z:15});
+ h+=txt(x0+2,y+35,'One pixel’s brightness, 0–99 (drag bars)',{a:'start',f:GREY});
+ const wx=X(S.wt+offs[0]);
+ h+=rect(wx+1,top-22,3*p-2,H+100,cz?'#fdeee9':'#fffbd0',`rx="10" stroke="${cz?RED:'#d9c300'}" stroke-width="2.5"`);
+ h+=`<line x1="${x0}" x2="${x0+8*p}" y1="${base}" y2="${base}" stroke="#aaa"/>`;
+ for(let i=-2;i<=T;i++){
+  const pad=i<0||i>=T;
+  if(pad&&(!pads||(cz?i===-2:i===T)))continue;
+  const src=clamp(i,0,T-1),v=S.v[src],bh=v/99*(H-16);
+  h+=rect(X(i)+p*.16,base-bh,p*.68,bh,BLUE,pad?`rx="4" fill-opacity=".25" stroke="${BLUE}" stroke-dasharray="4 3"`:'rx="4"');
+  h+=txt(mid(i),base-bh-5,fmt(v),{w:600});
+  h+=txt(mid(i),base+17,pad?'copy':p>=62?'frame '+(i+1):'f'+(i+1),{f:pad?GREY:INK,z:13});
+  h+=rect(X(i),top-20,p,H+20,'transparent',`class="drag bar" data-a="bar:${src}:${top+16}:${H-16}" data-tip="${pad?'Padding: a copy of frame '+(src+1)+', value ':'Frame '+(src+1)+' has brightness '}${fmt(v)}"`);
+ }
+ offs.forEach((o,k)=>{
+  const cx=mid(S.wt+o),i=S.t+o,miss=!pads&&(i<0||i>=T);
+  h+=rect(cx-p*.44,base+25,p*.88,23,cz?RED:YEL,`rx="6" ${NP}`)+txt(cx,base+41,'×'+W3[k],{w:600,f:cz?'#fff':INK,z:p<44?13:14});
+  h+=txt(cx,base+68,miss?'none':fmt(W3[k]*S.v[clamp(i,0,T-1)]),{z:p<44?13:14});
+  h+=arrow(cx,base+79,mid(S.wt)+(k-1)*6,base+104,col);
+ });
+ const firstEdit=S.v.findIndex((v,i)=>v!==DEF[i]);let any=false;
+ for(let t=0;t<T;t++){
+  const ok=pads||t>=2,o=timeOut(S.v,t,mode),b=timeOut(DEF,t,mode),ch=ok&&Math.abs(o-b)>1e-6,leak=ch&&t<firstEdit;
+  const dim=S.play&&t>S.t?.25:1;any=any||ch;
+  h+=`<g opacity="${dim}">`+rect(X(t)+2,base+106,p-4,30,!ok?'#fff':leak?RED:ch?YEL:'#f0f0f0',`rx="7" stroke="${t===S.t?INK:'#bbb'}" stroke-width="${t===S.t?2.5:1}" ${ok?'':'stroke-dasharray="4 3"'} data-a="out:${t}" data-tip="${ok?'Output '+(t+1)+' is '+fmt(o)+(leak?': changed by a later frame':''):'Output '+(t+1)+' needs frames that do not exist'}"`);
+  h+=txt(mid(t),base+126,ok?fmt(o):'?',{w:600,f:leak?'#fff':INK});
+  if(ch)h+=txt(mid(t),base+152,fmt(b),{z:13,f:GREY,x:'text-decoration="line-through"'});
+  h+='</g>';
+ }
+ h+=txt(x0+2,base+174,any?'Outputs (crossed out: before the edit)':'Outputs, one per frame (tap to select)',{a:'start',f:GREY});
+ return h;
+}
+function drawTime(W){
+ if(S.stage<3)return [strip(0,0,W,'causal'),346];
+ if(W>=760)return [strip(0,0,W/2-14,'causal')+`<line x1="${W/2}" x2="${W/2}" y1="6" y2="335" stroke="#ddd"/>`+strip(W/2+14,0,W/2-14,'centred'),346];
+ return [strip(0,0,W,'causal')+strip(0,364,W,'centred'),710];
+}
+
+/* ---------- view 2: frames with height and width ---------- */
+function drawSpace(W){
+ let h='',y=0;const p=Math.min(W/8,86),s=p-6,q=s/N,x0=(W-8*p)/2,X=i=>x0+(i+2)*p+3;
+ const offs=OFF[S.mode],cz=S.mode==='centred',wide=W>=760,hl=cz?RED:'#d9c300';
+ h+=txt(x0+3,16,'Video in: 5 frames of 6×6 pixels',{a:'start',w:700,z:15});
+ y=28;
+ h+=rect(X(S.wt+offs[0])-3,y-3,3*p,s+26,cz?'#fdeee9':'#fffbd0',`rx="8" stroke="${hl}" stroke-width="2.5"`);
+ for(let i=-2;i<=T;i++){
+  const pad=i<0||i>=T;if(pad&&(cz?i===-2:i===T))continue;
+  const f=clamp(i,0,T-1);
+  h+=`<g opacity="${pad?.45:1}">`+rect(X(i),y+1,s,s,'#eee');
+  for(let r=0;r<N;r++)for(let c=0;c<N;c++)if(S.vid[f][r][c])h+=rect(X(i)+c*q,y+1+r*q,q+.3,q+.3,INK);
+  h+=rect(X(i),y+1,s,s,'transparent',`stroke="#999" data-a="out:${f}" data-tip="${pad?'Padding: a copy of frame '+(f+1):'Frame '+(f+1)+' of the video'}"`)+'</g>';
+  h+=txt(X(i)+s/2,y+s+17,pad?'copy':p>=62?'frame '+(i+1):'f'+(i+1),{z:13,f:pad?GREY:INK});
+ }
+ y+=s+50;
+ h+=txt(x0+3>0&&!wide?4:x0+3,y,'Under the block now (tap pixels to paint)',{a:'start',w:700,z:wide?15:14});
+ y+=8;
+ const cw=wide?Math.min(W/3,330):W/3,left=(W-3*cw)/2,z=wide?Math.min(20,(cw-112)/8.3):Math.min(22,cw/8.3),wc=wide?30:Math.min(34,(cw-8)/3);
+ const names=cz?['one back','now','next']:['two back','one back','now'],sl=slices(S.vid,S.t,S.r,S.c,S.mode);
+ let wyEnd=0;
+ offs.forEach((o,k)=>{
+  const i=S.t+o,f=clamp(i,0,T-1),pad=i!==f,zx=left+k*cw+(wide?6:(cw-8*z)/2),cx=zx+4*z,gy=y+24;
+  h+=txt(cx,y+14,names[k]+(wide?(pad?': copy of frame ':': frame ')+(f+1):''),{z:13,w:600,f:cz&&k===2?RED:INK});
+  h+=rect(zx,gy,8*z,8*z,'#fff','stroke="#ccc" stroke-dasharray="3 3"');
+  for(let r=0;r<N;r++)for(let c=0;c<N;c++){
+   const v=S.vid[f][r][c];
+   h+=rect(zx+(c+1)*z,gy+(r+1)*z,z,z,v?INK:'#eee',`stroke="#fff" stroke-width=".8" class="drag" data-a="px:${f}:${r}:${c}" data-tip="Frame ${f+1}, row ${r+1}, column ${c+1}: pixel value ${v}"`);
+  }
+  h+=rect(zx+S.wc*z,gy+S.wr*z,3*z,3*z,cz?RED:YEL,`fill-opacity=".35" stroke="${cz?RED:INK}" stroke-width="2.5" rx="3" ${NP}`);
+  const gx=wide?zx+8*z+10:left+k*cw+(cw-3*wc)/2,wy=wide?gy+Math.max(0,(8*z-3*wc-22)/2):gy+8*z+32;
+  for(let r=0;r<3;r++)for(let c=0;c<3;c++){
+   const v=w3(k,c),on=pix(S.vid,i,S.r+r-1,S.c+c-1);
+   h+=rect(gx+c*wc+1.5,wy+r*wc+1.5,wc-3,wc-3,v>0?YEL:'#d5def6',`rx="3" stroke="${on?INK:'none'}" stroke-width="2.5" data-tip="Weight ${fmt(v)} meets pixel ${on}: adds ${fmt(v*on)}"`);
+   h+=txt(gx+(c+.5)*wc,wy+(r+.5)*wc+5,fmt(v),{z:13});
+  }
+  h+=txt(gx+1.5*wc,wy+3*wc+18,'adds '+fmt(sl[k]),{w:600});
+  wyEnd=Math.max(wyEnd,wy+3*wc+18,gy+8*z);
+  if(!wide&&k===0)h+=txt(4,gy+8*z+21,'Block weights (outlined: pixel is 1)',{a:'start',w:700});
+ });
+ y=wyEnd+30;
+ const o=out3(S.vid,S.t,S.r,S.c);
+ h+=txt(W/2,y,sl.map(v=>v<0?'('+fmt(v)+')':fmt(v)).join(' + ')+(S.res?' + input '+S.vid[S.t][S.r][S.c]:'')+' = '+fmt(o),{z:17,w:700});
+ if(wide)h+=txt(W/2,y+20,'Pixels: dark = 1, pale = 0. Outlined weights meet a pixel of 1. The dashed border counts as 0.',{f:GREY});
+ y+=wide?50:30;
+ const ts=kept(T,S.st),ps=kept(N,S.ss),n=ps.length;
+ h+=txt(x0+3,y,`Output: ${ts.length} frames of ${n}×${n} numbers`,{a:'start',w:700,z:15});
+ y+=12;
+ const cur=S.t*100+S.r*10+S.c,ed=S.vid.findIndex((f,i)=>f.some((r,a)=>r.some((v,b)=>v!==S.base[i][a][b])));
+ for(let t=0;t<T;t++){
+  const lab=p>=62?'frame '+(t+1):'f'+(t+1);
+  if(t%S.st){
+   h+=rect(X(t),y,s,s,'#fff','stroke="#ccc" stroke-dasharray="4 3"')+txt(X(t)+s/2,y+s/2+5,'skip',{z:13,f:GREY});
+   continue;
+  }
+  let ch=false;const os=(s-n*q)/2;
+  ps.forEach((r,a)=>ps.forEach((c,b)=>{
+   const v=out3(S.vid,t,r,c);if(Math.abs(v-out3(S.base,t,r,c))>1e-6)ch=true;
+   const isC=t===S.t&&r===S.r&&c===S.c,dim=S.play&&t*100+r*10+c>cur?.2:1;
+   h+=rect(X(t)+os+b*q,y+os+a*q,q,q,shade(v),`opacity="${dim}" stroke="#fff" stroke-width=".5" data-a="o3:${t}:${r}:${c}" data-tip="Output at frame ${t+1}, row ${r+1}, column ${c+1}: ${fmt(v)}"`);
+   if(isC)wyEnd=[X(t)+os+b*q,y+os+a*q];
+  }));
+  const leak=S.stage===6&&ch&&t<ed,mark=S.stage===6&&ch;
+  h+=rect(X(t)+os-1,y+os-1,n*q+2,n*q+2,'none',`stroke="${leak?RED:mark?INK:'#999'}" stroke-width="${mark?3:1}" ${NP}`);
+  h+=txt(X(t)+s/2,y+s+17,leak?'leak':mark?'new':lab,{z:13,w:mark?700:400,f:leak?'#b93c17':INK});
+ }
+ if(Array.isArray(wyEnd))h+=rect(wyEnd[0]-1,wyEnd[1]-1,q+2,q+2,'none',`stroke="${INK}" stroke-width="2.5" ${NP}`);
+ y+=s+38;
+ h+=rect(x0+3,y-11,13,13,YEL)+txt(x0+21,y,'positive',{a:'start',z:13})+rect(x0+83,y-11,13,13,BLUE)+txt(x0+101,y,'negative',{a:'start',z:13})+rect(x0+167,y-11,13,13,'#f0f0f0','stroke="#bbb"')+txt(x0+185,y,'zero',{a:'start',z:13});
+ y+=16;
+ if(S.stage>=5){const r=pipeline(W,y);h+=r[0];y=r[1];}
+ return [h,y];
+}
+function pipeline(W,y){
+ const k=S.halv,dec=S.stage===6,sides=[];
+ for(let i=0;i<=k;i++)sides.push(256>>i);
+ if(dec)for(let i=k-1;i>=0;i--)sides.push(256>>i);
+ const p=Math.min(W/sides.length,120),x0=(W-p*sides.length)/2,m=Math.min(p-10,60),cy=y+66+m/2;let h='';
+ h+=`<line x1="0" x2="${W}" y1="${y}" y2="${y}" stroke="#ddd"/>`;
+ h+=txt(4,y+24,dec?'Whole network: frame side in pixels':'Halving again and again: frame side',{a:'start',w:700,z:15});
+ h+=txt(4,y+45,dec?'Blue: encoder. Yellow: smallest. Grey: decoder.':'Example: a frame 256 pixels wide',{a:'start',f:GREY,z:13});
+ sides.forEach((s,i)=>{
+  const q=m*s/256,cx=x0+(i+.5)*p;
+  h+=rect(cx-q/2,cy-q/2,q,q,i===k?YEL:i<k?BLUE:'#b5b5b5',`rx="2" stroke="${INK}" stroke-width="1" data-tip="${i===0?'Input frame':i<=k?'After '+i+' halving'+(i>1?'s':''):'Decoder, after '+(i-k)+' upsampling step'+(i-k>1?'s':'')}: ${s}×${s} pixels"`);
+  h+=txt(cx,cy+m/2+19,s,{w:600});
+  if(i<sides.length-1){const n=m*sides[i+1]/256;h+=arrow(cx+q/2+3,cy,cx+p-n/2-3,cy,GREY);}
+ });
+ return [h,cy+m/2+32];
+}
+
+/* ---------- words ---------- */
+const list=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
+function words(){
+ if(S.stage<=3){
+  const t=S.t,n=t+1;
+  if(S.stage===1&&t<2)return `Output ${n} cannot be computed: the filter needs 3 frames, but only ${n} of them ${n===1?'exists':'exist'} so far. The next step fixes this.`;
+  const sum=m=>OFF[m].map((o,k)=>W3[k]+'×'+fmt(S.v[clamp(t+o,0,T-1)])).join(' + ')+' = '+fmt(timeOut(S.v,t,m));
+  let s=`${S.stage===3?'Causal output':'Output'} ${n} = ${sum('causal')}.`;
+  if(S.stage===2&&t<2)s+=` ${t===0?'Two of these numbers are':'One of these numbers is'} padding copied from frame 1.`;
+  if(S.stage===3){
+   s+=` Centred output ${n} = ${sum('centred')}${t<4?', using frame '+(n+1)+' from the future':', using a made-up copy after the end'}.`;
+   const e=S.v.findIndex((v,i)=>v!==DEF[i]);
+   if(e>=0){const l=[];for(let i=0;i<e;i++)if(Math.abs(timeOut(S.v,i,'centred')-timeOut(DEF,i,'centred'))>1e-6)l.push(i+1);
+    s+=l.length?` Your edit to frame ${e+1} leaked back into centred output ${list(l)}; no earlier causal output moved.`:` The first edited frame is ${e+1}; no earlier output moved.`;}
+  }
+  return s;
+ }
+ const o=out3(S.vid,S.t,S.r,S.c),ts=kept(T,S.st),ps=kept(N,S.ss);let mx=-99;
+ ts.forEach(t=>ps.forEach(r=>ps.forEach(c=>mx=Math.max(mx,out3(S.vid,t,r,c)))));
+ let s=`At frame ${S.t+1}, row ${S.r+1}, column ${S.c+1} the block outputs ${fmt(o)}. The highest output anywhere in this video is ${fmt(mx)}`;
+ s+=S.res?', with the input pixel added back.':mx>=9?': somewhere a bar steps right in time with the block, a perfect match.':'; a perfect rightward match would score 9.';
+ if(S.stage>=5)s+=` Strides turn ${T}×${N}×${N} = 180 numbers into ${ts.length}×${ps.length}×${ps.length} = ${ts.length*ps.length*ps.length}. In the network strip, ${S.halv} halving${S.halv>1?'s make':' makes'} each side ${1<<S.halv}× smaller.`;
+ if(S.stage===6){
+  const e=S.vid.findIndex((f,i)=>JSON.stringify(f)!==JSON.stringify(S.base[i]));
+  if(e>=0){
+   const l=ts.filter(t=>t<e&&ps.some(r=>ps.some(c=>Math.abs(out3(S.vid,t,r,c)-out3(S.base,t,r,c))>1e-6)));
+   s+=l.length?` Leak: editing frame ${e+1} changed the output for earlier frame ${list(l.map(t=>t+1))}.`:` The first edited frame is ${e+1}, and no earlier output shown here changed.`;
+  }
+ }
+ return s;
+}
+
+/* ---------- render and loop ---------- */
+function render(){
+ const W=Math.max(260,Math.floor(svg.parentNode.clientWidth-20));
+ const [h,H]=S.stage<=3?drawTime(W):drawSpace(W);
+ svg.setAttribute('viewBox',`0 0 ${W} ${Math.ceil(H)}`);svg.style.height=Math.ceil(H)+'px';
+ svg.innerHTML=h;
+ const w=words();if($('live').textContent!==w)$('live').textContent=w;
+ $('t').value=S.t+1;$('tv').textContent=S.t+1;
+ $('val').value=S.v[S.t];$('vv').textContent=fmt(S.v[S.t]);
+ $('row').value=S.r+1;$('rv').textContent=S.r+1;$('col').value=S.c+1;$('cv').textContent=S.c+1;
+ $('spv').textContent=S.speed+'×';$('hv').textContent=S.halv;
+ $('play').textContent=S.play?'Pause':'Play';
+ document.querySelectorAll('[data-k]').forEach(b=>b.setAttribute('aria-pressed',String(S[b.dataset.k])===b.dataset.v));
+}
+function snap(){S.t-=S.t%S.st;S.r-=S.r%S.ss;S.c-=S.c%S.ss;}
+function advance(){
+ if(S.stage<=3)S.t=(S.t+1)%T;
+ else{
+  S.c+=S.ss;
+  if(S.c>=N){S.c=0;S.r+=S.ss;}
+  if(S.r>=N){S.r=0;S.t+=S.st;}
+  if(S.t>=T)S.t=0;
+ }
+ dirty=true;
+}
+function frame(now){
+ if(S.play){
+  const gap=(S.stage<=3?1800:520)/S.speed;
+  if(now-S.last>gap){S.last=now;advance();}
+ }
+ if(S.tween){
+  const u=clamp((now-S.tween.t0)/1100,0,1),e=u*u*(3-2*u);
+  S.v[2]=u===1?90:Math.round(30+60*e);dirty=true;if(u===1)S.tween=null;
+ }
+ [['wt','t'],['wr','r'],['wc','c']].forEach(([a,b])=>{
+  const d=S[b]-S[a];if(d===0)return;
+  S[a]=reduced||Math.abs(d)<.01?S[b]:S[a]+d*.2;dirty=true;
+ });
+ if(dirty){dirty=false;render();}
+ requestAnimationFrame(frame);
+}
+function setPlay(p){S.play=p;S.last=performance.now();$('live').setAttribute('aria-live',p?'off':'polite');dirty=true;}
+function setStage(n){
+ S.stage=clamp(n,1,6);S.tween=null;setPlay(false);
+ if(S.stage<=3){S.t=[2,0,1][S.stage-1];S.st=S.ss=1;}
+ else{
+  S.mode='causal';S.res=0;S.t=S.r=S.c=2;
+  S.st=S.stage===5?2:1;S.ss=S.stage===4?1:2;
+  loadPattern('right');
+ }
+ $('ind').textContent=`Step ${S.stage} of 6`;$('back').disabled=S.stage===1;$('next').disabled=S.stage===6;
+ $('cap').innerHTML=`<strong>${CAPS[S.stage-1][0]}</strong>${CAPS[S.stage-1][1]}`;
+ $('tip').textContent='Point at or tap part of the drawing to read its exact value.';
+ $('qa').textContent='Pick an answer to run the change.';
+ document.querySelectorAll('[data-s]').forEach(e=>e.hidden=!e.dataset.s.includes(S.stage));
+ svg.classList.remove('fade');void svg.getBoundingClientRect();svg.classList.add('fade');
+ dirty=true;
+}
+
+/* ---------- input ---------- */
+$('back').onclick=()=>setStage(S.stage-1);
+$('next').onclick=()=>setStage(S.stage+1);
+$('play').onclick=()=>setPlay(!S.play);
+$('step').onclick=()=>{setPlay(false);advance();};
+$('speed').oninput=e=>{S.speed=+e.target.value;dirty=true;};
+$('t').oninput=e=>{setPlay(false);S.t=e.target.value-1;snap();dirty=true;};
+$('row').oninput=e=>{setPlay(false);S.r=e.target.value-1;snap();dirty=true;};
+$('col').oninput=e=>{setPlay(false);S.c=e.target.value-1;snap();dirty=true;};
+$('val').oninput=e=>{S.tween=null;S.v[S.t]=+e.target.value;dirty=true;};
+$('halv').oninput=e=>{S.halv=+e.target.value;dirty=true;};
+$('reset').onclick=()=>{S.tween=null;S.v=DEF.slice();dirty=true;};
+$('fill').onclick=()=>{S.vid[4]=S.vid[4].map(r=>r.map(()=>1));dirty=true;};
+document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{
+ const k=b.dataset.k,v=b.dataset.v;
+ if(k==='pat')loadPattern(v);else S[k]=k==='mode'?v:+v;
+ snap();dirty=true;
+});
+document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{
+ setPlay(false);S.v=DEF.slice();S.t=2;S.tween={t0:performance.now()};
+ $('qa').textContent=['Not quite: 2, 3 and 4 is what the centred filter does. ','Correct. ','Not quite: outputs 1 and 2 stay put. '][+b.dataset.q]+
+ 'Causal outputs 3, 4 and 5 change because frame 3 is “now” for output 3, “one back” for output 4 and “two back” for output 5. Outputs 1 and 2 stay at 10 and 15.';
+ dirty=true;
+});
+function tip(el){const e=el&&el.closest&&el.closest('[data-tip]');if(e)$('tip').textContent=e.dataset.tip+'.';}
+function setBar(e){
+ const y=e.clientY-svg.getBoundingClientRect().top;
+ S.v[drag.i]=Math.round(clamp((drag.top+drag.h-y)/drag.h,0,1)*99);
+ $('tip').textContent=`Frame ${drag.i+1} has brightness ${S.v[drag.i]}.`;dirty=true;
+}
+svg.addEventListener('pointerdown',e=>{
+ tip(e.target);
+ const el=e.target.closest('[data-a]');if(!el)return;
+ const a=el.dataset.a.split(':'),n=a.slice(1).map(Number);
+ if(a[0]==='bar'){S.tween=null;drag={k:'bar',i:n[0],top:n[1],h:n[2]};setBar(e);}
+ else if(a[0]==='px'){const v=1-S.vid[n[0]][n[1]][n[2]];S.vid[n[0]][n[1]][n[2]]=v;drag={k:'px',v};setPlay(false);}
+ else{setPlay(false);S.t=n[0];if(a[0]==='o3'){S.r=n[1];S.c=n[2];}snap();}
+ if(drag){try{svg.setPointerCapture(e.pointerId);}catch(_){}}
+ dirty=true;
+});
+svg.addEventListener('pointermove',e=>{
+ if(!drag){tip(e.target);return;}
+ if(drag.k==='bar'){setBar(e);return;}
+ const el=document.elementFromPoint(e.clientX,e.clientY),c=el&&el.closest&&el.closest('[data-a^="px"]');
+ if(c){const n=c.dataset.a.split(':').slice(1).map(Number);S.vid[n[0]][n[1]][n[2]]=drag.v;tip(c);dirty=true;}
+});
+['pointerup','pointercancel','lostpointercapture'].forEach(n=>svg.addEventListener(n,()=>{drag=null;}));
+window.addEventListener('pointerup',()=>{drag=null;});
+let lastW=0;
+function onSize(){const w=$('panel').clientWidth;if(w!==lastW){lastW=w;dirty=true;}}
+if(window.ResizeObserver)new ResizeObserver(onSize).observe($('panel'));
+window.addEventListener('resize',onSize);
+setStage(1);render();requestAnimationFrame(frame);
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

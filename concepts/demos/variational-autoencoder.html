@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Variational Autoencoder: codes with wiggle room</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;padding:14px;background:#fff;color:#141414;font:15px/1.45 system-ui,sans-serif}
+.wrap{max-width:1160px;margin:0 auto}
+h1{font-size:22px;line-height:1.25;margin:0 0 2px}
+h2{font-size:16px;margin:0 0 2px}
+h3{font-size:15px;margin:0 0 6px}
+p{margin:0}
+.lead{color:#555;margin-bottom:10px}
+.tour{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+button{font:600 15px system-ui,sans-serif;color:#141414;background:#fff;border:1px solid #bbb;border-radius:9px;padding:7px 13px;min-height:38px;cursor:pointer}
+button:hover{background:#f4f4f4}
+button:disabled{color:#999;border-color:#ddd;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+button.main{background:#ffe600;border-color:#d2bd00}
+.dots{display:flex;gap:6px}
+.dots i{width:10px;height:10px;border-radius:50%;background:#ddd}
+.dots i.on{background:#ffe600;box-shadow:0 0 0 1px #141414}
+.cap{border-left:5px solid #ffe600;padding:2px 0 2px 12px;margin-bottom:10px;min-height:68px;max-width:980px}
+.panel{border:1px solid #e2e2e2;border-radius:14px;padding:12px;min-width:0}
+.main2{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:12px;align-items:start}
+.lab{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}
+.cv{width:100%;overflow:hidden}
+canvas{display:block}
+#gx,#gy{width:127px;height:127px}
+#map{touch-action:pan-y}
+.legend{display:flex;flex-wrap:wrap;gap:3px 16px;font-size:14px;color:#444;margin-bottom:6px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:18px;height:11px;border-radius:3px;border:1.5px solid #141414;background:#ffe600}
+.sw.b{background:#dfe6f8;border-color:#2f5bd3}
+.sw.n{background:none;border:0;border-top:3px dashed #777;height:0;border-radius:0}
+.sw.d{width:8px;height:8px;border-radius:50%;background:#555;border:0}
+.read{font-size:14px;color:#555;min-height:21px;margin-top:4px}
+.live{background:#fffbd1;border-radius:10px;padding:8px 12px;margin-top:8px;min-height:60px}
+.ctl{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:10px;align-items:center}
+.ctl label{display:flex;flex-direction:column;font-size:14px;flex:1 1 150px;min-width:130px}
+input[type=range]{width:100%;height:26px;margin:0;accent-color:#2f5bd3;cursor:pointer}
+.pick{display:flex;gap:6px;margin-bottom:10px;align-items:center;font-size:14px;flex-wrap:wrap}
+.pick button{padding:4px 0;width:38px}
+.pick button.on{background:#ffe600;border-color:#141414}
+.grids{display:flex;justify-content:space-between;align-items:center;gap:4px}
+.grids div{font-size:14px}
+.arrow{font-size:20px;color:#777;text-align:center;flex:1}
+.row{border-left:4px solid #e6e6e6;padding:2px 0 2px 9px;margin-top:7px;font-size:14px}
+.row.on{border-color:#ffe600;background:#fffdea}
+.row b{font-variant-numeric:tabular-nums}
+.bar{display:flex;height:14px;border-radius:7px;overflow:hidden;background:#eee;margin:5px 0 3px}
+.bar i{display:block;height:100%}
+.red{color:#c23f19}.blue{color:#2f5bd3}
+.ans{display:flex;flex-direction:column;gap:6px;margin:8px 0}
+.ans button{text-align:left;font-weight:500}
+@media(max-width:859px){.main2,.lab{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:599px){body{padding:10px}.panel{padding:10px}h1{font-size:20px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Variational Autoencoder: give every code some wiggle room</h1>
+<p class="lead">Try first: drag the round yellow knob to slide the bell, then drag the square one to widen it.</p>
+
+<div class="tour">
+  <button id="back">Back</button>
+  <strong id="ind">Step 1 of 5</strong>
+  <span class="dots" id="dots" aria-hidden="true"></span>
+  <button id="next" class="main">Next</button>
+</div>
+<div class="cap"><h2 id="ct"></h2><p id="cp"></p></div>
+
+<div class="main2">
+  <section class="panel">
+    <div class="legend">
+      <span><i class="sw"></i>chosen picture's bell</span>
+      <span id="lgS"><i class="sw d"></i>random samples z</span>
+      <span id="lgO"><i class="sw b"></i>other pictures' bells</span>
+      <span id="lgN"><i class="sw n"></i>standard normal (the target)</span>
+    </div>
+    <div class="cv" id="mapBox"><canvas id="map" role="img" aria-label="Number line of the latent value z with a draggable bell curve for each picture"></canvas></div>
+    <div class="read" id="read"></div>
+    <div class="live" id="live" aria-live="off"></div>
+    <div class="ctl">
+      <button id="play" class="main">Play</button>
+      <button id="one">Draw one</button>
+      <button id="reset">Reset all</button>
+    </div>
+    <div class="ctl">
+      <label><span>Mean μ: <b id="vM"></b></span><input type="range" id="sM" min="-3.8" max="3.8" step="0.01"></label>
+      <label><span>Standard deviation σ: <b id="vS"></b></span><input type="range" id="sS" min="0.03" max="2" step="0.01"></label>
+      <label id="lE"><span>Random draw ε: <b id="vE"></b></span><input type="range" id="sE" min="-3" max="3" step="0.01"></label>
+      <label id="lB"><span>KL weight: <b id="vB"></b></span><input type="range" id="sB" min="0" max="0.5" step="0.01"></label>
+      <label id="lV"><span>Speed: <b id="vV"></b></span><input type="range" id="sV" min="0.25" max="3" step="0.25" value="1"></label>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h3>One picture through the machine</h3>
+    <div class="pick" id="pick"><span>Picture:</span></div>
+    <div class="grids">
+      <div>Input x<canvas id="gx" width="127" height="127" role="img" aria-label="Input picture, 5 by 5 pixels, click to edit"></canvas></div>
+      <div class="arrow" id="arr">→</div>
+      <div id="outBox">Rebuild x̂<canvas id="gy" width="127" height="127" role="img" aria-label="Rebuilt picture, 5 by 5 pixels"></canvas></div>
+    </div>
+    <div class="read" id="gread"></div>
+    <div class="row" id="r1"></div>
+    <div class="row" id="r2"></div>
+    <div class="row" id="r3"></div>
+    <div class="row" id="r4"></div>
+    <div class="row" id="r5"></div>
+  </section>
+</div>
+
+<div class="lab" id="lab">
+  <section class="panel">
+    <h3>Loss while training (average of all 5 pictures)</h3>
+    <div class="cv" id="chBox"><canvas id="chart" role="img" aria-label="Loss curve"></canvas></div>
+    <div class="legend" style="margin:6px 0 0">
+      <span><i class="sw" style="background:#141414;height:4px"></i>total</span>
+      <span class="red"><i class="sw" style="background:#e4572e;border-color:#e4572e;height:4px"></i>L1 error</span>
+      <span class="blue"><i class="sw" style="background:#2f5bd3;border-color:#2f5bd3;height:4px"></i>weight × KL</span>
+    </div>
+  </section>
+  <section class="panel">
+    <h3>Generate: decode pure random z</h3>
+    <div class="cv" id="genBox"><canvas id="gen" role="img" aria-label="Pictures decoded from random draws, with and without the VAE"></canvas></div>
+    <div class="ctl"><button id="draws">New random draws</button></div>
+  </section>
+  <section class="panel">
+    <h3>Predict, then reveal</h3>
+    <p>The codes are trained with KL weight 0.1. We raise the weight to 0.5 and keep training. What happens?</p>
+    <div class="ans">
+      <button data-a="0">Rebuilds get sharper</button>
+      <button data-a="1">Codes crowd the centre and rebuilds blur</button>
+      <button data-a="2">Codes spread far apart</button>
+    </div>
+    <p id="pmsg" aria-live="polite"></p>
+  </section>
+</div>
+</div>
+
+<script>
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id);};
+var N=5,P=25,NAMES='ABCDE',Y='#ffe600',B='#2f5bd3',R='#e4572e',K='#141414';
+var START=[[-3.2,0.2],[-2.3,0.35],[0.2,0.15],[2,0.5],[3.3,0.35]];
+function freshPics(){var a=[];for(var k=0;k<N;k++){var p=[];for(var j=0;j<P;j++)p.push(Math.max(0,1-0.5*Math.abs(j%5-k)));a.push(p);}return a;}
+function freshCodes(){return START.map(function(c){return {m:c[0],s:c[1]};});}
+var PLAIN=START.map(function(c){return {m:c[0],s:0.04};});
+
+var pics=freshPics(),codes=freshCodes(),sel=3,eps=1,beta=0.1,stage=0,playing=false,speed=1;
+var dots=[],hist=[],stepNo=0,tween=null,pred=null,drag=null,hoverZ=null,gridHover=-1,dirty=true;
+var genZ=[],trainAcc=0,drawAcc=0,vis={o:0,n:0,s:0},labelPos=[],geo={};
+
+/* ---------- the maths ---------- */
+function randn(){var u=1-Math.random(),v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+function klOf(c){return 0.5*(c.m*c.m+c.s*c.s-1-Math.log(c.s*c.s));}
+// How likely is it that each picture produced this z?
+function weights(cs,z){
+  var l=[],mx=-Infinity,i,t=0;
+  for(i=0;i<N;i++){var d=(z-cs[i].m)/cs[i].s;l[i]=-0.5*d*d-Math.log(cs[i].s);if(l[i]>mx)mx=l[i];}
+  for(i=0;i<N;i++){l[i]=Math.exp(l[i]-mx);t+=l[i];}
+  for(i=0;i<N;i++)l[i]/=t;
+  return l;
+}
+// Toy decoder: average of the training pictures, weighted by those likelihoods.
+function decode(cs,z){
+  var w=weights(cs,z),o=[];
+  for(var j=0;j<P;j++){var v=0;for(var i=0;i<N;i++)v+=w[i]*pics[i][j];o.push(v);}
+  return o;
+}
+function l1(a,b){var t=0;for(var j=0;j<P;j++)t+=Math.abs(a[j]-b[j]);return t/P;}
+var QE=[],QW=[];
+(function(){var t=0,e;for(e=-3;e<=3.001;e+=0.25){QE.push(e);var w=Math.exp(-e*e/2);QW.push(w);t+=w;}QW=QW.map(function(w){return w/t;});})();
+function recSum(cs){
+  var tot=0;
+  for(var i=0;i<N;i++)for(var q=0;q<QE.length;q++)tot+=QW[q]*l1(pics[i],decode(cs,cs[i].m+cs[i].s*QE[q]));
+  return tot;
+}
+function stats(cs){
+  var k=0,m=0,s=0;cs.forEach(function(c){k+=klOf(c)/N;m+=Math.abs(c.m)/N;s+=c.s/N;});
+  return {r:recSum(cs)/N,k:k,m:m,s:s};
+}
+function trainStep(cs,b,hold){
+  var h=0.002,lr=0.15,gm=[],gs=[],i;
+  for(i=0;i<N;i++){
+    var c=cs[i],m=c.m,s=c.s,a,d;
+    c.m=m+h;a=recSum(cs);c.m=m-h;d=recSum(cs);c.m=m;gm[i]=(a-d)/(2*h)+b*m;
+    c.s=s*Math.exp(h);a=recSum(cs);c.s=s*Math.exp(-h);d=recSum(cs);c.s=s;gs[i]=(a-d)/(2*h)+b*(s*s-1);
+  }
+  for(i=0;i<N;i++){
+    if(i===hold)continue;
+    cs[i].m=clamp(cs[i].m-lr*clamp(gm[i],-2,2)+0.002*randn(),-3.8,3.8);
+    cs[i].s=clamp(cs[i].s*Math.exp(-lr*clamp(gs[i],-2,2)),0.03,2);
+  }
+}
+function cdf(x){
+  var a=Math.abs(x)/Math.SQRT2,t=1/(1+0.3275911*a);
+  var e=1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-0.284496736)*t+0.254829592)*t*Math.exp(-a*a);
+  return x<0?0.5*(1-e):0.5*(1+e);
+}
+// Share of training samples landing within h of z. Under 1% counts as unpractised.
+function mass(cs,z,h){var t=0;cs.forEach(function(c){t+=cdf((z+h-c.m)/c.s)-cdf((z-h-c.m)/c.s);});return t/N;}
+function known(cs,z,h){return mass(cs,z,h||0.25)>=0.01;}
+function coverage(cs){var a=0,t=0;for(var z=-4;z<=4.001;z+=0.05){var w=Math.exp(-z*z/2);t+=w;if(known(cs,z))a+=w;}return a/t;}
+
+/* ---------- helpers ---------- */
+function f(v,d){d=d===undefined?2:d;var s=Math.abs(v).toFixed(d);return (v<0&&Number(s)!==0?'−':'')+s;}
+function par(v){var s=f(v);return s.charAt(0)==='−'?'('+s+')':s;}
+function pct(v){return Math.round(v*100)+'%';}
+function fit(c,w,h){
+  var r=window.devicePixelRatio||1,W=Math.round(w*r),H=Math.round(h*r);
+  if(c.width!==W)c.width=W;if(c.height!==H)c.height=H;
+  c.style.width=w+'px';c.style.height=h+'px';
+  var g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,w,h);return g;
+}
+function shade(v){v=clamp(v,0,1);return 'rgb('+[20,20,20].map(function(c){return Math.round(255-(255-c)*v);}).join(',')+')';}
+function drawPic(g,p,x,y,s){
+  var c=s/5;for(var j=0;j<P;j++){g.fillStyle=shade(p[j]);g.fillRect(x+(j%5)*c,y+Math.floor(j/5)*c,c+0.4,c+0.4);}
+  g.strokeStyle='#999';g.lineWidth=1;g.strokeRect(x,y,s,s);
+}
+function drawUnknown(g,x,y,s){
+  g.fillStyle='#f3f3f3';g.fillRect(x,y,s,s);g.strokeStyle='#ccc';g.lineWidth=1;g.strokeRect(x,y,s,s);
+  g.fillStyle='#777';g.font='600 15px system-ui';g.textAlign='center';g.fillText('?',x+s/2,y+s/2+5);
+}
+function halo(g,t,x,y){g.lineJoin='round';g.strokeStyle='#fff';g.lineWidth=4;g.setLineDash([]);g.strokeText(t,x,y);g.fillText(t,x,y);}
+
+/* ---------- main picture ---------- */
+function X(z){return geo.pad+(z+4)/8*(geo.W-2*geo.pad);}
+function Zof(x){return (x-geo.pad)/(geo.W-2*geo.pad)*8-4;}
+function bell(g,m,s,stroke,fill,lw,dash){
+  var a=Math.max(-4,m-4*s),b=Math.min(4,m+4*s),n=90,i,z;
+  if(b<=a)return;
+  g.beginPath();g.moveTo(X(a),geo.yb);
+  for(i=0;i<=n;i++){z=a+(b-a)*i/n;g.lineTo(X(z),geo.yb-geo.h*Math.exp(-0.5*Math.pow((z-m)/s,2)));}
+  g.lineTo(X(b),geo.yb);
+  if(fill){g.fillStyle=fill;g.fill();}
+  g.strokeStyle=stroke;g.lineWidth=lw;g.setLineDash(dash||[]);g.stroke();g.setLineDash([]);
+}
+function sideOf(c){if(drag&&drag.kind==='s')return drag.side;return c.m+c.s>3.9?-1:1;}
+function renderMap(){
+  var W=Math.max(240,$('mapBox').clientWidth),u=W<560?1:0.5;
+  geo.W=W;geo.pad=14;geo.yp=60;geo.h=145;geo.yb=205;
+  var slot=(W-28)/8*u,tile=Math.min(slot-4,42),H=268+(stage>=2?2*(tile+34):0);
+  var g=fit($('map'),W,H),c=codes[sel],i;
+  // target
+  if(vis.n>0.01){g.globalAlpha=vis.n;bell(g,0,1,'#777','rgba(120,120,120,.10)',2.5,[7,5]);g.globalAlpha=1;}
+  if(vis.o>0.01){g.globalAlpha=vis.o;for(i=0;i<N;i++)if(i!==sel)bell(g,codes[i].m,codes[i].s,B,'rgba(47,91,211,.13)',2);g.globalAlpha=1;}
+  bell(g,c.m,c.s,K,'rgba(255,230,0,.6)',2);
+  // axis
+  g.strokeStyle='#888';g.lineWidth=1.5;g.beginPath();g.moveTo(geo.pad,geo.yb);g.lineTo(W-geo.pad,geo.yb);g.stroke();
+  var z=c.m+c.s*eps,zx=X(clamp(z,-4,4)),zy=geo.yb+13;
+  // sample dots, stacked like a histogram; each keeps its own epsilon
+  if(stage>=1){
+    var bins={},now=performance.now();
+    dots.forEach(function(d){
+      var dz=c.m+c.s*d.e;if(dz<-4||dz>4)return;
+      var x=X(dz),b=Math.round(x/7);bins[b]=(bins[b]||0)+1;
+      var y=geo.yb-4-(bins[b]-1)*6,t=clamp((now-d.t)/500,0,1);
+      if(t<1){var y0=geo.yb-geo.h*Math.exp(-0.5*d.e*d.e);y=y0+(y-y0)*t*t;}
+      g.fillStyle='rgba(40,40,40,.65)';g.beginPath();g.arc(x,y,3,0,7);g.fill();
+    });
+  }
+  // ticks
+  g.font='14px system-ui';g.fillStyle='#555';g.textAlign='center';
+  for(i=-4;i<=4;i++){g.fillRect(X(i)-0.5,geo.yb,1,5);g.fillText(f(i,0),X(i),geo.yb+42);}
+  g.fillText('latent number z',W/2,geo.yb+60);
+  // strips
+  if(stage>=2&&vis.s>0.01){
+    g.globalAlpha=vis.s;
+    var y1=268+18,y2=y1+tile+34,k=0;
+    g.textAlign='left';g.fillStyle=K;g.font='600 14px system-ui';
+    g.fillText(W<560?'VAE decoder at each z':'VAE: what the decoder draws at each z',geo.pad,y1-5);
+    g.fillStyle='#c23f19';
+    g.fillText(W<560?'Plain autoencoder (no width)':'Plain autoencoder: starting centres, almost no width (? = never practised)',geo.pad,y2-5);
+    for(var zc=-4+u/2;zc<4;zc+=u,k++){
+      var tx=X(zc)-tile/2;
+      if(known(codes,zc,u/2))drawPic(g,decode(codes,zc),tx,y1,tile);else drawUnknown(g,tx,y1,tile);
+      if(known(PLAIN,zc,u/2))drawPic(g,decode(PLAIN,zc),tx,y2,tile);else drawUnknown(g,tx,y2,tile);
+      if(z>=zc-u/2&&z<zc+u/2){
+        g.strokeStyle=K;g.lineWidth=5;g.strokeRect(tx-1,y1-1,tile+2,tile+2);
+        g.strokeStyle=Y;g.lineWidth=3;g.strokeRect(tx-1,y1-1,tile+2,tile+2);
+      }
+    }
+    g.globalAlpha=1;
+  }
+  // hover line
+  if(hoverZ!==null&&!drag){g.strokeStyle='#aaa';g.lineWidth=1;g.setLineDash([3,3]);g.beginPath();g.moveTo(X(hoverZ),geo.yp-10);g.lineTo(X(hoverZ),geo.yb);g.stroke();g.setLineDash([]);}
+  // name tags, spread out so they never overlap
+  var order=[];for(i=0;i<N;i++)if(i===sel||stage>=2)order.push(i);
+  order.sort(function(a,b){return codes[a].m-codes[b].m;});
+  var xs=order.map(function(q){return X(codes[q].m);}),orig=xs.slice(),gap=28,sh=0;
+  for(i=1;i<xs.length;i++)xs[i]=Math.max(xs[i],xs[i-1]+gap);
+  for(i=0;i<xs.length;i++)sh+=(xs[i]-orig[i])/xs.length;
+  for(i=0;i<xs.length;i++)xs[i]-=sh;
+  var over=xs[xs.length-1]-(W-14);if(over>0)for(i=xs.length-1;i>=0;i--)xs[i]=Math.min(xs[i],W-14-(xs.length-1-i)*gap);
+  for(i=0;i<xs.length;i++)xs[i]=Math.max(xs[i],14+i*gap);
+  labelPos=[];
+  order.forEach(function(q,n){
+    g.globalAlpha=q===sel?1:vis.o;
+    g.strokeStyle='#aaa';g.lineWidth=1;g.beginPath();g.moveTo(xs[n],38);g.lineTo(X(codes[q].m),geo.yp);g.stroke();
+    drawPic(g,pics[q],xs[n]-11,16,22);
+    if(q===sel){g.strokeStyle=K;g.lineWidth=2.5;g.strokeRect(xs[n]-12,15,24,24);}
+    g.font='600 14px system-ui';g.textAlign='center';g.fillStyle=q===sel?K:B;g.fillText(NAMES[q],xs[n],12);
+    labelPos.push({i:q,x:xs[n],y:27});g.globalAlpha=1;
+  });
+  // handles
+  var sd=sideOf(c),kx=X(c.m),sx=X(clamp(c.m+sd*c.s,-4,4)),sy=geo.yb-geo.h*0.607;
+  g.strokeStyle=K;g.lineWidth=2;g.beginPath();g.moveTo(kx,sy);g.lineTo(sx,sy);g.stroke();
+  g.fillStyle=Y;g.beginPath();g.arc(kx,geo.yp,8,0,7);g.fill();g.stroke();
+  g.fillRect(sx-7,sy-7,14,14);g.strokeRect(sx-7,sy-7,14,14);
+  g.fillStyle=K;g.font='600 14px system-ui';
+  var rt=kx>W-90;g.textAlign=rt?'right':'left';halo(g,'μ = '+f(c.m),kx+(rt?-13:13),geo.yp+5);
+  var rs=sd<0?sx>80:sx>W-80;g.textAlign=rs?'right':'left';halo(g,'σ = '+f(c.s),sx+(rs?-12:12),sy+5);
+  if(stage>=1){
+    g.fillStyle=Y;g.strokeStyle=K;g.lineWidth=2;g.beginPath();g.moveTo(zx,zy-9);g.lineTo(zx+8,zy);g.lineTo(zx,zy+9);g.lineTo(zx-8,zy);g.closePath();g.fill();g.stroke();
+    var rz=zx>W-90;g.fillStyle=K;g.textAlign=rz?'right':'left';halo(g,'z = '+f(z),zx+(rz?-13:13),zy+6);
+  }
+  geo.h1={x:kx,y:geo.yp};geo.h2={x:sx,y:sy};geo.h3={x:zx,y:zy};
+}
+function renderGrid(cv,p){
+  var s=125,c=25,g=fit(cv,s+2,s+2);g.translate(1,1);
+  g.font='13px system-ui';g.textAlign='center';
+  for(var j=0;j<P;j++){
+    var x=(j%5)*c,y=Math.floor(j/5)*c,v=p[j];
+    g.fillStyle=shade(v);g.fillRect(x,y,c,c);g.strokeStyle='#ccc';g.lineWidth=1;g.strokeRect(x,y,c,c);
+    var t=v.toFixed(2);t=t==='0.00'?'0':t==='1.00'?'1':t.replace(/^0/,'').replace(/0$/,'');
+    g.fillStyle=v>0.5?'#fff':K;g.fillText(t,x+c/2,y+c/2+5);
+  }
+  if(gridHover>=0){g.strokeStyle=Y;g.lineWidth=3;g.strokeRect((gridHover%5)*c+1.5,Math.floor(gridHover/5)*c+1.5,c-3,c-3);}
+}
+function renderChart(){
+  var W=Math.max(220,$('chBox').clientWidth),H=170,g=fit($('chart'),W,H),L=38,b=H-34,t=8,i;
+  g.font='14px system-ui';g.fillStyle='#555';
+  var mx=0.2;hist.forEach(function(h){mx=Math.max(mx,h.r+h.k);});mx*=1.08;
+  g.strokeStyle='#ddd';g.lineWidth=1;
+  for(i=0;i<=2;i++){var y=b-(b-t)*i/2;g.beginPath();g.moveTo(L,y);g.lineTo(W-6,y);g.stroke();g.textAlign='right';g.fillText((mx*i/2).toFixed(2),L-5,y+5);}
+  g.textAlign='center';g.fillText('training steps: '+stepNo,(L+W)/2,H-8);
+  if(hist.length<2){g.fillText('Press Play to start training',(L+W)/2,(b+t)/2-14);return;}
+  [[function(h){return h.k;},B],[function(h){return h.r;},R],[function(h){return h.r+h.k;},K]].forEach(function(s){
+    g.strokeStyle=s[1];g.lineWidth=2.2;g.beginPath();
+    hist.forEach(function(h,n){var x=L+(W-6-L)*n/(hist.length-1),y=b-(b-t)*s[0](h)/mx;if(n)g.lineTo(x,y);else g.moveTo(x,y);});g.stroke();
+  });
+}
+function renderGen(){
+  var W=Math.max(220,$('genBox').clientWidth),n=6,sl=W/n,t=Math.min(sl-6,46),H=70+2*t+10,g=fit($('gen'),W,H);
+  var y1=44,y2=y1+t+26;
+  genZ.forEach(function(z,i){
+    var x=sl*i+(sl-t)/2;
+    g.font='14px system-ui';g.textAlign='center';g.fillStyle='#555';g.fillText(f(z,1),x+t/2,14);
+    if(known(codes,z))drawPic(g,decode(codes,z),x,y1,t);else drawUnknown(g,x,y1,t);
+    if(known(PLAIN,z))drawPic(g,decode(PLAIN,z),x,y2,t);else drawUnknown(g,x,y2,t);
+  });
+  g.textAlign='left';g.font='600 14px system-ui';g.fillStyle=K;
+  g.fillText('Your VAE: '+pct(coverage(codes))+' land on known codes',3,y1-9);
+  g.fillStyle='#c23f19';g.fillText('Plain autoencoder: '+pct(coverage(PLAIN)),3,y2-8);
+}
+
+/* ---------- words and numbers ---------- */
+var CAPS=[
+ ['Encode: a picture becomes a bell, not a dot','The encoder reads picture D and gives two numbers: a mean μ (its best-guess spot) and a standard deviation σ (how much wiggle is allowed). Together they describe a bell curve over one latent number. In this toy the encoder is just a table of μ and σ; a real one is a neural network that computes them.'],
+ ['Sample: pick a random spot under the bell','Draw noise ε from the standard normal, then set z = μ + σε. Press Play to collect samples, then drag the bell: every dot moves with it, because the randomness lives only in ε. That is why training can still tell which way to nudge μ and σ.'],
+ ['Decode: every spot under the bell must work','Now all five pictures share the line, and the decoder turns z into a picture. This toy decoder blends the training pictures, weighted by how likely each was to land on z. Wide bells teach it every nearby spot; the plain autoencoder below leaves gaps it never practised.'],
+ ['Score the code: the KL penalty','KL measures how far a bell is from the dashed standard normal. It is zero only when μ = 0 and σ = 1, so it discourages both drifting away and shrinking to a thin spike. Drag the yellow bell onto the dashed one and watch KL fall to 0.'],
+ ['All together: a tug of war','Press Play to train all five codes. The rebuild error pushes bells apart so pictures stay distinct, while KL pulls them toward the centre. Change the KL weight to decide who wins, and see whether random z values then decode to real pictures.']
+];
+function live(o){
+  var c=codes[sel],n=NAMES[sel],t='';
+  if(stage===0)t='Picture '+n+' is stored around '+f(c.m)+', and most of its samples will fall between '+f(c.m-c.s)+' and '+f(c.m+c.s)+'. '+(c.s<0.12?'The bell is almost a single point, like a plain autoencoder.':'A wider bell means a less exact address.');
+  if(stage===1)t='The draw ε = '+f(eps)+' lands '+f(Math.abs(eps*c.s))+' to the '+(eps<0?'left':'right')+' of the mean, so z = '+f(o.z)+'. '+(dots.length?dots.length+' samples are piled up under the bell.':'Press Play to see more draws.');
+  if(stage===2){
+    var w=weights(codes,o.z),mix=w.map(function(v,i){return {v:v,i:i};}).filter(function(q){return q.v>=0.01;}).sort(function(a,b){return b.v-a.v;});
+    t='At z = '+f(o.z)+' the decoder draws '+mix.map(function(q){return pct(q.v)+' '+NAMES[q.i];}).join(' + ')+'. '+(w[sel]>0.95?'Almost no other bell reaches this spot, so the rebuild is sharp. Drag the bell onto a neighbour to blur it.':'Bells overlap here, so the rebuild is a blend and the L1 error is '+f(o.e)+'.');
+  }
+  if(stage===3)t='KL for picture '+n+' is '+f(o.k)+'. '+(o.k<0.03?'The bell matches the target, so there is almost no penalty.':(c.m*c.m>=c.s*c.s-1-Math.log(c.s*c.s)?'Most of it comes from sitting '+f(Math.abs(c.m))+' away from 0.':'Most of it comes from the width: σ is '+f(c.s)+' instead of 1.'))+' With weight '+f(beta)+' it adds '+f(beta*o.k)+' to the loss.';
+  if(stage===4){
+    var s=o.st;
+    t='KL weight '+f(beta)+': average rebuild error '+f(s.r,3)+', average KL '+f(s.k)+'. Bells sit '+f(s.m)+' from 0 on average, with average width '+f(s.s)+'. ';
+    if(s.m<0.25&&s.s>0.85)t+='The bells have collapsed onto the target, so the decoder cannot tell the pictures apart.';
+    else if(beta===0)t+='Nothing pulls the codes toward the centre.';
+    else if(!stepNo)t+='The codes are not trained yet: press Play.';
+    else t+='Rebuilding and tidiness are pulling against each other.';
+  }
+  $('live').textContent=t;
+}
+function renderText(){
+  var c=codes[sel],z=c.m+c.s*eps,y=decode(codes,z),e=l1(pics[sel],y),k=klOf(c),tot=e+beta*k;
+  renderGrid($('gx'),pics[sel]);renderGrid($('gy'),y);
+  $('r1').innerHTML='<b>1. Encode</b><br>μ = <b>'+f(c.m)+'</b>, σ = <b>'+f(c.s)+'</b>';
+  $('r2').innerHTML='<b>2. Sample</b><br>z = μ + σε = '+f(c.m)+' + '+f(c.s)+' × '+par(eps)+' = <b>'+f(z)+'</b>';
+  $('r3').innerHTML='<b>3. Decode and compare</b><br><span class="red">L1 error</span> = average |x − x̂| = <b>'+f(e)+'</b>';
+  var ln=-Math.log(c.s*c.s);
+  $('r4').innerHTML='<b>4. Score the code</b><br><span class="blue">KL</span> = ½(μ² + σ² − 1 − ln σ²)<br>= ½('+f(c.m*c.m)+' + '+f(c.s*c.s)+' − 1 '+(ln<0?'− ':'+ ')+f(Math.abs(ln))+') = <b>'+f(k)+'</b>';
+  var sc=Math.max(0.6,tot);
+  $('r5').innerHTML='<b>Total for this draw</b><div class="bar"><i style="width:'+100*e/sc+'%;background:'+R+'"></i><i style="width:'+100*Math.max(0,beta*k)/sc+'%;background:'+B+'"></i></div><span class="red">'+f(e)+'</span> + <span class="blue">'+f(beta)+' × '+f(k)+'</span> = <b>'+f(tot)+'</b>';
+  var gr='Tap a pixel of x to change its ink (0, .5, 1).';
+  if(gridHover>=0){gr='Row '+(Math.floor(gridHover/5)+1)+', column '+(gridHover%5+1)+': x = '+f(pics[sel][gridHover]);if(stage>=2)gr+=', x̂ = '+f(y[gridHover]);}
+  $('gread').textContent=gr;
+  var rd='Point at the line to read any spot.';
+  if(hoverZ!==null){
+    if(stage<2)rd='At z = '+f(hoverZ)+' the bell is at '+pct(Math.exp(-0.5*Math.pow((hoverZ-c.m)/c.s,2)))+' of its peak height.';
+    else if(!known(codes,hoverZ))rd='z = '+f(hoverZ)+': under 1% of samples land near here, so it is unpractised.';
+    else{var w=weights(codes,hoverZ),q=[];w.forEach(function(v,i){if(v>=0.01)q.push(pct(v)+' '+NAMES[i]);});rd='z = '+f(hoverZ)+' decodes to '+q.join(' + ')+'.';}
+  }else rd+=' Bells are drawn at equal height.';
+  $('read').textContent=rd;
+  $('sM').value=c.m;$('sS').value=c.s;$('sE').value=eps;$('sB').value=beta;
+  $('vM').textContent=f(c.m);$('vS').textContent=f(c.s);$('vE').textContent=f(eps);$('vB').textContent=f(beta);$('vV').textContent=speed+'×';
+  live({z:z,e:e,k:k,st:stage===4?stats(codes):null});
+}
+function render(){renderMap();renderText();if(stage===4){renderChart();renderGen();}}
+
+/* ---------- state changes ---------- */
+function setPlaying(p){playing=p;$('play').textContent=p?'Pause':(stage===4?'Play training':'Play draws');dirty=true;}
+function setStage(n){
+  if(pred)cancelPred('Challenge stopped. Pick an answer to run it again.');
+  stage=clamp(n,0,4);setPlaying(false);
+  $('ind').textContent='Step '+(stage+1)+' of 5';
+  $('ct').textContent=CAPS[stage][0];$('cp').textContent=CAPS[stage][1].replace('picture D','picture '+NAMES[sel]);
+  $('back').disabled=stage===0;$('next').disabled=stage===4;
+  Array.prototype.forEach.call($('dots').children,function(d,i){d.className=i===stage?'on':'';});
+  $('lgS').hidden=stage<1;$('lgO').hidden=stage<2;$('lgN').hidden=stage<3;
+  $('play').hidden=$('one').hidden=$('lE').hidden=$('lV').hidden=stage<1;$('lB').hidden=stage<3;
+  $('one').textContent=stage===4?'10 training steps':'Draw one ε';
+  $('outBox').style.visibility=$('arr').style.visibility=stage<2?'hidden':'visible';
+  $('r2').hidden=stage<1;$('r3').hidden=stage<2;$('r4').hidden=$('r5').hidden=stage<3;$('lab').hidden=stage<4;
+  ['r1','r2','r3','r4','r5'].forEach(function(id,i){$(id).className='row'+(i===stage?' on':'');});
+  dirty=true;
+}
+function select(i){
+  sel=i;Array.prototype.forEach.call($('pick').querySelectorAll('button'),function(b,n){b.className=n===i?'on':'';b.setAttribute('aria-pressed',n===i);});
+  $('cp').textContent=CAPS[stage][1].replace('picture D','picture '+NAMES[sel]);dirty=true;
+}
+function newDraw(){eps=clamp(randn(),-3,3);dots.push({e:eps,t:performance.now()});if(dots.length>70)dots.shift();dirty=true;}
+function doTrain(n){
+  for(var i=0;i<n;i++){
+    trainStep(codes,beta,drag&&(drag.kind==='m'||drag.kind==='s')?sel:-1);stepNo++;
+    var s=stats(codes);hist.push({r:s.r,k:beta*s.k});if(hist.length>800)hist.shift();
+    if(pred&&pred.left>0&&--pred.left===0){reveal();break;}
+  }
+  dirty=true;
+}
+function glide(to,cb){tween={a:codes.map(function(c){return {m:c.m,s:c.s};}),b:to,t:0,cb:cb};}
+function cancelPred(msg){pred=null;$('pmsg').textContent=msg||'';}
+function reveal(){
+  var a=pred.before,b=stats(codes),ok=pred.pick===1;pred=null;setPlaying(false);
+  $('pmsg').textContent=(ok?'Yes. ':'Not quite. ')+'The average distance from 0 went from '+f(a.m)+' to '+f(b.m)+', and the rebuild error from '+f(a.r,3)+' to '+f(b.r,3)+': a strong KL pull stacks the bells, so the decoder can only draw a blend.';
+}
+function predict(k){
+  var t=freshCodes();for(var i=0;i<300;i++)trainStep(t,0.1,-1);
+  pred={pick:k,left:240,before:stats(t)};beta=0.1;hist=[];stepNo=0;setPlaying(false);
+  $('pmsg').textContent='Watch the bells: training now with KL weight 0.5…';
+  glide(t,function(){if(pred){beta=0.5;setPlaying(true);}});
+}
+function fresh(){genZ=[];for(var i=0;i<6;i++)genZ.push(clamp(randn(),-3.5,3.5));dirty=true;}
+
+/* ---------- wiring ---------- */
+for(var q=0;q<5;q++)$('dots').appendChild(document.createElement('i'));
+NAMES.split('').forEach(function(n,i){var b=document.createElement('button');b.textContent=n;b.setAttribute('aria-label','Picture '+n);b.onclick=function(){select(i);};$('pick').appendChild(b);});
+$('back').onclick=function(){setStage(stage-1);};
+$('next').onclick=function(){setStage(stage+1);};
+$('play').onclick=function(){setPlaying(!playing);};
+$('one').onclick=function(){if(stage===4){if(!tween)doTrain(10);}else newDraw();};
+$('draws').onclick=fresh;
+$('reset').onclick=function(){
+  if(pred)cancelPred('');else $('pmsg').textContent='';
+  setPlaying(false);pics=freshPics();eps=1;beta=0.1;dots=[];hist=[];stepNo=0;select(3);glide(freshCodes());
+};
+Array.prototype.forEach.call(document.querySelectorAll('.ans button'),function(b){b.onclick=function(){predict(Number(b.getAttribute('data-a')));};});
+$('sM').oninput=function(){tweenStop();codes[sel].m=Number(this.value);dirty=true;};
+$('sS').oninput=function(){tweenStop();codes[sel].s=Math.max(0.03,Number(this.value));dirty=true;};
+$('sE').oninput=function(){eps=Number(this.value);dirty=true;};
+$('sB').oninput=function(){if(pred)cancelPred('Challenge stopped, because you changed the weight.');beta=Number(this.value);dirty=true;};
+$('sV').oninput=function(){speed=Number(this.value);dirty=true;};
+function tweenStop(){if(tween){tween=null;if(pred)cancelPred('Challenge stopped, because you moved a code.');}}
+
+var map=$('map');
+function pos(e){var r=map.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top};}
+function hit(p){
+  var best=null,bd=26;
+  function tryIt(k,h){if(!h)return;var d=Math.hypot(p.x-h.x,p.y-h.y);if(d<bd){bd=d;best={kind:k};}}
+  tryIt('m',geo.h1);tryIt('s',geo.h2);if(stage>=1)tryIt('z',geo.h3);
+  if(best)return best;
+  for(var i=0;i<labelPos.length;i++)if(Math.abs(p.x-labelPos[i].x)<14&&p.y<44)return {kind:'pick',i:labelPos[i].i};
+  if(stage>=2)for(i=0;i<N;i++)if(i!==sel&&Math.hypot(p.x-X(codes[i].m),p.y-geo.yp)<22)return {kind:'pick',i:i};
+  var z=Zof(p.x),c=codes[sel];
+  if(p.y>geo.yp&&p.y<geo.yb&&Math.abs(z-c.m)<c.s)return {kind:'m'};
+  return null;
+}
+map.addEventListener('pointerdown',function(e){
+  var p=pos(e),h=hit(p);hoverZ=clamp(Zof(p.x),-4,4);dirty=true;
+  if(!h)return;
+  if(h.kind==='pick'){select(h.i);return;}
+  tweenStop();
+  var c=codes[sel],sd=sideOf(c),z=Zof(p.x);
+  drag={kind:h.kind,side:sd,off:h.kind==='m'?c.m-z:0};
+  try{map.setPointerCapture(e.pointerId);}catch(err){}
+});
+map.addEventListener('pointermove',function(e){
+  var p=pos(e),z=Zof(p.x),c=codes[sel];dirty=true;hoverZ=clamp(z,-4,4);
+  if(!drag){map.style.cursor=hit(p)?'pointer':'default';return;}
+  if(drag.kind==='m')c.m=clamp(z+drag.off,-3.8,3.8);
+  if(drag.kind==='s')c.s=clamp((z-c.m)*drag.side,0.03,2);
+  if(drag.kind==='z')eps=clamp((z-c.m)/c.s,-3,3);
+});
+function end(){drag=null;dirty=true;}
+map.addEventListener('pointerup',end);map.addEventListener('pointercancel',end);
+map.addEventListener('pointerleave',function(){if(!drag){hoverZ=null;dirty=true;}});
+[$('gx'),$('gy')].forEach(function(cv,n){
+  function idx(e){var r=cv.getBoundingClientRect();return clamp(Math.floor((e.clientY-r.top)/25),0,4)*5+clamp(Math.floor((e.clientX-r.left)/25),0,4);}
+  cv.addEventListener('pointermove',function(e){gridHover=idx(e);dirty=true;});
+  cv.addEventListener('pointerleave',function(){gridHover=-1;dirty=true;});
+  if(n===0){cv.style.cursor='pointer';cv.addEventListener('click',function(e){var j=idx(e),v=pics[sel][j];pics[sel][j]=v<0.25?0.5:v<0.75?1:0;gridHover=j;dirty=true;});}
+});
+window.addEventListener('resize',function(){dirty=true;});
+
+/* ---------- animation loop ---------- */
+var last=performance.now();
+function frame(t){
+  var dt=clamp((t-last)/1000,0,0.05);last=t;
+  if(tween){
+    tween.t=Math.min(1,tween.t+dt/0.7);var e=tween.t*tween.t*(3-2*tween.t),tw=tween;
+    codes=tw.a.map(function(a,i){return {m:a.m+(tw.b[i].m-a.m)*e,s:a.s+(tw.b[i].s-a.s)*e};});
+    dirty=true;if(tw.t>=1){tween=null;if(tw.cb)tw.cb();}
+  }else if(playing){
+    if(stage===4){trainAcc+=dt*40*speed;var n=Math.floor(trainAcc);trainAcc-=n;if(n)doTrain(n);}
+    drawAcc+=dt*(stage===4?1:3)*speed;
+    if(drawAcc>=1){drawAcc=0;newDraw();}
+  }
+  [['o',stage>=2],['n',stage>=3],['s',stage>=2]].forEach(function(v){
+    var g=v[1]?1:0;if(vis[v[0]]!==g){vis[v[0]]+=(g-vis[v[0]])*Math.min(1,dt*7);if(Math.abs(g-vis[v[0]])<0.01)vis[v[0]]=g;dirty=true;}
+  });
+  if(dots.length&&performance.now()-dots[dots.length-1].t<600)dirty=true;
+  if(dirty){dirty=false;render();}
+  requestAnimationFrame(frame);
+}
+fresh();setStage(0);select(3);render();
+requestAnimationFrame(frame);
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

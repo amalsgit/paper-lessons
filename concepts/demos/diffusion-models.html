@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Diffusion models and v-prediction</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#141414;font:15px/1.5 system-ui,sans-serif}
+main{max-width:1160px;margin:0 auto;padding:16px 14px 20px}
+h1{font-size:22px;line-height:1.25;margin:0 0 4px}
+p{margin:0}
+.try{color:#555;margin-bottom:12px}
+.tour{background:#f6f6f4;border-radius:14px;padding:12px 16px;margin-bottom:12px}
+.top{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:6px}
+.top b{font-size:17px;flex:1 1 220px}
+.ind{color:#555;font-size:14px}
+.dots{display:flex;gap:5px}
+.dots i{width:22px;height:6px;border-radius:3px;background:#d8d8d4}
+.dots i.on{background:#ffe600;box-shadow:0 0 0 1px #141414}
+button,select{font:inherit;font-size:15px;color:#141414;background:#fff;border:1px solid #bbb;border-radius:9px;padding:7px 13px;cursor:pointer;min-height:38px}
+button:hover{border-color:#141414}
+button:disabled{opacity:.4;cursor:default}
+button.key{background:#ffe600;border-color:#141414;font-weight:600}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+.quiz{border:2px solid #ffe600;border-radius:14px;padding:10px 16px;margin-bottom:12px}
+.quiz div{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.quiz .fb{margin-top:8px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+.panel{border:1px solid #e2e2de;border-radius:14px;padding:10px 12px;min-width:0}
+.panel h2{font-size:15px;margin:0 0 2px}
+.leg{font-size:14px;color:#444;display:flex;flex-wrap:wrap;gap:0 12px;min-height:21px}
+.leg i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;border:1px solid #141414}
+canvas{display:block;width:100%}
+.live{background:#fffbd0;border-left:5px solid #ffe600;border-radius:8px;padding:9px 13px;margin-bottom:12px;min-height:44px}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-bottom:12px}
+.ctl label{display:flex;flex-direction:column;font-size:14px;flex:1 1 150px;min-width:0}
+.ctl label.wide{flex:3 1 280px}
+.ctl .btns{display:flex;flex-wrap:wrap;gap:8px}
+input[type=range]{width:100%;height:26px;margin:0;accent-color:#2f5bd3}
+table{border-collapse:separate;border-spacing:3px;width:100%;font-size:14px;table-layout:fixed}
+th{font-weight:500;color:#555;text-align:left;font-size:13px}
+td{padding:4px 5px;border-radius:6px;overflow-wrap:anywhere;line-height:1.3}
+td.n{text-align:center;font-variant-numeric:tabular-nums}
+td.f{color:#444;font-size:13px}
+.note{font-size:14px;color:#555}
+[hidden]{display:none!important}
+@media(max-width:599px){.row{grid-template-columns:1fr}main{padding:12px 10px}.panel{padding:10px 8px}}
+</style>
+</head>
+<body>
+<main>
+<h1>Diffusion: from random noise to data, one small step at a time</h1>
+<p class="try">Try first: drag the timestep slider and watch the shape dissolve. Then press Next.</p>
+
+<section class="tour">
+  <div class="top"><b id="ttl"></b><span class="dots" id="dots"></span><span class="ind" id="ind"></span>
+  <span><button id="back">Back</button> <button id="next" class="key">Next</button></span></div>
+  <p id="cap"></p>
+</section>
+
+<section class="quiz" id="quiz" hidden>
+  <b>Predict:</b> both networks make equally small mistakes. We now raise t to pure noise. What happens to their clean estimates?
+  <div><button data-q="0">Both stay equally good</button><button data-q="1">Noise prediction flies apart</button><button data-q="2">v-prediction flies apart</button></div>
+  <p class="fb" id="fb" hidden></p>
+</section>
+
+<div class="row">
+  <section class="panel"><h2 id="hA"></h2><div class="leg" id="lA"></div><canvas id="cA"></canvas></section>
+  <section class="panel"><h2 id="hB"></h2><div class="leg" id="lB"></div><canvas id="cB"></canvas></section>
+</div>
+
+<div class="live" id="live"></div>
+
+<div class="ctl">
+  <div class="btns"><button id="play" class="key">Play</button><button id="step">One step</button><button id="noise">New noise</button>
+  <button id="lesson">Lesson example</button><button id="perfect">Perfect guess</button></div>
+  <label class="wide"><span id="tl"></span><input type="range" id="t" min="0" max="100" step="0.5" value="0"></label>
+  <label><span id="spl"></span><input type="range" id="sp" min="0.25" max="3" step="0.25" value="1"></label>
+  <label id="nW"><span id="nl"></span><input type="range" id="n" min="1" max="40" step="1" value="25"></label>
+  <label id="eW"><span id="el"></span><input type="range" id="e" min="0" max="0.3" step="0.01" value="0"></label>
+  <label id="shW"><span>Clean data shape</span><select id="sh"><option value="0">Spiral</option><option value="1">Ring</option><option value="2">Smiley</option></select></label>
+</div>
+
+<div class="row">
+  <section class="panel"><h2 id="hC"></h2><canvas id="cC" style="touch-action:pan-y"></canvas></section>
+  <section class="panel"><h2 id="hT"></h2><div id="tab"></div></section>
+</div>
+<p class="note">What plays the network here? For this tiny dataset the best possible answer can be calculated exactly, so the cloud views use that instead of a trained network. The "network mistake" slider adds random errors to it.</p>
+</main>
+<script>
+(function(){
+"use strict";
+var $=function(i){return document.getElementById(i);};
+var BLUE="#2f5bd3",YEL="#ffe600",RED="#e4572e",INK="#141414",GREY="#8a8a86",SOFT="#d3d3cf";
+var NP=240,S=0.04;
+function A(t){return t>=100?0:Math.cos(t/100*Math.PI/2);}
+function B(t){return t>=100?1:t<=0?0:Math.sin(t/100*Math.PI/2);}
+function f(n){if(!isFinite(n))return"none";var s=Math.abs(n).toFixed(2);return(n<0&&s!=="0.00"?"\u2212":"")+s;}
+function p(n){var s=f(n);return s[0]==="\u2212"?"("+s+")":s;}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+function snr(t){var a=A(t),b=B(t);if(b===0)return"infinite";var r=a*a/(b*b);return r>=100?r.toFixed(0):r>0&&r<0.01?r.toFixed(4):r.toFixed(2);}
+function rng(s){return function(){s=s+0x6D2B79F5|0;var t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function gauss(r){return function(){return Math.sqrt(-2*Math.log(1-r()))*Math.cos(6.283185307*r());};}
+
+/* ---------- state ---------- */
+var stage=0,t=0,playing=false,tween=null,dirty=true,fade=1,speed=1;
+var seed=7,shape=0,N=25,err=0,sel=150,revealed=false;
+var P0=[5,1],E0=[-1,3],dv=[0.5,0];
+var centers=[],train=[],eps=[],mist=[],sim=null;
+
+function build(){
+  var i,u,th,r,m=[];
+  for(i=0;i<80;i++){
+    if(shape===0){u=Math.pow(i/79,0.65);th=0.6+u*10.4;r=0.2+u;m.push([r*Math.cos(th),r*Math.sin(th)]);}
+    else if(shape===1){th=i/80*2*Math.PI;m.push([Math.cos(th),Math.sin(th)]);}
+    else if(i<44){th=i/44*2*Math.PI;m.push([Math.cos(th),Math.sin(th)]);}
+    else if(i<60){th=(i%8)/8*2*Math.PI;m.push([(i<52?-0.36:0.36)+0.07*Math.cos(th),0.32+0.07*Math.sin(th)]);}
+    else{th=Math.PI*(1.15+0.7*(i-60)/19);m.push([0.6*Math.cos(th),0.05+0.6*Math.sin(th)]);}
+  }
+  var q=0;m.forEach(function(c){q+=c[0]*c[0]+c[1]*c[1];});q=Math.sqrt(q/160);
+  centers=m.map(function(c){return[c[0]/q,c[1]/q];});
+  var g=gauss(rng(seed*101+3));train=[];eps=[];mist=[];
+  for(i=0;i<NP;i++){var c=centers[i%80];train.push([c[0]+S*g(),c[1]+S*g()]);eps.push([g(),g()]);mist.push([g(),g()]);}
+  sim=null;dirty=true;
+}
+/* exact best clean guess E[x0 | xt] when data = small blobs around the centers */
+function ideal(x,y,a,b){
+  if(b<1e-9)return[x,y];
+  var va=a*a*S*S+b*b,best=Infinity,i,d,ds=[];
+  for(i=0;i<80;i++){var dx=x-a*centers[i][0],dy=y-a*centers[i][1];d=(dx*dx+dy*dy)/(2*va);ds.push(d);if(d<best)best=d;}
+  var w,sw=0,mx=0,my=0;
+  for(i=0;i<80;i++){w=Math.exp(best-ds[i]);sw+=w;mx+=w*centers[i][0];my+=w*centers[i][1];}
+  mx/=sw;my/=sw;var k=a*S*S/va;
+  return[mx+k*(x-a*mx),my+k*(y-a*my)];
+}
+function simulate(){
+  var g=gauss(rng(seed*977+11)),ge=gauss(rng(seed*31+5)),x=[],i,k;sim=[];
+  for(i=0;i<NP;i++)x.push([g(),g()]);
+  for(k=0;k<N;k++){
+    var tk=100*(1-k/N),s=100*(1-(k+1)/N),a=A(tk),b=B(tk),as=A(s),bs=B(s),X=[],E=[];
+    for(i=0;i<NP;i++){
+      var q=x[i],o=ideal(q[0],q[1],a,b),X1=[],E1=[],nx=[];
+      for(var j=0;j<2;j++){
+        var e=(q[j]-a*o[j])/b,v=a*e-b*o[j]+err*ge();
+        X1[j]=a*q[j]-b*v;E1[j]=b*q[j]+a*v;nx[j]=as*X1[j]+bs*E1[j];
+      }
+      X.push(X1);E.push(E1);x[i]=nx;
+    }
+    sim.push({t:tk,s:s,X:X,E:E});
+  }
+}
+function kAt(tt){return clamp(Math.floor((100-tt)/100*N+1e-7),0,N-1);}
+function mix(u,w,a,b){return[a*u[0]+b*w[0],a*u[1]+b*w[1]];}
+function genPt(i,tt){var q=sim[kAt(tt)];return mix(q.X[i],q.E[i],A(tt),B(tt));}
+
+/* ---------- drawing helpers ---------- */
+var hover=null,drag=null;
+function setup(cv,h){
+  var d=window.devicePixelRatio||1,w=Math.max(40,cv.clientWidth);
+  if(cv._w!==w||cv._h!==h||cv._d!==d){cv._w=w;cv._h=h;cv._d=d;cv.style.height=h+"px";cv.width=Math.round(w*d);cv.height=Math.round(h*d);}
+  var c=cv.getContext("2d");c.setTransform(d,0,0,d,0,0);c.clearRect(0,0,w,h);c.lineJoin="round";c.lineCap="round";
+  cv._pts=[];cv._hd=[];return c;
+}
+function txt(c,s,x,y,col,al,bold){
+  c.font=(bold?"600 ":"")+"14px system-ui,sans-serif";
+  var w=c.measureText(s).width,W=c.canvas._w,H=c.canvas._h;
+  if(al==="center")x-=w/2;else if(al==="right")x-=w;
+  x=clamp(x,3,Math.max(3,W-w-3));y=clamp(y,14,H-5);
+  c.textAlign="left";c.textBaseline="alphabetic";c.lineWidth=4;c.strokeStyle="rgba(255,255,255,.9)";c.strokeText(s,x,y);c.fillStyle=col||INK;c.fillText(s,x,y);
+}
+function dot(c,x,y,r,fill,line,lw){c.beginPath();c.arc(x,y,r,0,6.2832);if(fill){c.fillStyle=fill;c.fill();}if(line){c.strokeStyle=line;c.lineWidth=lw||1.5;c.stroke();}}
+function line(c,pts,col,w,dash){c.beginPath();pts.forEach(function(q,i){if(i)c.lineTo(q[0],q[1]);else c.moveTo(q[0],q[1]);});c.strokeStyle=col;c.lineWidth=w||1.5;c.setLineDash(dash||[]);c.stroke();c.setLineDash([]);}
+function arrow(c,p1,p2,col,w,dash){
+  var dx=p2[0]-p1[0],dy=p2[1]-p1[1],L=Math.hypot(dx,dy);if(L<1)return;
+  var h=Math.min(5+w*2,L),ux=dx/L,uy=dy/L,bx=p2[0]-ux*h,by=p2[1]-uy*h;
+  line(c,[p1,[bx,by]],col,w,dash);
+  c.beginPath();c.moveTo(p2[0],p2[1]);c.lineTo(bx-uy*h*.55,by+ux*h*.55);c.lineTo(bx+uy*h*.55,by-ux*h*.55);c.closePath();c.fillStyle=col;c.fill();
+}
+function plane(cv,R){
+  var w0=Math.max(40,cv.clientWidth),h=Math.round(Math.min(w0,340)),c=setup(cv,h),w=cv._w,k=Math.min(w,h)/2/R;
+  var P={c:c,w:w,h:h,k:k,cv:cv,m:function(q){return[w/2+q[0]*k,h/2-q[1]*k];}};
+  cv._inv=function(x,y){return[(x-w/2)/k,(h/2-y)/k];};
+  line(c,[[0,h/2],[w,h/2]],"#e4e4e0",1);line(c,[[w/2,0],[w/2,h]],"#e4e4e0",1);
+  var u=R>5?5:2;
+  [-u,u].forEach(function(z){var a=P.m([z,0]),b=P.m([0,z]);line(c,[[a[0],a[1]-4],[a[0],a[1]+4]],GREY,1);line(c,[[b[0]-4,b[1]],[b[0]+4,b[1]]],GREY,1);
+    txt(c,(z<0?"\u2212":"")+u,a[0],a[1]+19,GREY,"center");txt(c,(z<0?"\u2212":"")+u,b[0]+8,b[1]+5,GREY);});
+  txt(c,"across \u2192",w-4,h/2-6,GREY,"right");txt(c,"up \u2191",w/2+6,14,GREY);
+  return P;
+}
+function cloud(P,pts,col,r,pick){
+  var out=0;
+  pts.forEach(function(q,i){var m=P.m(q);if(m[0]<0||m[1]<0||m[0]>P.w||m[1]>P.h){out++;return;}
+    dot(P.c,m[0],m[1],r,col);if(pick)P.cv._pts.push({x:m[0],y:m[1],v:q,i:i});});
+  return out;
+}
+function mark(P,q,fill,ln,r,label,dx,dy,name){
+  var m=P.m(q);dot(P.c,m[0],m[1],r,fill,ln,2);
+  if(label)txt(P.c,label,m[0]+dx,m[1]+dy,INK,dx<0?"right":"left",true);
+  P.cv._pts.push({x:m[0],y:m[1],v:q,i:-1,n:name||label});
+}
+function handle(P,q,set){var m=P.m(q);P.cv._hd.push({x:m[0],y:m[1],set:set});}
+function tip(cv){
+  if(!hover||hover.cv!==cv||!cv._pts)return;
+  var b=null,bd=16;cv._pts.forEach(function(q){var d=Math.hypot(q.x-hover.x,q.y-hover.y);if(d<bd||(d<=bd&&q.n)){bd=d;b=q;}});
+  if(!b)return;var c=cv.getContext("2d");dot(c,b.x,b.y,6,null,INK,2);
+  txt(c,(b.n?b.n+" ":"")+"("+f(b.v[0])+", "+f(b.v[1])+")",b.x+10,b.y+24,INK,"left",true);
+}
+
+/* ---------- stage drawings ---------- */
+var cA=$("cA"),cB=$("cB"),cC=$("cC");
+function noisy(){var a=A(t),b=B(t);return train.map(function(q,i){return mix(q,eps[i],a,b);});}
+function selected(P,q){mark(P,q,YEL,INK,7,"",0,0,"followed dot");}
+
+function draw1(){
+  var P=plane(cA,3.4),xs=noisy();
+  cloud(P,train,SOFT,2,false);cloud(P,xs,BLUE,2.7,true);selected(P,xs[sel]);
+  var Q=plane(cB,3.4),x0=train[sel],e=eps[sel],a=A(t),b=B(t),ax=[a*x0[0],a*x0[1]],x=xs[sel];
+  arrow(Q.c,Q.m([0,0]),Q.m(ax),BLUE,3);arrow(Q.c,Q.m(ax),Q.m(x),GREY,3);
+  mark(Q,x,YEL,INK,8,"x\u209C",12,-10);
+  mark(Q,x0,"#fff",BLUE,8,"x\u2080 (drag)",12,18,"x\u2080");
+  mark(Q,e,"#fff",GREY,8,"\u03B5 (drag)",-12,-10,"\u03B5");
+  handle(Q,x0,function(q){train[sel]=[clamp(q[0],-3,3),clamp(q[1],-3,3)];});
+  handle(Q,e,function(q){eps[sel]=[clamp(q[0],-3,3),clamp(q[1],-3,3)];});
+}
+function arcPts(P,u,w){var r=[];for(var i=0;i<=50;i++)r.push(P.m(mix(u,w,A(i*2),B(i*2))));return r;}
+function one(){
+  var a=A(t),b=B(t),x=mix(P0,E0,a,b),v=mix(E0,P0,a,-b),vh=[v[0]+dv[0],v[1]+dv[1]],s=Math.max(0,t-15);
+  var X=mix(x,vh,a,-b),E=mix(x,vh,b,a);
+  return{a:a,b:b,x:x,v:v,vh:vh,X:X,E:E,s:s,xs:mix(X,E,A(s),B(s))};
+}
+function add(u,w){return[u[0]+w[0],u[1]+w[1]];}
+function endHandles(P){
+  mark(P,P0,"#fff",BLUE,8,"x\u2080",10,-10);mark(P,E0,"#fff",GREY,8,"\u03B5",-12,-8);
+  handle(P,P0,function(q){P0=[clamp(q[0],-5.5,5.5),clamp(q[1],-5.5,5.5)];});
+  handle(P,E0,function(q){E0=[clamp(q[0],-4,4),clamp(q[1],-4,4)];});
+}
+function draw2(){
+  var P=plane(cA,6.4),o=one();
+  line(P.c,arcPts(P,P0,E0),SOFT,4);
+  arrow(P.c,P.m(o.x),P.m(add(o.x,o.v)),INK,3.5);
+  var h=P.m(add(o.x,o.v));txt(P.c,"v",h[0]-8,h[1]-8,INK,"right",true);
+  endHandles(P);mark(P,o.x,YEL,INK,9,"x\u209C",12,-10);
+  var Q=plane(cB,3.4),xs=noisy(),a=A(t),b=B(t);
+  for(var i=0;i<NP;i+=3){var v=mix(eps[i],train[i],a,-b);arrow(Q.c,Q.m(xs[i]),Q.m([xs[i][0]+v[0]/4,xs[i][1]+v[1]/4]),"#777",1.2);}
+  cloud(Q,xs.filter(function(q,i){return i%3===0;}),BLUE,3,true);
+}
+function draw3(){
+  var P=plane(cA,6.4),o=one(),c=P.c,tipT=add(o.x,o.v),tipH=add(o.x,o.vh);
+  line(c,arcPts(P,P0,E0),SOFT,4);line(c,arcPts(P,o.X,o.E),RED,1.5,[5,5]);
+  arrow(c,P.m(o.x),P.m(tipT),GREY,2,[6,5]);arrow(c,P.m(o.x),P.m(tipH),INK,3.5);
+  endHandles(P);
+  mark(P,o.X,BLUE,INK,5,"x\u0302\u2080",10,20);mark(P,o.E,GREY,INK,5,"\u03B5\u0302",-10,20);
+  mark(P,o.xs,"#fff",INK,6,"x\u209B",12,20,"next x\u209B");
+  mark(P,o.x,YEL,INK,9,"x\u209C",12,-10);
+  mark(P,tipH,YEL,INK,6,"v\u0302 (drag)",12,-10,"tip of v\u0302");
+  handle(P,tipH,function(q){var z=one();dv=[clamp(q[0],-6.2,6.2)-z.x[0]-z.v[0],clamp(q[1],-6.2,6.2)-z.x[1]-z.v[1]];});
+  /* bars and loss curve */
+  var h=cA._h,k=setup(cB,h),w=cB._w,m=Math.hypot(dv[0],dv[1]),top=Math.max(1,m);
+  [["mistake in v\u0302",m,INK],["mistake in x\u0302\u2080 = b \u00D7 that",o.b*m,BLUE],["mistake in \u03B5\u0302 = a \u00D7 that",o.a*m,GREY]].forEach(function(r,i){
+    var y=18+i*42;txt(k,r[0]+": "+f(r[1]),4,y,INK);k.fillStyle="#eee";k.fillRect(4,y+6,w-8,11);k.fillStyle=r[2];k.fillRect(4,y+6,(w-8)*r[1]/top,11);});
+  var y0=h-40,y1=166,R=Math.max(2,Math.abs(dv[0])*1.2),L=R*R+dv[1]*dv[1],pt=[];
+  var X=function(d){return 12+(d+R)/(2*R)*(w-24);},Y=function(l){return y0-(y0-y1)*l/L;};
+  for(var i=0;i<=60;i++){var d=-R+2*R*i/60;pt.push([X(d),Y(d*d+dv[1]*dv[1])]);}
+  line(k,[[12,y0],[w-12,y0]],SOFT,1.5);line(k,pt,RED,2.5);
+  var l=m*m;dot(k,X(dv[0]),Y(l),7,YEL,INK,2);
+  txt(k,"loss = "+f(l),w/2,y1-8,RED,"center",true);
+  txt(k,f(o.v[0]-R),4,h-22,GREY);txt(k,f(o.v[0]+R),w-4,h-22,GREY,"right");txt(k,"true "+f(o.v[0]),w/2,h-22,GREY,"center");
+  txt(k,"guess v\u0302, across part",w/2,h-5,INK,"center");
+}
+function both(i,x){
+  var a=A(t),b=B(t),o=ideal(x[0],x[1],a,b),e=[err*mist[i][0],err*mist[i][1]];
+  return{v:[o[0]-b*e[0],o[1]-b*e[1]],n:a===0?null:[o[0]-b/a*e[0],o[1]-b/a*e[1]]};
+}
+var outside=0;
+function draw4(){
+  var P=plane(cA,3.4),Q=plane(cB,3.4),xs=noisy(),V=[],M=[];
+  xs.forEach(function(x,i){var r=both(i,x);V.push(r.v);if(r.n)M.push(r.n);});
+  cloud(P,train,SOFT,2,false);cloud(Q,train,SOFT,2,false);
+  cloud(P,V,BLUE,2.7,true);selected(P,V[sel]);
+  if(M.length){outside=cloud(Q,M,RED,2.7,true);selected(Q,M[sel]);if(outside)txt(Q.c,outside+" of "+NP+" dots are off the chart",Q.w/2,Q.h-8,RED,"center",true);}
+  else{outside=NP;txt(Q.c,"No estimate at all:",Q.w/2,Q.h/2-34,RED,"center",true);txt(Q.c,"a = 0, so we would divide by 0",Q.w/2,Q.h/2-12,RED,"center",true);}
+}
+var near=0;
+function draw5(){
+  if(!sim)simulate();
+  var P=plane(cA,3.4),Q=plane(cB,3.4),q=sim[kAt(t)],xs=[],i,tr=[],T;
+  for(i=0;i<NP;i++)xs.push(genPt(i,t));
+  for(i=0;i<=60;i++){T=100-(100-t)*i/60;tr.push(P.m(genPt(sel,T)));}
+  cloud(P,xs,BLUE,2.7,true);line(P.c,tr,INK,1.5);selected(P,xs[sel]);
+  cloud(Q,q.X,INK,2.7,true);selected(Q,q.X[sel]);
+  near=0;xs.forEach(function(x){var b=1e9;centers.forEach(function(c){var d=(x[0]-c[0])*(x[0]-c[0])+(x[1]-c[1])*(x[1]-c[1]);if(d<b)b=d;});near+=Math.sqrt(b)/NP;});
+}
+function chart(){
+  var h=214,c=setup(cC,h),w=cC._w,L=34,R=w-14,T=12,Bm=h-44,amp=stage===3&&revealed,top=amp?6:1;
+  var X=function(z){return L+(R-L)*z/100;},Y=function(z){return Bm-(Bm-T)*Math.min(z,top)/top;};
+  cC._t=function(x){return clamp((x-L)/(R-L)*100,0,100);};
+  (amp?[0,2,4,6]:[0,0.5,1]).forEach(function(z){line(c,[[L,Y(z)],[R,Y(z)]],"#e8e8e4",1);txt(c,amp?"\u00D7"+z:String(z),L-6,Y(z)+5,GREY,"right");});
+  [0,25,50,75,100].forEach(function(z){txt(c,String(z),X(z),Bm+18,GREY,"center");});
+  if(stage===4)for(var k=0;k<=N;k++)line(c,[[X(100*k/N),Bm-5],[X(100*k/N),Bm]],INK,1);
+  txt(c,"timestep t (0 clean, 100 noise)",(L+R)/2,h-6,INK,"center");
+  line(c,[[X(t),T],[X(t),Bm]],INK,5);line(c,[[X(t),T],[X(t),Bm]],YEL,3);
+  var p1=[],p2=[],i,a=A(t),b=B(t);
+  for(i=0;i<=100;i++){if(amp){p1.push([X(i),Y(B(i))]);if(i<100&&B(i)/A(i)<=6)p2.push([X(i),Y(B(i)/A(i))]);}else{p1.push([X(i),Y(A(i))]);p2.push([X(i),Y(B(i))]);}}
+  line(c,p1,BLUE,3);line(c,p2,amp?RED:GREY,3);
+  if(amp){txt(c,"noise prediction: b \u00F7 a",X(3),Y(4.4),RED,"left",true);txt(c,"v-prediction: b",X(3),Y(1.6),BLUE,"left",true);
+    dot(c,X(t),Y(b),6,BLUE,INK);if(a>0&&b/a<=6)dot(c,X(t),Y(b/a),6,RED,INK);}
+  else{txt(c,"a: data",X(2),Y(0.76),BLUE,"left",true);txt(c,"b: noise",X(99),Y(0.72),"#666","right",true);
+    dot(c,X(t),Y(a),6,BLUE,INK);dot(c,X(t),Y(b),6,GREY,INK);}
+}
+
+/* ---------- numbers and words ---------- */
+function cell(n){if(!isFinite(n))return'<td class="n" style="background:#fbd9cf">none</td>';
+  var k=Math.min(0.5,Math.abs(n)/5*0.5+0.04);return'<td class="n" style="background:rgba('+(n>=0?"47,91,211,":"130,130,125,")+k.toFixed(2)+')">'+f(n)+"</td>";}
+function table(rows){
+  $("tab").innerHTML='<table><colgroup><col style="width:24%"><col style="width:18%"><col style="width:18%"><col></colgroup><tr><th>value</th><th>across</th><th>up</th><th>across, worked out</th></tr>'+
+  rows.map(function(r){return"<tr><td>"+r[0]+"</td>"+cell(r[1][0])+cell(r[1][1])+'<td class="f">'+r[2]+"</td></tr>";}).join("")+"</table>";
+}
+function calc(a,u,sg,b,w){return f(a)+"\u00B7"+p(u)+" "+sg+" "+f(b)+"\u00B7"+p(w);}
+var xT="x<sub>t</sub>",x0T="x<sub>0</sub>",XH="x\u0302<sub>0</sub>",EH="\u03B5\u0302",VH="v\u0302";
+function words(){
+  var a=A(t),b=B(t),o,x,rows,L="",tt="t = "+(Math.round(t*10)/10);
+  if(stage===0){
+    x=mix(train[sel],eps[sel],a,b);
+    rows=[[x0T+" clean",train[sel],"the real data"],["\u03B5 noise",eps[sel],"random draw"],[xT+" noisy",x,calc(a,train[sel][0],"+",b,eps[sel][0])]];
+    L="At "+tt+", every dot is "+f(a)+" \u00D7 its clean position plus "+f(b)+" \u00D7 its noise. "+(t<=0?"No noise yet, so the shape is perfect.":t>=100?"The signal-to-noise ratio is 0: nothing of the shape is left.":t<35?"The shape is still easy to see.":t<70?"Fine detail is gone, but the rough layout survives.":"It is almost a round blob of noise.");
+  }else if(stage===1){
+    o=one();rows=[[x0T+" clean",P0,"drag it"],["\u03B5 noise",E0,"drag it"],[xT+" noisy",o.x,calc(a,P0[0],"+",b,E0[0])],["v target",o.v,calc(a,E0[0],"\u2212",b,P0[0])]];
+    L="At "+tt+", v is ("+f(o.v[0])+", "+f(o.v[1])+"). "+(t<=0?"With no noise mixed in, v is exactly \u03B5.":t>=100?"With pure noise, v is exactly \u2212x\u2080: it asks only for the content.":"It blends "+f(a)+" of the noise with minus "+f(b)+" of the clean value, and points along the path from data to noise.");
+  }else if(stage===2){
+    o=one();var m2=dv[0]*dv[0]+dv[1]*dv[1];
+    rows=[[xT+" noisy",o.x,calc(a,P0[0],"+",b,E0[0])],["v true",o.v,calc(a,E0[0],"\u2212",b,P0[0])],[VH+" guess",o.vh,"drag its tip"],[XH+" clean",o.X,calc(a,o.x[0],"\u2212",b,o.vh[0])],[EH+" noise",o.E,calc(b,o.x[0],"+",a,o.vh[0])],["x<sub>s</sub> next",o.xs,calc(A(o.s),o.X[0],"+",B(o.s),o.E[0])]];
+    L="The guess misses v by ("+f(dv[0])+", "+f(dv[1])+"), so the loss is "+f(m2)+". The clean estimate lands at ("+f(o.X[0])+", "+f(o.X[1])+"); the truth is ("+f(P0[0])+", "+f(P0[1])+"). "+(m2<1e-6?"A perfect guess recovers it exactly.":"That is off by only "+f(b*Math.sqrt(m2))+".");
+  }else if(stage===3){
+    x=mix(train[sel],eps[sel],a,b);var r=both(sel,x);
+    rows=[[xT+" noisy",x,calc(a,train[sel][0],"+",b,eps[sel][0])],[x0T+" true",train[sel],"the network never sees this"],[XH+" from "+VH,r.v,"a\u00B7"+xT+" \u2212 b\u00B7"+VH],[XH+" from "+EH,r.n||[NaN,NaN],"("+xT+" \u2212 b\u00B7"+EH+") \u00F7 a"]];
+    L="At "+tt+", a typical network mistake of "+f(err)+" becomes "+f(b*err)+" in the clean estimate with v-prediction, and "+(a===0?"cannot be turned into a clean estimate at all with noise prediction, because a = 0.":f(b/a*err)+" with noise prediction.")+(t>90?" The v estimates gather near the average of the data: the best first guess when the input is pure noise.":"");
+  }else{
+    var k=kAt(t),q=sim[k],ak=A(q.t),bk=B(q.t),X=q.X[sel],E=q.E[sel];x=mix(X,E,ak,bk);var v=mix(E,X,ak,-bk);
+    rows=[[xT+" input",x,"t = "+Math.round(q.t*10)/10],[VH+" output",v,"network's answer"],[XH+" clean",X,calc(ak,x[0],"\u2212",bk,v[0])],[EH+" noise",E,calc(bk,x[0],"+",ak,v[0])],["x<sub>s</sub> next",mix(X,E,A(q.s),B(q.s)),calc(A(q.s),X[0],"+",B(q.s),E[0])]];
+    L=t<=0?"Finished after "+N+(N===1?" step":" steps")+". Dots sit "+f(near)+" from the nearest clean-data centre on average. "+(N<4?"Too few steps: each jump relies on a blurry early guess. Try 25.":near<0.1?"Pure noise has become the shape.":"Some dots missed the shape."):
+      "Step "+(k+1)+" of "+N+", "+tt+", SNR "+snr(t)+". Dots are "+f(near)+" from the clean shape on average. "+(t>75?"The clean estimate is still a blur near the average.":t>35?"The rough layout is forming.":"Fine detail is settling in.");
+  }
+  table(rows);$("live").textContent=L;
+  $("tl").textContent="Timestep "+tt+" of 100: a = "+f(a)+", b = "+f(b)+", SNR = "+snr(t);
+  $("t").value=t;$("play").textContent=playing?"Pause":"Play";
+  $("spl").textContent="Speed: "+speed+"\u00D7";$("nl").textContent="Denoising steps: "+N;$("el").textContent="Network mistake: "+f(err);
+}
+
+/* ---------- stages ---------- */
+function lg(col,s){return'<span><i style="background:'+col+'"></i>'+s+"</span>";}
+var ST=[
+{t:"Dissolve real data into noise",go:35,
+ c:"Take clean data and mix in random noise. The timestep t sets the mix: a is how much data we keep, b is how much noise we add. We make these noisy examples ourselves, so we always know the right answer to train on.",
+ A:"The whole cloud at timestep t",lA:lg(SOFT,"clean data")+lg(BLUE,"noisy data")+lg(YEL,"followed dot (click to change)"),
+ B:"The followed dot: x\u209C = a\u00B7x\u2080 + b\u00B7\u03B5",lB:lg(BLUE,"a\u00B7x\u2080 arrow")+lg(GREY,"b\u00B7\u03B5 arrow")+lg(YEL,"result x\u209C")},
+{t:"Choose the question: what is v?",go:41,
+ c:"As t rises, a data point travels along a curve from clean x\u2080 to noise \u03B5. The arrow v = a\u00B7\u03B5 \u2212 b\u00B7x\u2080 is its direction of travel. It contains both noise and content, so it is a useful thing to ask the network for.",
+ A:"One data point: drag x\u2080 or \u03B5",lA:lg(SOFT,"path from data to noise")+lg(YEL,"noisy x\u209C")+lg(INK,"v"),
+ B:"v for many points at once",lB:lg(BLUE,"noisy points")+lg("#777","v, drawn at quarter length")},
+{t:"Guess v, then recover the clean data",go:41,
+ c:"The network sees only x\u209C and t, and outputs a guess v\u0302. From it we calculate a clean estimate x\u0302\u2080 and a noise estimate \u03B5\u0302, then remix them with less noise to get the next point x\u209B. Drag the tip of v\u0302 to make the guess better or worse.",
+ A:"One guess and what it gives",lA:lg(INK,"guess v\u0302")+lg(GREY,"true v (dashed)")+lg(RED,"estimated path"),
+ B:"How wrong is it?",lB:lg(RED,"loss = squared mistake in v\u0302")+lg(YEL,"this guess")},
+{t:"Why v? Compare it with guessing the noise",go:50,
+ c:"Two networks see the same noisy cloud. One guesses v, the other guesses the noise \u03B5, and both make the same small random mistakes. At t = 50 both recover the shape about equally well. Make your prediction before raising t.",
+ A:"Clean estimate from v-prediction",lA:lg(BLUE,"x\u0302\u2080 from v\u0302")+lg(SOFT,"true clean data"),
+ B:"Clean estimate from noise prediction",lB:lg(RED,"x\u0302\u2080 from \u03B5\u0302")+lg(SOFT,"true clean data")},
+{t:"Generate: start from pure noise and repeat",go:100,
+ c:"Press Play. Each step guesses v, estimates the clean data and remixes it with slightly less noise, so the rough shape comes first and fine detail last. Then set the steps to 1 to see why a single jump fails.",
+ A:"Generated points so far",lA:lg(BLUE,"current x\u209C")+lg(YEL,"followed dot and its trail"),
+ B:"What the network thinks is clean",lB:lg(INK,"x\u0302\u2080 at this step")+lg(YEL,"followed dot")}
+];
+function goT(z,ms){playing=false;tween={a:t,b:z,s:performance.now(),d:ms};dirty=true;}
+function setStage(i){
+  stage=i;var s=ST[i];
+  $("ttl").textContent=s.t;$("cap").textContent=s.c;$("ind").textContent="Step "+(i+1)+" of 5";
+  $("dots").innerHTML=ST.map(function(_,j){return"<i"+(j===i?' class="on"':"")+"></i>";}).join("");
+  $("hA").textContent=s.A;$("hB").textContent=s.B;$("lA").innerHTML=s.lA;$("lB").innerHTML=s.lB;
+  $("hT").textContent=i===1||i===2?"This point in numbers":"The followed dot in numbers";
+  $("back").disabled=i===0;$("next").textContent=i===4?"Start over":"Next";
+  var o=i===1||i===2;$("lesson").hidden=!o;$("perfect").hidden=i!==2;$("noise").hidden=i===2;$("shW").hidden=i===2;
+  $("nW").hidden=i!==4;$("eW").hidden=i<3;$("quiz").hidden=i!==3;
+  err=i===3?0.1:0;$("e").value=err;sim=null;
+  if(i===3){revealed=false;$("fb").hidden=true;}
+  titleC();fade=0;hover=null;drag=null;goT(s.go,900);
+}
+function titleC(){$("hC").textContent=stage===3&&revealed?"How much a network mistake grows in x\u0302\u2080":"Noise schedule: drag the yellow line";}
+function render(){
+  [draw1,draw2,draw3,draw4,draw5][stage]();chart();words();tip(cA);tip(cB);
+  cA.style.opacity=cB.style.opacity=fade;
+}
+var last=performance.now();
+function frame(now){
+  var dt=Math.min(0.05,Math.max(0,(now-last)/1000));last=now;
+  if(fade<1){fade=Math.min(1,fade+dt*2.5);dirty=true;}
+  if(tween){var u=clamp((now-tween.s)/tween.d,0,1),e=u*u*(3-2*u);t=tween.a+(tween.b-tween.a)*e;if(u>=1){t=tween.b;tween=null;}dirty=true;}
+  else if(playing){t+=(stage===4?-1:1)*dt*13*speed;if(t<=0||t>=100){t=clamp(t,0,100);playing=false;}dirty=true;}
+  if(dirty){dirty=false;render();}
+  requestAnimationFrame(frame);
+}
+
+/* ---------- controls ---------- */
+$("back").onclick=function(){if(stage>0)setStage(stage-1);};
+$("next").onclick=function(){setStage((stage+1)%5);};
+$("play").onclick=function(){
+  tween=null;playing=!playing;
+  if(playing){if(stage===4&&t<=0)t=100;if(stage!==4&&t>=100)t=0;}
+  dirty=true;
+};
+$("step").onclick=function(){
+  playing=false;if(tween){t=tween.b;tween=null;}
+  if(stage===4){var z=t<=0?100:100*(1-(kAt(t)+1)/N);if(t<=0)t=100;else goT(Math.max(0,z),350);}
+  else if(t>=100)t=0;else goT(Math.min(100,t+5),300);
+  dirty=true;
+};
+$("noise").onclick=function(){seed++;build();if(stage===4){tween=null;t=100;}};
+$("lesson").onclick=function(){P0=[5,1];E0=[-1,3];dv=[0.5,0];goT(41,500);};
+$("perfect").onclick=function(){dv=[0,0];dirty=true;};
+$("t").oninput=function(){playing=false;tween=null;t=+this.value;dirty=true;};
+$("sp").oninput=function(){speed=+this.value;dirty=true;};
+$("n").oninput=function(){N=+this.value;sim=null;dirty=true;};
+$("e").oninput=function(){err=+this.value;sim=null;dirty=true;};
+$("sh").onchange=function(){shape=+this.value;build();};
+Array.prototype.forEach.call(document.querySelectorAll("[data-q]"),function(b){b.onclick=function(){
+  revealed=true;titleC();tween=null;t=50;if(err===0){err=0.1;$("e").value=err;}
+  goT(100,3500);$("fb").hidden=false;
+  $("fb").textContent=(b.getAttribute("data-q")==="1"?"Right. ":"Not quite: noise prediction flies apart. ")+"It must divide by a, which shrinks to 0, so small mistakes become huge. At zero SNR, guessing the noise is just copying the input, while v = \u2212x\u2080 still asks for the content.";
+};});
+
+function pos(cv,e){var r=cv.getBoundingClientRect();return{cv:cv,x:e.clientX-r.left,y:e.clientY-r.top};}
+function grab(cv,q){var b=null,bd=26;(cv._hd||[]).forEach(function(h,i){var d=Math.hypot(h.x-q.x,h.y-q.y);if(d<bd){bd=d;b=i;}});return b;}
+[cA,cB].forEach(function(cv){
+  cv.addEventListener("touchstart",function(e){if(e.touches.length&&grab(cv,pos(cv,e.touches[0]))!==null&&e.cancelable)e.preventDefault();},{passive:false});
+  cv.addEventListener("pointerdown",function(e){
+    var q=pos(cv,e),h=grab(cv,q);hover=q;dirty=true;
+    if(h!==null){drag={cv:cv,i:h};playing=false;tween=null;try{cv.setPointerCapture(e.pointerId);}catch(_){}return;}
+    if(stage===1||stage===2)return;
+    var b=-1,bd=18;(cv._pts||[]).forEach(function(z){if(z.i>=0){var d=Math.hypot(z.x-q.x,z.y-q.y);if(d<bd){bd=d;b=z.i;}}});
+    if(b>=0&&!(stage===0&&cv===cB))sel=b;
+  });
+  cv.addEventListener("pointermove",function(e){
+    var q=pos(cv,e);hover=q;dirty=true;
+    if(drag&&drag.cv===cv&&cv._hd[drag.i])cv._hd[drag.i].set(cv._inv(q.x,q.y));
+    else cv.style.cursor=grab(cv,q)!==null?"grab":"default";
+  });
+  ["pointerup","pointercancel"].forEach(function(n){cv.addEventListener(n,function(){drag=null;});});
+  cv.addEventListener("pointerleave",function(){if(!drag){hover=null;dirty=true;}});
+});
+var cd=false;cC.style.cursor="ew-resize";
+function ct(e){if(!cC._t)return;playing=false;tween=null;t=Math.round(cC._t(pos(cC,e).x)*2)/2;dirty=true;}
+cC.addEventListener("pointerdown",function(e){cd=true;try{cC.setPointerCapture(e.pointerId);}catch(_){}ct(e);});
+cC.addEventListener("pointermove",function(e){if(cd)ct(e);});
+["pointerup","pointercancel"].forEach(function(n){cC.addEventListener(n,function(){cd=false;});});
+window.addEventListener("resize",function(){dirty=true;});
+if(window.ResizeObserver)new ResizeObserver(function(){dirty=true;}).observe(document.querySelector("main"));
+
+build();setStage(0);render();requestAnimationFrame(frame);
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

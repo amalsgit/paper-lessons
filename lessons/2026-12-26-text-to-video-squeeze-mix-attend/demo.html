@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>See everywhere, know where</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#ffffff;color:#141414;font:16px/1.5 system-ui,sans-serif}
+#app{max-width:1200px;margin:0 auto;padding:16px}
+h1{font-size:25px;line-height:1.2;margin:0 0 4px}
+p{margin:0}
+.try{color:#4a4a4a;margin-bottom:12px}
+.nav{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:10px}
+button{font:600 15px system-ui,sans-serif;color:#141414;background:#fff;border:1.5px solid #bdbdbd;border-radius:10px;padding:8px 14px;min-height:42px;cursor:pointer}
+button:hover:not(:disabled){border-color:#141414}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+button.on,#next{background:#ffe600;border-color:#141414}
+.dots{display:flex;gap:6px}
+.dots i{width:22px;height:8px;border-radius:4px;background:#dedede;transition:background .3s}
+.dots i.on{background:#ffe600;box-shadow:0 0 0 1px #141414}
+.caption{border-left:6px solid #ffe600;padding:4px 14px;margin-bottom:14px;min-height:74px}
+.caption b{display:block;font-size:17px}
+.panels{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.panel{border:1px solid #dedede;border-radius:16px;padding:14px;min-width:0;background:#fff}
+.panel h2{font-size:16px;margin:0 0 8px}
+@media(min-width:960px){.panels.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.fade{animation:fade .45s ease}
+@keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+svg{display:block;max-width:100%;font-family:system-ui,sans-serif}
+.controls{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:14px 0}
+.group{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+label{font-size:15px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+input[type=range]{accent-color:#2f5bd3;width:150px;height:30px}
+.live{background:#f6f6f6;border-radius:14px;padding:12px 16px;margin-top:14px}
+.small{font-size:14px;color:#4a4a4a;margin-top:8px}
+.bar{margin:8px 0}
+.track{height:18px;background:#eeeeee;border-radius:9px;overflow:hidden}
+.fill{height:100%;border-radius:9px;transition:width .4s ease}
+.bar .top{display:flex;justify-content:space-between;flex-wrap:wrap;gap:0 10px;font-size:15px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:9px 5px;text-align:center;border-bottom:1px solid #e4e4e4}
+th:first-child,td:first-child{text-align:left}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){.fade{animation:none}.fill{transition:none}}
+</style>
+</head>
+<body>
+<div id="app">
+  <h1>See everywhere, know where</h1>
+  <p class="try">Try this first: drag the ball in frame 2 to a new square, then press Next.</p>
+  <div class="nav">
+    <button id="back">Back</button><button id="next">Next</button>
+    <span id="stepText" aria-live="polite"></span><span class="dots" id="dots" aria-hidden="true"></span>
+  </div>
+  <div class="caption" id="caption"></div>
+
+  <div class="panels two" id="panels">
+    <section class="panel" id="panelA">
+      <h2 id="titleA">A tiny video: 2 frames of 4 × 4 tokens</h2>
+      <svg id="svgA" role="img" aria-label="Two video frames, each a 4 by 4 grid of tokens, with a draggable ball in each"></svg>
+      <p class="small" id="hoverA"></p>
+    </section>
+    <section class="panel" id="panelB"><h2 id="titleB"></h2><div id="bodyB"></div></section>
+    <section class="panel" id="panelC">
+      <h2>RoPE turns position into an angle: 10° per step</h2>
+      <svg id="svgC" role="img" aria-label="A line of positions with two draggable tokens and dials showing their angles"></svg>
+    </section>
+  </div>
+
+  <div class="controls">
+    <div class="group" data-s="2,5"><span>Attention:</span><button id="mSep">Separated</button><button id="mFull">Full 3D</button></div>
+    <div class="group" data-s="5"><span>Position marking:</span><button id="rOn">3D-RoPE on</button><button id="rOff">Off</button></div>
+    <div class="group" data-s="0,1,2,4,5"><button id="still">Ball stays still</button><button id="moves">Ball moves</button></div>
+    <div class="group" data-s="1,2,5"><button id="play">Pause</button><label>Message speed <input type="range" id="speed" min="0.3" max="2.5" step="0.1" value="1"><span id="speedV"></span></label></div>
+    <div class="group" data-s="3"><label>Slide both tokens together <input type="range" id="shift" min="0" max="20" step="1" value="2"><span id="shiftV"></span></label></div>
+  </div>
+
+  <section class="panel" id="quiz" data-s="3">
+    <h2>Predict: A is at 2 and B is at 5, so they differ by 30°. Both move 10 steps, to 12 and 15. What happens to the difference?</h2>
+    <div class="group"><button data-q="0">It grows</button><button data-q="1">It stays 30°</button><button data-q="2">It shrinks</button></div>
+    <p id="quizOut" style="margin-top:8px" aria-live="polite"></p>
+  </section>
+
+  <section class="panel" id="cost" data-s="2,5">
+    <h2>The price on a bigger toy video</h2>
+    <div class="group">
+      <label>Frames <input type="range" id="fr" min="2" max="8" step="1" value="4"><b id="frV"></b></label>
+      <label>Tokens per frame <input type="range" id="tk" min="16" max="144" step="16" value="64"><b id="tkV"></b></label>
+    </div>
+    <div id="costBars"></div>
+  </section>
+
+  <div class="live"><b>What you are seeing: </b><span id="live"></span></div>
+</div>
+<script>
+(function(){
+"use strict";
+var $=function(id){return document.getElementById(id);};
+var YEL="#ffe600",BLU="#2f5bd3",RED="#e4572e",INK="#141414";
+var reduce=window.matchMedia&&matchMedia("(prefers-reduced-motion:reduce)").matches;
+var S={stage:0,mode:"sep",rope:true,b:[{x:0,y:1},{x:3,y:2}],playing:!reduce,speed:1,a:2,c:5,sel:0};
+var STAGES=[
+ ["Every square is a token","A video becomes a grid of tokens, and each one has a horizontal position x, a vertical position y and a time t. The same ball appears in both frames, but it may have moved. To understand motion, the model must connect those two ball tokens."],
+ ["Separated attention: look within a frame, then across time","The frame 1 ball can be compared with its own frame, and with the same spot in frame 2. If the ball moved, neither look reaches it directly. Its information has to be relayed through another token."],
+ ["Full 3D attention: every token sees every token","Now the two balls are compared directly, wherever they are. The price is more comparisons: every row of the right-hand grid is completely filled. Switch between the two kinds and watch the ball-to-ball link."],
+ ["RoPE: mark position by turning","Attention alone does not know where a token sits. RoPE rotates pairs of numbers in the queries and keys by an angle that grows with position. When two tokens are compared, only the gap between their positions affects the turn between them."],
+ ["3D-RoPE: a share for x, for y and for t","A video token has three positions, so its numbers are split 3/8, 3/8 and 2/8. With 16 numbers, that is 6 for x, 6 for y and 4 for t, which makes 8 pairs to rotate. Move a ball and see which dials react."],
+ ["All together: see everywhere, know where","CogVideoX combines full 3D attention with 3D-RoPE. The percentages show how the frame 1 ball divides its attention. Drag a ball with RoPE on, then off, and compare what changes."]
+];
+
+/* ---------- the real computation ---------- */
+// Toy 16-number tokens: the ball is made of +1/-1, background is a faint copy.
+var BALL=[1,1,1,-1,-1,1,1,1,-1,-1,1,-1,1,-1,1,1];
+var BACK=BALL.map(function(v){return v*0.25;});
+var AXIS=["x","x","x","y","y","y","t","t"],DEG=[40,20,10,40,20,10,40,20];
+function rotate(v,p){
+  var o=[];
+  for(var i=0;i<8;i++){
+    var a=DEG[i]*p[AXIS[i]]*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+    o.push(v[2*i]*c-v[2*i+1]*s,v[2*i]*s+v[2*i+1]*c);
+  }
+  return o;
+}
+function dot(a,b){var s=0;for(var i=0;i<a.length;i++)s+=a[i]*b[i];return s;}
+function softmax(a){
+  var m=Math.max.apply(null,a),e=a.map(function(v){return Math.exp(v-m);}),s=e.reduce(function(p,q){return p+q;},0);
+  return e.map(function(v){return v/s;});
+}
+function ballPos(f){return {x:S.b[f].x,y:S.b[f].y,t:f};}
+function idx(f,x,y){return f*16+y*4+x;}
+function same(){return S.b[0].x===S.b[1].x&&S.b[0].y===S.b[1].y;}
+function scores(rope){
+  var qp=ballPos(0),q=rope?rotate(BALL,qp):BALL,out=[];
+  for(var f=0;f<2;f++)for(var y=0;y<4;y++)for(var x=0;x<4;x++){
+    var k=(S.b[f].x===x&&S.b[f].y===y)?BALL:BACK;
+    out.push(dot(q,rope?rotate(k,{x:x,y:y,t:f}):k));
+  }
+  return out;
+}
+function weights(mode,rope){
+  var s=scores(rope).map(function(v){return v/4;}); // divide by sqrt(16)
+  if(mode==="full")return softmax(s);
+  var w=softmax(s.slice(0,16)),i=idx(0,S.b[0].x,S.b[0].y),tm=softmax([s[i],s[i+16]]);
+  for(var n=0;n<16;n++)w.push(n===i?tm[1]:null);
+  return w;
+}
+function ballScore(rope){return scores(rope)[idx(1,S.b[1].x,S.b[1].y)];}
+
+/* ---------- drawing helpers ---------- */
+function n1(v){return Math.round(v*10)/10;}
+function fmt(v){return Math.round(v).toLocaleString("en-US");}
+function pct(v){return (v*100).toFixed(v<0.0995?1:0)+"%";}
+function f2(v){return (Math.abs(v)<0.005?0:v).toFixed(2).replace("-","−");}
+function T(x,y,s,o){
+  o=o||{};
+  return '<text x="'+n1(x)+'" y="'+n1(y)+'" font-size="'+(o.z||14)+'" text-anchor="'+(o.a||"middle")+'" fill="'+(o.c||INK)+'" font-weight="'+(o.w||400)+'"'+(o.halo?' stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke"':'')+' style="user-select:none;-webkit-user-select:none">'+s+'</text>';
+}
+function L(x1,y1,x2,y2,c,w,e){return '<line x1="'+n1(x1)+'" y1="'+n1(y1)+'" x2="'+n1(x2)+'" y2="'+n1(y2)+'" stroke="'+c+'" stroke-width="'+w+'" '+(e||"")+'/>';}
+function R(x,y,w,h,f,st,e){return '<rect x="'+n1(x)+'" y="'+n1(y)+'" width="'+n1(w)+'" height="'+n1(h)+'" fill="'+f+'" stroke="'+(st||"none")+'" '+(e||"")+'/>';}
+function hand(cx,cy,r,deg,col,w){
+  var a=deg*Math.PI/180,x=cx+r*Math.cos(a),y=cy-r*Math.sin(a);
+  return L(cx,cy,x,y,INK,w+2.5,'stroke-linecap="round"')+L(cx,cy,x,y,col,w,'stroke-linecap="round"')+
+    '<circle cx="'+n1(x)+'" cy="'+n1(y)+'" r="'+(w+1)+'" fill="'+col+'" stroke="'+INK+'"/>';
+}
+function wedge(cx,cy,r,d1,d2){
+  var lo=Math.min(d1,d2),hi=Math.max(d1,d2);
+  if(hi-lo<0.5)return "";
+  var p=function(d){var a=d*Math.PI/180;return n1(cx+r*Math.cos(a))+" "+n1(cy-r*Math.sin(a));};
+  return '<path d="M'+cx+' '+cy+'L'+p(lo)+'A'+r+' '+r+' 0 '+(hi-lo>180?1:0)+' 0 '+p(hi)+'Z" fill="#cfdaf7"/>';
+}
+function sizeSvg(el,w,h){el.setAttribute("width",w);el.setAttribute("height",h);el.setAttribute("viewBox","0 0 "+w+" "+h);}
+function innerW(el){var c=getComputedStyle(el);return Math.max(240,Math.floor(el.clientWidth-parseFloat(c.paddingLeft)-parseFloat(c.paddingRight)));}
+
+/* ---------- panel A: the frames ---------- */
+var G={c:50,o:[[0,0],[0,0]]},route=[],shown=[{x:0,y:1},{x:3,y:2}];
+function ctr(f,x,y){return [G.o[f][0]+(x+.5)*G.c,G.o[f][1]+(y+.5)*G.c];}
+function curve(a,b,k){
+  var dx=b[0]-a[0],dy=b[1]-a[1];
+  return {a:a,b:b,c:[(a[0]+b[0])/2+dy*k,(a[1]+b[1])/2-dx*k]};
+}
+function at(q,t){
+  var u=1-t;
+  return [u*u*q.a[0]+2*u*t*q.c[0]+t*t*q.b[0],u*u*q.a[1]+2*u*t*q.c[1]+t*t*q.b[1]];
+}
+function P(q,c,w,e){return '<path d="M'+n1(q.a[0])+' '+n1(q.a[1])+'Q'+n1(q.c[0])+' '+n1(q.c[1])+' '+n1(q.b[0])+' '+n1(q.b[1])+'" fill="none" stroke="'+c+'" stroke-width="'+w+'" stroke-linecap="round" '+(e||"")+'/>';}
+function renderA(){
+  var W=innerW($("panelA")),stack=W<440,c,h;
+  if(stack){
+    c=Math.min(60,(W-34)/4);var ox=Math.max(28,(W-4*c)/2);
+    G.o=[[ox,44],[ox,44+4*c+52]];h=44+8*c+58;
+  }else{
+    c=Math.min(64,(W-68)/8);var l=(W-(8*c+64))/2+28;
+    G.o=[[l,44],[l+4*c+36,44]];h=44+4*c+8;
+  }
+  G.c=c;sizeSvg($("svgA"),W,h);
+  var st=S.stage,heat=st===5,links=st===1||st===2,w=heat?weights(S.mode,S.rope):null;
+  var mx=heat?Math.max.apply(null,w.map(function(v){return v||0;})):1,o="",b0=S.b[0],b1=S.b[1];
+  for(var f=0;f<2;f++){
+    o+=T(G.o[f][0]+2*c,G.o[f][1]-26,"Frame "+(f+1)+" (t = "+f+")",{w:600,z:15});
+    for(var i=0;i<4;i++){
+      o+=T(G.o[f][0]+(i+.5)*c,G.o[f][1]-7,"x"+i,{z:13,c:"#555"});
+      o+=T(G.o[f][0]-6,G.o[f][1]+(i+.5)*c+5,"y"+i,{z:13,c:"#555",a:"end"});
+    }
+    for(var y=0;y<4;y++)for(var x=0;x<4;x++){
+      var see=S.mode==="full"||f===0||(x===b0.x&&y===b0.y),fill="#f7f7f7",v=heat?w[idx(f,x,y)]:0;
+      if(links)fill=see?"#dfe7fb":"#f1f1f1";
+      if(heat){
+        if(v===null)fill="#eeeeee";
+        else{var m=v/mx;fill="rgb(255,"+Math.round(255-25*m)+","+Math.round(255-255*m)+")";}
+      }
+      var p=ctr(f,x,y);
+      o+=R(p[0]-c/2+1.5,p[1]-c/2+1.5,c-3,c-3,fill,"#c9c9c9",'rx="6"');
+      if(heat)o+=T(p[0],p[1]+c/2-7,v===null?"–":pct(v),{z:13});
+    }
+  }
+  var A=ctr(0,b0.x,b0.y),B=ctr(1,b1.x,b1.y),direct=curve(A,B,.14);
+  route=[];
+  if(links){
+    for(var n=0;n<32;n++){
+      var ff=n>>4,xx=n%4,yy=(n%16)>>2;
+      if(ff===0&&xx===b0.x&&yy===b0.y)continue;
+      if(S.mode==="full"||ff===0||(xx===b0.x&&yy===b0.y)){var q=ctr(ff,xx,yy);o+=L(A[0],A[1],q[0],q[1],BLU,1.3,'opacity=".38"');}
+    }
+  }
+  if(links||heat){
+    if(S.mode==="full"||same()){
+      o+=P(direct,INK,7)+P(direct,YEL,4);route=[direct];
+    }else{
+      var M=ctr(0,b1.x,b1.y);
+      route=[curve(A,M,-.1),curve(M,B,-.1)];
+      o+=P(direct,RED,2.5,'stroke-dasharray="7 7"');
+      o+=P(route[0],BLU,3.5)+P(route[1],BLU,3.5);
+      if(!heat)o+='<circle cx="'+n1(M[0])+'" cy="'+n1(M[1])+'" r="9" fill="#fff" stroke="'+BLU+'" stroke-width="3"/>';
+      var md=at(direct,.5);
+      o+=T(Math.max(56,Math.min(W-56,md[0])),md[1]-6,"✕ no direct link",{c:"#b5391a",w:700,halo:1});
+    }
+  }
+  for(f=0;f<2;f++){
+    var r=heat?c*.2:c*.3;
+    o+='<g id="ball'+f+'" style="cursor:grab;touch-action:none"><circle r="'+n1(c*.46)+'" fill="transparent"/><circle cy="'+(heat?n1(-c*.17):0)+'" r="'+n1(r)+'" fill="'+YEL+'" stroke="'+(f?BLU:INK)+'" stroke-width="'+(f?4:2)+'"/></g>';
+  }
+  o+='<circle id="msg" r="7" fill="'+INK+'" stroke="#fff" stroke-width="2" pointer-events="none" visibility="hidden"/>';
+  $("svgA").innerHTML=o;placeBalls();placeMsg();
+}
+function placeBalls(){
+  for(var f=0;f<2;f++){var g=$("ball"+f);if(g){var p=ctr(f,shown[f].x,shown[f].y);g.setAttribute("transform","translate("+n1(p[0])+" "+n1(p[1])+")");}}
+}
+var phase=0;
+function placeMsg(){
+  var m=$("msg");if(!m)return;
+  if(!route.length){m.setAttribute("visibility","hidden");return;}
+  var t=phase%(route.length+.5),h=Math.min(route.length-1,Math.floor(t)),u=Math.min(1,t-h);
+  u=u*u*(3-2*u);var p=at(route[h],u);
+  m.setAttribute("cx",n1(p[0]));m.setAttribute("cy",n1(p[1]));m.setAttribute("visibility","visible");
+}
+
+/* ---------- panel B: changes per stage ---------- */
+function bar(label,val,frac,col,note){
+  return '<div class="bar"><div class="top"><span>'+label+'</span><b>'+val+'</b></div><div class="track"><div class="fill" style="width:'+Math.max(0,Math.min(100,frac*100)).toFixed(1)+'%;background:'+col+'"></div></div>'+(note?'<div class="small" style="margin-top:2px">'+note+'</div>':'')+'</div>';
+}
+function xyz(p){return "x "+p.x+", y "+p.y+", t "+p.t;}
+function renderB(){
+  var W=innerW($("panelB")),st=S.stage,o="",t="",p=ballPos(0),q=ballPos(1);
+  if(st===0){
+    t="Each token has an address";
+    var row=function(n,a){return "<tr><td>"+n+"</td><td>"+a.x+"</td><td>"+a.y+"</td><td>"+a.t+"</td></tr>";};
+    o="<table><tr><th>Token</th><th>x</th><th>y</th><th>t</th></tr>"+row("Ball in frame 1 (black ring)",p)+row("Ball in frame 2 (blue ring)",q)+
+      "<tr style='background:#fff9bf;font-weight:600'><td>Gap (frame 2 minus frame 1)</td><td>"+(q.x-p.x)+"</td><td>"+(q.y-p.y)+"</td><td>1</td></tr></table>"+
+      "<p class='small'>x counts columns from the left, y counts rows from the top, t counts frames. There are 2 × 16 = 32 tokens in total.</p>";
+  }else if(st===1){
+    t="How the ball’s information travels";
+    var nodes=same()?[["Frame 1 ball",p],["Frame 2 ball",q]]:[["Frame 1 ball",p],["Relay token",{x:q.x,y:q.y,t:0}],["Frame 2 ball",q]];
+    var steps=same()?["Across time, same spot: direct"]:["1. Look within frame 1","2. Look across time, same spot"];
+    var bw=Math.min(W-8,300),x0=(W-bw)/2,H=nodes.length*50+(nodes.length-1)*42+8;
+    o='<svg width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'">';
+    nodes.forEach(function(n,i){
+      var y=4+i*92,rel=n[0]==="Relay token";
+      o+=R(x0,y,bw,50,rel?"#dfe7fb":"#fff9bf",rel?BLU:INK,'rx="12" stroke-width="1.5"');
+      o+=T(W/2,y+21,n[0],{w:700,z:15})+T(W/2,y+40,xyz(n[1]),{z:14});
+      if(i<steps.length){
+        var ax=x0+18;o+=L(ax,y+52,ax,y+84,BLU,3)+'<path d="M'+(ax-6)+' '+(y+82)+'h12l-6 9z" fill="'+BLU+'"/>'+T(ax+16,y+76,steps[i],{a:"start",z:14});
+      }
+    });
+    o+="</svg><p class='small'>The frame 1 ball makes 16 looks within its frame and 2 across time, counting itself in each.</p>";
+  }else if(st===2){
+    t="Who is compared with whom";
+    var two=W>=420,s=Math.min(220,two?(W-24)/2:W-8),bh=s+66,H2=two?bh:2*bh+8;
+    o='<svg width="'+W+'" height="'+H2+'" viewBox="0 0 '+W+' '+H2+'">';
+    ["sep","full"].forEach(function(m,k){
+      var cw=two?W/2:W,x=(two?k*cw:0)+(cw-s)/2,y=(two?0:k*(bh+8))+42,u=s/32,d="",full=m==="full";
+      o+=T(x+s/2,y-25,full?"Full 3D: 1,024":"Separated: 576",{w:700,z:15});
+      o+=T(x+s/4,y-6,"frame 1",{z:13,c:"#555"})+T(x+3*s/4,y-6,"frame 2",{z:13,c:"#555"});
+      o+=R(x,y,s,s,full?"#b9c9f3":"#f1f1f1","#999");
+      if(!full){
+        o+=R(x,y,s/2,s/2,"#b9c9f3")+R(x+s/2,y+s/2,s/2,s/2,"#b9c9f3");
+        for(var i=0;i<16;i++)d+="M"+(x+(i+16)*u)+" "+(y+i*u)+"h"+u+"v"+u+"h"+(-u)+"zM"+(x+i*u)+" "+(y+(i+16)*u)+"h"+u+"v"+u+"h"+(-u)+"z";
+        o+='<path d="'+d+'" fill="'+BLU+'"/>';
+      }
+      o+=L(x+s/2,y,x+s/2,y+s,"#777",1)+L(x,y+s/2,x+s,y+s/2,"#777",1);
+      var ok=full||same(),bx=x+(16+p.y*0+q.y*4+q.x+.5)*u,by=y+(p.y*4+p.x+.5)*u;
+      o+=R(bx-6,by-6,12,12,ok?YEL:"#fff",ok?INK:RED,'stroke-width="2.5"');
+      o+=T(x+s/2,y+s+18,ok?"ball to ball: linked":"ball to ball: missing",{w:600,c:ok?INK:"#b5391a"});
+    });
+    o+="</svg><p class='small'>Each row is a token asking, each column a token it looks at. Blue means compared. The small square is the frame 1 ball asking about the frame 2 ball. Separated: 32 × (16 + 2) = 576, because each token meets itself in both passes. Full: 32 × 32 = 1,024.</p>";
+  }else if(st===4){
+    t="16 numbers = 8 pairs, each pair a dial";
+    var wide=W/3>=140,rh=wide?90:128,H3=48+3*rh,gx=W/16;
+    o='<svg width="'+W+'" height="'+H3+'" viewBox="0 0 '+W+' '+H3+'">';
+    var cols={x:"#fff27a",y:"#b9c9f3",t:"#dcdcdc"};
+    for(var i2=0;i2<16;i2++){var pr=i2>>1;o+=R(i2*gx+1,2,gx-2,16,cols[AXIS[pr]],pr===S.sel?INK:"#aaa",'rx="3" stroke-width="'+(pr===S.sel?2:1)+'"');}
+    o+=T(3*gx,36,"6 for x")+T(9*gx,36,"6 for y")+T(14*gx,36,"4 for t");
+    ["x","y","t"].forEach(function(ax,r){
+      var y=48+r*rh,gap=Math.abs(q[ax]-p[ax]),j=0;
+      o+=R(0,y+1,W,rh-6,"#fafafa","#e2e2e2",'rx="10"');
+      o+=T(10,y+18,ax+" gap: "+gap+(gap===1?" step":" steps"),{a:"start",w:700});
+      for(var k=0;k<8;k++)if(AXIS[k]===ax){
+        var cx=wide?j*W/3+36:(j+.5)*W/3,cy=y+52,a1=DEG[k]*p[ax],a2=DEG[k]*q[ax],g=DEG[k]*gap,mt=2*Math.cos(g*Math.PI/180);
+        o+='<g data-pair="'+k+'" style="cursor:pointer">'+R(j*W/3+3,y+23,W/3-6,rh-32,k===S.sel?"#fff9bf":"transparent","none",'rx="8"');
+        o+='<circle cx="'+cx+'" cy="'+cy+'" r="25" fill="#fff" stroke="#bbb"/>'+wedge(cx,cy,24,a1,a2)+hand(cx,cy,20,a2,BLU,4)+hand(cx,cy,20,a1,YEL,2);
+        if(wide)o+=T(cx+33,cy-3,gap+" × "+DEG[k]+"° = "+g+"°",{a:"start",z:13})+T(cx+33,cy+15,"match "+f2(mt),{a:"start",z:13,w:600});
+        else o+=T(cx,cy+42,g+"° apart",{z:13})+T(cx,cy+59,"match "+f2(mt),{z:13,w:600});
+        o+="</g>";j++;
+      }
+    });
+    var e=S.sel,rp=rotate(BALL,p),rq=rotate(BALL,q),pair=function(v){return "("+f2(v[2*e])+", "+f2(v[2*e+1])+")";},sc=ballScore(true);
+    o+="</svg><p class='small'>Yellow hand: frame 1 ball. Blue hand: frame 2 ball. Tap a dial for its numbers. <b>Pair "+(e+1)+" ("+AXIS[e]+", "+DEG[e]+"° per step):</b> "+pair(BALL)+" becomes "+pair(rp)+" in frame 1 and "+pair(rq)+" in frame 2.</p>";
+    o+=bar("Total match with 3D-RoPE",f2(sc)+" of 16",sc/16,YEL)+bar("Total match without RoPE",f2(ballScore(false))+" of 16",ballScore(false)/16,RED,"Without RoPE, this stays the same wherever the balls are.");
+  }else if(st===5){
+    t="Attention from the frame 1 ball to the frame 2 ball";
+    var ii=idx(1,q.x,q.y);
+    [["full",true],["full",false],["sep",true],["sep",false]].forEach(function(c){
+      var v=weights(c[0],c[1])[ii],cur=c[0]===S.mode&&c[1]===S.rope;
+      o+='<div style="padding:2px 10px;border-radius:10px;border:2px solid '+(cur?INK:"transparent")+'">'+bar((c[0]==="full"?"Full 3D":"Separated")+(c[1]?" + 3D-RoPE":", no RoPE")+(cur?" (shown)":""),v===null?"no direct link":pct(v),v||0,c[1]?(c[0]==="full"?YEL:BLU):RED)+"</div>";
+    });
+    o+="<p class='small'>Separated attention shares 100% within the frame, then 100% again across the 2 same-spot tokens, so its percentages are not directly comparable with full attention’s single 100%.</p><p class='small'>Toy numbers: queries and keys are equal here, so smaller gaps match better. A trained model learns queries and keys that can favour other gaps.</p>";
+  }
+  $("titleB").textContent=t;$("bodyB").innerHTML=o;
+}
+
+/* ---------- panel C: one-dimensional RoPE ---------- */
+var C={l:20,u:20};
+function renderC(){
+  var W=innerW($("panelC")),cols=W<600?2:4,dh=164,H=104+dh*(4/cols);
+  C.l=18;C.u=(W-36)/20;sizeSvg($("svgC"),W,H);
+  var o=L(C.l,58,W-18,58,"#999",2),X=function(p){return C.l+p*C.u;},A=S.a,B=S.c;
+  for(var i=0;i<=20;i++){
+    o+=L(X(i),53,X(i),63,"#999",1.5);
+    if(C.u>=24||i%5===0)o+=T(X(i),82,i,{z:13,c:"#555"});
+  }
+  o+=T(W/2,100,"position (drag A or B)",{z:13,c:"#555"});
+  o+=L(X(A),34,X(B),34,BLU,3);
+  [["B",B,BLU,"#fff"],["A",A,YEL,INK]].forEach(function(h){
+    o+='<g style="cursor:grab;touch-action:none"><circle cx="'+n1(X(h[1]))+'" cy="58" r="22" fill="transparent"/><circle cx="'+n1(X(h[1]))+'" cy="58" r="14" fill="'+h[2]+'" stroke="'+INK+'" stroke-width="2"/>'+T(X(h[1]),63,h[0],{w:700,c:h[3]})+"</g>";
+  });
+  var gap=Math.abs(B-A),deg=Math.round(gap*10);
+  o+=T(Math.max(60,Math.min(W-60,X((A+B)/2))),22,"gap: "+Math.round(gap)+(Math.round(gap)===1?" step":" steps"),{w:700});
+  var D=[["A at "+Math.round(A),Math.round(A*10)+"°",[[A*10,YEL]]],["B at "+Math.round(B),Math.round(B*10)+"°",[[B*10,BLU]]],
+    ["Compared: "+deg+"° apart","match "+f2(Math.cos(gap*Math.PI/18)),[[B*10,BLU],[A*10,YEL]]],["Without RoPE: 0°","match 1.00, always",[[0,BLU],[0,YEL]]]];
+  D.forEach(function(d,k){
+    var cw=W/cols,cx=(k%cols+.5)*cw,cy=104+Math.floor(k/cols)*dh+56,r=46;
+    o+='<circle cx="'+n1(cx)+'" cy="'+cy+'" r="'+r+'" fill="#fff" stroke="'+(k===3?RED:"#aaa")+'" stroke-width="2"/>'+L(cx,cy,cx+r,cy,"#ccc",1.5,'stroke-dasharray="4 4"');
+    if(k===2)o+=wedge(n1(cx),cy,r-2,A*10,B*10);
+    d[2].forEach(function(h,j){o+=hand(cx,cy,r-9,h[0],h[1],d[2].length>1&&j===0?6:3);});
+    o+=T(cx,cy+68,d[0],{w:700,z:14,c:k===3?"#b5391a":INK})+T(cx,cy+88,d[1],{z:14});
+  });
+  $("svgC").innerHTML=o;
+  $("shift").value=Math.round(Math.min(A,B));$("shiftV").textContent="A = "+Math.round(A)+", B = "+Math.round(B);
+}
+
+/* ---------- cost, live line, controls ---------- */
+function renderCost(){
+  var f=+$("fr").value,s=+$("tk").value,n=f*s,full=n*n,sep=n*(s+f);
+  $("frV").textContent=f;$("tkV").textContent=s;
+  $("costBars").innerHTML=bar("Full 3D: "+n+" × "+n,fmt(full)+" comparisons",1,YEL)+bar("Separated: "+n+" × ("+s+" + "+f+")",fmt(sep)+" comparisons",sep/full,BLU)+
+    "<p class='small'>Here full attention makes "+(full/sep).toFixed(1)+" times as many comparisons.</p>";
+}
+function renderLive(){
+  var st=S.stage,p=S.b[0],q=S.b[1],dx=Math.abs(q.x-p.x),dy=Math.abs(q.y-p.y),t,g=Math.round(Math.abs(S.c-S.a));
+  var N=function(n,w){return n+" "+w+(n===1?"":"s");};
+  if(st===0)t=same()?"The ball stayed at the same spot, so only time separates its two tokens.":"The ball moved "+N(dx,"column")+" and "+N(dy,"row")+" between frame 1 and frame 2.";
+  else if(st===1||(st===2&&S.mode==="sep"))t=same()?"The ball did not move, so the look across time lands right on it: 1 hop.":"The ball moved, so separated attention has no direct link. The black message dot needs 2 hops, through the token at x "+q.x+", y "+q.y+" in frame 1.";
+  else if(st===2)t="The frame 1 ball looks at all 32 tokens, so it reaches the frame 2 ball in 1 hop wherever you drag it. The whole tiny video costs 1,024 comparisons instead of 576.";
+  else if(st===3)t="A is turned "+Math.round(S.a*10)+"° and B "+Math.round(S.c*10)+"°. Their gap of "+N(g,"step")+" gives a difference of "+g*10+"°. Slide both together and that difference holds.";
+  else if(st===4)t="The gaps are "+dx+" in x, "+dy+" in y and 1 in t. Together the 8 pairs give a match of "+f2(ballScore(true))+" out of 16. Only the gaps matter, not where the pair of balls sits.";
+  else{
+    var w=weights(S.mode,S.rope)[idx(1,q.x,q.y)];
+    t=w===null?"Separated attention gives the frame 1 ball no direct view of the frame 2 ball. "+(S.rope?"RoPE marks the positions, but it cannot create the missing link.":"Positions are not marked either."):
+      "The frame 1 ball gives "+pct(w)+" of its attention "+(S.mode==="sep"?"in the across-time pass ":"")+"to the frame 2 ball. "+(S.rope?"With RoPE on, this comparison depends on the gap: "+dx+" in x, "+dy+" in y, 1 in t.":S.mode==="full"?"With RoPE off, this number stays the same wherever you drag the ball: the model sees it but cannot tell where it is.":"With RoPE off, the time gap leaves no mark on this score.");
+  }
+  $("live").textContent=t;
+}
+function render(){
+  var st=S.stage;
+  $("panelA").hidden=$("panelB").hidden=st===3;$("panelC").hidden=st!==3;
+  $("panels").className="panels"+(st===3?"":" two");
+  document.querySelectorAll("[data-s]").forEach(function(e){e.hidden=e.getAttribute("data-s").split(",").indexOf(String(st))<0;});
+  $("mSep").className=S.mode==="sep"?"on":"";$("mFull").className=S.mode==="full"?"on":"";
+  $("rOn").className=S.rope?"on":"";$("rOff").className=S.rope?"":"on";
+  $("mSep").setAttribute("aria-pressed",S.mode==="sep");$("mFull").setAttribute("aria-pressed",S.mode==="full");
+  $("rOn").setAttribute("aria-pressed",S.rope);$("rOff").setAttribute("aria-pressed",!S.rope);
+  $("play").textContent=S.playing?"Pause":"Play";$("speedV").textContent=S.speed.toFixed(1)+"×";
+  if(st===3)renderC();else{renderA();renderB();}
+  renderCost();renderLive();
+}
+function go(n){
+  S.stage=Math.max(0,Math.min(5,n));
+  S.mode=S.stage<2?"sep":"full";S.rope=true;phase=0;
+  $("back").disabled=S.stage===0;$("next").disabled=S.stage===5;
+  $("stepText").textContent="Step "+(S.stage+1)+" of 6";
+  $("dots").innerHTML=STAGES.map(function(_,i){return '<i class="'+(i<=S.stage?"on":"")+'"></i>';}).join("");
+  $("caption").innerHTML="<b>"+STAGES[S.stage][0]+"</b>"+STAGES[S.stage][1];
+  $("titleA").textContent=S.stage===5?"How the frame 1 ball divides its attention":"A tiny video: 2 frames of 4 × 4 tokens";
+  hoverText(null);render();
+  ["caption","panelA","panelB","panelC"].forEach(function(id){var e=$(id);e.classList.remove("fade");void e.offsetWidth;e.classList.add("fade");});
+}
+$("back").onclick=function(){go(S.stage-1);};
+$("next").onclick=function(){go(S.stage+1);};
+$("mSep").onclick=function(){S.mode="sep";phase=0;render();};
+$("mFull").onclick=function(){S.mode="full";phase=0;render();};
+$("rOn").onclick=function(){S.rope=true;render();};
+$("rOff").onclick=function(){S.rope=false;render();};
+$("still").onclick=function(){S.b[1]={x:S.b[0].x,y:S.b[0].y};phase=0;render();};
+$("moves").onclick=function(){S.b=[{x:0,y:1},{x:3,y:2}];phase=0;render();};
+$("play").onclick=function(){S.playing=!S.playing;render();};
+$("speed").oninput=function(){S.speed=+this.value;$("speedV").textContent=S.speed.toFixed(1)+"×";};
+$("fr").oninput=$("tk").oninput=renderCost;
+
+/* ---------- dragging the balls ---------- */
+var svgA=$("svgA"),drag=-1,skipClick=false;
+function pick(e,force){
+  var r=svgA.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;
+  for(var f=0;f<2;f++){
+    if(force>=0&&f!==force)continue;
+    var x=Math.floor((px-G.o[f][0])/G.c),y=Math.floor((py-G.o[f][1])/G.c);
+    if(force>=0)return {f:f,x:Math.max(0,Math.min(3,x)),y:Math.max(0,Math.min(3,y))};
+    if(x>=0&&x<4&&y>=0&&y<4)return {f:f,x:x,y:y};
+  }
+  return null;
+}
+function moveBall(h){
+  if(S.b[h.f].x===h.x&&S.b[h.f].y===h.y)return;
+  S.b[h.f]={x:h.x,y:h.y};phase=0;render();
+}
+function hoverText(h){
+  var s="Drag either ball, or tap a square to move that frame’s ball there. Point at a square to read it.";
+  if(h){
+    s="Token at x "+h.x+", y "+h.y+", t "+h.f+(S.b[h.f].x===h.x&&S.b[h.f].y===h.y?" (ball)":" (background)");
+    if(S.stage===5){
+      var i=idx(h.f,h.x,h.y),w=weights(S.mode,S.rope)[i];
+      s+=w===null?": not visible to the frame 1 ball.":": match "+f2(scores(S.rope)[i])+", attention "+pct(w)+".";
+    }else s+=".";
+  }
+  $("hoverA").textContent=s;
+}
+svgA.addEventListener("pointerdown",function(e){
+  skipClick=false;
+  var h=pick(e,-1);
+  if(h&&S.b[h.f].x===h.x&&S.b[h.f].y===h.y){
+    drag=h.f;skipClick=true;
+    try{svgA.setPointerCapture(e.pointerId);}catch(_){}
+    e.preventDefault();
+  }
+});
+svgA.addEventListener("pointermove",function(e){
+  var h=pick(e,drag);
+  if(drag>=0&&h)moveBall(h);
+  hoverText(h);
+});
+function endDrag(){drag=-1;}
+svgA.addEventListener("pointerup",endDrag);svgA.addEventListener("pointercancel",endDrag);
+svgA.addEventListener("pointerleave",function(){if(drag<0)hoverText(null);});
+svgA.addEventListener("click",function(e){
+  if(skipClick){skipClick=false;return;}
+  var h=pick(e,-1);if(h){moveBall(h);hoverText(h);}
+});
+$("bodyB").addEventListener("click",function(e){
+  var g=e.target.closest&&e.target.closest("[data-pair]");
+  if(g){S.sel=+g.getAttribute("data-pair");renderB();}
+});
+
+/* ---------- dragging on the position line, and the challenge ---------- */
+var svgC=$("svgC"),dragC=null,tween=null,skipC=false;
+function posC(e){return Math.max(0,Math.min(20,Math.round((e.clientX-svgC.getBoundingClientRect().left-C.l)/C.u)));}
+function nearest(e){var x=(e.clientX-svgC.getBoundingClientRect().left-C.l)/C.u;return Math.abs(x-S.a)<=Math.abs(x-S.c)?"a":"c";}
+function yC(e){return e.clientY-svgC.getBoundingClientRect().top;}
+function stopTween(){if(tween){tween=null;S.a=Math.round(S.a);S.c=Math.round(S.c);$("quizOut").textContent="Stopped early. Pick an answer to run it again.";}}
+function setC(k,v){S[k]=v;renderC();renderLive();}
+svgC.addEventListener("pointerdown",function(e){
+  skipC=false;var k=nearest(e),x=e.clientX-svgC.getBoundingClientRect().left;
+  if(Math.abs(yC(e)-58)<26&&Math.abs(x-C.l-S[k]*C.u)<26){
+    stopTween();dragC=k;skipC=true;
+    try{svgC.setPointerCapture(e.pointerId);}catch(_){}
+    e.preventDefault();
+  }
+});
+svgC.addEventListener("pointermove",function(e){if(dragC)setC(dragC,posC(e));});
+svgC.addEventListener("pointerup",function(){dragC=null;});
+svgC.addEventListener("pointercancel",function(){dragC=null;});
+svgC.addEventListener("click",function(e){
+  if(skipC){skipC=false;return;}
+  if(Math.abs(yC(e)-58)<32){stopTween();setC(nearest(e),posC(e));}
+});
+$("shift").oninput=function(){
+  var v=+this.value;stopTween();
+  var lo=Math.min(S.a,S.c),g=Math.abs(S.a-S.c),d=Math.min(v,20-g)-lo;
+  S.a+=d;S.c+=d;renderC();renderLive();
+};
+document.querySelectorAll("[data-q]").forEach(function(b){
+  b.onclick=function(){
+    var k=+b.getAttribute("data-q");
+    document.querySelectorAll("[data-q]").forEach(function(x){x.className=x===b?"on":"";});
+    S.a=2;S.c=5;dragC=null;tween={t:0,right:k===1};
+    $("quizOut").textContent="Watch both hands turn…";
+    renderC();renderLive();
+  };
+});
+
+/* ---------- animation loop ---------- */
+var last=0;
+function frame(now){
+  var dt=Math.min(.05,(now-last)/1000||0);last=now;
+  if(S.stage!==3){
+    var moved=false;
+    for(var f=0;f<2;f++)["x","y"].forEach(function(k){
+      var d=S.b[f][k]-shown[f][k];
+      if(d!==0){shown[f][k]=(reduce||Math.abs(d)<.01)?S.b[f][k]:shown[f][k]+d*Math.min(1,dt*14);moved=true;}
+    });
+    if(moved)placeBalls();
+    if(S.playing&&route.length){phase+=dt*S.speed*.8;placeMsg();}
+  }
+  if(tween){
+    tween.t=reduce?1:Math.min(1,tween.t+dt/2);
+    var u=tween.t,e=u*u*(3-2*u);S.a=2+10*e;S.c=5+10*e;
+    if(u>=1){
+      S.a=12;S.c=15;
+      $("quizOut").textContent=(tween.right?"Yes. ":"Not quite. ")+"It stays 30°: both hands turned by the same extra 100°, so the 3-step gap still gives 30°.";
+      tween=null;
+    }
+    if(S.stage===3){renderC();renderLive();}
+  }
+  requestAnimationFrame(frame);
+}
+var lastW=0;
+function onSize(){var w=$("app").clientWidth;if(w&&w!==lastW){lastW=w;render();}}
+go(0);lastW=$("app").clientWidth;
+window.addEventListener("resize",onSize);
+if(window.ResizeObserver)new ResizeObserver(function(){requestAnimationFrame(onSize);}).observe($("app"));
+requestAnimationFrame(frame);
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

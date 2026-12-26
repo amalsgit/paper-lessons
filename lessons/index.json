@@ -685,5 +685,86 @@
       "multitask-uncertainty-loss",
       "correlation-point-tracking"
     ]
+  },
+  {
+    "slug": "2026-12-26-text-to-video-squeeze-mix-attend",
+    "date": "2026-12-26",
+    "path": "lessons/2026-12-26-text-to-video-squeeze-mix-attend/",
+    "title": "Text to video: squeeze, mix, attend everywhere",
+    "subtitle": "You will understand how CogVideoX shrinks a video, reads it alongside a text prompt, links motion across frames, and trains more steadily.",
+    "paper_title": "CogVideoX: Text-to-Video Diffusion Models with An Expert Transformer",
+    "arxiv_id": "2408.06072",
+    "minutes": 28,
+    "tags": [
+      "attention",
+      "diffusion transformers",
+      "positional encoding",
+      "text-to-video",
+      "video compression"
+    ],
+    "model": "Claude (claude-sonnet-5-6)",
+    "glossary": [
+      {
+        "term": "Token",
+        "meaning": "One item in a sequence, such as a word piece or a small block of video, stored as a list of numbers."
+      },
+      {
+        "term": "Transformer",
+        "meaning": "A network built from layers that let tokens share information through attention."
+      },
+      {
+        "term": "VAE",
+        "meaning": "Variational autoencoder: a network that compresses data into smooth, well-scaled codes and rebuilds the data from them."
+      },
+      {
+        "term": "Latent",
+        "meaning": "A compressed set of numbers representing a video, which the generator works on instead of pixels."
+      },
+      {
+        "term": "Patchify",
+        "meaning": "Cutting a latent into small blocks and lining them up as tokens."
+      },
+      {
+        "term": "Modality",
+        "meaning": "A kind of data, such as text, images or video."
+      },
+      {
+        "term": "Expert AdaLN",
+        "meaning": "Separate timestep-controlled normalization and adjustment for text tokens and video tokens."
+      },
+      {
+        "term": "3D full attention",
+        "meaning": "Attention in which video tokens can look directly at tokens from any position and any time."
+      },
+      {
+        "term": "3D-RoPE",
+        "meaning": "Rotary position marking applied separately to horizontal position, vertical position and time."
+      },
+      {
+        "term": "Rank",
+        "meaning": "One of several parallel workers, usually one per device, that each process part of the training data."
+      },
+      {
+        "term": "Explicit Uniform Sampling",
+        "meaning": "Giving each rank its own slice of timesteps so each training round covers the noise levels evenly."
+      },
+      {
+        "term": "Fine-tuning",
+        "meaning": "Continuing to train an already trained model so it suits a new task or kind of data."
+      },
+      {
+        "term": "Flickering",
+        "meaning": "A score based on pixel differences between neighbouring frames, used to judge unwanted jitter; the paper treats lower as better."
+      }
+    ],
+    "concepts": [
+      "transformer-attention",
+      "variational-autoencoder",
+      "causal-3d-convolution",
+      "diffusion-models",
+      "adaptive-layernorm",
+      "diffusion-transformer",
+      "full-3d-attention"
+    ]
   }
 ]

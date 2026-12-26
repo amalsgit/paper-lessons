@@ -1,5 +1,189 @@
 [
  {
+  "id": "causal-3d-convolution",
+  "name": "3D and Temporally Causal Convolution",
+  "level": "core",
+  "one_liner": "A convolution (a small block of weights slid across data) that slides over time as well as height and width, and never looks at future frames.",
+  "prereqs": [
+   "convolution",
+   "variational-autoencoder"
+  ],
+  "explain": [
+   "A video is a stack of images, so it has three directions: time, height and width. A **3D convolution** slides a small block of weights through all three, so it can pick up motion, such as an edge moving right from one frame to the next.",
+   "**Temporally causal** means the output at frame $t$ uses only frame $t$ and earlier frames. This is done by adding **padding** (made-up extra frames) only at the start of the video, never at the end. The first frame then depends on nothing later, so a single image can be treated as a one-frame video.",
+   "To compress, some layers use a **stride** larger than 1, meaning the filter jumps ahead and produces fewer outputs. These layers are usually stacked in **ResNet blocks**, which add a layer's input back to its output so that deep networks train more easily."
+  ],
+  "how_it_works": [
+   {
+    "step": "Pad the past",
+    "detail": "For a time filter of length 3, put 2 extra frames before the first one, for example copies of it."
+   },
+   {
+    "step": "Slide over time",
+    "detail": "Each output is a weighted sum of the two previous frames and the current frame."
+   },
+   {
+    "step": "Slide over space",
+    "detail": "The same filter block also covers a small neighbourhood of pixels, such as $3 \\times 3$."
+   },
+   {
+    "step": "Downsample",
+    "detail": "Strided layers shrink time, height and width. For example, halving height and width three times gives $8\\times$ smaller sides."
+   },
+   {
+    "step": "Upsample to decode",
+    "detail": "The decoder reverses the shrinking to restore the frames."
+   }
+  ],
+  "how_trained": [
+   "The filter weights are learned like any other weights: they are part of the VAE encoder and decoder and updated by the VAE's losses. The causal rule is not learned. It is built in by where the padding goes.",
+   "Long videos may not fit on one processor. Because each output only needs a few earlier frames, the video can be cut into chunks, passing the needed border frames from one processor to the next."
+  ],
+  "example": {
+   "setup": "One pixel over three frames with values 10, 20, 30. Made-up time filter weights: 0.2 (two frames back), 0.3 (one back), 0.5 (current).",
+   "steps": [
+    "Pad with two copies of the first frame: 10, 10, 10, 20, 30.",
+    "Output 1: $0.2(10) + 0.3(10) + 0.5(10) = 10$.",
+    "Output 2: $0.2(10) + 0.3(10) + 0.5(20) = 15$.",
+    "Output 3: $0.2(10) + 0.3(20) + 0.5(30) = 23$.",
+    "Now change frame 3 to 90. Outputs 1 and 2 stay 10 and 15, and output 3 becomes 53."
+   ],
+   "result": "Changing a future frame never changes earlier outputs. That is causality."
+  },
+  "analogy": "A live sports commentator can talk about what is happening now and what happened a moment ago, but cannot mention a goal that has not been scored yet.",
+  "check": {
+   "question": "In a temporally causal convolution, which frames can affect the output at frame 5?",
+   "options": [
+    "Frames 4, 5 and 6",
+    "Only frames after 5",
+    "Frame 5 and some earlier frames"
+   ],
+   "answer": 2,
+   "why": "Padding is placed only at the start, so the filter window ends at the current frame."
+  },
+  "demo_pitch": "Show a row of frames with a sliding 3-frame window. The learner edits any frame's value and toggles between causal and centred filters, noticing that only the causal one leaves all earlier outputs untouched.",
+  "first_seen": "2026-12-26-text-to-video-squeeze-mix-attend",
+  "lessons": [
+   {
+    "slug": "2026-12-26-text-to-video-squeeze-mix-attend",
+    "date": "2026-12-26",
+    "title": "Text to video: squeeze, mix, attend everywhere",
+    "in_this_paper": "The paper's 3D causal VAE uses these layers to shrink video $8 \\times 8$ in space and $4\\times$ in time."
+   }
+  ],
+  "demo": "demos/causal-3d-convolution.html",
+  "demo_caption": "Show a row of frames with a sliding 3-frame window. The learner edits any frame's value and toggles between causal and centred filters, noticing that only the causal one leaves all earlier outputs untouched.",
+  "demo_style": "rich",
+  "videos_checked": "2026-12-26",
+  "videos": [
+   {
+    "id": "KuXjwB4LzSA",
+    "title": "But what is a convolution?",
+    "channel": "3Blue1Brown",
+    "length": "23:01",
+    "why": "Builds convolution from scratch with visuals and numbers, the base you need before adding a time axis and causality."
+   },
+   {
+    "id": "kDXw8cjDoCo",
+    "title": "Temporal Convolutional Networks | Lecture 52 (Part 3) | Applied Deep Learning (Supplementary)",
+    "channel": "Maziar Raissi",
+    "length": "8:34",
+    "why": "Shows how causal convolutions over time avoid looking at future steps. It covers 1D sequences, so picture the same rule applied along video frames."
+   }
+  ]
+ },
+ {
+  "id": "adaptive-layernorm",
+  "name": "Adaptive LayerNorm (AdaLN)",
+  "level": "core",
+  "one_liner": "A normalization step whose rescaling and shifting are chosen by a condition such as the diffusion timestep.",
+  "prereqs": [
+   "transformer-attention",
+   "diffusion-models"
+  ],
+  "explain": [
+   "A **transformer block** has two parts: attention, where tokens share information, and an **MLP** (a small network applied to each token separately). Each part adds its output back onto its input, called a **residual connection**.",
+   "**LayerNorm** comes before each part. It takes one token's numbers, subtracts their mean and divides by their standard deviation, so that values stay in a steady range.",
+   "A denoiser must behave differently at heavy noise and at light noise. **Adaptive** LayerNorm lets a small network read the timestep and output a **scale** $\\gamma$, a **shift** $\\beta$ and a **gate** $\\alpha$ (how strongly to add the block's result). The same transformer then changes its behaviour with $t$.",
+   "When two very different kinds of tokens share a sequence, such as words and video patches, each kind can get its **own** $\\gamma, \\beta, \\alpha$. This is the idea of an **expert** AdaLN."
+  ],
+  "how_it_works": [
+   {
+    "step": "Embed the condition",
+    "detail": "Turn the timestep $t$ into a vector of numbers."
+   },
+   {
+    "step": "Produce settings",
+    "detail": "A small network maps that vector to $\\gamma, \\beta, \\alpha$, separately for each token type if using experts."
+   },
+   {
+    "step": "Normalize",
+    "detail": "For token $x$, compute $n = (x - \\text{mean}) / \\text{std}$."
+   },
+   {
+    "step": "Modulate",
+    "detail": "Compute $h = (1 + \\gamma) n + \\beta$."
+   },
+   {
+    "step": "Run and gate",
+    "detail": "Apply attention or the MLP, $F$, then output $x + \\alpha F(h)$."
+   }
+  ],
+  "how_trained": [
+   "The small settings network is trained together with the whole transformer using the diffusion loss. No one tells it what $\\gamma$ or $\\beta$ should be. It learns whatever values reduce denoising error.",
+   "A common trick is to start it so that $\\alpha = 0$. Every block then begins by passing its input through unchanged, which makes early training stable."
+  ],
+  "example": {
+   "setup": "A video token $x = [3, 7, 3, 7]$. Made-up settings for this timestep: $\\gamma = 0.5$, $\\beta = 2$, $\\alpha = 0.5$, and a toy block $F(h) = 2h$.",
+   "steps": [
+    "Mean is 5 and standard deviation is 2, so $n = [-1, 1, -1, 1]$.",
+    "Modulate: $h = 1.5n + 2 = [0.5, 3.5, 0.5, 3.5]$.",
+    "Run the block: $F(h) = [1, 7, 1, 7]$.",
+    "Gate and add: $x + 0.5F(h) = [3.5, 10.5, 3.5, 10.5]$.",
+    "A text token $[10, 30]$ normalizes to $[-1, 1]$, then uses its own settings."
+   ],
+   "result": "Tokens with very different raw ranges are brought to a common scale, and each type is then adjusted in its own way."
+  },
+  "analogy": "A sound mixer with one set of knobs for the singer and another for the drums. As the song moves along (the timestep), the knobs are turned to new positions.",
+  "check": {
+   "question": "Why give text tokens and video tokens separate AdaLN settings?",
+   "options": [
+    "So that the two can never attend to each other",
+    "So that the learned timestep settings are removed",
+    "So that two very different kinds of data can each be normalized and adjusted to suit them"
+   ],
+   "answer": 2,
+   "why": "The types differ in their statistics and roles. They still share attention, and both still depend on the timestep."
+  },
+  "demo_pitch": "Show bar charts of one video token and one text token. The learner drags $t$ and watches $\\gamma, \\beta, \\alpha$ change, then switches between shared and separate settings and notices the two types can only be tuned independently in the second case.",
+  "first_seen": "2026-12-26-text-to-video-squeeze-mix-attend",
+  "lessons": [
+   {
+    "slug": "2026-12-26-text-to-video-squeeze-mix-attend",
+    "date": "2026-12-26",
+    "title": "Text to video: squeeze, mix, attend everywhere",
+    "in_this_paper": "The timestep drives a modulation module (the part that produces the scales, shifts and gates) with separate expert AdaLN for vision and text hidden states (token values inside the network)."
+   }
+  ],
+  "videos_checked": "2026-12-26",
+  "videos": [
+   {
+    "id": "2V3Uduw1zwQ",
+    "title": "What is Layer Normalization? | Deep Learning Fundamentals",
+    "channel": "AssemblyAI",
+    "length": "5:18",
+    "why": "Teaches plain LayerNorm first, so you know which scale and shift AdaLN later makes depend on a condition."
+   },
+   {
+    "id": "zbX-Wb4ZZmc",
+    "title": "adaLN-Zero in DiT: Adaptive LayerNorm Conditioning Guide",
+    "channel": "Lets learn with Ajay",
+    "length": "6:23",
+    "why": "Shows how the diffusion timestep and other conditions set the scale and shift in adaLN-Zero inside a DiT."
+   }
+  ]
+ },
+ {
   "id": "camera-model-projection",
   "name": "Camera Model and Projection",
   "level": "basic",
@@ -534,6 +718,196 @@
     "channel": "Nicolai Nielsen",
     "length": "11:23",
     "why": "A hands-on demo turning one image into a depth map and then a point cloud, something you can try in Python."
+   }
+  ]
+ },
+ {
+  "id": "diffusion-models",
+  "name": "Diffusion Models and v-Prediction",
+  "level": "core",
+  "one_liner": "A generator that learns to remove noise bit by bit, so it can turn pure random noise into data.",
+  "prereqs": [
+   "latent-autoencoder"
+  ],
+  "explain": [
+   "Making a realistic video in one jump is very hard. Diffusion breaks it into many easy steps. We take real data, mix in random noise at different strengths, and train a network to undo the mixing.",
+   "The noisy version is $x_t = a_t x_0 + b_t \\epsilon$, where $x_0$ is clean data, $\\epsilon$ is noise and $a_t^2 + b_t^2 = 1$. The **timestep** $t$ says how noisy we are, and the **noise schedule** is the table of $a_t, b_t$ values. The **signal-to-noise ratio (SNR)** is $a_t^2 / b_t^2$.",
+   "The network can be asked for different answers. In **noise prediction** it guesses $\\epsilon$. In **v-prediction** it guesses $v = a_t \\epsilon - b_t x_0$, a blend that stays informative at every noise level.",
+   "**Zero SNR** means the noisiest step is pure noise, $a_T = 0$, which matches where generation actually starts. There, guessing the noise would be trivial (it is just the input), but $v = -x_0$ still asks for the content."
+  ],
+  "how_it_works": [
+   {
+    "step": "Noise the data",
+    "detail": "Pick $t$ and noise $\\epsilon$, then form $x_t = a_t x_0 + b_t \\epsilon$."
+   },
+   {
+    "step": "Predict",
+    "detail": "The network sees $x_t$, $t$ and often a text prompt, and outputs $\\hat{v}$."
+   },
+   {
+    "step": "Recover estimates",
+    "detail": "Clean data: $\\hat{x}_0 = a_t x_t - b_t \\hat{v}$. Noise: $\\hat{\\epsilon} = b_t x_t + a_t \\hat{v}$."
+   },
+   {
+    "step": "Step to less noise",
+    "detail": "To generate, remix the two estimates with the values for a less noisy step: $a_s \\hat{x}_0 + b_s \\hat{\\epsilon}$."
+   },
+   {
+    "step": "Repeat",
+    "detail": "Start from pure noise and repeat until the noise is gone."
+   }
+  ],
+  "how_trained": [
+   "Each training example gets a random timestep and fresh noise. The loss is the squared error $(v - \\hat{v})^2$, and the denoising network's weights are updated. The schedule is fixed and not learned.",
+   "In **latent diffusion**, $x_0$ is a VAE latent instead of pixels. The VAE and the text encoder (the part that turns the prompt into numbers) are commonly held fixed during this stage.",
+   "Timesteps are drawn at random. When many processors train together, their random picks can bunch up, so spreading the timestep range among them gives a steadier loss."
+  ],
+  "example": {
+   "setup": "One made-up clean value $x_0 = 5$, noise $\\epsilon = -1$, and a timestep with $a = 0.8$, $b = 0.6$.",
+   "steps": [
+    "Noisy value: $x_t = 0.8(5) + 0.6(-1) = 3.4$.",
+    "Target: $v = 0.8(-1) - 0.6(5) = -3.8$.",
+    "Suppose the network outputs $\\hat{v} = -3.3$. Loss: $(-3.8 + 3.3)^2 = 0.25$.",
+    "Its clean estimate: $\\hat{x}_0 = 0.8(3.4) - 0.6(-3.3) = 4.7$.",
+    "With a perfect $\\hat{v} = -3.8$: $0.8(3.4) - 0.6(-3.8) = 5$."
+   ],
+   "result": "A good guess of $v$ is enough to recover the clean value. A small error in $v$ gives a small error in the result."
+  },
+  "analogy": "Restoring a painting covered in layers of dust. You practise on paintings you dusted yourself, so you know the right answer, then apply the skill one layer at a time.",
+  "check": {
+   "question": "At a zero-SNR step, where the input is pure noise, what does the v target equal?",
+   "options": [
+    "$-x_0$, the negated clean data",
+    "$\\epsilon$, the noise itself",
+    "Zero"
+   ],
+   "answer": 0,
+   "why": "With $a = 0$ and $b = 1$, $v = a\\epsilon - b x_0 = -x_0$. The network still has to say something about the content."
+  },
+  "demo_pitch": "A cloud of 2D points forming a spiral, with a slider for $t$ that dissolves it into a round noise blob. Press play to denoise from noise and watch the rough shape appear first and fine detail last.",
+  "first_seen": "2026-12-26-text-to-video-squeeze-mix-attend",
+  "lessons": [
+   {
+    "slug": "2026-12-26-text-to-video-squeeze-mix-attend",
+    "date": "2026-12-26",
+    "title": "Text to video: squeeze, mix, attend everywhere",
+    "in_this_paper": "The video generator is a latent diffusion model trained with v-prediction and zero SNR. It also splits the timestep range across parallel processors, which the paper calls Explicit Uniform Sampling."
+   }
+  ],
+  "demo": "demos/diffusion-models.html",
+  "demo_caption": "A cloud of 2D points forming a spiral, with a slider for $t$ that dissolves it into a round noise blob. Press play to denoise from noise and watch the rough shape appear first and fine detail last.",
+  "demo_style": "rich",
+  "videos_checked": "2026-12-26",
+  "videos": [
+   {
+    "id": "EhndHhIvWWw",
+    "title": "Diffusion Models: DDPM | Generative AI Animated",
+    "channel": "Deepia",
+    "length": "32:06",
+    "why": "An animated explanation of the DDPM noising and denoising process and how the denoiser is trained. It is the groundwork you need before v-prediction."
+   },
+   {
+    "id": "firXjwZ_6KI",
+    "title": "Flow-Matching vs Diffusion Models explained side by side",
+    "channel": "AI Coffee Break with Letitia",
+    "length": "16:08",
+    "why": "Compares diffusion with flow matching side by side, which helps you see what the network can be asked to predict, such as noise or a velocity."
+   }
+  ]
+ },
+ {
+  "id": "diffusion-transformer",
+  "name": "Diffusion Transformer (DiT)",
+  "level": "core",
+  "one_liner": "A diffusion model whose denoising network is a transformer working on small patches of a latent.",
+  "prereqs": [
+   "transformer-attention",
+   "variational-autoencoder",
+   "diffusion-models",
+   "adaptive-layernorm"
+  ],
+  "explain": [
+   "The denoising network can be any network that takes a noisy input and returns a same-sized prediction. A **DiT** uses a transformer, which scales well to large data and compute.",
+   "A transformer needs a sequence, so the noisy latent is cut into small blocks called **patches**. Each patch is turned into one token by a learned linear layer (a simple weighted-sum step). After the last transformer block, each token is turned back into a patch and the patches are reassembled.",
+   "To follow a prompt, a **text encoder** such as **T5** (a pretrained language model) turns the words into a list of vectors called **embeddings**. One option is to place these in the same sequence as the video tokens, so attention works across both."
+  ],
+  "how_it_works": [
+   {
+    "step": "Get a noisy latent",
+    "detail": "In training, encode a video with the VAE and add noise. In generation, start from random noise."
+   },
+   {
+    "step": "Patchify",
+    "detail": "Cut each latent frame into patches and project each one to a token."
+   },
+   {
+    "step": "Add the text",
+    "detail": "Project the text embeddings to the same length and join them to the video tokens."
+   },
+   {
+    "step": "Run blocks",
+    "detail": "Pass the sequence through many transformer blocks, with AdaLN fed by the timestep."
+   },
+   {
+    "step": "Unpatchify",
+    "detail": "Turn the video tokens back into a latent-shaped prediction of $v$."
+   },
+   {
+    "step": "Decode at the end",
+    "detail": "After all denoising steps, the VAE decoder turns the clean latent into video."
+   }
+  ],
+  "how_trained": [
+   "In: a noisy latent, the timestep and the text embeddings. Out: the predicted $v$. The loss compares it with the true $v$, and the transformer's patch layers, blocks and modulation networks are updated.",
+   "Training often starts at low resolution and continues at higher ones, reusing the learned weights. A final round of **fine-tuning** on high-quality data polishes the results."
+  ],
+  "example": {
+   "setup": "A 17-frame $256 \\times 256$ video, a VAE that shrinks $4\\times$ in time (keeping the first frame on its own) and $8 \\times 8$ in space, and $2 \\times 2$ patches. The text length of 20 tokens and the toy projection are made up.",
+   "steps": [
+    "Latent frames: $1 + 16/4 = 5$.",
+    "Latent frame size: $256 / 8 = 32$, so $32 \\times 32$.",
+    "Patches per frame: $16 \\times 16 = 256$, so video tokens are $5 \\times 256 = 1280$.",
+    "Sequence length with text: $1280 + 20 = 1300$.",
+    "One patch with values $[1, 2, 3, 4]$ and a toy projection (sum, last minus first) becomes the token $[10, 3]$."
+   ],
+   "result": "Compression and patching turn over a million pixel positions ($17 \\times 256 \\times 256$) into a sequence a transformer can handle."
+  },
+  "analogy": "Restoring a huge mosaic with a team: each person holds one tile, everyone can consult everyone else and the written brief, then each fixes their own tile.",
+  "check": {
+   "question": "What does the transformer in a latent DiT output during a denoising step?",
+   "options": [
+    "Finished pixels, directly",
+    "A prediction with the shape of the latent, such as $v$",
+    "A text caption of the video"
+   ],
+   "answer": 1,
+   "why": "It predicts in latent space. Pixels appear only when the VAE decoder runs on the final clean latent."
+  },
+  "demo_pitch": "A small video cube that the learner can resize, with sliders for compression factors and patch size. A live token counter and attention-pair counter show how quickly cost grows when compression is turned down.",
+  "first_seen": "2026-12-26-text-to-video-squeeze-mix-attend",
+  "lessons": [
+   {
+    "slug": "2026-12-26-text-to-video-squeeze-mix-attend",
+    "date": "2026-12-26",
+    "title": "Text to video: squeeze, mix, attend everywhere",
+    "in_this_paper": "This is the generator's backbone (main network): T5 text embeddings and video patch tokens go through the transformer as one sequence. The paper calls its version an expert transformer because of the separate AdaLN for each modality (type of data)."
+   }
+  ],
+  "videos_checked": "2026-12-26",
+  "videos": [
+   {
+    "id": "aSLDXdc2hkk",
+    "title": "Scalable Diffusion Models with Transformers | DiT Explanation and Implementation",
+    "channel": "ExplainingAI",
+    "length": "36:55",
+    "why": "Walks through DiT step by step, from latent patches to conditioning blocks, with code you can try in Python."
+   },
+   {
+    "id": "jNPmSjrxGtY",
+    "title": "Diffusion Transformers (ViT, DiT, MMDiT)",
+    "channel": "Julia Turc",
+    "length": "18:14",
+    "why": "A visual overview of how ViT leads to DiT and MMDiT, useful for seeing how the pieces fit together."
    }
   ]
  },
@@ -2542,6 +2916,81 @@
   ]
  },
  {
+  "id": "full-3d-attention",
+  "name": "Spatiotemporal Attention: Separated vs Full 3D",
+  "level": "advanced",
+  "one_liner": "Two ways for video tokens to share information: in turns across space and time, or all at once.",
+  "prereqs": [
+   "transformer-attention",
+   "rotary-positional-encoding",
+   "diffusion-transformer"
+  ],
+  "explain": [
+   "Video tokens sit on a grid of time and space. **Separated attention** (2D + 1D) first lets tokens attend within their own frame, then lets each grid position attend to the same position in other frames. It is cheap.",
+   "The catch is motion. If a ball moves from the left in one frame to the right in the next, those two tokens share neither a frame nor a position, so they cannot attend to each other directly. The information has to travel through other tokens over two hops.",
+   "**Full 3D attention** lets every token attend to every token in any frame and place. It costs more, but moving objects can be matched in one step. **3D RoPE** (Rotary Position Embedding, which marks positions by rotating numbers) tells the model where each token is: part of each query and key is rotated by time, part by horizontal position and part by vertical position."
+  ],
+  "how_it_works": [
+   {
+    "step": "Lay out tokens",
+    "detail": "With $T$ frames and $N$ patches per frame there are $TN$ video tokens."
+   },
+   {
+    "step": "Separated option",
+    "detail": "Spatial attention compares $T \\times N^2$ pairs and temporal attention compares $N \\times T^2$ pairs."
+   },
+   {
+    "step": "Full option",
+    "detail": "Flatten everything into one sequence and compare $(TN)^2$ pairs."
+   },
+   {
+    "step": "Mark positions",
+    "detail": "Apply RoPE using each token's $t$, $x$ and $y$, each on its own slice of the channels (the numbers inside a vector)."
+   },
+   {
+    "step": "Attend",
+    "detail": "Softmax turns scores into weights, and each token takes the weighted average of values."
+   }
+  ],
+  "how_trained": [
+   "Which tokens may attend to which is a design choice, not something learned. The query, key and value weights inside attention are learned from the diffusion loss like the rest of the transformer.",
+   "Compressing with a VAE and grouping into patches keeps the token count low enough for full 3D attention to be affordable."
+  ],
+  "example": {
+   "setup": "A video with $T = 4$ frames and $N = 9$ patches per frame. The attention scores below are made up.",
+   "steps": [
+    "Full 3D: $36$ tokens, so $36^2 = 1296$ pairs.",
+    "Separated: $4 \\times 81 + 9 \\times 16 = 468$ pairs.",
+    "A ball token in frame 1 scores 2 with the ball at a new place in frame 2, and 0 with two background tokens.",
+    "Softmax: weights are about $0.79, 0.11, 0.11$.",
+    "With values 10, 0, 0 the ball token receives about $7.9$. Separated attention has no direct link for this pair."
+   ],
+   "result": "Full attention costs more pairs but connects a moving object to itself in one step."
+  },
+  "analogy": "Separated attention is a school where you may talk only to your classmates, or to whoever sits in your seat in other classes. Full attention is one big hall where you can talk to anyone.",
+  "check": {
+   "question": "In separated attention, which pair of tokens lacks a direct connection?",
+   "options": [
+    "Different frame and different position",
+    "Same frame, different position",
+    "Different frame, same position"
+   ],
+   "answer": 0,
+   "why": "Spatial attention covers the same frame and temporal attention covers the same position. A pair differing in both needs two hops."
+  },
+  "demo_pitch": "A few tiny frames with a ball moving diagonally. The learner clicks the ball and toggles between separated and full attention, seeing which patches light up, then changes the ball's speed to see when the direct link disappears.",
+  "first_seen": "2026-12-26-text-to-video-squeeze-mix-attend",
+  "lessons": [
+   {
+    "slug": "2026-12-26-text-to-video-squeeze-mix-attend",
+    "date": "2026-12-26",
+    "title": "Text to video: squeeze, mix, attend everywhere",
+    "in_this_paper": "The paper replaces separated spatial and temporal attention with full 3D attention over text and video together, using 3D RoPE, and argues this helps with large motion."
+   }
+  ],
+  "videos_checked": "2026-12-26"
+ },
+ {
   "id": "streaming-video-memory",
   "name": "Streaming Video Memory Architecture",
   "level": "advanced",
@@ -2759,6 +3208,12 @@
     "date": "2026-12-25",
     "title": "One transformer, many photos, a whole 3D scene",
     "in_this_paper": "The backbone (the main body of the network) is a large transformer that uses only self-attention to exchange information between image tokens."
+   },
+   {
+    "slug": "2026-12-26-text-to-video-squeeze-mix-attend",
+    "date": "2026-12-26",
+    "title": "Text to video: squeeze, mix, attend everywhere",
+    "in_this_paper": "A transformer processes text tokens and video tokens together as one sequence. Attention is how a word in the prompt and a patch of video can influence each other."
    }
   ],
   "demo": "demos/transformer-attention.html",
@@ -2781,5 +3236,100 @@
    }
   ],
   "demo_style": "rich"
+ },
+ {
+  "id": "variational-autoencoder",
+  "name": "Variational Autoencoder (VAE) with KL Regularization",
+  "level": "core",
+  "one_liner": "An autoencoder (a network that compresses data and rebuilds it) whose compressed codes are gently pushed, by a penalty called KL regularization, to be smooth and well-scaled, so that another model can learn to generate them.",
+  "prereqs": [
+   "latent-autoencoder",
+   "kl-divergence"
+  ],
+  "explain": [
+   "You already know the **autoencoder**: an **encoder** squeezes an image into a small grid of numbers called the **latent**, and a **decoder** rebuilds the image from it. A plain autoencoder only cares about rebuilding, so its latents can be spread out in any odd way. That makes them hard for a generator to learn.",
+   "A **VAE** changes two things. The encoder outputs, for each latent number, a **mean** $\\mu$ (best guess) and a **standard deviation** $\\sigma$ (how much wiggle is allowed), and the decoder gets a random sample from that range. So nearby codes must decode to similar pictures.",
+   "It also adds a **KL penalty**: the KL divergence (a score of how different two spreads of likely values are) between each encoded distribution (the spread set by $\\mu$ and $\\sigma$) and a **standard normal** (bell curve with mean 0 and standard deviation 1). This keeps codes from drifting far away or shrinking to razor-thin points."
+  ],
+  "how_it_works": [
+   {
+    "step": "Encode",
+    "detail": "The encoder reads the input and outputs $\\mu$ and $\\sigma$ for every latent number."
+   },
+   {
+    "step": "Sample",
+    "detail": "Draw random noise $\\epsilon$ from the standard normal and set $z = \\mu + \\sigma\\epsilon$. Writing it this way lets training signals flow back into $\\mu$ and $\\sigma$."
+   },
+   {
+    "step": "Decode",
+    "detail": "The decoder turns $z$ back into an image or video $\\hat{x}$."
+   },
+   {
+    "step": "Score the rebuild",
+    "detail": "Compare $\\hat{x}$ with the original $x$, for example with the **L1 loss**: the average of $|x - \\hat{x}|$."
+   },
+   {
+    "step": "Score the code",
+    "detail": "Add the KL penalty $\\frac{1}{2}(\\mu^2 + \\sigma^2 - 1 - \\ln \\sigma^2)$, which is zero only when $\\mu = 0$ and $\\sigma = 1$."
+   }
+  ],
+  "how_trained": [
+   "Input and target are the same image or video. The encoder and decoder are updated together to lower a weighted sum: rebuild error plus a small weight times the KL penalty.",
+   "Two extra losses often sharpen results. **Perceptual loss (LPIPS)** compares the features that a fixed, pretrained (already trained) vision network sees in the two images, so it judges look and texture, not just pixels. LPIPS stays fixed.",
+   "**Adversarial (GAN) loss** trains a second network, the **discriminator**, to tell real from rebuilt, while the VAE learns to fool it. It is often switched on only after the rebuilds are already reasonable."
+  ],
+  "example": {
+   "setup": "One pixel with value $x = 4$ and one latent number. All values are made up, and the toy decoder is $\\hat{x} = 2z$.",
+   "steps": [
+    "The encoder outputs $\\mu = 2$ and $\\sigma = 0.5$.",
+    "Draw $\\epsilon = 1$, so $z = 2 + 0.5 \\times 1 = 2.5$.",
+    "Decode: $\\hat{x} = 2 \\times 2.5 = 5$.",
+    "L1 error: $|4 - 5| = 1$.",
+    "KL: $\\frac{1}{2}(4 + 0.25 - 1 + 1.386) \\approx 2.32$.",
+    "Total with KL weight 0.1: $1 + 0.1 \\times 2.32 \\approx 1.23$."
+   ],
+   "result": "The model is penalised both for the wrong pixel and for placing its code far from the standard normal. The weight decides how much each matters."
+  },
+  "analogy": "A library that must shelve books by topic in one compact room. Each book may sit a little left or right of its spot (sampling), so neighbouring spots had better hold similar books, and no one may build a shelf a mile away (KL).",
+  "check": {
+   "question": "What does the KL penalty in a VAE encourage?",
+   "options": [
+    "The rebuilt image to match the original pixel for pixel",
+    "The latent codes to stay close to a standard normal distribution",
+    "The discriminator to reject rebuilt images"
+   ],
+   "answer": 1,
+   "why": "The KL term compares each encoded distribution with the standard normal. Pixel matching is the job of the rebuild loss."
+  },
+  "demo_pitch": "Drag $\\mu$ and $\\sigma$ for one latent number and watch a bell curve move against the standard normal, with sampled points decoded into small pictures. Raise the KL weight and notice codes crowding to the centre while rebuilds get blurrier.",
+  "first_seen": "2026-12-26-text-to-video-squeeze-mix-attend",
+  "lessons": [
+   {
+    "slug": "2026-12-26-text-to-video-squeeze-mix-attend",
+    "date": "2026-12-26",
+    "title": "Text to video: squeeze, mix, attend everywhere",
+    "in_this_paper": "The paper trains its own KL-regularized VAE that turns videos into compact latents and back. Its loss mixes L1, LPIPS and KL, adds a GAN loss from a 3D discriminator later, and is followed by fine-tuning (continued training from the learned weights) on longer videos."
+   }
+  ],
+  "demo": "demos/variational-autoencoder.html",
+  "demo_caption": "Drag $\\mu$ and $\\sigma$ for one latent number and watch a bell curve move against the standard normal, with sampled points decoded into small pictures. Raise the KL weight and notice codes crowding to the centre while rebuilds get blurrier.",
+  "demo_style": "rich",
+  "videos_checked": "2026-12-26",
+  "videos": [
+   {
+    "id": "qJeaCHQ1k2w",
+    "title": "Variational Autoencoders | Generative AI Animated",
+    "channel": "Deepia",
+    "length": "20:09",
+    "why": "An animated, from-the-ground-up picture of how a VAE compresses data and why the KL penalty makes the code space smooth enough to sample from."
+   },
+   {
+    "id": "HBYQvKlaE0A",
+    "title": "Understanding Variational Autoencoders (VAEs)",
+    "channel": "DeepBean",
+    "length": "29:54",
+    "why": "A slower, deeper walk through the VAE loss, showing how reconstruction and KL regularization pull against each other."
+   }
+  ]
  }
 ]
