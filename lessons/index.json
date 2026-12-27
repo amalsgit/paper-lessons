@@ -766,5 +766,78 @@
       "diffusion-transformer",
       "full-3d-attention"
     ]
+  },
+  {
+    "slug": "2026-12-27-one-plain-transformer-one-target-3d",
+    "date": "2026-12-27",
+    "path": "lessons/2026-12-27-one-plain-transformer-one-target-3d/",
+    "title": "One plain transformer, one target, 3D geometry",
+    "subtitle": "You will understand how a per-pixel ray plus depth can describe a 3D scene and its cameras, and why a general-purpose network with teacher-student training might be enough to predict it.",
+    "paper_title": "Depth Anything 3: Recovering the Visual Space from Any Views",
+    "arxiv_id": "2511.10647",
+    "minutes": 20,
+    "tags": [
+      "3d reconstruction",
+      "camera pose",
+      "depth estimation",
+      "teacher-student training",
+      "transformers"
+    ],
+    "model": "Claude (claude-sonnet-5-6)",
+    "glossary": [
+      {
+        "term": "Camera pose",
+        "meaning": "Where a camera is and which way it points."
+      },
+      {
+        "term": "Depth-ray target",
+        "meaning": "The single per-pixel quantity DA3 learns to predict, built around depth and viewing rays. The abstract does not give its exact format."
+      },
+      {
+        "term": "Backbone",
+        "meaning": "The main network that turns inputs into internal features."
+      },
+      {
+        "term": "Multi-task learning",
+        "meaning": "Training one model to predict several different outputs at once."
+      },
+      {
+        "term": "Loss",
+        "meaning": "A number measuring how wrong a model's answers are, which training tries to reduce."
+      },
+      {
+        "term": "Teacher-student training",
+        "meaning": "Training in which one model (the student) learns with guidance from another (the teacher)."
+      },
+      {
+        "term": "Pseudo label",
+        "meaning": "A teacher model's prediction used as if it were a correct answer for training."
+      },
+      {
+        "term": "Generalization",
+        "meaning": "How well a model works on data unlike what it trained on."
+      },
+      {
+        "term": "Monocular depth estimation",
+        "meaning": "Estimating depth from a single image. The authors report that DA3 does this better than DA2."
+      },
+      {
+        "term": "Benchmark",
+        "meaning": "A shared set of tests used to compare models."
+      },
+      {
+        "term": "VGGT",
+        "meaning": "An earlier model for 3D geometry that the authors treat as the previous best."
+      }
+    ],
+    "concepts": [
+      "camera-model-projection",
+      "depth-point-maps-frames",
+      "depth-ray-representation",
+      "transformer-attention",
+      "pretrained-vit-encoder-decoder",
+      "alternating-attention",
+      "self-training-pseudo-labels"
+    ]
   }
 ]

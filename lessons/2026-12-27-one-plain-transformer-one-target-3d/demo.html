@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>One target: depth plus ray</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#fff;color:#141414;font:15px/1.5 system-ui,sans-serif}
+#app{max-width:1160px;margin:0 auto;padding:16px}
+h1{font-size:24px;line-height:1.2;margin:0 0 4px}
+p{margin:0}
+.try{color:#444;margin-bottom:12px}
+.panel{border:1px solid #e2e2e2;border-radius:14px;padding:14px;background:#fff;min-width:0}
+.tour{background:#fafafa;margin-bottom:14px}
+.nav{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:8px}
+.dots{display:flex;gap:6px}
+.dots i{width:22px;height:8px;border-radius:4px;background:#d9d9d9}
+.dots i.on{background:#ffe600;outline:1px solid #141414}
+.tour h2{font-size:17px;margin:0 0 2px}
+button{font:600 15px system-ui,sans-serif;color:#141414;background:#fff;border:1px solid #999;border-radius:10px;padding:8px 14px;min-height:40px;cursor:pointer}
+button:hover{background:#f3f3f3}
+button:disabled{opacity:.4;cursor:default}
+button.main{background:#ffe600;border-color:#141414}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+.grid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:14px}
+canvas{display:block;width:100%}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;color:#444;margin-top:8px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend b{display:inline-block;width:14px;height:14px;border-radius:50%;border:1px solid #141414}
+.live{margin-top:10px;padding:10px 12px;border-left:5px solid #ffe600;background:#fffdf0;border-radius:6px;min-height:68px}
+.side{display:flex;flex-direction:column;gap:12px}
+.side h3,.pair h3{font-size:15px;margin:0 0 6px}
+.eq{font-size:16px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.chip{border-radius:8px;padding:2px 8px;border:1px solid #bbb;white-space:nowrap}
+.cP{background:#141414;color:#fff}.cz{background:#ffe600}.co{background:#e6ecfb}.cd{background:#eee}
+.small{font-size:14px;color:#444}
+table{border-collapse:separate;border-spacing:2px;width:100%;table-layout:fixed;font-size:14px}
+th{font-weight:600;text-align:left;font-size:14px}
+th:first-child{width:62px}
+td{text-align:center;border-radius:5px;padding:2px 0;cursor:pointer;border:1px solid #e8e8e8}
+td.sel{border-color:#141414}
+thead th{text-align:center}
+.tabs{display:flex;gap:6px;margin-bottom:6px}
+.tabs button{padding:4px 12px;min-height:36px;font-size:14px}
+.tabs button.on{border:2px solid #141414;background:#f3f3f3}
+.fact{display:grid;grid-template-columns:90px 1fr;gap:4px 10px;font-size:15px}
+.fact b{white-space:nowrap}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.pair>div{border:2px solid #e2e2e2;border-radius:12px;padding:10px;min-width:0}
+.bar{display:grid;grid-template-columns:128px 1fr 48px;gap:8px;align-items:center;font-size:14px;margin-top:3px}
+.bar i{display:block;height:12px;border-radius:3px;min-width:2px}
+.controls{margin-top:14px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.sl{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px 22px}
+.sl label{display:block;font-size:14px}
+.sl output{font-weight:700;float:right}
+input[type=range]{width:100%;height:28px;margin:0;accent-color:#2f5bd3}
+.quiz{margin-top:14px;background:#fffef2}
+.quiz .btns{margin:8px 0 6px}
+@media(max-width:760px){.grid,.pair{grid-template-columns:minmax(0,1fr)}#app{padding:10px}.panel{padding:10px}}
+</style>
+</head>
+<body>
+<div id="app">
+<h1>One target: depth plus ray</h1>
+<p class="try">Try first: drag the round point along its ray and watch the equation change.</p>
+
+<section class="panel tour">
+  <div class="nav">
+    <button id="back">Back</button><button id="next" class="main">Next</button>
+    <span id="stepno"></span><span class="dots" id="dots"></span>
+  </div>
+  <h2 id="ttl"></h2><p id="cap"></p>
+</section>
+
+<div class="grid" id="grid">
+  <section class="panel">
+    <div id="mainfig">
+      <canvas id="cv" role="img" aria-label="Top-down map with cameras, rays, points and a wall"></canvas>
+      <div class="legend" id="legend"></div>
+    </div>
+    <div id="pairfig" class="pair" hidden>
+      <div><h3>Without: three separate answers</h3><canvas id="cl" role="img" aria-label="Separate depth, camera and point answers that disagree"></canvas><div id="barsL"></div></div>
+      <div><h3>With: one depth-ray answer</h3><canvas id="cr" role="img" aria-label="Points computed from one depth-ray answer"></canvas><div id="barsR"></div></div>
+    </div>
+    <p class="live" id="live"></p>
+  </section>
+  <section class="side" id="side">
+    <div class="panel">
+      <h3 id="eqt"></h3><div class="eq" id="eq"></div>
+      <p class="small" style="margin-top:6px">P: 3D point, o: ray start, z: depth in steps, d: one step. Triples are (x, y, z). Height y stays 0 because we look from above.</p>
+    </div>
+    <div class="panel" id="rec">
+      <h3>Camera B, read back from its rays only</h3><div class="fact" id="facts"></div>
+    </div>
+    <div class="panel" id="curve">
+      <h3>Training loss (one target)</h3><canvas id="cc" role="img" aria-label="Loss curve over training steps"></canvas><p class="small" id="losst"></p>
+    </div>
+    <div class="panel" id="maps">
+      <h3>What is stored for each pixel</h3>
+      <div class="tabs" id="tabs"><button data-c="0">Camera A</button><button data-c="1">Camera B</button></div>
+      <table id="tb"></table>
+      <p class="small">Tap a column to select that pixel. Yellow cells are positive, blue are negative.</p>
+    </div>
+  </section>
+</div>
+
+<section class="panel controls">
+  <div class="btns">
+    <button id="play" class="main"></button><button id="step"></button>
+    <button id="snap">Re-measure B's depths</button><button id="scr">Scramble predictions</button>
+    <button id="reset">Reset this step</button>
+  </div>
+  <div class="sl" id="sl"></div>
+</section>
+
+<section class="panel quiz" id="quiz">
+  <b>Predict first:</b> camera B slides 1.5 to the right. Its ray directions and depths stay the same. What happens to B's five points?
+  <div class="btns" id="qb">
+    <button data-q="0">Far points move more than near ones</button>
+    <button data-q="1">All five move 1.5 to the right</button>
+    <button data-q="2">They stay where they were on the wall</button>
+  </div>
+  <p id="qa"></p>
+</section>
+</div>
+
+<script>
+(function(){
+"use strict";
+var $=function(id){return document.getElementById(id);};
+var INK='#141414',YEL='#ffe600',BLU='#2f5bd3',RED='#e4572e';
+var U=[-1,-0.5,0,0.5,1], ZMAX=6, KEYS=['ox','oz','dx','dz','z'];
+var WALL=[[-20,3],[-1,3],[-1,4],[5,4],[5,3],[20,3]];
+var reduced=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- maths ---------- */
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+function f(v,n){var p=Math.pow(10,n===undefined?2:n);var r=Math.round(v*p)/p;if(r===0)r=0;return String(r).replace('-','\u2212');}
+function pt(r,t){t=t===undefined?r.z:t;return [r.ox+t*r.dx,r.oz+t*r.dz];}
+function tri(x,z){return '('+f(x)+', 0, '+f(z)+')';}
+function dirs(yaw,w){var s=Math.sin(yaw),c=Math.cos(yaw);return U.map(function(u){return [s+w*u*c,c-w*u*s];});}
+function cast(r){
+  var best=ZMAX;
+  for(var i=0;i<WALL.length-1;i++){
+    var a=WALL[i],b=WALL[i+1],ex=b[0]-a[0],ez=b[1]-a[1],den=r.dx*ez-r.dz*ex;
+    if(Math.abs(den)<1e-9)continue;
+    var qx=a[0]-r.ox,qz=a[1]-r.oz,t=(qx*ez-qz*ex)/den,s=(qx*r.dz-qz*r.dx)/den;
+    if(t>0.01&&s>=-1e-9&&s<=1+1e-9&&t<best)best=t;
+  }
+  return best;
+}
+function near(p){
+  var bd=1e9,bp=p;
+  for(var i=0;i<WALL.length-1;i++){
+    var a=WALL[i],b=WALL[i+1],ex=b[0]-a[0],ez=b[1]-a[1];
+    var s=clamp(((p[0]-a[0])*ex+(p[1]-a[1])*ez)/(ex*ex+ez*ez),0,1),q=[a[0]+s*ex,a[1]+s*ez];
+    var d=Math.hypot(p[0]-q[0],p[1]-q[1]);if(d<bd){bd=d;bp=q;}
+  }
+  return {d:bd,p:bp};
+}
+function makeCam(ox){return dirs(0,1).map(function(d){var r={ox:ox,oz:0,dx:d[0],dz:d[1],z:0};r.z=cast(r);return r;});}
+function canon(){return [makeCam(0),makeCam(4)];}
+function copy(R){return R.map(function(c){return c.map(function(r){return {ox:r.ox,oz:r.oz,dx:r.dx,dz:r.dz,z:r.z};});});}
+var TRUTH=canon();
+function mean(c,k){return c.reduce(function(s,r){return s+r[k];},0)/c.length;}
+function recover(c){
+  var a=Math.atan2(c[0].dx,c[0].dz),b=Math.atan2(c[4].dx,c[4].dz);
+  return {ox:mean(c,'ox'),oz:mean(c,'oz'),yaw:Math.atan2(c[2].dx,c[2].dz),fov:Math.abs(b-a)};
+}
+function lossOf(S){
+  var d=0,r=0;
+  S.forEach(function(c,ci){c.forEach(function(q,i){var t=TRUTH[ci][i];
+    d+=Math.pow(q.z-t.z,2);
+    r+=Math.pow(q.ox-t.ox,2)+Math.pow(q.oz-t.oz,2)+Math.pow(q.dx-t.dx,2)+Math.pow(q.dz-t.dz,2);});});
+  return {d:d/10,r:r/10,t:(d+r)/10};
+}
+function wallGap(c){return c.reduce(function(s,r){return s+near(pt(r)).d;},0)/c.length;}
+function matches(){
+  var out=[];
+  R[0].forEach(function(a){var p=pt(a);R[1].forEach(function(b){var q=pt(b);if(Math.hypot(p[0]-q[0],p[1]-q[1])<0.08)out.push(p);});});
+  return out;
+}
+
+/* ---------- state ---------- */
+var R=canon(),stage=1,sel={c:0,i:3},tween=null,playing=false,walk=null,speed=1;
+var err={x:1,z:0},phase=0,hist=[],steps=0,acc=0,seed=7,hover=null,drag=null,moved=false;
+var view={cx:1.5,span:8},last=0,raf=0;
+function rnd(){seed=(seed*16807)%2147483647;return seed/2147483647*2-1;}
+
+var ST=[
+ ['One pixel, one instruction','A pixel’s answer is an instruction: stand at o, face along d, take z steps. Follow it and you land on one 3D point, P = o + z·d. Change any of the three ingredients and P lands somewhere else.'],
+ ['A whole row of pixels','A picture has many pixels, and each one stores its own depth and its own ray. Here five pixels trace out the shape of the wall. The table shows the numbers, and the bottom two rows are computed from the rows above.'],
+ ['Two cameras, one shared map','Camera B looks from another place, but its rays are written on the same map as camera A’s. When start, direction and depth are all right, both views land on the same spots. Drag camera B and all its points go with it.'],
+ ['The rays already contain the camera','Nobody has to report camera B separately. The rays start where it stands, the middle ray shows where it points, and the spread of the fan shows how zoomed it is. Turn or zoom it and read the camera back.'],
+ ['Three separate answers, or one?','Suppose a network gives depth, camera and points as separate answers. A mistake in one can contradict the others. With depth plus ray, the points are computed from the answer, so there is only one version of them. It can still be wrong, but it cannot disagree with itself.'],
+ ['Everything together: train one target','These predictions start out scrambled. One loss compares each depth and ray with its true value, and each training step nudges the numbers to shrink it. Press Train, and drag things whenever you like. DA3 also predicts one depth-ray target, though its exact format may differ from this toy.']
+];
+function shown(c,i){return stage===1?(c===0&&i===3):(stage===2?c===0:true);}
+function camOn(c){return c===0||stage>=3;}
+function canDragCam(c){return c===1?stage>=3:(stage<=2||stage===6);}
+
+/* ---------- controls ---------- */
+function deg(a){return a*180/Math.PI;}
+function shiftCam(c,x,z){var m=recover(R[c]);R[c].forEach(function(r){r.ox+=x-m.ox;if(z!==null)r.oz+=z-m.oz;});}
+function setDirs(yaw,fov){dirs(yaw,Math.tan(fov/2)).forEach(function(d,i){R[1][i].dx=d[0];R[1][i].dz=d[1];});}
+var SL=[
+ {l:'Depth z of the selected pixel (steps)',a:0.5,b:6,s:0.05,on:[1,2,3,6],g:function(){return R[sel.c][sel.i].z;},set:function(v){R[sel.c][sel.i].z=v;}},
+ {l:'Direction d, sideways part',a:-0.5,b:1,s:0.05,on:[1],g:function(){return R[0][3].dx;},set:function(v){R[0][3].dx=v;}},
+ {l:'Camera A start, x',a:-2,b:3,s:0.1,on:[1,2],g:function(){return recover(R[0]).ox;},set:function(v){shiftCam(0,v,null);}},
+ {l:'Camera B start, x',a:1,b:7,s:0.1,on:[3,4,6],g:function(){return recover(R[1]).ox;},set:function(v){shiftCam(1,v,null);}},
+ {l:'Camera B turn (degrees, + is right)',a:-15,b:15,s:1,on:[4,6],g:function(){return deg(recover(R[1]).yaw);},set:function(v){setDirs(v*Math.PI/180,recover(R[1]).fov);}},
+ {l:'Camera B field of view (degrees)',a:40,b:100,s:1,on:[4,6],g:function(){return deg(recover(R[1]).fov);},set:function(v){setDirs(recover(R[1]).yaw,v*Math.PI/180);}},
+ {l:'Mistake in camera position, x',a:-1.5,b:1.5,s:0.05,on:[5],g:function(){return err.x;},set:function(v){err.x=v;}},
+ {l:'Mistake in depth (steps)',a:-1,b:1,s:0.05,on:[5],g:function(){return err.z;},set:function(v){err.z=v;}},
+ {l:'Animation speed (×)',a:0.25,b:3,s:0.25,on:[1,2,3,4,5,6],keep:true,g:function(){return speed;},set:function(v){speed=v;}}
+];
+SL.forEach(function(d){
+  var L=document.createElement('label'),o=document.createElement('output'),i=document.createElement('input');
+  i.type='range';i.min=d.a;i.max=d.b;i.step=d.s;
+  L.appendChild(document.createTextNode(d.l+' '));L.appendChild(o);L.appendChild(i);$('sl').appendChild(L);
+  d.el=L;d.out=o;d.inp=i;
+  i.addEventListener('input',function(){
+    if(!d.keep)touch();
+    d.set(parseFloat(i.value));kick();
+  });
+});
+function touch(){ // learner takes over: settle animations first
+  if(tween){R=copy(tween.to);tween=null;}
+  if(stage!==6){playing=false;walk=null;}
+}
+function tweenTo(to,dur){
+  if(reduced){R=copy(to);tween=null;kick();return;}
+  tween={from:copy(R),to:copy(to),t:0,dur:dur||650};kick();
+}
+function scramble(){
+  var S=copy(TRUTH);
+  S.forEach(function(c){var sx=rnd()*0.8,sz=0.3+rnd()*0.3;c.forEach(function(r){
+    r.ox+=sx+rnd()*0.25;r.oz+=sz+rnd()*0.15;r.dx+=rnd()*0.2;r.dz+=rnd()*0.12;r.z+=rnd()*1.1;});});
+  steps=0;acc=0;hist=[lossOf(S).t];tweenTo(S);
+}
+function trainStep(){
+  var lr=0.3;
+  R.forEach(function(c,ci){c.forEach(function(r,i){var t=TRUTH[ci][i];
+    KEYS.forEach(function(k){r[k]-=lr*2*(r[k]-t[k])/10;});});});
+  steps++;hist.push(lossOf(R).t);if(hist.length>400)hist.shift();
+}
+function enter(n){
+  stage=n;playing=false;walk=null;hover=null;drag=null;$('qa').textContent='';
+  sel=n===1||n===2?{c:0,i:3}:{c:1,i:n===4?2:1};
+  err={x:1,z:0};
+  if(n===6)scramble();else tweenTo(canon());
+  if(n<=2&&!reduced){playing=true;walk=0;}
+  $('ttl').textContent=ST[n-1][0];$('cap').textContent=ST[n-1][1];
+  $('stepno').textContent='Step '+n+' of 6';
+  Array.prototype.forEach.call($('dots').children,function(e,i){e.className=i<n?'on':'';});
+  $('back').disabled=n===1;$('next').disabled=n===6;
+  $('mainfig').hidden=n===5;$('pairfig').hidden=n!==5;$('side').hidden=n===5;
+  $('grid').style.gridTemplateColumns=n===5?'minmax(0,1fr)':'';
+  $('rec').hidden=n!==4;$('curve').hidden=n!==6;$('maps').hidden=n===1||n===4;
+  $('tabs').hidden=n<3;$('quiz').hidden=n!==3;$('snap').hidden=!(n===3||n===4);$('scr').hidden=n!==6;
+  $('step').textContent=n===6?'One training step':n===5?'Next mistake':'One step of d';
+  SL.forEach(function(d){d.el.hidden=d.on.indexOf(n)<0;});
+  var g='<span><b style="background:#ffe600"></b>camera A</span>';
+  if(n>=3)g+='<span><b style="background:#2f5bd3"></b>camera B</span><span><b style="background:#fff;border:3px solid #141414"></b>both views agree</span>';
+  g+='<span><b style="background:#d5d5d5;border-radius:3px"></b>real wall</span><span><b style="background:#e4572e;height:4px;border:0;border-radius:0"></b>gap to the wall</span>';
+  if(n===6)g+='<span><b style="border:2px dashed #777"></b>true camera position</span>';
+  $('legend').innerHTML=g;
+  kick();
+}
+for(var k=0;k<6;k++)$('dots').appendChild(document.createElement('i'));
+$('back').onclick=function(){if(stage>1)enter(stage-1);};
+$('next').onclick=function(){if(stage<6)enter(stage+1);};
+$('reset').onclick=function(){enter(stage);};
+$('scr').onclick=function(){playing=false;scramble();};
+$('play').onclick=function(){
+  if(playing){playing=false;kick();return;}
+  if(tween){R=copy(tween.to);tween=null;}
+  playing=true;
+  if(stage<=4){if(walk===null)walk=0;}
+  else if(stage===5)phase=Math.asin(clamp(err.x/1.5,-1,1));
+  else if(lossOf(R).t<2e-5)scramble();
+  kick();
+};
+$('step').onclick=function(){
+  if(tween){R=copy(tween.to);tween=null;}
+  playing=false;
+  if(stage<=4){walk=walk===null?1:Math.floor(walk+1e-6)+1;if(walk>=R[sel.c][sel.i].z)walk=null;}
+  else if(stage===5){err.x=err.x>=1.45?-1.5:Math.min(1.5,err.x+0.5);}
+  else trainStep();
+  kick();
+};
+$('snap').onclick=function(){
+  touch();var S=copy(R);S[1].forEach(function(r){r.z=cast(r);});tweenTo(S);
+};
+$('qb').onclick=function(e){
+  var q=e.target.getAttribute&&e.target.getAttribute('data-q');if(q===null||q===undefined)return;
+  playing=false;walk=null;tween=null;R=canon();sel={c:1,i:1};
+  var S=copy(R);S[1].forEach(function(r){r.ox+=1.5;});tweenTo(S,1500);
+  $('qa').innerHTML='<b>'+(q==='1'?'Yes.':'Not quite.')+'</b> All five points move by exactly 1.5, because o is simply added in P = o + z·d. They no longer match camera A until the depths are measured again from the new position.';
+};
+$('tabs').onclick=function(e){var c=e.target.getAttribute('data-c');if(c!==null){sel={c:+c,i:sel.i};kick();}};
+
+/* table */
+var ROWS=[['depth z',function(r){return r.z;}],['ray d.x',function(r){return r.dx;}],['ray d.z',function(r){return r.dz;}],
+ ['start o.x',function(r){return r.ox;}],['start o.z',function(r){return r.oz;}],['point P.x',function(r){return pt(r)[0];}],['point P.z',function(r){return pt(r)[1];}]];
+var cells=[];
+(function(){
+  var h='<thead><tr><th style="text-align:left">pixel</th>';U.forEach(function(_,i){h+='<th>'+(i+1)+'</th>';});h+='</tr></thead><tbody>';
+  ROWS.forEach(function(r){h+='<tr><th>'+r[0]+'</th>';U.forEach(function(_,i){h+='<td data-i="'+i+'"></td>';});h+='</tr>';});
+  $('tb').innerHTML=h+'</tbody>';
+  cells=Array.prototype.slice.call($('tb').querySelectorAll('td'));
+  $('tb').onclick=function(e){var i=e.target.getAttribute('data-i');if(i!==null){sel={c:sel.c,i:+i};kick();}};
+})();
+
+/* ---------- drawing ---------- */
+function fit(cv,h){
+  var w=Math.max(200,cv.parentNode.clientWidth-(cv.id==='cl'||cv.id==='cr'||cv.id==='cc'?20:0)),dp=window.devicePixelRatio||1;
+  if(cv.id==='cv')w=Math.max(200,cv.parentNode.clientWidth);
+  var H=h(w),pw=Math.round(w*dp),ph=Math.round(H*dp);
+  if(cv.width!==pw||cv.height!==ph){cv.width=pw;cv.height=ph;cv.style.height=H+'px';}
+  var g=cv.getContext('2d');g.setTransform(dp,0,0,dp,0,0);g.clearRect(0,0,w,H);
+  g.font='14px system-ui,sans-serif';g.lineCap='round';g.lineJoin='round';
+  return {g:g,W:w,H:H};
+}
+function proj(c,cx,span){
+  var s=Math.min(c.W/span,(c.H-72)/ZMAX);
+  return {s:s,x:function(x){return c.W/2+(x-cx)*s;},y:function(z){return c.H-52-z*s;},
+    ix:function(px){return (px-c.W/2)/s+cx;},iz:function(py){return (c.H-52-py)/s;}};
+}
+function line(g,a,b,c,d,col,w,dash){g.strokeStyle=col;g.lineWidth=w;g.setLineDash(dash||[]);g.beginPath();g.moveTo(a,b);g.lineTo(c,d);g.stroke();g.setLineDash([]);}
+function dot(g,x,y,r,fill,str,w){g.beginPath();g.arc(x,y,r,0,7);if(fill){g.fillStyle=fill;g.fill();}if(str){g.strokeStyle=str;g.lineWidth=w||1.5;g.stroke();}}
+function text(g,s,x,y,col,al,bold){g.font=(bold?'600 ':'')+'14px system-ui,sans-serif';g.textAlign=al||'left';g.fillStyle=col||INK;g.fillText(s,x,y);}
+function tag(c,s,x,y,bg,fg){
+  var g=c.g;g.font='600 14px system-ui,sans-serif';var w=g.measureText(s).width+14;
+  x=clamp(x-w/2,2,Math.max(2,c.W-w-2));y=clamp(y,2,c.H-26);
+  g.fillStyle=bg;g.strokeStyle=INK;g.lineWidth=1;g.beginPath();g.rect(x,y,w,23);g.fill();g.stroke();
+  text(g,s,x+7,y+16,fg,'left',true);
+}
+function arrow(g,a,b,c,d,col,w){
+  line(g,a,b,c,d,col,w);var t=Math.atan2(d-b,c-a),n=6+w;
+  g.fillStyle=col;g.beginPath();g.moveTo(c,d);g.lineTo(c-n*Math.cos(t-0.45),d-n*Math.sin(t-0.45));g.lineTo(c-n*Math.cos(t+0.45),d-n*Math.sin(t+0.45));g.fill();
+}
+function world(c,v){
+  var g=c.g,i,l=Math.ceil(v.ix(0)),r=Math.floor(v.ix(c.W));
+  for(i=l;i<=r;i++)line(g,v.x(i),0,v.x(i),c.H-24,'#f0f0f0',1);
+  for(i=0;v.y(i)>0;i++)line(g,0,v.y(i),c.W,v.y(i),i?'#f0f0f0':'#cfcfcf',1);
+  for(i=l;i<=r;i++)if(i%2===0&&v.x(i)>12&&v.x(i)<c.W-12)text(g,f(i),v.x(i),c.H-7,'#666','center');
+  [2,4].forEach(function(z){text(g,String(z),4,v.y(z)-3,'#666');});
+  text(g,'z, forward ↑',4,16,'#666');text(g,'x, sideways →',c.W-4,c.H-25,'#666','right');
+  g.beginPath();WALL.forEach(function(p,j){g[j?'lineTo':'moveTo'](v.x(p[0]),v.y(p[1]));});
+  for(i=WALL.length-1;i>=0;i--)g.lineTo(v.x(WALL[i][0]),v.y(WALL[i][1])-9);
+  g.fillStyle='#d5d5d5';g.fill();
+  g.beginPath();WALL.forEach(function(p,j){g[j?'lineTo':'moveTo'](v.x(p[0]),v.y(p[1]));});
+  g.strokeStyle='#777';g.lineWidth=2;g.stroke();
+  text(g,'wall',v.x(-2.5),v.y(3)-14,'#555');
+}
+function ray(g,v,r,t,cam,strong){
+  var p=pt(r,t),a=v.x(r.ox),b=v.y(r.oz),c=v.x(p[0]),d=v.y(p[1]);
+  if(cam===0){line(g,a,b,c,d,strong?INK:'#a09a60',strong?6:3.5);line(g,a,b,c,d,YEL,strong?3.5:2);}
+  else line(g,a,b,c,d,cam===2?RED:BLU,strong?4:2);
+}
+function camIcon(g,v,x,z,yaw,letter,fill,fg){
+  var X=v.x(x),Y=v.y(z),s=Math.sin(yaw),c=Math.cos(yaw);
+  g.fillStyle=fill;g.strokeStyle=INK;g.lineWidth=1.5;
+  g.beginPath();g.moveTo(X+s*22-c*9,Y-c*22-s*9);g.lineTo(X+s*22+c*9,Y-c*22+s*9);g.lineTo(X,Y);g.closePath();g.fill();g.stroke();
+  dot(g,X,Y,13,fill,INK,1.5);text(g,letter,X,Y+5,fg,'center',true);
+}
+var mainC=null,mainV=null;
+function drawMain(){
+  var c=fit($('cv'),function(w){return Math.round(clamp(w*0.56,300,430));}),v=proj(c,view.cx,view.span),g=c.g;
+  mainC=c;mainV=v;world(c,v);
+  var S=R[sel.c][sel.i];
+  if(stage===4){
+    var m=recover(R[1]),a1=Math.atan2(R[1][0].dx,R[1][0].dz),a2=Math.atan2(R[1][4].dx,R[1][4].dz),rad=1.7*v.s;
+    g.fillStyle='rgba(255,230,0,.65)';g.beginPath();g.moveTo(v.x(m.ox),v.y(m.oz));
+    g.arc(v.x(m.ox),v.y(m.oz),rad,a1-Math.PI/2,a2-Math.PI/2);g.closePath();g.fill();
+  }
+  if(stage===6)TRUTH.forEach(function(t){g.setLineDash([4,4]);dot(g,v.x(t[0].ox),v.y(t[0].oz),18,null,'#777',2);g.setLineDash([]);});
+  R.forEach(function(cam,ci){
+    if(!camOn(ci))return;
+    g.globalAlpha=stage===4&&ci===0?0.35:1;
+    cam.forEach(function(r,i){if(!shown(ci,i))return;
+      var t=walk===null?r.z:Math.min(walk,r.z),p=pt(r,t),n;
+      if(walk===null){n=near(p);if(n.d>0.05)line(g,v.x(p[0]),v.y(p[1]),v.x(n.p[0]),v.y(n.p[1]),RED,2.5,[5,5]);}
+      ray(g,v,r,t,ci,ci===sel.c&&i===sel.i);
+    });
+    g.globalAlpha=1;
+  });
+  // steps of d on the selected ray
+  var st=walk===null?S.z:Math.min(walk,S.z),len=Math.hypot(S.dx,S.dz)||1,nx=S.dz/len,nz=-S.dx/len;
+  for(var j=1;j<=Math.floor(st+1e-6);j++){
+    var q=pt(S,j);dot(g,v.x(q[0]),v.y(q[1]),4,'#fff',INK,1.5);
+    if(stage===1&&j<S.z-0.3)text(g,String(j),v.x(q[0])+nx*14,v.y(q[1])-nz*14+5,'#444','center');
+  }
+  if(stage===1){
+    var o=pt(S,0),e=pt(S,1),h=pt(S,S.z*0.62);
+    arrow(g,v.x(o[0]),v.y(o[1]),v.x(e[0]),v.y(e[1]),INK,3);
+    text(g,'d',v.x((o[0]+e[0])/2+S.dx*0.2)-nx*14,v.y((o[1]+e[1])/2+0.2)+nz*14+4,INK,'center',true);
+    text(g,'z = '+f(S.z)+' steps',v.x(h[0])-nx*14,v.y(h[1])+nz*14,INK,'right',true);
+    text(g,'o '+tri(S.ox,S.oz),v.x(S.ox)-20,v.y(S.oz)+5,INK,'right',true);
+  }
+  R.forEach(function(cam,ci){
+    if(!camOn(ci))return;var m=recover(cam);
+    g.globalAlpha=stage===4&&ci===0?0.35:1;
+    if(stage===6)cam.forEach(function(r){dot(g,v.x(r.ox),v.y(r.oz),3,ci?BLU:YEL,INK,1);});
+    camIcon(g,v,m.ox,m.oz,m.yaw,ci?'B':'A',ci?BLU:YEL,ci?'#fff':INK);
+    cam.forEach(function(r,i){if(!shown(ci,i))return;
+      var p=pt(r,walk===null?r.z:Math.min(walk,r.z)),big=ci===sel.c&&i===sel.i;
+      dot(g,v.x(p[0]),v.y(p[1]),big?9:6.5,ci?BLU:YEL,INK,big?2.5:1.5);});
+    g.globalAlpha=1;
+  });
+  if(stage>=3&&walk===null)matches().forEach(function(p){dot(g,v.x(p[0]),v.y(p[1]),13,null,INK,3);});
+  if(stage===4){
+    var b=recover(R[1]),L=2.3;
+    arrow(g,v.x(b.ox),v.y(b.oz)-14,v.x(b.ox+Math.sin(b.yaw)*L),v.y(b.oz+Math.cos(b.yaw)*L),INK,3);
+    tag(c,'view '+f(deg(b.fov),0)+'°',v.x(b.ox)+Math.max(70,v.s*2.4),v.y(b.oz)-26,YEL,INK);
+  }
+  var sp=pt(S,st);
+  tag(c,(walk===null?'P ':'now at ')+tri(sp[0],sp[1]),v.x(sp[0]),v.y(sp[1])-42,'#fff',INK);
+  if(hover&&hover.t==='p'&&!(hover.c===sel.c&&hover.i===sel.i)){
+    var hr=R[hover.c][hover.i],hp=pt(hr);
+    tag(c,(hover.c?'B':'A')+' pixel '+(hover.i+1)+': z '+f(hr.z)+', P '+tri(hp[0],hp[1]),v.x(hp[0]),v.y(hp[1])+16,INK,'#fff');
+  }
+}
+function bar(l,val,col){return '<div class="bar"><span>'+l+'</span><i style="width:'+clamp(val/2.25*100,0,100)+'%;background:'+col+'"></i><b>'+f(val)+'</b></div>';}
+function drawPair(){
+  var gap=0;
+  ['cl','cr'].forEach(function(id,side){
+    var c=fit($(id),function(w){return Math.round(clamp(w*0.68,270,340));}),v=proj(c,3.6,12),g=c.g;
+    world(c,v);
+    TRUTH[1].forEach(function(t){
+      var r={ox:t.ox+err.x,oz:t.oz,dx:t.dx,dz:t.dz,z:t.z+err.z},p=pt(r),q=pt(t);
+      ray(g,v,r,r.z,side?0:2,false);
+      if(!side){
+        gap+=Math.hypot(p[0]-q[0],p[1]-q[1])/5;
+        line(g,v.x(p[0]),v.y(p[1]),v.x(q[0]),v.y(q[1]),RED,3,[5,5]);
+        dot(g,v.x(q[0]),v.y(q[1]),7,BLU,INK,1.5);dot(g,v.x(p[0]),v.y(p[1]),7,'#fff',RED,3);
+      }else dot(g,v.x(p[0]),v.y(p[1]),7,YEL,INK,1.5);
+    });
+    camIcon(g,v,4+err.x,0,0,'B',side?YEL:RED,INK);
+  });
+  $('barsL').innerHTML='<p class="small"><b style="color:#2f5bd3">Blue dots</b>: the points answer (assumed perfect). <b style="color:#c23f1a">Red rings</b>: points implied by the depth and camera answers.</p>'+
+    bar('depth loss',err.z*err.z,'#999')+bar('camera loss',err.x*err.x,'#999')+bar('points loss',0,'#999')+bar('disagreement',gap,RED);
+  $('barsR').innerHTML='<p class="small"><b>Yellow dots</b>: P = o + z·d, computed from the depth-ray answer. There is no second set of points to clash with.</p>'+
+    bar('depth loss',err.z*err.z,'#999')+bar('ray loss',err.x*err.x,'#999')+'<div class="bar"><span>disagreement</span><b style="grid-column:2/4">none possible</b></div>';
+  return gap;
+}
+function drawCurve(L){
+  var c=fit($('cc'),function(){return 130;}),g=c.g,x0=40,y0=c.H-24,mx=Math.max.apply(null,hist.concat([0.01]));
+  line(g,x0,8,x0,y0,'#999',1);line(g,x0,y0,c.W-4,y0,'#999',1);
+  text(g,f(mx,mx<0.1?3:1),x0-5,18,'#555','right');text(g,'0',x0-5,y0+2,'#555','right');
+  text(g,'loss',x0+6,16,'#555');text(g,'training steps →',c.W-4,c.H-6,'#555','right');
+  var n=Math.max(60,hist.length-1),X=function(i){return x0+i/n*(c.W-x0-12);},Y=function(h){return y0-h/mx*(y0-14);};
+  [[INK,5],[YEL,3]].forEach(function(s){g.strokeStyle=s[0];g.lineWidth=s[1];g.beginPath();hist.forEach(function(h,i){g[i?'lineTo':'moveTo'](X(i),Y(h));});g.stroke();});
+  dot(g,X(hist.length-1),Y(hist[hist.length-1]),5,YEL,INK,1.5);
+  $('losst').textContent='Now: '+f(L.t,3)+' = depth part '+f(L.d,3)+' + ray part '+f(L.r,3)+'. Step '+steps+'. This toy adjusts the predicted numbers directly; a real network adjusts its weights.';
+}
+function render(){
+  var S=R[sel.c][sel.i],p=pt(S),who=(sel.c?'Camera B':'Camera A')+', pixel '+(sel.i+1),msg='';
+  if(stage===5){
+    var g=drawPair(),t=0;
+    TRUTH[1].forEach(function(q){t+=near(pt({ox:q.ox+err.x,oz:q.oz,dx:q.dx,dz:q.dz,z:q.z+err.z})).d/5;});
+    msg=g<0.005?'With no mistakes, both designs give the same points. Move a slider to add a mistake.':
+      'The camera is off by '+f(err.x)+' and depth by '+f(err.z)+'. On the left, two versions of the same points sit '+f(g)+' apart on average. On the right there is one version, on average '+f(t)+' from the wall: it needs correcting, but it has nothing to contradict.';
+  }else{
+    drawMain();
+    $('eqt').textContent=who;
+    $('eq').innerHTML='<span class="chip cP">P '+tri(p[0],p[1])+'</span>=<span class="chip co">o '+tri(S.ox,S.oz)+'</span>+<span class="chip cz">z '+f(S.z)+'</span>×<span class="chip cd">d '+tri(S.dx,S.dz)+'</span>';
+    if(!$('maps').hidden){
+      cells.forEach(function(td,n){var i=n%5,k=Math.floor(n/5),val=ROWS[k][1](R[sel.c][i]),a=clamp(Math.abs(val)/(k===1||k===2?1.2:8),0,1);
+        td.textContent=f(val);td.className=i===sel.i?'sel':'';
+        td.style.background=val>=0?'rgba(255,230,0,'+(a*0.8)+')':'rgba(47,91,211,'+(a*0.4)+')';});
+      Array.prototype.forEach.call($('tabs').children,function(b,i){b.className=i===sel.c?'on':'';});
+    }
+    var gp=near(p).d,m=recover(R[1]);
+    if(walk!==null){
+      var w=Math.min(walk,S.z),q=pt(S,w);
+      msg='Walking the selected ray: after '+f(w,1)+' of '+f(S.z)+' steps of d we are at '+tri(q[0],q[1])+'.';
+    }else if(stage===1){
+      msg='Start at '+tri(S.ox,S.oz)+' and take '+f(S.z)+' steps of '+tri(S.dx,S.dz)+'. You land at '+tri(p[0],p[1])+', '+(gp<0.05?'exactly on the wall.':f(gp)+' away from the wall.');
+    }else if(stage===2){
+      var on=R[0].filter(function(r){return near(pt(r)).d<0.05;}).length;
+      msg=on+' of 5 points sit on the wall. '+who+' has depth '+f(S.z)+', which puts its point at '+tri(p[0],p[1])+'. '+(on===5?'Together the points outline the wall’s shape.':'A wrong depth or start puts a point off the wall.');
+    }else if(stage===3){
+      var k=matches().length,wg=wallGap(R[1]);
+      msg='Camera B starts at '+tri(m.ox,m.oz)+'. '+(k?k+(k===1?' spot is':' spots are')+' hit by both views. ':'No points from the two views coincide. ')+
+        (wg<0.03?'All of B’s points are on the wall.':'B’s points are '+f(wg)+' off the wall on average, because start, direction and depth no longer fit together.');
+      if(!k&&wg<0.03)msg+=' The two views are simply looking at different spots on it.';
+    }else if(stage===4){
+      msg='From the five rays alone: the camera stands at '+tri(m.ox,m.oz)+', '+(Math.abs(deg(m.yaw))<0.5?'points straight ahead':'is turned '+f(Math.abs(deg(m.yaw)),0)+'° to the '+(m.yaw>0?'right':'left'))+' and sees '+f(deg(m.fov),0)+'° across. '+(m.fov<1.3?'The narrow fan means it is zoomed in.':'The wide fan means it is zoomed out.');
+      $('facts').innerHTML='<b>Where</b><span>all rays start at '+tri(m.ox,m.oz)+'</span><b>Pointing</b><span>middle ray d = '+tri(R[1][2].dx,R[1][2].dz)+', so '+f(deg(m.yaw),0)+'° from straight ahead</span><b>Zoom</b><span>angle between the outer rays is '+f(deg(m.fov),0)+'°</span>';
+    }else{
+      var L=lossOf(R),av=(wallGap(R[0])+wallGap(R[1]))/2;
+      drawCurve(L);
+      msg='After '+steps+' training steps the single loss is '+f(L.t,3)+' and points are '+f(av)+' from the wall on average. '+
+        (L.t<0.001?'Cameras, depths and points all came right together.':'Shrinking this one loss fixes depths, cameras and points together.');
+    }
+  }
+  $('live').textContent=msg;
+  $('play').textContent=playing?'❚❚ Pause':'▶ '+(stage===6?'Train':stage===5?'Play: vary the mistake':'Play the walk');
+  SL.forEach(function(d){if(d.el.hidden)return;var x=d.g();d.out.textContent=f(x);if(document.activeElement!==d.inp||playing||tween||drag||Math.abs(parseFloat(d.inp.value)-x)>d.s)d.inp.value=x;});
+}
+
+/* ---------- animation loop ---------- */
+function kick(){if(!raf)raf=requestAnimationFrame(frame);}
+function frame(now){
+  raf=0;var dt=last?Math.min(50,now-last):16;last=now;var busy=false;
+  var tv=stage===1?{cx:1.5,span:8}:stage===2?{cx:0.3,span:10}:{cx:2,span:15};
+  ['cx','span'].forEach(function(k){var d=tv[k]-view[k];if(Math.abs(d)<0.01||reduced)view[k]=tv[k];else{view[k]+=d*Math.min(1,dt/130);busy=true;}});
+  if(tween){
+    tween.t+=dt;var u=Math.min(1,tween.t/tween.dur),e=u*u*(3-2*u);
+    R.forEach(function(c,ci){c.forEach(function(r,i){KEYS.forEach(function(k){var a=tween.from[ci][i][k];r[k]=a+(tween.to[ci][i][k]-a)*e;});});});
+    if(u>=1){R=copy(tween.to);tween=null;}
+    busy=true;
+  }else if(playing){
+    busy=true;
+    if(stage<=4){
+      walk+=dt/1000*1.6*speed;
+      var far=0;R.forEach(function(c,ci){c.forEach(function(r,i){if(shown(ci,i))far=Math.max(far,r.z);});});
+      if(walk>=far){walk=null;playing=false;}
+    }else if(stage===5){phase+=dt/1000*1.2*speed;err.x=1.5*Math.sin(phase);}
+    else{
+      acc+=dt/1000*14*speed;while(acc>=1){acc-=1;trainStep();}
+      if(!drag&&lossOf(R).t<1e-5)playing=false;
+    }
+  }
+  render();
+  if(busy)kick();else last=0;
+}
+
+/* ---------- pointer ---------- */
+var cv=$('cv');
+function pos(e){var b=cv.getBoundingClientRect();return [e.clientX-b.left,e.clientY-b.top];}
+function hit(p,rad){
+  if(!mainV||stage===5)return null;
+  var best=null,bd=rad;
+  R.forEach(function(c,ci){
+    if(!camOn(ci))return;
+    c.forEach(function(r,i){if(!shown(ci,i))return;var q=pt(r),d=Math.hypot(mainV.x(q[0])-p[0],mainV.y(q[1])-p[1])-(ci===sel.c&&i===sel.i?3:0);
+      if(d<bd){bd=d;best={t:'p',c:ci,i:i};}});
+    if(canDragCam(ci)){var m=recover(c),d=Math.hypot(mainV.x(m.ox)-p[0],mainV.y(m.oz)-p[1]);if(d<bd){bd=d;best={t:'c',c:ci};}}
+  });
+  return best;
+}
+cv.addEventListener('touchstart',function(e){
+  var t=e.touches[0];if(t&&hit(pos(t),26)&&e.cancelable)e.preventDefault();
+},{passive:false});
+cv.addEventListener('pointerdown',function(e){
+  var h=hit(pos(e),26);if(!h)return;
+  touch();drag=h;hover=null;
+  if(h.t==='p')sel={c:h.c,i:h.i};else if(sel.c!==h.c)sel={c:h.c,i:sel.i};
+  try{cv.setPointerCapture(e.pointerId);}catch(x){}
+  kick();
+});
+cv.addEventListener('pointermove',function(e){
+  var p=pos(e);
+  if(!drag){
+    var h=hit(p,18);cv.style.cursor=h?'grab':'default';
+    if(JSON.stringify(h)!==JSON.stringify(hover)){hover=h;kick();}
+    return;
+  }
+  var x=mainV.ix(p[0]),z=mainV.iz(p[1]);cv.style.cursor='grabbing';
+  if(drag.t==='p'){
+    var r=R[drag.c][drag.i],t=((x-r.ox)*r.dx+(z-r.oz)*r.dz)/(r.dx*r.dx+r.dz*r.dz);
+    r.z=clamp(Math.round(t*20)/20,0.5,ZMAX);
+  }else{
+    var lo=drag.c?1:-2,hi=drag.c?7:3;
+    shiftCam(drag.c,clamp(Math.round(x*10)/10,lo,hi),clamp(Math.round(z*10)/10,0,1.5));
+  }
+  kick();
+});
+function end(){if(drag){drag=null;kick();}}
+cv.addEventListener('pointerup',end);cv.addEventListener('pointercancel',end);
+cv.addEventListener('pointerleave',function(){if(!drag&&hover){hover=null;kick();}});
+var lastW=0;
+function resized(){var w=$('app').clientWidth;if(w!==lastW){lastW=w;kick();}}
+window.addEventListener('resize',resized);
+if(window.ResizeObserver)new ResizeObserver(resized).observe($('app'));
+
+view={cx:1.5,span:8};
+enter(1);
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

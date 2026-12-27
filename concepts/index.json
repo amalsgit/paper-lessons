@@ -181,7 +181,10 @@
     "length": "6:23",
     "why": "Shows how the diffusion timestep and other conditions set the scale and shift in adaLN-Zero inside a DiT."
    }
-  ]
+  ],
+  "demo": "demos/adaptive-layernorm.html",
+  "demo_caption": "Show bar charts of one video token and one text token. The learner drags $t$ and watches $\\gamma, \\beta, \\alpha$ change, then switches between shared and separate settings and notices the two types can only be tuned independently in the second case.",
+  "demo_style": "rich"
  },
  {
   "id": "camera-model-projection",
@@ -247,6 +250,12 @@
     "date": "2026-12-25",
     "title": "One transformer, many photos, a whole 3D scene",
     "in_this_paper": "Each image's camera is predicted as 9 numbers: a rotation quaternion (4), a translation (3) and a field of view (2), with the principal point assumed to be at the image centre."
+   },
+   {
+    "slug": "2026-12-27-one-plain-transformer-one-target-3d",
+    "date": "2026-12-27",
+    "title": "One plain transformer, one target, 3D geometry",
+    "in_this_paper": "The paper handles images with or without known camera poses, and estimating pose is one of the tasks it is tested on."
    }
   ],
   "demo": "demos/camera-model-projection.html",
@@ -630,7 +639,10 @@
     "length": "38:40",
     "why": "Goes through the math of individual techniques, including CutMix, so you can work a small example by hand."
    }
-  ]
+  ],
+  "demo": "demos/strong-perturbations-cutmix.html",
+  "demo_caption": "Two tiny pictures with a draggable CutMix rectangle and a color-jitter slider. The mixed input, the stitched target and per-region errors update live, showing the loss weights shift with the rectangle's area.",
+  "demo_style": "rich"
  },
  {
   "id": "depth-point-maps-frames",
@@ -698,6 +710,12 @@
     "date": "2026-12-25",
     "title": "One transformer, many photos, a whole 3D scene",
     "in_this_paper": "The network predicts both depth maps and point maps, with point maps in the first camera's frame and the **ground truth** (the known correct answers) scale-normalized. At test time, unprojecting the predicted depth with the predicted cameras gives better points than the point map output itself."
+   },
+   {
+    "slug": "2026-12-27-one-plain-transformer-one-target-3d",
+    "date": "2026-12-27",
+    "title": "One plain transformer, one target, 3D geometry",
+    "in_this_paper": "Recovering consistent scene geometry is the paper's goal, and depth is part of what the model predicts."
    }
   ],
   "demo": "demos/depth-point-maps-frames.html",
@@ -718,6 +736,95 @@
     "channel": "Nicolai Nielsen",
     "length": "11:23",
     "why": "A hands-on demo turning one image into a depth map and then a point cloud, something you can try in Python."
+   }
+  ]
+ },
+ {
+  "id": "depth-ray-representation",
+  "name": "Depth-Ray Representation",
+  "level": "core",
+  "one_liner": "A way to describe 3D geometry by giving each pixel a ray (where it starts and which way it goes) plus a depth that says how far to travel along it.",
+  "prereqs": [
+   "camera-model-projection",
+   "depth-point-maps-frames"
+  ],
+  "explain": [
+   "A depth map alone says how far away each pixel is, but not **where in the world** it is. To place a pixel in 3D, you also need to know where the camera stood and which direction that pixel was looking.",
+   "A **ray** is a straight line with a starting point and a direction. Every pixel has one: it starts at the camera center (the **origin** $t$) and points out through that pixel with direction $d$. A **ray map** stores these for every pixel, as 6 numbers: 3 for $t$ and 3 for $d$.",
+   "Put the two together and the 3D point is $P = t + D \\cdot d$, where $D$ is the depth. Here $d$ is deliberately not shrunk to length 1: it is scaled to advance exactly 1 unit along the camera's forward axis, so $D$ is the usual forward depth.",
+   "Why is this useful? A network only has to output images-shaped grids (depth and rays), and camera pose is contained in the rays. All rays of one photo start at the camera position, and the way they fan out reveals its rotation and zoom."
+  ],
+  "how_it_works": [
+   {
+    "step": "Write the pixel with an extra 1",
+    "detail": "A pixel at column $u$ and row $v$ becomes $(u, v, 1)$."
+   },
+   {
+    "step": "Undo the lens",
+    "detail": "With focal length $f$ and image center $(c_x, c_y)$, the direction in the camera's own frame is $(\\frac{u - c_x}{f}, \\frac{v - c_y}{f}, 1)$."
+   },
+   {
+    "step": "Rotate into the world",
+    "detail": "Multiply by the camera rotation $R$ to get the world direction $d$. If the camera is not turned, $d$ stays the same."
+   },
+   {
+    "step": "Set the origin",
+    "detail": "The ray starts at the camera position $t$, which is the same for every pixel of one photo."
+   },
+   {
+    "step": "Walk along the ray",
+    "detail": "Compute $P = t + D \\cdot d$. Doing this for all pixels of all views, in one shared frame, builds a 3D point cloud."
+   }
+  ],
+  "how_trained": [
+   "The formula $P = t + D \\cdot d$ has no adjustable numbers. What gets trained is the network that predicts $D$, $t$ and $d$ for each pixel.",
+   "The images go in, and a depth map and a ray map come out. The loss measures the gap between these and the reference values, for example the absolute difference, and can also compare the resulting 3D points with the true points.",
+   "The network's weights are updated to shrink that gap. The reference values are fixed targets and do not change during a training step."
+  ],
+  "example": {
+   "setup": "Made-up camera: $f = 100$, image center $(50, 50)$, not rotated, standing at $t = (2, 0, 0)$. We look at pixel $(150, 50)$, and its depth is $D = 4$.",
+   "steps": [
+    "Horizontal part of the direction: $\\frac{150 - 50}{100} = 1$",
+    "Vertical part: $\\frac{50 - 50}{100} = 0$",
+    "So $d = (1, 0, 1)$: one step right for each step forward",
+    "Scale by depth: $4 \\cdot (1, 0, 1) = (4, 0, 4)$",
+    "Add the origin: $P = (2, 0, 0) + (4, 0, 4) = (6, 0, 4)$",
+    "Check by projecting back: relative to the camera the point is $(4, 0, 4)$, so $u = 100 \\cdot \\frac{4}{4} + 50 = 150$"
+   ],
+   "result": "The ray and the depth together pin down one 3D point, and projecting it returns the pixel we started from."
+  },
+  "analogy": "Giving directions with a laser pointer: say where you are standing, which way the beam points, and how far along the beam the object is.",
+  "check": {
+   "question": "A camera is not rotated and stands at $(1, 2, 0)$. The pixel at the image center has depth $5$. Where is its 3D point?",
+   "options": [
+    "$(0, 0, 5)$",
+    "$(1, 2, 5)$",
+    "$(5, 10, 0)$"
+   ],
+   "answer": 1,
+   "why": "The center pixel's direction is $(0, 0, 1)$, so $P = (1, 2, 0) + 5 \\cdot (0, 0, 1) = (1, 2, 5)$."
+  },
+  "demo_pitch": "A top-down view shows a camera, its fan of 5 pixel rays and one dot per ray. The learner drags depth sliders, then moves and turns the camera, and notices that depths stay the same while the whole set of 3D points moves with the rays.",
+  "first_seen": "2026-12-27-one-plain-transformer-one-target-3d",
+  "lessons": [
+   {
+    "slug": "2026-12-27-one-plain-transformer-one-target-3d",
+    "date": "2026-12-27",
+    "title": "One plain transformer, one target, 3D geometry",
+    "in_this_paper": "This is the model's prediction target: depth plus per-pixel rays replace separate learning tasks for things like point maps and camera pose. The abstract does not define the exact form; the description here follows the full paper's formulation as I understand it."
+   }
+  ],
+  "demo": "demos/depth-ray-representation.html",
+  "demo_caption": "A top-down view shows a camera, its fan of 5 pixel rays and one dot per ray. The learner drags depth sliders, then moves and turns the camera, and notices that depths stay the same while the whole set of 3D points moves with the rays.",
+  "demo_style": "rich",
+  "videos_checked": "2026-12-27",
+  "videos": [
+   {
+    "id": "U0_ONQQ5ZNM",
+    "title": "The Math behind (most) 3D games - Perspective Projection",
+    "channel": "Brendan Galea",
+    "length": "13:20",
+    "why": "Builds the basic pinhole idea that each pixel corresponds to a ray through space and that depth sets how far along it a 3D point sits. It covers projection, not the depth-ray representation by name."
    }
   ]
  },
@@ -2103,6 +2210,12 @@
     "date": "2026-12-25",
     "title": "One transformer, many photos, a whole 3D scene",
     "in_this_paper": "This alternation is the heart of the backbone. It also adds a camera token (an extra token used to read out that image's camera) per image, treats the first image's special tokens differently to mark the reference frame, and compares against a cross-attention variant that performs worse."
+   },
+   {
+    "slug": "2026-12-27-one-plain-transformer-one-target-3d",
+    "date": "2026-12-27",
+    "title": "One plain transformer, one target, 3D geometry",
+    "in_this_paper": "This is how a plain transformer can handle any number of views. The abstract notes do not describe it; in the full paper, as I understand it, DA3 rearranges tokens so that ordinary DINO layers attend either within a view or across views."
    }
   ],
   "demo": "demos/alternating-attention.html",
@@ -2445,6 +2558,12 @@
     "date": "2026-12-25",
     "title": "One transformer, many photos, a whole 3D scene",
     "in_this_paper": "DINOv2 (a ready-made pretrained image model) turns each image into patch tokens, DPT heads (a type of decoder) turn backbone tokens into dense maps (one value or more per pixel), and the finished model is later fine-tuned for tasks such as tracking points on moving objects and creating views from new camera positions."
+   },
+   {
+    "slug": "2026-12-27-one-plain-transformer-one-target-3d",
+    "date": "2026-12-27",
+    "title": "One plain transformer, one target, 3D geometry",
+    "in_this_paper": "A vanilla (unmodified) DINO encoder is given as an example of a backbone that is sufficient."
    }
   ],
   "demo": "demos/pretrained-vit-encoder-decoder.html",
@@ -2892,6 +3011,12 @@
     "date": "2026-12-24",
     "title": "Making millions of unlabeled photos teach depth",
     "in_this_paper": "A large teacher pseudo-labels a very large unlabeled image collection, and a re-initialized student trains on those plus the labeled images. The authors found that doing this naively brought no gain."
+   },
+   {
+    "slug": "2026-12-27-one-plain-transformer-one-target-3d",
+    "date": "2026-12-27",
+    "title": "One plain transformer, one target, 3D geometry",
+    "in_this_paper": "The paper trains with a teacher-student paradigm (approach) on public academic datasets, and credits it with detail and generalization on par with Depth Anything 2."
    }
   ],
   "demo": "demos/self-training-pseudo-labels.html",
@@ -3214,6 +3339,12 @@
     "date": "2026-12-26",
     "title": "Text to video: squeeze, mix, attend everywhere",
     "in_this_paper": "A transformer processes text tokens and video tokens together as one sequence. Attention is how a word in the prompt and a patch of video can influence each other."
+   },
+   {
+    "slug": "2026-12-27-one-plain-transformer-one-target-3d",
+    "date": "2026-12-27",
+    "title": "One plain transformer, one target, 3D geometry",
+    "in_this_paper": "A single plain transformer is the backbone (the main body of the network), and the paper argues that no specialized architecture (network design) is needed."
    }
   ],
   "demo": "demos/transformer-attention.html",

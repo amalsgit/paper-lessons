@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Adaptive LayerNorm (AdaLN)</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#141414;font:16px/1.5 system-ui,sans-serif}
+main{max-width:1080px;margin:0 auto;padding:18px}
+h1{font-size:25px;line-height:1.2;margin:0 0 4px}
+h2{font-size:17px;margin:0 0 3px}
+p{margin:0}
+.try{margin-bottom:14px;color:#444}
+.panel{border:1px solid #dcdcdc;border-radius:14px;padding:14px;margin-bottom:12px;min-width:0}
+.tour{background:#f7f7f5}
+.nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+button{font:600 15px system-ui,sans-serif;color:#141414;background:#fff;border:1px solid #aaa;border-radius:9px;padding:8px 14px;min-height:40px;cursor:pointer}
+button:hover{border-color:#141414}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+button.main,button.on{background:#ffe600;border-color:#141414}
+button:disabled{opacity:.45;cursor:default}
+.dots{display:flex;gap:4px}
+.dots button{min-height:32px;width:32px;padding:0;border-radius:50%;font-size:14px}
+#count{font-weight:600;font-size:15px;margin-right:4px}
+#caption{max-width:80ch;min-height:72px}
+canvas{display:block;width:100%}
+#cvTok{cursor:default}
+#cvNet{touch-action:pan-y;cursor:ew-resize;margin:6px 0 10px}
+.under{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:8px}
+#hover{font-size:15px;color:#444;flex:1 1 260px;min-height:24px}
+#live{border-left:6px solid #ffe600;background:#fffdE8;padding:10px 14px;border-radius:8px;margin-bottom:12px;min-height:70px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.tlab{flex:1 1 280px;font-weight:600;font-size:15px}
+input[type=range]{width:100%;height:28px;margin:0;display:block;cursor:pointer}
+#t{accent-color:#141414}
+.desk{display:grid;grid-template-columns:120px 1fr 1fr 1fr;gap:4px 20px;align-items:center;border-top:1px solid #e4e4e4;padding-top:10px}
+.desk label{font-size:15px;min-width:0}
+.desk b{font-variant-numeric:tabular-nums}
+.who{font-weight:700;font-size:15px}
+.who small{display:block;font-weight:400;font-size:13px;color:#555}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px}
+.v{accent-color:#2f5bd3}.x{accent-color:#444}
+.note{font-size:14px;color:#555;margin-top:8px}
+#modes{margin-bottom:12px}
+#answer{margin-top:10px}
+.hide{display:none!important}
+@media(max-width:600px){
+ main{padding:10px}.panel{padding:10px}h1{font-size:22px}
+ .desk{grid-template-columns:1fr}.who{margin-top:8px}
+ #caption{min-height:0}
+}
+</style>
+</head>
+<body>
+<main>
+<h1>Adaptive LayerNorm: settings that follow the noise</h1>
+<p class="try">Try first: press <b>Next</b> to follow two tokens through one block. You can drag the bars of the input x at any time.</p>
+
+<section class="panel tour">
+  <div class="nav">
+    <span id="count"></span>
+    <span class="dots" id="dots"></span>
+    <button id="back">Back</button>
+    <button id="next" class="main">Next</button>
+  </div>
+  <h2 id="ctitle"></h2>
+  <p id="caption"></p>
+</section>
+
+<section class="panel">
+  <div><canvas id="cvTok" role="img" aria-label="Bar charts of a video token and a text token at each step of the block"></canvas></div>
+  <div class="under">
+    <div id="hover"></div>
+    <button id="flow">Replay the steps</button>
+    <button id="reset">Reset numbers</button>
+  </div>
+</section>
+
+<div id="live"></div>
+
+<section class="panel" id="mixer">
+  <div id="modes" class="row">
+    <b>Who gets which settings?</b>
+    <button data-mode="fixed">Fixed, ignores t</button>
+    <button data-mode="shared">Shared AdaLN</button>
+    <button data-mode="expert">Expert AdaLN (separate)</button>
+  </div>
+  <div class="row">
+    <label class="tlab">Timestep t = <span id="tval"></span>
+      <input id="t" type="range" min="0" max="1000" step="1" value="500"></label>
+    <button id="play">Play denoising</button>
+    <button id="speed">Speed 1×</button>
+  </div>
+  <div><canvas id="cvNet" role="img" aria-label="The timestep embedding and curves of scale, shift and gate against timestep"></canvas></div>
+  <div class="desk" id="desk"></div>
+  <p class="note" id="deskNote"></p>
+</section>
+
+<section class="panel" id="quiz">
+  <h2>Predict, then reveal</h2>
+  <p>Both tokens <b>share</b> one set of settings. You want to raise only the text token's shift β by 1.5. What happens to the video token?</p>
+  <div class="row" style="margin-top:10px">
+    <button data-a="0">Nothing, only text changes</button>
+    <button data-a="1">Its h bars rise too</button>
+    <button data-a="2">LayerNorm cancels the change</button>
+  </div>
+  <p id="answer"></p>
+  <button id="follow" class="hide" style="margin-top:10px">Same change with separate settings</button>
+</section>
+</main>
+
+<script>
+(function(){
+"use strict";
+var $=function(id){return document.getElementById(id);};
+var BLUE="#2f5bd3",DARK="#444444",YEL="#ffe600",INK="#141414",GREY="#8a8a8a";
+var TYPES=["video","text"],COL={video:BLUE,text:DARK},NAME={video:"Video token",text:"Text token"};
+var SYM=["γ","β","α"],WORD=["scale","shift","gate"];
+var LIM=[[-1,1.5],[-3,4],[0,1.5]];
+var X0={video:[3,7,3,7],text:[10,30,10,30]};
+/* One-layer networks: setting = W · embedding + bias (+ the learner's fader change) */
+function net(W,b){return {W:W,b:b,nudge:[0,0,0]};}
+var VW=[[-0.2,0.2,-0.4,0.2],[-0.5,0.5,-1,1],[-0.1,0.1,-0.3,0.1]],VB=[0.3,1,0.4];
+var nets={
+  video:net(VW,VB), shared:net(VW,VB),
+  text:net([[0.2,-0.2,0.4,-0.2],[0.5,-0.5,0.5,-0.5],[0.1,-0.1,0.2,-0.2]],[0.2,-0.5,0.4]),
+  fixed:net([[0,0,0,0],[0,0,0,0],[0,0,0,0]],[0,0,1])
+};
+var X={video:X0.video.slice(),text:X0.text.slice()};
+var t=500,stage=0,mode="expert",playing=false,speed=1;
+var rev=[1,0,0,0,0],blend=1,from=null,S={},R={},tween=null,drag=null,hov=null,geo={video:[],text:[]};
+var dirty=true,last=0;
+var calm=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+var MAXCOL=[0,1,1,2,4,4];
+var STAGES=[
+ ["Two kinds of token, two very different ranges","A transformer works on a sequence of tokens, and each token is a list of numbers. Here the video token sits around 5 while the text token sits around 20. One block has to serve both, so they first need a common scale."],
+ ["LayerNorm puts them on a common scale","Each token subtracts its own mean, then divides by its own standard deviation. Both tokens now centre on 0 with a spread of 1, whatever their raw size was. Try dragging a bar of x: the bars of n change, but their range stays steady."],
+ ["The timestep chooses the settings","The timestep t says how noisy the video is. It becomes four numbers (the embedding), and a small network turns those into a scale γ, a shift β and a gate α. Drag t and the faders below move by themselves, like a sound mixer following a song."],
+ ["Modulate: stretch by γ, slide by β","The settings now act on the normalized token: h = (1 + γ)n + β. The scale stretches or squeezes the bars, and the shift moves them all up or down together. Because γ and β come from t, the block receives a different input at each noise level."],
+ ["Run the block, then gate its result","The block F is attention or the MLP; here it is a toy that doubles its input. The gate α decides how much of F(h) is added back onto the original x (the residual connection). Slide t to 0: the video gate closes and x passes through unchanged."],
+ ["The whole mechanism, with every control live","Press Play denoising to run t from heavy noise to light noise. Then switch between the three modes and move one text fader. Only separate (expert) settings let you tune one kind of token and leave the other alone."]
+];
+var HEAD=[["Input x","drag the bars"],["Normalize","n = (x − mean) / std"],["Modulate","h = (1 + γ)n + β"],["Run block","F(h) = 2h (toy)"],["Gate and add","x + α·F(h)"]];
+
+function fmt(v,d){var s=Math.abs(v).toFixed(d);return (v<0&&+s!==0?"−":"")+s;}
+function bar(v){return Math.abs(v-Math.round(v))<1e-9&&Math.abs(v)>=1?fmt(v,0):fmt(v,1);}
+function ease(k){return k<0?0:k>1?1:k*k*(3-2*k);}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+function embed(tt){var s=tt/1000*Math.PI;return [Math.cos(s/2),Math.sin(s/2),Math.cos(s),Math.sin(s)];}
+function netOf(type){return mode==="expert"?nets[type]:nets[mode];}
+function base(n,k,tt){var e=embed(tt),v=n.b[k];for(var i=0;i<4;i++)v+=n.W[k][i]*e[i];return v;}
+function setting(n,k,tt){return base(n,k,tt)+n.nudge[k];}
+function mean(a){return a.reduce(function(p,c){return p+c;},0)/a.length;}
+function std(a){var m=mean(a);return Math.sqrt(mean(a.map(function(v){return (v-m)*(v-m);})));}
+function noise(){return t>660?"heavy noise":t>330?"medium noise":"light noise";}
+
+function compute(){
+  TYPES.forEach(function(ty){
+    var n=netOf(ty),k=ease(blend);
+    S[ty]=[0,1,2].map(function(j){var g=setting(n,j,t);return from&&blend<1?from[ty][j]+(g-from[ty][j])*k:g;});
+    var x=X[ty],m=mean(x),sd=std(x),s=S[ty],eps=Math.sqrt(sd*sd+1e-9);
+    var nn=x.map(function(v){return (v-m)/eps;});
+    var h=nn.map(function(v){return (1+s[0])*v+s[1];});
+    var F=h.map(function(v){return 2*v;});
+    var o=x.map(function(v,i){return v+s[2]*F[i];});
+    R[ty]={m:m,sd:sd,eps:eps,cols:[x,nn,h,F,o]};
+  });
+}
+/* value shown while a column is being formed from the previous one (k = 0..1) */
+function morph(ty,c,i){
+  var r=R[ty],s=S[ty],k=ease(rev[c]),q=r.cols;
+  if(k>=1||c===0)return q[c][i];
+  if(c===1){var a=clamp(k*2,0,1),b=clamp(k*2-1,0,1);return (q[0][i]-r.m*a)/(1+(r.eps-1)*b);}
+  if(c===2)return (1+s[0]*k)*q[1][i]+s[1]*k;
+  if(c===3)return q[2][i]*(1+k);
+  return q[0][i]+k*s[2]*q[3][i];
+}
+
+/* ---------- canvas helpers ---------- */
+function fit(cv,h){
+  var w=Math.max(200,cv.parentNode.clientWidth),d=window.devicePixelRatio||1;
+  var pw=Math.round(w*d),ph=Math.round(h*d);
+  if(cv.width!==pw||cv.height!==ph){cv.width=pw;cv.height=ph;cv.style.height=h+"px";}
+  var g=cv.getContext("2d");g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);return g;
+}
+function txt(g,s,x,y,o){o=o||{};g.font=(o.b?"600 ":"")+(o.s||13)+"px system-ui,sans-serif";g.fillStyle=o.c||INK;g.textAlign=o.a||"left";g.textBaseline="alphabetic";g.fillText(s,x,y);}
+function rr(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();}
+function arrow(g,x1,y1,x2,y2,c){
+  var a=Math.atan2(y2-y1,x2-x1);g.strokeStyle=g.fillStyle=c;g.lineWidth=2;
+  g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke();
+  g.beginPath();g.moveTo(x2,y2);g.lineTo(x2-7*Math.cos(a-.5),y2-7*Math.sin(a-.5));g.lineTo(x2-7*Math.cos(a+.5),y2-7*Math.sin(a+.5));g.closePath();g.fill();
+}
+function pulse(g,x,y){g.beginPath();g.arc(x,y,6,0,7);g.fillStyle=YEL;g.fill();g.strokeStyle=INK;g.lineWidth=1.5;g.stroke();}
+
+/* ---------- token pipeline ---------- */
+function range(ty,c){
+  if(c===0)return [0,40];
+  if(c===4){
+    var a=R[ty].cols[0].concat(R[ty].cols[4]);
+    return [Math.min(0,Math.floor(Math.min.apply(null,a)/5)*5),Math.max(5,Math.ceil(Math.max.apply(null,a)/5)*5)];
+  }
+  var lo=-6,hi=10;
+  TYPES.forEach(function(q){for(var j=1;j<4;j++)R[q].cols[j].forEach(function(v){lo=Math.min(lo,Math.floor(v));hi=Math.max(hi,Math.ceil(v));});});
+  return [lo,hi];
+}
+function info(ty,c){
+  var r=R[ty],s=S[ty];
+  if(c===0)return "mean "+bar(r.m)+", std "+bar(r.sd);
+  if(c===1)return r.sd<1e-6?"all equal, so all 0":"mean 0, std 1";
+  if(c===2)return "γ = "+fmt(s[0],2)+", β = "+fmt(s[1],2);
+  if(c===3)return "each h doubled";
+  return "α = "+fmt(s[2],2);
+}
+function isKey(c){return [c===0,c===1,false,c===2,c>=3,c===4][stage];}
+function plot(g,ty,c,x,y,w,h){
+  var open=c<=MAXCOL[stage],rg=range(ty,c),lo=rg[0],hi=rg[1];
+  geo[ty][c]={x:x,y:y,w:w,h:h,lo:lo,hi:hi,open:open};
+  rr(g,x,y,w,h,8);g.fillStyle=open?(isKey(c)?"#fffbd0":"#f7f7f7"):"#fff";g.fill();
+  g.lineWidth=open&&isKey(c)?3:1;g.strokeStyle=open&&isKey(c)?YEL:"#cfcfcf";
+  g.setLineDash(open?[]:[5,5]);g.stroke();g.setLineDash([]);
+  if(!open){txt(g,"later step",x+w/2,y+h/2+4,{a:"center",c:"#777"});return;}
+  var Y=function(v){return clamp(y+19+(hi-v)/(hi-lo)*(h-38),y+3,y+h-3);},z=Y(0);
+  txt(g,bar(hi),x-4,Y(hi)+5,{a:"right",c:"#666"});
+  txt(g,"0",x-4,z+5,{a:"right",c:"#666"});
+  if(lo<0&&Y(lo)-z>15)txt(g,bar(lo),x-4,Y(lo)+5,{a:"right",c:"#666"});
+  g.strokeStyle="#999";g.lineWidth=1;g.beginPath();g.moveTo(x+3,z);g.lineTo(x+w-3,z);g.stroke();
+  if(c>0&&rev[c]<=0)return;
+  var bw=w/4*.6;
+  for(var i=0;i<4;i++){
+    var v=morph(ty,c,i),cx=x+w*(i+.5)/4,yv=Y(v),top=Math.min(yv,z),bot=Math.max(yv,z);
+    if(hov&&hov.i===i&&hov.ty===ty){g.fillStyle="rgba(255,230,0,.4)";g.fillRect(cx-w/8+1,y+3,w/4-2,h-6);}
+    g.fillStyle=COL[ty];g.globalAlpha=c===4?.3:1;g.fillRect(cx-bw/2,top,bw,Math.max(1.5,bot-top));g.globalAlpha=1;
+    if(c===4){
+      var yx=Y(X[ty][i]),a=Math.min(yx,yv),b=Math.max(yx,yv);
+      if(b-a>.5){g.fillStyle=YEL;g.fillRect(cx-bw/2,a,bw,b-a);g.strokeStyle=INK;g.lineWidth=1;g.strokeRect(cx-bw/2,a,bw,b-a);}
+      g.strokeStyle=COL[ty];g.lineWidth=2;g.setLineDash([4,3]);g.beginPath();g.moveTo(cx-bw/2-3,yx);g.lineTo(cx+bw/2+3,yx);g.stroke();g.setLineDash([]);
+      top=Math.min(top,yx);
+    }
+    if(c===0){rr(g,cx-bw/2-2,yv-4,bw+4,8,4);g.fillStyle="#fff";g.fill();g.strokeStyle=COL[ty];g.lineWidth=2;g.stroke();top-=4;}
+    txt(g,bar(v),cx,v<0&&c!==4?Math.min(bot+14,y+h-3):Math.max(top-5,y+14),{a:"center",b:1});
+  }
+}
+function drawTokens(){
+  var cv=$("cvTok"),W=Math.max(200,cv.parentNode.clientWidth),wide=W>=760,g,c;
+  if(wide){
+    var gut=78,gap=32,w=(W-gut-4*gap-4)/5,ph=146,rowH=196;
+    g=fit(cv,42+2*rowH);
+    for(c=0;c<5;c++){
+      var cx=gut+c*(w+gap)+w/2,on=c<=MAXCOL[stage];
+      txt(g,HEAD[c][0],cx,15,{a:"center",b:1,s:15,c:on?INK:"#777"});
+      txt(g,HEAD[c][1],cx,34,{a:"center",s:14,c:on?"#444":"#777"});
+    }
+    TYPES.forEach(function(ty,r){
+      var y=42+r*rowH+24;
+      txt(g,ty==="video"?"Video":"Text",0,y+68,{b:1,s:15,c:COL[ty]});txt(g,"token",0,y+86,{s:14,c:COL[ty]});
+      for(var c=0;c<5;c++){
+        var x=gut+c*(w+gap);
+        plot(g,ty,c,x,y,w,ph);
+        if(c<=MAXCOL[stage]){
+          txt(g,info(ty,c),x+w/2,y+ph+17,{a:"center",c:"#333"});
+          if(c>0){var ay=y+ph*.36;arrow(g,x-gap+4,ay,x-5,ay,GREY);
+            if(rev[c]>0&&rev[c]<.6)pulse(g,x-gap+4+(gap-8)*rev[c]/.6,ay);}
+        }
+      }
+      if(MAXCOL[stage]>=4){
+        var xa=gut+w/2,xb=gut+4*(w+gap)+w/2,ly=y-10;
+        g.strokeStyle=COL[ty];g.lineWidth=2;g.beginPath();g.moveTo(xa,y);g.lineTo(xa,ly);g.lineTo(xb,ly);g.stroke();
+        arrow(g,xb,ly,xb,y-1,COL[ty]);
+        var s="residual connection: x carried over unchanged";g.font="13px system-ui,sans-serif";
+        var tw=g.measureText(s).width+14;g.fillStyle="#fff";g.fillRect((xa+xb)/2-tw/2,ly-9,tw,17);
+        txt(g,s,(xa+xb)/2,ly+4,{a:"center",c:COL[ty]});
+      }
+    });
+  }else{
+    var gl=30,gp=34,pw=(W-gl-gp-2)/2,h=108,step=170;
+    g=fit(cv,26+5*step);
+    TYPES.forEach(function(ty,r){txt(g,NAME[ty],gl+r*(pw+gp)+pw/2,15,{a:"center",b:1,s:15,c:COL[ty]});});
+    for(c=0;c<5;c++){
+      var y0=26+c*step,ok=c<=MAXCOL[stage];
+      txt(g,HEAD[c][0]+": "+HEAD[c][1],gl,y0+17,{b:1,s:14,c:ok?INK:"#777"});
+      if(c>0&&ok){arrow(g,12,y0-8,12,y0+20,GREY);if(rev[c]>0&&rev[c]<.6)pulse(g,12,y0-8+28*rev[c]/.6);}
+      TYPES.forEach(function(ty,r){
+        var x=gl+r*(pw+gp);plot(g,ty,c,x,y0+26,pw,h);
+        if(ok)txt(g,info(ty,c),x+pw/2,y0+26+h+16,{a:"center",c:"#333"});
+      });
+    }
+  }
+}
+
+/* ---------- embedding and curves ---------- */
+var charts=[];
+function drawNet(){
+  var cv=$("cvNet"),W=Math.max(200,cv.parentNode.clientWidth),wide=W>=700,g=fit(cv,wide?186:474),e=embed(t),i;
+  var lab=["cos slow","sin slow","cos fast","sin fast"];
+  function cell(x,y,w,i){
+    rr(g,x,y,w,30,6);g.globalAlpha=.12+.5*Math.abs(e[i]);g.fillStyle=e[i]>=0?BLUE:"#777";g.fill();g.globalAlpha=1;
+    g.strokeStyle="#bbb";g.lineWidth=1;g.stroke();
+    txt(g,fmt(e[i],2),x+w/2,y+20,{a:"center",b:1,s:14});txt(g,lab[i],x+w/2,y+45,{a:"center",c:"#555"});
+  }
+  charts=[];
+  if(wide){
+    txt(g,"Embedding of t",0,15,{b:1,s:14});
+    for(i=0;i<4;i++)cell((i%2)*76,28+(i>>1)*58,68,i);
+    txt(g,"blue +, grey −",0,158,{c:"#555"});
+    txt(g,"small",184,62,{a:"center"});txt(g,"network",184,78,{a:"center"});arrow(g,158,90,210,90,INK);
+    var x0=246,gap=42,w=(W-x0-2*gap-10)/3;
+    for(i=0;i<3;i++)chart(g,i,x0+i*(w+gap),26,w,118);
+  }else{
+    txt(g,"Embedding of t (blue +, grey −)",0,15,{b:1,s:14});
+    var cw=(W-18)/4;for(i=0;i<4;i++)cell(i*(cw+6),24,cw,i);
+    arrow(g,W/2-50,78,W/2-50,102,INK);txt(g,"small network",W/2-36,95);
+    for(i=0;i<3;i++)chart(g,i,36,132+i*120,W-46,64);
+  }
+}
+function chart(g,k,x,y,w,h){
+  var lo=[-.6,-2,0][k],hi=[1,3,1][k],pts={};
+  TYPES.forEach(function(ty){pts[ty]=[];for(var j=0;j<=50;j++){var v=setting(netOf(ty),k,j*20);pts[ty].push(v);lo=Math.min(lo,v);hi=Math.max(hi,v);}});
+  charts.push({x:x,w:w});
+  var Y=function(v){return y+h-(v-lo)/(hi-lo)*h;},PX=function(tt){return x+tt/1000*w;};
+  txt(g,WORD[k]+" "+SYM[k],x,y-9,{b:1,s:14});
+  g.fillStyle="#f7f7f7";g.fillRect(x,y,w,h);
+  g.strokeStyle="#bbb";g.lineWidth=1;g.beginPath();g.moveTo(x,Y(0));g.lineTo(x+w,Y(0));g.stroke();
+  txt(g,fmt(hi,1),x-4,y+9,{a:"right",c:"#666"});
+  if(Y(0)-y>22)txt(g,"0",x-4,Y(0)+4,{a:"right",c:"#666"});
+  if(y+h-Y(0)>18)txt(g,fmt(lo,1),x-4,y+h+3,{a:"right",c:"#666"});
+  g.fillStyle=YEL;g.fillRect(PX(t)-3,y,6,h);
+  TYPES.forEach(function(ty){
+    g.strokeStyle=COL[ty];g.lineWidth=2.5;g.setLineDash(ty==="text"&&mode!=="expert"?[7,7]:[]);
+    g.beginPath();pts[ty].forEach(function(v,j){var a=PX(j*20),b=Y(v);if(j)g.lineTo(a,b);else g.moveTo(a,b);});g.stroke();g.setLineDash([]);
+  });
+  TYPES.forEach(function(ty,r){
+    g.beginPath();g.arc(PX(t),Y(setting(netOf(ty),k,t)),r?4:6,0,7);g.fillStyle=COL[ty];g.fill();g.strokeStyle="#fff";g.lineWidth=1.5;g.stroke();
+  });
+  txt(g,"0",x,y+h+17,{c:"#666"});txt(g,"timestep t",x+w/2,y+h+17,{a:"center",c:"#666"});txt(g,"1000",x+w,y+h+17,{a:"right",c:"#666"});
+}
+
+/* ---------- faders ---------- */
+var faders=[],tags={};
+TYPES.forEach(function(ty){
+  var who=document.createElement("div");who.className="who";
+  who.innerHTML='<span class="sw" style="background:'+COL[ty]+'"></span>'+NAME[ty]+"<small></small>";
+  $("desk").appendChild(who);tags[ty]=who.querySelector("small");
+  [0,1,2].forEach(function(k){
+    var l=document.createElement("label");l.innerHTML=WORD[k]+" "+SYM[k]+" = <b></b>";
+    var r=document.createElement("input");r.type="range";r.min=LIM[k][0];r.max=LIM[k][1];r.step=.01;r.className=ty==="video"?"v":"x";
+    r.setAttribute("aria-label",NAME[ty]+" "+WORD[k]);
+    r.addEventListener("input",function(){
+      var n=netOf(ty);tween=null;blend=1;n.nudge[k]=+r.value-base(n,k,t);dirty=true;
+    });
+    l.appendChild(r);$("desk").appendChild(l);faders.push({ty:ty,k:k,el:r,out:l.querySelector("b")});
+  });
+});
+
+/* ---------- words ---------- */
+function describe(ty){
+  var s=S[ty],f=1+s[0];
+  return "<b>"+NAME[ty]+"</b>: spread ×"+fmt(f,2)+", moved "+(s[1]>=0?"up ":"down ")+fmt(Math.abs(s[1]),2)+", then "+Math.round(s[2]*100)+"% of the block's result is added to x.";
+}
+function live(){
+  var v=R.video,x=R.text,s=S.video,o;
+  var tt="At t = "+Math.round(t)+" ("+noise()+")";
+  if(stage===0)o="The video token averages "+bar(v.m)+" with a standard deviation of "+bar(v.sd)+". The text token averages "+bar(x.m)+" with a standard deviation of "+bar(x.sd)+".";
+  else if(stage===1)o="First video number: ("+bar(X.video[0])+" − "+bar(v.m)+") / "+bar(v.sd)+" = "+fmt(v.cols[1][0],2)+". First text number: ("+bar(X.text[0])+" − "+bar(x.m)+") / "+bar(x.sd)+" = "+fmt(x.cols[1][0],2)+". Both tokens now use the same small range.";
+  else if(stage===2)o=tt+", the network gives the video token γ = "+fmt(s[0],2)+", β = "+fmt(s[1],2)+", α = "+fmt(s[2],2)+" and the text token γ = "+fmt(S.text[0],2)+", β = "+fmt(S.text[1],2)+", α = "+fmt(S.text[2],2)+".";
+  else if(stage===3)o=tt+", the first video number becomes (1 + "+fmt(s[0],2)+") × "+fmt(v.cols[1][0],2)+" + "+fmt(s[1],2)+" = "+fmt(v.cols[2][0],2)+". The bars are "+(Math.abs(1+s[0])>=1?"stretched":"squeezed")+" and moved "+(s[1]>=0?"up":"down")+".";
+  else if(stage===4)o=tt+", the second video number becomes "+bar(X.video[1])+" + "+fmt(s[2],2)+" × "+fmt(v.cols[3][1],2)+" = "+fmt(v.cols[4][1],2)+". Yellow marks the change made to x; the dashed line marks x itself."+(Math.abs(s[2])<.005?" The gate is closed, so the video token is unchanged.":"");
+  else o=tt+". "+(mode==="expert"?"Each type has its own settings. ":mode==="shared"?"Both types get identical settings, which still follow t. ":"Both types get the same settings at every t. ")+describe("video")+" "+describe("text");
+  $("live").innerHTML=o;
+  var hx="Point at or tap a bar to see its exact arithmetic.";
+  if(hov&&geo[hov.ty][hov.c]&&geo[hov.ty][hov.c].open){
+    var r=R[hov.ty],q=r.cols,i=hov.i,z=S[hov.ty],f=function(a){return fmt(a,2);};
+    hx=NAME[hov.ty]+", number "+(i+1)+": "+[
+      "x = "+f(q[0][i]),
+      "n = ("+f(q[0][i])+" − "+f(r.m)+") / "+f(r.sd)+" = "+f(q[1][i]),
+      "h = (1 + "+f(z[0])+") × "+f(q[1][i])+" + "+f(z[1])+" = "+f(q[2][i]),
+      "F(h) = 2 × "+f(q[2][i])+" = "+f(q[3][i]),
+      "output = "+f(q[0][i])+" + "+f(z[2])+" × "+f(q[3][i])+" = "+f(q[4][i])][hov.c];
+  }
+  $("hover").textContent=hx;
+}
+function render(){
+  compute();drawTokens();
+  if(stage>=2){
+    drawNet();
+    faders.forEach(function(f){var v=S[f.ty][f.k];f.el.value=v;f.out.textContent=fmt(v,2);});
+    $("t").value=t;$("tval").textContent=Math.round(t)+" ("+noise()+")";
+  }
+  live();
+}
+function ui(){
+  $("count").textContent="Step "+(stage+1)+" of 6";
+  $("ctitle").textContent=STAGES[stage][0];$("caption").textContent=STAGES[stage][1];
+  $("back").disabled=stage===0;$("next").disabled=stage===5;
+  Array.prototype.forEach.call($("dots").children,function(b,i){b.className=i===stage?"on":"";b.setAttribute("aria-current",i===stage?"step":"false");});
+  $("mixer").classList.toggle("hide",stage<2);
+  $("modes").classList.toggle("hide",stage<5);$("quiz").classList.toggle("hide",stage<5);
+  Array.prototype.forEach.call(document.querySelectorAll("[data-mode]"),function(b){var on=b.dataset.mode===mode;b.className=on?"on":"";b.setAttribute("aria-pressed",on);});
+  $("play").textContent=playing?"Pause":"Play denoising";$("speed").textContent="Speed "+speed+"×";
+  var tag={expert:["own settings","own settings"],shared:["linked to text","linked to video"],fixed:["linked, ignores t","linked, ignores t"]}[mode];
+  tags.video.textContent=tag[0];tags.text.textContent=tag[1];
+  $("deskNote").textContent=mode==="fixed"?"Ordinary LayerNorm behaves like this: any scale and shift stay the same at every t, and there is no gate, which equals α = 1."
+    :"Moving a fader changes the network's bias, so its whole curve shifts. In a real model, training sets these weights. The weights here are made up.";
+  dirty=true;
+}
+
+/* ---------- actions ---------- */
+function snap(){compute();from={video:S.video.slice(),text:S.text.slice()};blend=0;}
+function setMode(m){if(m===mode)return;snap();mode=m;ui();}
+function go(s){
+  stage=clamp(s,0,5);
+  for(var c=1;c<5;c++)if(c>MAXCOL[stage])rev[c]=0;
+  if(stage<2)playing=false;
+  if(stage<5){tween=null;setMode("expert");}
+  ui();
+}
+function clearNudges(){Object.keys(nets).forEach(function(k){nets[k].nudge=[0,0,0];});}
+STAGES.forEach(function(s,i){
+  var b=document.createElement("button");b.textContent=i+1;b.setAttribute("aria-label","Go to step "+(i+1));
+  b.addEventListener("click",function(){go(i);});$("dots").appendChild(b);
+});
+$("back").addEventListener("click",function(){go(stage-1);});
+$("next").addEventListener("click",function(){go(stage+1);});
+$("flow").addEventListener("click",function(){for(var c=1;c<5;c++)rev[c]=0;dirty=true;});
+$("reset").addEventListener("click",function(){
+  snap();tween=null;playing=false;clearNudges();t=500;X={video:X0.video.slice(),text:X0.text.slice()};
+  $("answer").textContent="";$("follow").classList.add("hide");ui();
+});
+$("t").addEventListener("input",function(){t=+$("t").value;playing=false;ui();});
+$("play").addEventListener("click",function(){playing=!playing;if(playing&&t<=0)t=1000;ui();});
+$("speed").addEventListener("click",function(){speed=speed===1?2:speed===2?.5:1;ui();});
+Array.prototype.forEach.call(document.querySelectorAll("[data-mode]"),function(b){b.addEventListener("click",function(){tween=null;setMode(b.dataset.mode);});});
+Array.prototype.forEach.call(document.querySelectorAll("[data-a]"),function(b){
+  b.addEventListener("click",function(){
+    playing=false;snap();clearNudges();mode="shared";
+    var b0=setting(nets.shared,1,t);
+    tween={n:nets.shared,k:1,to:1.5,p:-.5};
+    $("answer").innerHTML="<b>"+(b.dataset.a==="1"?"Correct.":"Not quite: its h bars rise too.")+"</b> The video shift also goes from "+fmt(b0,2)+" to "+fmt(b0+1.5,2)+", because both tokens read the same β. LayerNorm cannot cancel it, since the shift is applied after normalizing.";
+    $("follow").classList.remove("hide");ui();
+  });
+});
+$("follow").addEventListener("click",function(){
+  playing=false;snap();clearNudges();mode="expert";
+  var b0=setting(nets.text,1,t);
+  tween={n:nets.text,k:1,to:1.5,p:-.5};
+  $("answer").innerHTML="<b>Now only text moves.</b> The text shift goes from "+fmt(b0,2)+" to "+fmt(b0+1.5,2)+", while the video shift stays at "+fmt(setting(nets.video,1,t),2)+". That independence is what expert AdaLN adds.";
+  ui();
+});
+
+/* ---------- pointer ---------- */
+var cvT=$("cvTok"),cvN=$("cvNet");
+function pos(cv,e){var r=cv.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top};}
+function hit(p){
+  for(var a=0;a<2;a++)for(var c=0;c<5;c++){
+    var q=geo[TYPES[a]][c];
+    if(q&&q.open&&p.x>=q.x&&p.x<=q.x+q.w&&p.y>=q.y&&p.y<=q.y+q.h)return {ty:TYPES[a],c:c,i:clamp(Math.floor((p.x-q.x)/q.w*4),0,3)};
+  }
+  return null;
+}
+function setBar(p){
+  var q=geo[drag.ty][0];
+  X[drag.ty][drag.i]=clamp(Math.round(q.hi-(p.y-q.y-19)/(q.h-38)*(q.hi-q.lo)),0,40);dirty=true;
+}
+function capture(cv,e){try{cv.setPointerCapture(e.pointerId);}catch(err){}}
+cvT.addEventListener("touchstart",function(e){
+  var h=e.touches.length===1&&hit(pos(cvT,e.touches[0]));if(h&&h.c===0&&e.cancelable)e.preventDefault();
+},{passive:false});
+cvT.addEventListener("pointerdown",function(e){
+  var p=pos(cvT,e),h=hit(p);hov=h;dirty=true;
+  if(h&&h.c===0){drag=h;capture(cvT,e);setBar(p);}
+});
+cvT.addEventListener("pointermove",function(e){
+  var p=pos(cvT,e);
+  if(drag){setBar(p);return;}
+  hov=hit(p);cvT.style.cursor=hov&&hov.c===0?"ns-resize":"default";dirty=true;
+});
+["pointerup","pointercancel"].forEach(function(n){cvT.addEventListener(n,function(){drag=null;});});
+cvT.addEventListener("pointerleave",function(e){if(!drag&&e.pointerType!=="touch"){hov=null;dirty=true;}});
+var dragT=null;
+function setT(p){t=clamp(Math.round((p.x-dragT.x)/dragT.w*1000),0,1000);dirty=true;}
+cvN.addEventListener("pointerdown",function(e){
+  var p=pos(cvN,e),wide=charts.length>1&&charts[1].x!==charts[0].x;
+  if(!wide&&p.y<115)return;
+  for(var i=0;i<charts.length;i++)if(p.x>=charts[i].x-8&&p.x<=charts[i].x+charts[i].w+8){dragT=charts[i];break;}
+  if(dragT){playing=false;capture(cvN,e);setT(p);ui();}
+});
+cvN.addEventListener("pointermove",function(e){if(dragT)setT(pos(cvN,e));});
+["pointerup","pointercancel"].forEach(function(n){cvN.addEventListener(n,function(){dragT=null;});});
+
+/* ---------- loop ---------- */
+function frame(now){
+  var dt=Math.min(.05,(now-last)/1000||0);last=now;
+  for(var c=1;c<=MAXCOL[stage];c++)if(rev[c]<1){rev[c]=calm?1:Math.min(1,rev[c]+dt/.9);dirty=true;break;}
+  if(blend<1){blend=calm?1:Math.min(1,blend+dt/.5);dirty=true;}
+  if(tween){
+    tween.p=calm?1:Math.min(1,tween.p+dt/1.2);tween.n.nudge[tween.k]=tween.to*ease(tween.p);
+    if(tween.p>=1)tween=null;dirty=true;
+  }
+  if(playing){t-=dt*140*speed;if(t<=0){t=0;playing=false;ui();}dirty=true;}
+  if(dirty){dirty=false;render();}
+  requestAnimationFrame(frame);
+}
+window.addEventListener("resize",function(){dirty=true;});
+if(window.ResizeObserver)new ResizeObserver(function(){dirty=true;}).observe(document.querySelector("main"));
+ui();render();requestAnimationFrame(frame);
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

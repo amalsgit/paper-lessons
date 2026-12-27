@@ -954,7 +954,11 @@
      "length": "38:40",
      "why": "Goes through the math of individual techniques, including CutMix, so you can work a small example by hand."
     }
-   ]
+   ],
+   "concept_demo": {
+    "file": "../../concepts/demos/strong-perturbations-cutmix.html",
+    "caption": "Two tiny pictures with a draggable CutMix rectangle and a color-jitter slider. The mixed input, the stitched target and per-region errors update live, showing the loss weights shift with the rectangle's area."
+   }
   },
   {
    "id": "feature-alignment-cosine",

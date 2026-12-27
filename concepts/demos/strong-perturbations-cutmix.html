@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Strong Perturbations and CutMix</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#ffffff;color:#141414;font:16px/1.5 system-ui,sans-serif}
+main{max-width:1200px;margin:0 auto;padding:16px}
+h1{font-size:17px;margin:0 0 2px;font-weight:700}
+p{margin:0}
+.try{font-size:15px;color:#555}
+.tour{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin:12px 0 10px}
+.cap{flex:1 1 380px;font-size:15px;min-height:68px;border-left:5px solid #ffe600;padding-left:12px}
+.cap b{display:block}
+.nav{display:flex;gap:8px;align-items:center}
+button{font:600 15px system-ui,sans-serif;color:#141414;background:#fff;border:1.5px solid #bbb;border-radius:10px;padding:8px 14px;min-height:42px;cursor:pointer}
+button:hover:not(:disabled){border-color:#141414}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+button.key{background:#ffe600;border-color:#d8c300}
+button.sel{border-color:#141414;background:#fff9c4}
+#ind{font-size:14px;white-space:nowrap;min-width:78px;text-align:center}
+#wrap{width:100%}
+canvas{display:block;width:100%;touch-action:pan-y}
+.live{background:#fffbd6;border-radius:12px;padding:10px 14px;margin-top:12px;font-size:15px;min-height:46px}
+.read{font-size:14px;color:#444;padding:8px 14px 0;min-height:30px}
+.ctl{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;background:#f6f6f6;border-radius:12px;padding:12px 14px;margin-top:10px}
+.ctl label{font-size:14px;display:flex;flex-direction:column;flex:1 1 170px;min-width:150px}
+input[type=range]{width:100%;height:26px;accent-color:#2f5bd3;margin:0}
+.quiz{border:1.5px solid #ddd;border-radius:12px;padding:12px 14px;margin-top:10px;font-size:15px}
+.quiz .row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.note{font-size:14px;color:#666;margin-top:10px}
+.hide{display:none!important}
+@media(max-width:599px){.cap{flex-basis:100%}.nav{width:100%;justify-content:space-between}.ctl label{flex-basis:100%}.quiz button{width:100%}}
+</style>
+</head>
+<body>
+<main>
+<h1>Strong perturbations and CutMix: easy view for the teacher, hard view for the student</h1>
+<p class="try">Try first: press Next until step 3, then drag the yellow patch and pull its corner.</p>
+<div class="tour">
+  <p class="cap"><b id="ct"></b><span id="cx"></span></p>
+  <div class="nav"><button id="back">Back</button><span id="ind"></span><button id="next" class="key">Next</button></div>
+</div>
+<div id="wrap"><canvas id="cv" role="img" aria-label="Pixel grids showing images, teacher labels, the mixed image, student predictions and errors"></canvas></div>
+<p class="live" id="live"></p>
+<p class="read" id="read"></p>
+<div class="ctl">
+  <button id="play" class="key">Play</button>
+  <label><span id="spT"></span><input id="sp" type="range" min="0.5" max="3" step="0.5" value="1"></label>
+  <label id="stL"><span id="stT"></span><input id="st" type="range" min="0" max="100" step="5" value="80"></label>
+  <button id="rnd">New random colours</button>
+  <label id="szL"><span id="szT"></span><input id="sz" type="range" min="1" max="5" step="1" value="3"></label>
+  <label id="tL"><span id="tT"></span><input id="ts" type="range" min="0" max="240" step="1" value="0"></label>
+</div>
+<div class="quiz" id="quiz">
+  <p><b>Predict:</b> two students start out identical. One practices on clean images, one on distorted mixes (strength 80%). Which does better on a new picture with odd colours?</p>
+  <div class="row"><button data-q="0">The clean-trained one</button><button data-q="1">The distort-trained one</button><button data-q="2">About the same</button></div>
+  <p id="qa"></p>
+</div>
+<p class="note">This is a toy: each 6×6 image gives a tiny model two clues per pixel, a colour clue (from the pixel's real brightness) and a shape clue that we assume colour changes and blur leave alone. Errors are plain absolute differences, without normalization.</p>
+</main>
+<script>
+(function(){
+'use strict';
+var N=6,T=240,CH=26,HEAD=46,PAD=8;
+var INK='#141414',YEL='#ffe600',BLU='#2f5bd3',RED='#e4572e',GREY='#666';
+function $(i){return document.getElementById(i);}
+function rng(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+function ease(p){return p<.5?2*p*p:1-Math.pow(-2*p+2,2)/2;}
+
+/* ---------- scenes: true depth, clean colours, shape clue ---------- */
+var DEPTH={
+A:[9,9,9,9,9,9, 9,9,8,8,9,9, 7,3,3,7,7,7, 6,3,3,6,6,6, 4,3,3,4,4,4, 2,2,2,2,2,2],
+B:[8,8,8,8,8,8, 8,8,8,8,5,5, 7,7,7,7,5,5, 6,6,2,2,5,5, 4,4,2,2,4,4, 3,3,2,2,3,3],
+C:[9,9,9,9,9,9, 9,4,4,4,8,8, 7,4,4,4,7,7, 6,4,4,4,1,1, 4,4,4,4,1,1, 2,2,2,2,1,1]};
+var TINT={A:[.12,0,-.12],B:[-.12,0,.12],C:[-.06,.12,-.06]};
+var r0=rng(11);
+function scene(k){
+  var d=DEPTH[k];
+  return {d:d,rgb:d.map(function(v){var c=.2+.6*(v-1)/8;return TINT[k].map(function(t){return c+t;});}),
+    s:d.map(function(v){return v-5+(r0()*.8-.4);})};
+}
+var SC={A:scene('A'),B:scene('B'),C:scene('C')};
+function bright(p){return (p[0]+p[1]+p[2])/3;}
+function clue(p){return (bright(p)-.2)/.075-4;}
+function predict(w,rgb,s){return 5+w[0]*clue(rgb)+w[1]*s;}
+var TEACH=[.5,.5];
+function label(k){return SC[k].rgb.map(function(p,i){return predict(TEACH,p,SC[k].s[i]);});}
+var LAB={A:label('A'),B:label('B')};
+
+function draw5(r){var o=[];for(var i=0;i<5;i++){var m=.5+.5*r();o.push(r()<.5?-m:m);}return o;}
+function distort(rgb,j,s){
+  var out=[],bl=.5*s,g=1+.6*s*j[0];
+  for(var y=0;y<N;y++)for(var x=0;x<N;x++){
+    var m=[0,0,0],n=0;
+    for(var b=-1;b<2;b++)for(var a=-1;a<2;a++){
+      var X=x+a,Y=y+b;if(X<0||Y<0||X>=N||Y>=N)continue;
+      var q=rgb[Y*N+X];m[0]+=q[0];m[1]+=q[1];m[2]+=q[2];n++;
+    }
+    var p=rgb[y*N+x],o=[];
+    for(var k=0;k<3;k++){
+      var v=(1-bl)*p[k]+bl*m[k]/n;
+      o.push(clamp((v-.5)*g+.5+.3*s*j[1]+.12*s*j[2+k],0,1));
+    }
+    out.push(o);
+  }
+  return out;
+}
+function inR(R,i){var x=i%N,y=(i/N)|0;return x>=R.x&&x<R.x+R.w&&y>=R.y&&y<R.y+R.h;}
+
+/* ---------- training two students for real ---------- */
+var rt=rng(99),TEST=[];
+for(var q=0;q<12;q++)TEST.push(distort(SC.C.rgb,draw5(rt),.8));
+var TCL=TEST.map(function(t){return t.map(clue);});
+function testErr(w){
+  var e=0;
+  for(var a=0;a<TCL.length;a++)for(var i=0;i<36;i++)e+=Math.abs(5+w[0]*TCL[a][i]+w[1]*SC.C.s[i]-SC.C.d[i]);
+  return e/(36*TCL.length);
+}
+function stepW(w,c,s,y,lr){
+  var g0=0,g1=0,n=c.length;
+  for(var i=0;i<n;i++){var z=Math.sign(5+w[0]*c[i]+w[1]*s[i]-y[i]);g0+=z*c[i];g1+=z*s[i];}
+  return [w[0]-lr*g0/n,w[1]-lr*g1/n];
+}
+function train(str){
+  var r=rng(7),wc=[.9,.1],ws=[.9,.1],o={c:[wc],s:[ws],ec:[testErr(wc)],es:[testErr(ws)]};
+  var cc=SC.A.rgb.concat(SC.B.rgb).map(clue),cs=SC.A.s.concat(SC.B.s),cy=LAB.A.concat(LAB.B);
+  for(var t=0;t<T;t++){
+    var lr=.012/(1+t/80);
+    wc=stepW(wc,cc,cs,cy,lr);
+    var a=distort(SC.A.rgb,draw5(r),str),b=distort(SC.B.rgb,draw5(r),str);
+    var w=1+Math.floor(r()*5),h=1+Math.floor(r()*5);
+    var R={w:w,h:h,x:Math.floor(r()*(N-w+1)),y:Math.floor(r()*(N-h+1))},c=[],s=[],y=[];
+    for(var i=0;i<36;i++){var k=inR(R,i);c.push(clue(k?b[i]:a[i]));s.push(SC[k?'B':'A'].s[i]);y.push(LAB[k?'B':'A'][i]);}
+    ws=stepW(ws,c,s,y,lr);
+    o.c.push(wc);o.s.push(ws);o.ec.push(testErr(wc));o.es.push(testErr(ws));
+  }
+  return o;
+}
+
+/* ---------- state ---------- */
+var rc=rng(5);
+var S={stage:1,str:.8,R:{x:2,y:2,w:3,h:3},t:0,p:0,playing:false,speed:1,sel:21,ja:draw5(rc),jb:draw5(rc),pick:-1};
+var RUN=train(S.str),V={};
+function compute(){
+  var s=S.stage===2?S.str*ease(S.p):S.str;
+  V.a=distort(SC.A.rgb,S.ja,s);V.b=distort(SC.B.rgb,S.jb,s);
+  V.mix=[];V.tg=[];V.pr=[];V.er=[];V.nA=0;V.nB=0;
+  var ea=0,eb=0,w=RUN.s[Math.floor(S.t)];
+  for(var i=0;i<36;i++){
+    var k=inR(S.R,i),px=k?V.b[i]:V.a[i],y=LAB[k?'B':'A'][i],p=predict(w,px,SC[k?'B':'A'].s[i]),e=Math.abs(p-y);
+    V.mix.push(px);V.tg.push(y);V.pr.push(p);V.er.push(e);
+    if(k){V.nB++;eb+=e;}else{V.nA++;ea+=e;}
+  }
+  V.mA=V.nA?ea/V.nA:0;V.mB=V.nB?eb/V.nB:0;
+  V.loss=V.nA/36*V.mA+V.nB/36*V.mB;
+}
+
+/* ---------- tour ---------- */
+var STG=[null,
+{t:'The teacher labels the clean images',x:'The teacher looks at the untouched images A and B and writes one depth number per pixel. Clean evidence gives it the best chance of a good answer, so its numbers become the labels.',
+ p:['A','LA','B','LB'],g:['→','','→']},
+{t:'Distort the student\'s copies',x:'The student gets copies with changed colours and some blur. Nothing moves: the post is still in the same squares, so the teacher\'s depth labels still fit.',
+ p:['A','SA','B','SB'],g:['→','','→']},
+{t:'CutMix: paste a piece of B over A',x:'The mask M is 1 where we keep A and 0 where we paste B. Multiplying each image by its part of the mask and adding gives the mixed image. Drag the yellow patch, or pull its corner.',
+ p:['SA','SB','MK','MX'],g:['','','→']},
+{t:'Predict once, score each region',x:'The student predicts depth for the whole mix. Each pixel is compared with the label of the image it came from, so the target is stitched with the same mask. Each region\'s average error then counts by its share of the pixels.',
+ p:['MX','PR','TG','ER','LO'],g:['→','−','=']},
+{t:'What the hard practice buys',x:'Both students start by trusting colour. On clean images that shortcut nearly works, so there is little to fix. On distorted images it fails, and the student must learn the sturdier shape clue. Make a prediction below.',
+ p:['TC','TD','EC','ES','TR','CV'],g:[]},
+{t:'The whole mechanism, live',x:'Top row: clean images in, teacher labels out. Middle row: the student\'s mix, its prediction and the stitched target. Press Play to train, and change anything while you watch.',
+ p:['A','LA','B','LB','MX','PR','TG','ER','LO','TR','CV'],g:['→','','→','','→','−','=']}];
+
+/* ---------- layout ---------- */
+var cv=$('cv'),ctx=cv.getContext('2d'),wrap=$('wrap'),W=0,H=0,cur={},tgt={},glyphs=[],glyphA=1;
+function layout(snap){
+  W=Math.max(260,wrap.clientWidth);
+  var cols=window.innerWidth<600?1:W<860?2:4,gap=26,ph=HEAD+N*CH+10,wh=206;
+  var st=STG[S.stage],small=[],wide=[];
+  st.p.forEach(function(id){(id==='LO'||id==='TR'||id==='CV'?wide:small).push(id);});
+  var pw=(W-gap*(cols-1))/cols;
+  tgt={};glyphs=[];
+  small.forEach(function(id,i){
+    var c=i%cols,r=(i/cols)|0;
+    tgt[id]={x:c*(pw+gap),y:r*(ph+gap),w:pw,h:ph};
+    var g=st.g[i];
+    if(g){
+      if(cols===1)glyphs.push([g==='→'?'↓':g,W/2,(r+1)*(ph+gap)-gap/2]);
+      else if(c<cols-1)glyphs.push([g,(c+1)*(pw+gap)-gap/2,r*(ph+gap)+HEAD+N*CH/2]);
+    }
+  });
+  var y=Math.ceil(small.length/cols)*(ph+gap);
+  var wc=cols===1?1:cols===2?Math.min(2,wide.length):wide.length;
+  var ww=(W-gap*(wc-1))/wc;
+  wide.forEach(function(id,i){
+    var lone=wc>1&&wide.length%wc===1&&i===wide.length-1;
+    tgt[id]={x:(i%wc)*(ww+gap),y:y+((i/wc)|0)*(wh+gap),w:lone?W:ww,h:wh};
+  });
+  H=y+Math.ceil(wide.length/wc)*(wh+gap)-gap+2;
+  var dpr=Math.min(3,window.devicePixelRatio||1);
+  cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);cv.style.height=H+'px';
+  ctx.setTransform(cv.width/W,0,0,cv.height/H,0,0);
+  Object.keys(tgt).forEach(function(id){
+    var t=tgt[id];
+    if(!cur[id]||cur[id].a<.05)cur[id]={x:t.x,y:t.y+(snap?0:14),w:t.w,h:t.h,a:snap?1:0};
+    else if(snap)cur[id]={x:t.x,y:t.y,w:t.w,h:t.h,a:1};
+  });
+  if(snap)Object.keys(cur).forEach(function(id){if(!tgt[id])delete cur[id];});
+}
+function movePanels(dt){
+  var k=1-Math.exp(-dt*9),busy=false;
+  Object.keys(cur).forEach(function(id){
+    var c=cur[id],t=tgt[id];
+    if(t){
+      ['x','y','w','h'].forEach(function(f){var d=t[f]-c[f];if(Math.abs(d)<.4)c[f]=t[f];else{c[f]+=d*k;busy=true;}});
+      if(1-c.a<.01)c.a=1;else{c.a+=(1-c.a)*k;busy=true;}
+    }else{c.a-=dt*5;if(c.a<=0)delete cur[id];busy=true;}
+  });
+  if(glyphA<1){glyphA=Math.min(1,glyphA+dt*2);busy=true;}
+  return busy;
+}
+
+/* ---------- drawing helpers ---------- */
+function rr(x,y,w,h,r){r=Math.max(0,Math.min(r,w/2,h/2));ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
+function txt(s,x,y,o){o=o||{};ctx.font=(o.b?'600 ':'')+(o.s||13)+'px system-ui,sans-serif';ctx.fillStyle=o.c||INK;ctx.textAlign=o.al||'left';ctx.textBaseline='middle';ctx.fillText(s,x,y);}
+function css(p){return 'rgb('+p.map(function(v){return Math.round(clamp(v,0,1)*255);}).join(',')+')';}
+function mixc(a,b,t){return a.map(function(v,i){return v+(b[i]-v)*t;});}
+function depthC(d){return mixc([.184,.357,.827],[.93,.95,1],clamp((d-1)/8,0,1));}
+function errC(e){return mixc([1,1,1],[.894,.341,.18],clamp(e/4,0,1));}
+function inkOn(p){var l=.2126*Math.pow(p[0],2.2)+.7152*Math.pow(p[1],2.2)+.0722*Math.pow(p[2],2.2);return l<.18?'#ffffff':INK;}
+function box(id){var c=cur[id];return {x:c.x+PAD,y:c.y+HEAD,cw:(c.w-2*PAD)/N};}
+function cell(x,y,cw,col,s){
+  ctx.fillStyle=css(col);ctx.fillRect(x,y,cw+.5,CH+.5);
+  ctx.strokeStyle='rgba(255,255,255,.55)';ctx.lineWidth=1;ctx.strokeRect(x,y,cw,CH);
+  if(s)txt(s,x+cw/2,y+CH/2+.5,{al:'center',c:inkOn(col)});
+}
+function grid(id,colF,txF){
+  var b=box(id);
+  for(var i=0;i<36;i++)cell(b.x+(i%N)*b.cw,b.y+((i/N)|0)*CH,b.cw,colF(i),txF(i));
+  ctx.strokeStyle='#bbb';ctx.lineWidth=1;ctx.strokeRect(b.x,b.y,b.cw*N,CH*N);
+}
+function patch(id,handle,dash){
+  var b=box(id),R=S.R,x=b.x+R.x*b.cw,y=b.y+R.y*CH,w=R.w*b.cw,h=R.h*CH;
+  ctx.setLineDash(dash?[6,4]:[]);
+  ctx.strokeStyle=INK;ctx.lineWidth=5;ctx.strokeRect(x,y,w,h);
+  ctx.strokeStyle=YEL;ctx.lineWidth=3;ctx.strokeRect(x,y,w,h);
+  ctx.setLineDash([]);
+  if(handle){ctx.beginPath();ctx.arc(x+w,y+h,8,0,7);ctx.fillStyle=YEL;ctx.fill();ctx.strokeStyle=INK;ctx.lineWidth=2;ctx.stroke();}
+}
+function f1(v){return v.toFixed(1);}
+function f2(v){return v.toFixed(2);}
+function img(id,a){grid(id,function(i){return a[i];},function(i){return f2(bright(a[i]));});}
+function dep(id,a,lim){grid(id,function(i){return i<lim?depthC(a[i]):[.95,.95,.95];},function(i){return i<lim?f1(a[i]):'';});}
+function errs(id,a,lim){grid(id,function(i){return i<lim?errC(a[i]):[.95,.95,.95];},function(i){return i<lim?f1(a[i]):'';});}
+function testPix(w){return SC.C.d.map(function(d,i){return Math.abs(predict(w,TEST[0][i],SC.C.s[i])-d);});}
+
+var P={
+A:['Image A (clean)','number = brightness',function(){img('A',SC.A.rgb);}],
+B:['Image B (clean)','number = brightness',function(){img('B',SC.B.rgb);}],
+LA:['Teacher\'s label for A','depth: 1 near, 9 far',function(){dep('LA',LAB.A,S.stage===1?S.p*36:36);}],
+LB:['Teacher\'s label for B','depth: 1 near, 9 far',function(){dep('LB',LAB.B,S.stage===1?S.p*36:36);}],
+SA:['Student\'s copy of A','colours changed, blurred',function(){img('SA',V.a);}],
+SB:['Student\'s copy of B','colours changed, blurred',function(){img('SB',V.b);if(S.stage===3)patch('SB',false,true);}],
+MK:['Mask M','1 = keep A, 0 = paste B',function(){grid('MK',function(i){return inR(S.R,i)?[1,.96,.6]:[.84,.89,.98];},function(i){return inR(S.R,i)?'0':'1';});patch('MK',true);}],
+MX:['Mixed image','drag patch or its corner',function(){var fly=S.stage===3&&S.p<1;img('MX',fly?V.a:V.mix);if(!fly)patch('MX',true);}],
+PR:['Student\'s prediction','depth: 1 near, 9 far',function(){dep('PR',V.pr,36);patch('PR');}],
+TG:['Stitched target','teacher labels, same mask',function(){dep('TG',V.tg,36);patch('TG');}],
+ER:['Error per pixel','size of the difference',function(){errs('ER',V.er,S.stage===4?S.p*36:36);patch('ER');}],
+TC:['New picture, odd colours','scene C, never trained on',function(){img('TC',TEST[0]);}],
+TD:['True depth of scene C','depth: 1 near, 9 far',function(){dep('TD',SC.C.d,36);}],
+EC:['Clean-trained errors','redder = worse',function(){errs('EC',testPix(RUN.c[Math.floor(S.t)]),36);}],
+ES:['Distort-trained errors','redder = worse',function(){errs('ES',testPix(RUN.s[Math.floor(S.t)]),36);}],
+LO:['Loss = shaded area',function(){return V.nA+'/36 × '+f2(V.mA)+' + '+V.nB+'/36 × '+f2(V.mB)+' = '+f2(V.loss);},lossP],
+TR:['What each student trusts',function(){return 'learned weights at step '+Math.floor(S.t);},trustP],
+CV:['Error on scene C, odd colours','average, in depth units',curveP]
+};
+function lossP(c){
+  var x=c.x+12,w=c.w-24,top=c.y+68,bot=c.y+c.h-46,m=Math.max(4,V.mA,V.mB),wa=w*V.nA/36;
+  txt('height = average error',x,c.y+57,{c:GREY});
+  ctx.fillStyle='#f1f1f1';ctx.fillRect(x,top,w,bot-top);
+  var ha=(bot-top)*V.mA/m,hb=(bot-top)*V.mB/m;
+  ctx.fillStyle=BLU;ctx.fillRect(x,bot-ha,wa,ha);
+  ctx.fillStyle=YEL;ctx.fillRect(x+wa,bot-hb,w-wa,hb);
+  ctx.strokeStyle=INK;ctx.lineWidth=1.5;ctx.strokeRect(x+wa,bot-hb,w-wa,hb);ctx.strokeRect(x,bot-ha,wa,ha);
+  ctx.beginPath();ctx.moveTo(x,bot);ctx.lineTo(x+w,bot);ctx.stroke();
+  txt('A: '+Math.round(V.nA/.36)+'% of pixels',x,bot+14,{b:1});
+  txt('B: '+Math.round(V.nB/.36)+'% of pixels',x+w,bot+14,{b:1,al:'right'});
+  txt('avg error '+f2(V.mA),x,bot+32);
+  txt('avg error '+f2(V.mB),x+w,bot+32,{al:'right'});
+}
+function trustP(c){
+  var t=Math.floor(S.t),y=c.y+58;
+  ['Colour clue (breaks easily)','Shape clue (sturdy)'].forEach(function(n,k){
+    txt(n,c.x+12,y,{b:1});
+    [[RUN.c[t][k],RED,'clean'],[RUN.s[t][k],BLU,'distorted']].forEach(function(b,j){
+      var yy=y+20+j*20,x0=c.x+76,mw=c.w-76-52;
+      txt(b[2],c.x+12,yy);
+      ctx.fillStyle='#f1f1f1';ctx.fillRect(x0,yy-7,mw,14);
+      ctx.fillStyle=b[1];ctx.fillRect(x0,yy-7,mw*clamp(b[0]/1.2,0,1),14);
+      txt(f2(b[0]),c.x+c.w-12,yy,{al:'right'});
+    });
+    y+=70;
+  });
+}
+function curveP(c){
+  var t=Math.floor(S.t),x0=c.x+30,x1=c.x+c.w-14,y0=c.y+c.h-40,y1=c.y+74,mx=4;
+  Math.max.apply(null,RUN.ec.concat(RUN.es))>4&&(mx=6);
+  ctx.fillStyle=RED;ctx.fillRect(c.x+12,c.y+51,12,12);txt('clean '+f2(RUN.ec[t]),c.x+29,c.y+57);
+  ctx.fillStyle=BLU;ctx.fillRect(c.x+112,c.y+51,12,12);txt('distorted '+f2(RUN.es[t]),c.x+129,c.y+57);
+  function X(i){return x0+(x1-x0)*i/T;}
+  function Y(v){return y0-(y0-y1)*v/mx;}
+  for(var g=0;g<=mx;g+=2){ctx.strokeStyle='#e2e2e2';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x0,Y(g));ctx.lineTo(x1,Y(g));ctx.stroke();txt(''+g,x0-8,Y(g),{al:'right',c:GREY});}
+  [[RUN.ec,RED],[RUN.es,BLU]].forEach(function(s){
+    ctx.strokeStyle=s[1];ctx.lineWidth=2.5;ctx.beginPath();
+    for(var i=0;i<=t;i++){if(i)ctx.lineTo(X(i),Y(s[0][i]));else ctx.moveTo(X(0),Y(s[0][0]));}
+    ctx.stroke();ctx.fillStyle=s[1];ctx.beginPath();ctx.arc(X(t),Y(s[0][t]),4.5,0,7);ctx.fill();
+  });
+  txt('0',x0,y0+14,{al:'center',c:GREY});txt(''+T,x1,y0+14,{al:'right',c:GREY});
+  txt('training step',(x0+x1)/2,y0+26,{al:'center',c:GREY});
+}
+function draw(){
+  ctx.clearRect(0,0,W,H);
+  Object.keys(cur).forEach(function(id){
+    var c=cur[id],p=P[id],key={1:['LA','LB'],2:['SA','SB'],3:['MX'],4:['LO'],5:['CV'],6:[]}[S.stage].indexOf(id)>=0;
+    ctx.globalAlpha=clamp(c.a,0,1);
+    rr(c.x+1,c.y+1,c.w-2,c.h-2,12);ctx.fillStyle='#fff';ctx.fill();
+    ctx.strokeStyle=key?YEL:'#ddd';ctx.lineWidth=key?3:1.5;ctx.stroke();
+    txt(p[0],c.x+PAD+2,c.y+16,{b:1,s:14});
+    txt(typeof p[1]==='function'?p[1]():p[1],c.x+PAD+2,c.y+34,{c:GREY});
+    p[2](c);
+    if(id!=='LO'&&id!=='TR'&&id!=='CV'){
+      var b=box(id);ctx.strokeStyle=INK;ctx.lineWidth=2;
+      ctx.strokeRect(b.x+(S.sel%N)*b.cw+2,b.y+((S.sel/N)|0)*CH+2,b.cw-4,CH-4);
+    }
+  });
+  ctx.globalAlpha=glyphA;
+  glyphs.forEach(function(g){txt(g[0],g[1],g[2],{b:1,s:20,al:'center'});});
+  ctx.globalAlpha=1;
+  if(S.stage===3&&S.p<1&&cur.SB&&cur.MX){
+    var a=box('SB'),m=box('MX'),e=ease(S.p),R=S.R;
+    var ox=a.x+(m.x-a.x)*e,oy=a.y+(m.y-a.y)*e-Math.sin(e*Math.PI)*18;
+    for(var i=0;i<36;i++)if(inR(R,i))cell(ox+(i%N)*m.cw,oy+((i/N)|0)*CH,m.cw,V.b[i],f2(bright(V.b[i])));
+    ctx.strokeStyle=YEL;ctx.lineWidth=4;ctx.strokeRect(ox+R.x*m.cw,oy+R.y*CH,R.w*m.cw,R.h*CH);
+  }
+}
+
+/* ---------- words ---------- */
+function set(id,s){var e=$(id);if(e.textContent!==s)e.textContent=s;}
+function words(){
+  var i=S.sel,k=inR(S.R,i),n=k?'B':'A',t=Math.floor(S.t),s=S.stage,L,R,at='Pixel at row '+(((i/N)|0)+1)+', column '+(i%N+1);
+  if(s===1){
+    L='The teacher has labelled '+Math.min(36,Math.floor(S.p*36))+' of 36 pixels in each image. Dark blue means near, pale means far.';
+    R=at+': in A the teacher says depth '+f1(LAB.A[i])+'; in B it says '+f1(LAB.B[i])+'.';
+  }else if(s===2){
+    var d=0;for(var j=0;j<36;j++)d+=Math.abs(bright(V.a[j])-bright(SC.A.rgb[j]))/36;
+    L='At '+Math.round(S.str*100)+'% strength, brightness in A has shifted by '+f2(d)+' on average, but no object has moved. The teacher\'s labels are unchanged.';
+    R=at+': A\'s brightness goes from '+f2(bright(SC.A.rgb[i]))+' to '+f2(bright(V.a[i]))+', while its label stays '+f1(LAB.A[i])+'.';
+  }else if(s===3){
+    L='The patch covers '+S.R.w+' × '+S.R.h+' = '+V.nB+' pixels from B. The other '+V.nA+' pixels still come from A.';
+    var m=k?0:1;
+    R=at+': '+f2(bright(V.a[i]))+' × '+m+' + '+f2(bright(V.b[i]))+' × '+(1-m)+' = '+f2(bright(V.mix[i]))+', so it comes from '+n+'.';
+  }else if(s===5){
+    L='After '+t+' steps, the average error on scene C is '+f2(RUN.ec[t])+' for the clean-trained student and '+f2(RUN.es[t])+' for the distort-trained one. They trust colour '+f2(RUN.c[t][0])+' and '+f2(RUN.s[t][0])+'.';
+    R=at+': true depth '+SC.C.d[i]+'. Clean-trained says '+f1(predict(RUN.c[t],TEST[0][i],SC.C.s[i]))+', distort-trained says '+f1(predict(RUN.s[t],TEST[0][i],SC.C.s[i]))+'.';
+  }else{
+    L='Region A is '+Math.round(V.nA/.36)+'% of the pixels with average error '+f2(V.mA)+'. Region B is '+Math.round(V.nB/.36)+'% with '+f2(V.mB)+'. Weighted by area, the loss is '+f2(V.loss)+(s===6?' at training step '+t:'')+'.';
+    R=at+' came from '+n+': student says '+f1(V.pr[i])+', teacher\'s label for '+n+' is '+f1(V.tg[i])+', error '+f1(V.er[i])+'.';
+  }
+  set('live',L);set('read',R);
+  set('play',S.playing?'Pause':'Play');
+  set('spT','Animation speed: '+S.speed+'×');
+  set('stT','Distortion strength: '+Math.round(S.str*100)+'%');
+  set('szT','Pasted patch: '+S.R.w+' × '+S.R.h+' pixels');
+  set('tT','Training step: '+t+' of '+T);
+  if(+$('ts').value!==t)$('ts').value=t;
+  if(S.pick>=0){
+    if(t>=T){
+      var a=RUN.ec[T],b=RUN.es[T],win=Math.abs(a-b)<.15?2:a<b?0:1;
+      set('qa',(S.pick===win?'Right. ':'Not this time. ')+'Final error: clean-trained '+f2(a)+', distort-trained '+f2(b)+'. '+
+        (win===1?'Broken colours forced the second student to rely on shape, which still works on the new picture.':win===2?'With distortion this weak, both students practiced on nearly the same thing.':'At this setting the clean-trained student came out ahead.'));
+    }else set('qa','Prediction saved. Train to step '+T+' to see the outcome.');
+  }
+}
+function stageUI(){
+  var s=S.stage;
+  set('ct',STG[s].t);set('cx',STG[s].x);set('ind','Step '+s+' of 6');
+  $('back').disabled=s===1;$('next').disabled=s===6;
+  $('stL').classList.toggle('hide',s<2);$('rnd').classList.toggle('hide',s<2||s===5);
+  $('szL').classList.toggle('hide',s<3||s===5);$('tL').classList.toggle('hide',s<5);
+  $('quiz').classList.toggle('hide',s!==5);
+}
+
+/* ---------- loop ---------- */
+var raf=0,last=0;
+function kick(){if(!raf){last=0;raf=requestAnimationFrame(tick);}}
+function tick(now){
+  raf=0;
+  var dt=last?Math.min(.05,(now-last)/1000):.016;last=now;
+  if(S.playing){
+    if(S.stage>=5){S.t=Math.min(T,S.t+dt*40*S.speed);if(S.t>=T)S.playing=false;}
+    else{S.p=Math.min(1,S.p+dt*S.speed/2.2);if(S.p>=1)S.playing=false;}
+  }
+  var busy=movePanels(dt);
+  compute();draw();words();
+  if(busy||S.playing)raf=requestAnimationFrame(tick);
+}
+var calm=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function go(n){
+  n=clamp(n,1,6);S.stage=n;
+  S.playing=n<5&&!calm;S.p=S.playing?0:1;
+  glyphA=calm?1:0;
+  stageUI();layout(calm);kick();
+}
+$('back').onclick=function(){go(S.stage-1);};
+$('next').onclick=function(){go(S.stage+1);};
+$('play').onclick=function(){
+  S.playing=!S.playing;
+  if(S.playing){if(S.stage>=5){if(S.t>=T)S.t=0;}else if(S.p>=1)S.p=0;}
+  kick();
+};
+$('sp').oninput=function(){S.speed=+this.value;kick();};
+function setStr(v){S.str=v;RUN=train(v);}
+$('st').oninput=function(){setStr(this.value/100);if(S.stage===2){S.p=1;S.playing=false;}kick();};
+$('rnd').onclick=function(){S.ja=draw5(rc);S.jb=draw5(rc);if(S.stage===2){S.p=1;S.playing=false;}kick();};
+$('sz').oninput=function(){
+  var v=+this.value,R=S.R,cx=R.x+R.w/2,cy=R.y+R.h/2;
+  S.R={w:v,h:v,x:clamp(Math.round(cx-v/2),0,N-v),y:clamp(Math.round(cy-v/2),0,N-v)};
+  if(S.stage<5){S.p=1;S.playing=false;}kick();
+};
+$('ts').oninput=function(){S.t=+this.value;S.playing=false;kick();};
+Array.prototype.forEach.call(document.querySelectorAll('[data-q]'),function(b){
+  b.onclick=function(){
+    S.pick=+b.getAttribute('data-q');
+    Array.prototype.forEach.call(document.querySelectorAll('[data-q]'),function(o){o.classList.toggle('sel',o===b);});
+    $('st').value=80;setStr(.8);
+    S.t=calm?T:0;S.playing=!calm;kick();
+  };
+});
+
+/* ---------- pointer: drag, resize, inspect ---------- */
+var drag=null;
+function pos(e){var r=cv.getBoundingClientRect();return {x:(e.clientX-r.left)*W/(r.width||W),y:(e.clientY-r.top)*H/(r.height||H)};}
+function hit(m){
+  var out=null;
+  Object.keys(tgt).forEach(function(id){
+    if(!cur[id]||id==='LO'||id==='TR'||id==='CV')return;
+    var b=box(id),gx=(m.x-b.x)/b.cw,gy=(m.y-b.y)/CH,R=S.R;
+    if(id==='MX'||id==='MK'){
+      if(Math.hypot(m.x-b.x-(R.x+R.w)*b.cw,m.y-b.y-(R.y+R.h)*CH)<16){out={id:id,mode:'size',gx:gx,gy:gy};return;}
+    }
+    if(gx<0||gy<0||gx>=N||gy>=N||out)return;
+    var i=Math.floor(gy)*N+Math.floor(gx);
+    out={id:id,mode:(id==='MX'||id==='MK')&&inR(R,i)?'move':'look',gx:gx,gy:gy,i:i};
+  });
+  return out;
+}
+cv.addEventListener('touchstart',function(e){
+  var h=e.touches.length===1&&hit(pos(e.touches[0]));
+  if(h&&h.mode!=='look'&&e.cancelable)e.preventDefault();
+},{passive:false});
+cv.addEventListener('pointerdown',function(e){
+  var h=hit(pos(e));if(!h)return;
+  if(h.i!==undefined)S.sel=h.i;
+  if(h.mode!=='look'){
+    drag={id:h.id,mode:h.mode,dx:h.gx-S.R.x,dy:h.gy-S.R.y};
+    if(S.stage<5){S.p=1;S.playing=false;}
+    try{cv.setPointerCapture(e.pointerId);}catch(_){}
+  }
+  kick();
+});
+cv.addEventListener('pointermove',function(e){
+  var m=pos(e);
+  if(drag&&cur[drag.id]){
+    var b=box(drag.id),gx=(m.x-b.x)/b.cw,gy=(m.y-b.y)/CH,R=S.R;
+    if(drag.mode==='move'){
+      R.x=clamp(Math.round(gx-drag.dx),0,N-R.w);R.y=clamp(Math.round(gy-drag.dy),0,N-R.h);
+      S.sel=clamp(Math.floor(gy),0,N-1)*N+clamp(Math.floor(gx),0,N-1);
+    }else{
+      R.w=clamp(Math.round(gx)-R.x,1,Math.min(5,N-R.x));R.h=clamp(Math.round(gy)-R.y,1,N-R.y);
+      $('sz').value=clamp(Math.round(Math.sqrt(R.w*R.h)),1,5);
+    }
+    kick();return;
+  }
+  var h=hit(m);
+  cv.style.cursor=!h?'default':h.mode==='size'?'nwse-resize':h.mode==='move'?'grab':'crosshair';
+  if(h&&h.i!==undefined&&h.i!==S.sel){S.sel=h.i;kick();}
+});
+function drop(){drag=null;}
+cv.addEventListener('pointerup',drop);
+cv.addEventListener('pointercancel',drop);
+cv.addEventListener('lostpointercapture',drop);
+
+var lw=0;
+function onSize(){var w=wrap.clientWidth;if(w!==lw){lw=w;layout(true);kick();}}
+window.addEventListener('resize',onSize);
+if(window.ResizeObserver)new ResizeObserver(onSize).observe(wrap);
+lw=wrap.clientWidth;
+go(1);
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>
