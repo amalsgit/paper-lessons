@@ -839,5 +839,74 @@
       "alternating-attention",
       "self-training-pseudo-labels"
     ]
+  },
+  {
+    "slug": "2026-12-28-one-imaginary-camera-for-true-to",
+    "date": "2026-12-28",
+    "path": "lessons/2026-12-28-one-imaginary-camera-for-true-to/",
+    "title": "One imaginary camera for true-to-scale 3D",
+    "subtitle": "You will understand how a network can estimate real distances and surface directions from one photo, even from a camera it has never seen.",
+    "paper_title": "Metric3Dv2: A Versatile Monocular Geometric Foundation Model for Zero-shot Metric Depth and Surface Normal Estimation",
+    "arxiv_id": "2404.15506",
+    "minutes": 25,
+    "tags": [
+      "camera geometry",
+      "metric depth",
+      "monocular 3d",
+      "multi-task learning",
+      "surface normals"
+    ],
+    "model": "Claude (claude-sonnet-5-6)",
+    "glossary": [
+      {
+        "term": "Canonical camera",
+        "meaning": "A single imaginary reference camera that all training data is converted to."
+      },
+      {
+        "term": "Ground truth",
+        "meaning": "The measured or trusted correct answer used for training and testing."
+      },
+      {
+        "term": "Zero-shot",
+        "meaning": "Testing on datasets the model was not trained or fine-tuned on."
+      },
+      {
+        "term": "AbsRel",
+        "meaning": "The average depth error as a fraction of the true depth. Lower is better."
+      },
+      {
+        "term": "Pseudo-normal",
+        "meaning": "A surface direction computed from predicted depth and used as a stand-in training answer."
+      },
+      {
+        "term": "Consistency loss",
+        "meaning": "A penalty for two predictions that contradict each other, here depth and normals."
+      },
+      {
+        "term": "Knowledge distillation",
+        "meaning": "Training a model using another model's outputs as hints. This paper uses a related idea, passing knowledge from depth to normals inside one network."
+      },
+      {
+        "term": "Head",
+        "meaning": "A small output part of a network that produces one particular kind of prediction."
+      },
+      {
+        "term": "SLAM",
+        "meaning": "Simultaneous localization and mapping: tracking where a camera moves while building a map."
+      },
+      {
+        "term": "Drift",
+        "meaning": "Error that gradually builds up as a tracking system keeps running."
+      }
+    ],
+    "concepts": [
+      "camera-model-projection",
+      "monocular-depth-estimation",
+      "metric-depth-ambiguity",
+      "pretrained-vit-encoder-decoder",
+      "scale-shift-invariant-loss",
+      "depth-normal-consistency",
+      "convgru-iterative-refinement"
+    ]
   }
 ]

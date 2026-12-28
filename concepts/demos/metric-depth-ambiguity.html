@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Metric depth and the focal length ambiguity</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#141414;font:15px/1.45 system-ui,sans-serif}
+#app{max-width:1100px;margin:0 auto;padding:14px}
+h1{font-size:21px;line-height:1.25;margin:0 0 2px}
+p{margin:0}
+.try{color:#555;margin-bottom:10px}
+.tour{background:#f6f6f4;border-radius:14px;padding:10px 14px;margin-bottom:10px}
+.nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.nav b{flex:1;min-width:150px;font-size:16px}
+.count{color:#555;font-size:14px}
+button{font:inherit;font-size:15px;color:#141414;background:#fff;border:1.5px solid #bbb;border-radius:10px;padding:7px 13px;min-height:38px;cursor:pointer}
+button:hover{border-color:#141414}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+button.key{background:#ffe600;border-color:#141414;font-weight:600}
+button:disabled{opacity:.4;cursor:default}
+.panel{border:1.5px solid #ddd;border-radius:14px;padding:8px 12px;margin-bottom:10px}
+.head{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}
+.chip{font-weight:700;color:#fff;border-radius:8px;padding:1px 9px}
+.views{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);gap:12px}
+canvas{display:block;width:100%}
+.scene{touch-action:pan-y;cursor:ew-resize}
+.sliders{display:flex;flex-wrap:wrap;gap:2px 22px}
+.sl{display:flex;align-items:center;gap:8px;flex:1 1 280px;min-width:0;font-size:14px}
+.sl span{white-space:nowrap}
+.sl input{flex:1;min-width:60px;height:28px;margin:0;accent-color:#2f5bd3}
+.sl output{min-width:62px;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:10px}
+.cmp{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:8px;margin-bottom:10px}
+.cmp div{background:#f6f6f4;border-radius:10px;padding:6px 10px;border:2px solid transparent}
+.cmp small,.pipe small{display:block;font-size:14px;color:#555}
+.cmp .bad{border-color:#e4572e;background:#fdf0ec}
+.cmp .good{border-color:#141414;background:#ffe600}
+.pipe{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0 2px}
+.pipe div{background:#f6f6f4;border:2px solid transparent;border-radius:10px;padding:4px 10px;font-weight:600}
+.pipe small{font-weight:400}
+.pipe .good{background:#ffe600;border-color:#141414}
+.pipe .bad{background:#fdf0ec;border-color:#e4572e}
+.quiz{border:2px solid #ffe600;border-radius:14px;padding:9px 12px;margin-bottom:10px}
+.quiz .row{margin:7px 0 0}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.two>div{min-width:0}
+.live{border-left:6px solid #ffe600;background:#fffde0;border-radius:0 12px 12px 0;padding:9px 13px;margin-bottom:8px;min-height:44px}
+.legend{font-size:14px;color:#555;margin-bottom:8px}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin:0 4px 0 9px;border:1px solid #152f78}
+details{font-size:14px;color:#333}
+summary{cursor:pointer;padding:4px 0}
+[hidden]{display:none!important}
+@media(max-width:599px){
+ #app{padding:10px}
+ .views,.two,.cmp{grid-template-columns:minmax(0,1fr)}
+ .panel{padding:8px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+<h1>Same photo, different distance: why depth needs the camera</h1>
+<p class="try">Try first: drag the yellow box sideways and watch its size in the photo.</p>
+
+<div class="tour">
+  <div class="nav"><button id="back">Back</button><b id="stTitle"></b><span class="count" id="count"></span><button id="next" class="key">Next</button></div>
+  <p id="caption"></p>
+</div>
+
+<div class="quiz" id="quiz">
+  <div><b>Predict:</b> camera B starts as a copy of camera A (f = 500 px, box at 2 m). We double B's focal length <i>and</i> double its distance. In B's photo, the box will look…</div>
+  <div class="row"><button data-g="bigger">Bigger</button><button data-g="same">The same size</button><button data-g="smaller">Smaller</button></div>
+  <div id="quizOut" aria-live="polite"></div>
+</div>
+
+<div class="row" id="canonRow">
+  <button id="canon" aria-pressed="false"></button>
+  <label class="sl"><span>Reference focal length f<sub>c</sub></span><input type="range" id="fc" min="600" max="1400" step="50"><output id="fcO"></output></label>
+  <button id="reset">Worked example</button>
+</div>
+
+<div id="scenes">
+  <div class="panel" id="cardA">
+    <div class="head"><span class="chip" style="background:#141414">Camera A</span><span id="eqA"></span></div>
+    <div class="views"><canvas class="scene" id="scA" role="img" aria-label="Top view of camera A and the box"></canvas><canvas id="phA" role="img" aria-label="Photo from camera A"></canvas></div>
+    <div class="sliders">
+      <label class="sl"><span>Focal length f</span><input type="range" id="fA" min="400" max="1500" step="10"><output id="fAo"></output></label>
+      <label class="sl"><span>Distance Z</span><input type="range" id="zA" min="1.5" max="6" step="0.1"><output id="zAo"></output></label>
+    </div>
+    <div class="pipe" id="pipeA"></div>
+  </div>
+  <div class="panel" id="cardB">
+    <div class="head"><span class="chip" style="background:#2f5bd3">Camera B</span><span id="eqB"></span></div>
+    <div class="views"><canvas class="scene" id="scB" role="img" aria-label="Top view of camera B and the box"></canvas><canvas id="phB" role="img" aria-label="Photo from camera B"></canvas></div>
+    <div class="sliders">
+      <label class="sl"><span>Focal length f</span><input type="range" id="fB" min="400" max="1500" step="10"><output id="fBo"></output></label>
+      <label class="sl"><span>Distance Z</span><input type="range" id="zB" min="1.5" max="6" step="0.1"><output id="zBo"></output></label>
+    </div>
+    <div class="pipe" id="pipeB"></div>
+  </div>
+  <div class="cmp" id="cmp"><div id="cmpW"></div><div id="cmpL"></div><div id="cmpV"></div></div>
+  <p class="legend">Left: seen from above. Grey wedge = what the camera can see. Lines = light from the box's two edges, crossing at the lens. Drag the round handles: the box changes distance, the sensor changes focal length. Right: the photo.</p>
+</div>
+
+<div id="train">
+  <div class="two">
+    <div class="panel"><b>Without: labels in raw metres</b><canvas id="plR"></canvas><div id="txR"></div></div>
+    <div class="panel"><b>With: labels for the reference camera</b><canvas id="plC"></canvas><div id="txC"></div></div>
+  </div>
+  <p class="legend" id="trLegend"></p>
+  <div class="panel"><b>Average error in real metres, as training runs</b><canvas id="loss"></canvas></div>
+  <div class="row">
+    <button id="play" class="key">Play</button><button id="step">One step</button><button id="again">Reset training</button>
+    <label class="sl"><span>Speed</span><input type="range" id="speed" min="2" max="40" step="1" value="14"><output id="spO"></output></label>
+  </div>
+</div>
+
+<div class="live" id="live"></div>
+<details><summary>Words to know, and what this drawing leaves out</summary>
+<p><b>Metric depth:</b> distance in real units, such as 2 m. <b>Affine-invariant depth:</b> correct only up to an unknown scale s and shift t, so true depth = s · d + t. <b>Canonical camera:</b> the one reference camera all training labels are converted to. <b>Zero-shot:</b> tested on new datasets with no extra training on them. <b>Foundation model:</b> a large model trained on very broad data so it can be reused this way.</p>
+<p style="margin-top:6px"><b>Simplified:</b> we show only the box's flat front face, and the box is always 1 m wide. Real networks must also judge object sizes from what they have learned, and perspective in a full scene can give some hints about the focal length.</p></details>
+</div>
+
+<script>
+(function(){
+"use strict";
+var $=function(i){return document.getElementById(i);};
+var INK='#141414',BLUE='#2f5bd3',YEL='#ffe600',RED='#e4572e',GREY='#777';
+var W=1, PH_W=1000, PH_H=600, STEPS=80;
+var S={stage:0,A:{f:500,Z:2},B:{f:1000,Z:4},fc:1000,canon:false,c:0,max:7,guess:null};
+var dirty=true,tweens=[],drag=null,playing=false,acc=0,last=0,hover=null;
+var slow=!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+/* ---------- the maths ---------- */
+function width(f,Z){return f*W/Z;}
+function toCanon(Z,f){return Z*S.fc/f;}
+function fromCanon(Zc,f){return Zc*f/S.fc;}
+
+/* ---------- tiny training set: 4 cameras x 6 photos of the 1 m box ---------- */
+var CAMS=[400,600,1000,1400],BLUES=['#cfdcfa','#86a4ea','#2f5bd3','#152f78'],data=[];
+CAMS.forEach(function(f,i){[115,150,200,270,370,520].forEach(function(w0){
+  var w=w0*(1+i*0.06);data.push({f:f,w:w,Z:f*W/w,ci:i});});});
+var net;
+function errs(){
+  var r=0,c=0;
+  data.forEach(function(d){r+=Math.abs(net.raw/d.w-d.Z);c+=Math.abs(fromCanon(net.can/d.w,d.f)-d.Z);});
+  return [r/data.length,c/data.length];
+}
+function resetNet(){net={raw:200,can:200,n:0,hr:[],hc:[]};var e=errs();net.hr.push(e[0]);net.hc.push(e[1]);acc=0;dirty=true;}
+function trainStep(){
+  if(net.n>=STEPS)return;
+  var gr=0,gc=0,xx=0,N=data.length;
+  data.forEach(function(d){var x=1/d.w;xx+=x*x/N;
+    gr+=2*x*(net.raw*x-d.Z)/N; gc+=2*x*(net.can*x-toCanon(d.Z,d.f))/N;});
+  var lr=0.06/xx; net.raw-=lr*gr; net.can-=lr*gc; net.n++;
+  var e=errs();net.hr.push(e[0]);net.hc.push(e[1]);dirty=true;
+}
+function finishNet(){while(net.n<STEPS)trainStep();}
+
+/* ---------- tweens ---------- */
+function stopTween(o,k){tweens=tweens.filter(function(t){return !(t.o===o&&t.k===k);});}
+function tween(o,k,to,ms){
+  stopTween(o,k);
+  if(!slow){o[k]=to;dirty=true;return;}
+  tweens.push({o:o,k:k,a:o[k],b:to,t0:performance.now(),ms:ms});
+}
+function ease(u){return u<.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2;}
+
+/* ---------- canvas helpers ---------- */
+function prep(cv,h){
+  var w=cv.clientWidth;if(!w)return null;
+  var r=window.devicePixelRatio||1,pw=Math.round(w*r),ph=Math.round(h*r);
+  if(cv.width!==pw||cv.height!==ph){cv.width=pw;cv.height=ph;}
+  cv.style.height=h+'px';
+  var c=cv.getContext('2d');c.setTransform(r,0,0,r,0,0);c.clearRect(0,0,w,h);
+  c.font='13px system-ui,sans-serif';c.lineWidth=1.5;c.w=w;c.h=h;return c;
+}
+function line(c,x1,y1,x2,y2,col,lw,dash){c.beginPath();c.setLineDash(dash||[]);c.moveTo(x1,y1);c.lineTo(x2,y2);c.strokeStyle=col;c.lineWidth=lw||1.5;c.stroke();c.setLineDash([]);}
+function text(c,s,x,y,col,al){
+  var tw=c.measureText(s).width;
+  if(al==='c')x-=tw/2;else if(al==='r')x-=tw;
+  x=Math.max(2,Math.min(c.w-tw-2,x));c.fillStyle=col||INK;c.fillText(s,x,y);
+}
+function arrow(c,x1,x2,y,col){
+  line(c,x1,y,x2,y,col,1.5);
+  [[x1,1],[x2,-1]].forEach(function(p){c.beginPath();c.moveTo(p[0],y);c.lineTo(p[0]+6*p[1],y-4);c.lineTo(p[0]+6*p[1],y+4);c.closePath();c.fillStyle=col;c.fill();});
+}
+function handle(c,x,y,col){c.beginPath();c.arc(x,y,8,0,7);c.fillStyle='#fff';c.fill();c.strokeStyle=col;c.lineWidth=3;c.stroke();}
+
+/* ---------- top view ---------- */
+var SH=200;
+function geom(cw){var n=cw<480,k=n?0.036:0.06,x0=1500*k+(n?14:24);return {k:k,x0:x0,S:(cw-x0-18)/S.max,cy:92};}
+function drawScene(id,cam,col){
+  var c=prep($('sc'+id),SH);if(!c)return;
+  var g=geom(c.w),x0=g.x0,cy=g.cy,showC=S.c>0.001;
+  var fe=cam.f+(S.fc-cam.f)*S.c, Ze=cam.Z*fe/cam.f;   // the photo stays fixed along this path
+  var half=W*g.S/2,far=c.w-x0,sl=PH_W/2/fe;
+  c.save();c.beginPath();c.rect(0,26,c.w,SH-86);c.clip();
+  c.beginPath();c.moveTo(x0,cy);c.lineTo(x0+far,cy-far*sl);c.lineTo(x0+far,cy+far*sl);c.closePath();c.fillStyle='#f1f1ef';c.fill();
+  c.restore();
+  // metre axis
+  var ay=SH-20,st=S.max>18?5:S.max>9?2:1;
+  line(c,x0,ay,c.w-4,ay,'#aaa',1);
+  for(var m=0;m<=S.max;m+=st){var tx=x0+m*g.S;line(c,tx,ay-3,tx,ay+3,'#aaa',1);text(c,m+(m===0?' m':''),tx,SH-3,GREY,'c');}
+  var bx=x0+Ze*g.S,sx=x0-fe*g.k,rx=x0+cam.Z*g.S,rs=x0-cam.f*g.k,ih=width(fe,Ze)*g.k/2;
+  // real set-up, dashed, once the virtual one departs from it
+  if(showC){
+    c.setLineDash([4,3]);c.strokeStyle='#888';c.lineWidth=1.5;c.strokeRect(rx,cy-half,10,2*half);c.setLineDash([]);
+    line(c,rs,cy-PH_W*g.k/2,rs,cy+PH_W*g.k/2,'#888',1.5,[4,3]);
+  }
+  line(c,bx,cy-half,sx,cy+ih,col,1.5);line(c,bx,cy+half,sx,cy-ih,col,1.5);
+  line(c,sx,cy-PH_W*g.k/2,sx,cy+PH_W*g.k/2,'#999',3);
+  line(c,sx,cy-ih,sx,cy+ih,INK,8);line(c,sx,cy-ih,sx,cy+ih,YEL,5);
+  c.fillStyle=YEL;c.fillRect(bx,cy-half,10,2*half);c.strokeStyle=INK;c.lineWidth=2;c.strokeRect(bx,cy-half,10,2*half);
+  c.beginPath();c.arc(x0,cy,5,0,7);c.fillStyle=col;c.fill();
+  text(c,'lens',x0,cy+22,INK,'c');
+  text(c,'sensor',sx,cy-PH_W*g.k/2-7,INK,'c');
+  text(c,showC?'box as reference sees it':'box, 1 m wide',bx+5,cy-half-7,INK,'c');
+  if(showC)text(c,'real box',rx+5,cy+half+16,GREY,'c');
+  handle(c,rx+5,cy,col);handle(c,rs,cy,col);
+  // dimensions
+  var dy=SH-38;
+  arrow(c,rs,x0-1,dy,GREY);arrow(c,x0+1,rx,dy,col);
+  text(c,'f '+Math.round(cam.f)+' px',2,dy-6,GREY);
+  var s='Z = '+cam.Z.toFixed(2)+' m',tw=c.measureText(s).width;
+  text(c,s,Math.max(x0+10,(x0+rx-tw)/2),dy-6,col);
+  if(showC){
+    arrow(c,x0+1,Math.min(bx,c.w-3),22,INK);arrow(c,sx,x0-1,22,GREY);
+    text(c,(S.c>.999?'fc ':'f ')+Math.round(fe)+' px',2,14,GREY);
+    s=(S.c>.999?'Zc = ':'Z = ')+Ze.toFixed(2)+' m';tw=c.measureText(s).width;
+    text(c,s,Math.max(x0+14,(x0+Math.min(bx,c.w)-tw)/2),14,INK);
+  }
+}
+function drawPhoto(id,cam,other){
+  var c=prep($('ph'+id),SH);if(!c)return;
+  var s=Math.min((c.w-4)/PH_W,(SH-28)/PH_H),pw=PH_W*s,ph=PH_H*s,x=(c.w-pw)/2,y=2;
+  c.fillStyle='#eef1f4';c.fillRect(x,y,pw,ph);
+  var w=width(cam.f,cam.Z),bw=w*s,bh=bw/2,cx=c.w/2,cy=y+ph/2;
+  c.fillStyle=YEL;c.fillRect(cx-bw/2,cy-bh/2,bw,bh);
+  c.strokeStyle=INK;c.lineWidth=1.5;c.strokeRect(cx-bw/2,cy-bh/2,bw,bh);
+  line(c,cx-bw/2,cy-bh/2,cx+bw/2,cy+bh/2,'#b9a800',1);line(c,cx-bw/2,cy+bh/2,cx+bw/2,cy-bh/2,'#b9a800',1);
+  if(other){
+    var ow=width(other.f,other.Z)*s;
+    c.setLineDash([5,4]);c.strokeStyle=INK;c.lineWidth=2;c.strokeRect(cx-ow/2,cy-ow/4,ow,ow/2);c.setLineDash([]);
+    text(c,"dashed: A's box",x+6,y+15,INK);
+  }
+  c.strokeStyle='#999';c.lineWidth=1.5;c.strokeRect(x,y,pw,ph);
+  text(c,'box: '+Math.round(w)+' px of '+PH_W+' px',cx,y+ph+18,INK,'c');
+}
+
+/* ---------- training plots ---------- */
+var PLH=230,pm={l:34,r:8,t:12,b:38};
+function px(c,w){return pm.l+(w-80)/600*(c.w-pm.l-pm.r);}
+function py(c,z){return c.h-pm.b-z/14*(c.h-pm.t-pm.b);}
+function yOf(d,can){return can?toCanon(d.Z,d.f):d.Z;}
+function drawFit(cv,can){
+  var c=prep(cv,PLH);if(!c)return;
+  [0,4,8,12].forEach(function(v){line(c,pm.l,py(c,v),c.w-pm.r,py(c,v),'#e6e6e6',1);text(c,''+v,pm.l-6,py(c,v)+4,GREY,'r');});
+  [100,300,500].forEach(function(v){text(c,''+v,px(c,v),c.h-pm.b+16,GREY,'c');});
+  text(c,'depth label (m)',pm.l+4,13,GREY);
+  text(c,'box width in photo (px)',c.w/2+14,c.h-4,GREY,'c');
+  var a=can?net.can:net.raw;
+  function curve(col,lw){c.beginPath();for(var w=90;w<=680;w+=5){var X=px(c,w),Y=py(c,a/w);if(w===90)c.moveTo(X,Y);else c.lineTo(X,Y);}c.strokeStyle=col;c.lineWidth=lw;c.stroke();}
+  c.save();c.beginPath();c.rect(pm.l,18,c.w,c.h-pm.b-18);c.clip();
+  if(can){curve(INK,6);curve(YEL,3.5);}else curve(RED,3.5);
+  c.restore();
+  data.forEach(function(d,i){
+    c.beginPath();c.arc(px(c,d.w),py(c,yOf(d,can)),hover===i?8:5,0,7);c.fillStyle=BLUES[d.ci];c.fill();
+    c.strokeStyle=hover===i?INK:'#152f78';c.lineWidth=hover===i?2.5:1;c.stroke();});
+}
+function drawLoss(){
+  var c=prep($('loss'),135);if(!c)return;
+  var L=44,R=12,T=10,B=34,mx=Math.max(net.hr[0],net.hc[0])*1.05;
+  function X(i){return L+i/STEPS*(c.w-L-R);}
+  function Y(v){return c.h-B-v/mx*(c.h-T-B);}
+  [0,1,2,3,4,5].forEach(function(v){if(v<mx){line(c,L,Y(v),c.w-R,Y(v),'#e6e6e6',1);if(v%2===0)text(c,v+' m',L-6,Y(v)+4,GREY,'r');}});
+  [0,20,40,60,80].forEach(function(v){text(c,''+v,X(v),c.h-B+15,GREY,'c');});
+  text(c,'training step',(c.w+L)/2,c.h-3,GREY,'c');
+  function pl(h,col,lw){c.beginPath();h.forEach(function(v,i){if(i)c.lineTo(X(i),Y(v));else c.moveTo(X(0),Y(v));});c.strokeStyle=col;c.lineWidth=lw;c.stroke();
+    c.beginPath();c.arc(X(h.length-1),Y(h[h.length-1]),lw/2+2,0,7);c.fillStyle=col;c.fill();}
+  pl(net.hr,RED,3);pl(net.hc,INK,6);pl(net.hc,YEL,3.5);
+  text(c,'orange: without',c.w-R-4,T+12,RED,'r');
+  text(c,'yellow: with',c.w-R-4,T+29,INK,'r');
+}
+
+/* ---------- text ---------- */
+var ST=[
+ ['Project: a photo shrinks far things','A camera turns a real width W into w = f × W / Z pixels. Here f is the focal length (how zoomed-in the camera is) and Z is the distance. Drag the box away and it shrinks; pull the sensor away from the lens (more zoom) and it grows.'],
+ ['Spot the ambiguity: zoom can hide distance','Two cameras now photograph the same kind of box. Make your prediction, then drag B to find other matches: for example, put B\u2019s box at 3 m and look for the focal length that fits. Every match is a pair of photos a network cannot tell apart, but with different true distances.'],
+ ['Convert: pretend one camera took everything','Press \u201cCanonical camera\u201d. Each set-up slides to the reference focal length f<sub>c</sub>, and the box moves with it so that the photo never changes. Where the box lands is the new label: Z<sub>c</sub> = Z × f<sub>c</sub> / f.'],
+ ['Train: conflicting lessons or one clear lesson','A one-number network learns depth = a / w from 24 photos taken by four cameras. With raw metres, one photo width has several right answers, so it settles on a compromise. With converted labels, all the dots fall on one curve it can fit. Press Play.'],
+ ['Use it: predict, then convert back','Now everything works together on new photos. The trained network reads only the box\u2019s pixel width and answers for the reference camera; multiplying by f / f<sub>c</sub> restores real metres. Switch the canonical camera off to see what the trick buys.']
+];
+function m2(v){return v.toFixed(2)+' m';}
+function status(){
+  var wa=width(S.A.f,S.A.Z),wb=width(S.B.f,S.B.Z),la=S.canon?toCanon(S.A.Z,S.A.f):S.A.Z,lb=S.canon?toCanon(S.B.Z,S.B.f):S.B.Z;
+  return {wa:wa,wb:wb,la:la,lb:lb,match:Math.abs(wa-wb)<=2.5,eq:Math.abs(la-lb)/(la+lb)<0.012};
+}
+function setHTML(el,h){if(el._h!==h){el._h=h;el.innerHTML=h;}}
+function pred(cam){
+  var w=width(cam.f,cam.Z);
+  if(!S.canon){var r=net.raw/w;return {w:w,net:r,out:r};}
+  var z=net.can/w;return {w:w,net:z,out:fromCanon(z,cam.f)};
+}
+function pipe(id,cam){
+  var p=pred(cam),e=Math.abs(p.out-cam.Z),ok=e<0.05;
+  setHTML($('pipe'+id),'<div><small>photo shows</small>'+Math.round(p.w)+' px</div>→<div><small>network says</small>'+m2(p.net)+'</div>→<div><small>convert back</small>'+
+   (S.canon?'× '+Math.round(cam.f)+' / '+S.fc:'not done')+'</div>→<div class="'+(ok?'good':'bad')+'"><small style="color:inherit">final answer</small>'+m2(p.out)+(ok?' ✓ correct':' ✗ truth is '+m2(cam.Z))+'</div>');
+}
+function renderText(){
+  var s=S.stage,q=status(),h='';
+  ['A','B'].forEach(function(id){
+    var cam=S[id],w=Math.round(width(cam.f,cam.Z));
+    setHTML($('eq'+id),'w = f × W / Z = '+Math.round(cam.f)+' × 1 / '+cam.Z.toFixed(2)+' = <b>'+w+' px</b>');
+    $('f'+id).value=cam.f;$('z'+id).value=cam.Z;
+    $('f'+id+'o').textContent=Math.round(cam.f)+' px';$('z'+id+'o').textContent=m2(cam.Z);
+    if(s===4)pipe(id,cam);
+  });
+  $('fc').value=S.fc;$('fcO').textContent=S.fc+' px';
+  $('canon').textContent='Canonical camera: '+(S.canon?'ON':'OFF');
+  $('canon').className=S.canon?'key':'';$('canon').setAttribute('aria-pressed',S.canon);
+  if(s===1||s===2){
+    setHTML($('cmpW'),'<small>Photos: A and B</small><b>'+Math.round(q.wa)+' px, '+Math.round(q.wb)+' px</b>');
+    setHTML($('cmpL'),'<small>Depth labels: A and B</small><b>'+m2(q.la)+', '+m2(q.lb)+'</b>');
+    var v=$('cmpV');v.className=q.match?(q.eq?(S.canon?'good':''):'bad'):'';
+    setHTML(v,'<small style="color:inherit">What a network would learn</small><b>'+(!q.match?'Different photos, so no clash':q.eq?(S.canon?'Same photo, same answer ✓':'Both set-ups are the same'):'Same photo, two answers ✗')+'</b>');
+  }
+  if(s===0){
+    h='With f = '+Math.round(S.A.f)+' px, a 1 m box at '+m2(S.A.Z)+' covers <b>'+Math.round(q.wa)+' pixels</b>. At twice that distance it would cover '+Math.round(q.wa/2)+'.';
+  }else if(s===1){
+    h=q.match?(q.eq?'Both cameras have the same set-up, so the photos match and so do the distances.':'<b>The photos match</b> at about '+Math.round(q.wa)+' px, yet A\u2019s box is at '+m2(S.A.Z)+' and B\u2019s is at '+m2(S.B.Z)+'. The picture alone cannot tell you which.')
+     :'B\u2019s box is '+Math.round(Math.abs(q.wa-q.wb))+' px '+(q.wb>q.wa?'wider':'narrower')+' than A\u2019s. At '+m2(S.B.Z)+', B needs f ≈ '+Math.round(q.wa*S.B.Z)+' px to match'+(q.wa*S.B.Z>1500||q.wa*S.B.Z<400?', which is outside this slider\u2019s range, so change the distance too.':'.');
+  }else if(s===2){
+    h=S.canon?'A: '+S.A.Z.toFixed(2)+' × '+S.fc+' / '+Math.round(S.A.f)+' = <b>'+m2(q.la)+'</b>. B: '+S.B.Z.toFixed(2)+' × '+S.fc+' / '+Math.round(S.B.f)+' = <b>'+m2(q.lb)+'</b>. '+(q.match?'The photos match, and now the labels match too.':'The photos differ, so the labels should differ too.')
+     :'Labels are still real distances: '+m2(S.A.Z)+' for A and '+m2(S.B.Z)+' for B. '+(q.match&&!q.eq?'The photos match, so these labels contradict each other.':'Switch the canonical camera on to convert them.');
+  }else if(s===3){
+    var i=net.n;
+    setHTML($('txR'),'a = '+Math.round(net.raw)+' · average error <b style="color:#b83a16">'+m2(net.hr[i])+'</b>');
+    setHTML($('txC'),'a = '+Math.round(net.can)+' · average error <b>'+m2(net.hc[i])+'</b> after converting back');
+    $('play').textContent=playing?'Pause':(net.n>=STEPS?'Play again':'Play');
+    if(hover!==null){var d=data[hover];h='This photo: f = '+d.f+' px, box '+Math.round(d.w)+' px wide. Raw label <b>'+m2(d.Z)+'</b>, reference-camera label <b>'+m2(toCanon(d.Z,d.f))+'</b>.';}
+    else if(i===0)h='Before training, both networks use a = 200 and are wrong. Press Play, or tap a dot to inspect one photo.';
+    else h='Step '+i+' of '+STEPS+': raw labels leave an average error of '+m2(net.hr[i])+'; converted labels give '+m2(net.hc[i])+'. '+(i>=STEPS?'The second network found a ≈ '+Math.round(net.can)+', which is exactly f<sub>c</sub> × 1 m: it learned the reference camera.':'Both curves are being pulled towards their dots.');
+  }else{
+    var a=pred(S.A),b=pred(S.B);
+    h=S.canon?'The network answers '+m2(a.net)+' for A and '+m2(b.net)+' for B. Converting back with each camera\u2019s own f gives <b>'+m2(a.out)+'</b> and <b>'+m2(b.out)+'</b>. Without knowing f, that last step would be impossible.'
+     :'Trained on raw metres, the network ignores the camera: it says '+m2(a.out)+' for A (truth '+m2(S.A.Z)+') and '+m2(b.out)+' for B (truth '+m2(S.B.Z)+').'+(q.match?' Same photo in, same answer out, so it cannot be right for both unless the distances agree.':'');
+  }
+  setHTML($('live'),h);
+}
+function layout(){
+  var s=S.stage;
+  $('stTitle').textContent=ST[s][0];$('count').textContent='Step '+(s+1)+' of '+ST.length;setHTML($('caption'),ST[s][1]);
+  $('back').disabled=s===0;$('next').textContent=s===4?'Start over':'Next';
+  $('quiz').hidden=s!==1;$('canonRow').hidden=s<2;$('canon').hidden=s===3;$('reset').hidden=s===3;
+  $('scenes').hidden=s===3;$('train').hidden=s!==3;
+  $('cardB').hidden=s===0;$('cmp').hidden=!(s===1||s===2);
+  $('pipeA').hidden=$('pipeB').hidden=s!==4;
+  dirty=true;
+}
+function setCanon(on,ms){S.canon=on;tween(S,'c',on?1:0,ms===undefined?1700:ms);dirty=true;}
+function example(ms){tween(S.A,'f',500,ms);tween(S.A,'Z',2,ms);tween(S.B,'f',1000,ms);tween(S.B,'Z',4,ms);}
+function go(n){
+  S.stage=n;playing=false;hover=null;
+  if(n===0){setCanon(false,300);}
+  if(n===1){setCanon(false,300);S.guess=null;$('quizOut').textContent='';
+    tween(S.A,'f',500,400);tween(S.A,'Z',2,400);tween(S.B,'f',500,400);tween(S.B,'Z',2,400);}
+  if(n===2){setCanon(false,300);var q=status();if(!q.match||q.eq)example(700);}
+  if(n===3)resetNet();
+  if(n===4){finishNet();setCanon(true,900);}
+  layout();
+}
+
+/* ---------- events ---------- */
+$('back').onclick=function(){if(S.stage>0)go(S.stage-1);};
+$('next').onclick=function(){go(S.stage===4?0:S.stage+1);};
+$('canon').onclick=function(){setCanon(!S.canon);};
+$('reset').onclick=function(){S.fc=1000;resetNet();if(S.stage===4)finishNet();example(700);};
+$('fc').oninput=function(){S.fc=+this.value;resetNet();if(S.stage===4)finishNet();if(S.stage===3)playing=false;dirty=true;};
+['A','B'].forEach(function(id){
+  $('f'+id).oninput=function(){stopTween(S[id],'f');S[id].f=+this.value;dirty=true;};
+  $('z'+id).oninput=function(){stopTween(S[id],'Z');S[id].Z=+this.value;dirty=true;};
+  var cv=$('sc'+id);
+  function val(e,k){var r=cv.getBoundingClientRect(),g=geom(r.width),x=e.clientX-r.left;return k==='f'?(g.x0-x)/g.k:(x-5-g.x0)/g.S;}
+  cv.addEventListener('pointerdown',function(e){
+    var r=cv.getBoundingClientRect(),g=geom(r.width),k=e.clientX-r.left<g.x0?'f':'Z',v=val(e,k),off=S[id][k]-v;
+    if(Math.abs(off)*(k==='f'?g.k:g.S)>30)off=0;
+    drag={cv:cv,k:k,off:off};stopTween(S[id],k);
+    try{cv.setPointerCapture(e.pointerId);}catch(x){}
+    move(e);
+  });
+  function move(e){
+    if(!drag||drag.cv!==cv)return;
+    var v=val(e,drag.k)+drag.off;
+    if(drag.k==='f')S[id].f=Math.max(400,Math.min(1500,Math.round(v/10)*10));
+    else S[id].Z=Math.max(1.5,Math.min(6,Math.round(v*10)/10));
+    dirty=true;
+  }
+  cv.addEventListener('pointermove',move);
+  ['pointerup','pointercancel','lostpointercapture'].forEach(function(n){cv.addEventListener(n,function(){drag=null;dirty=true;});});
+});
+Array.prototype.forEach.call(document.querySelectorAll('[data-g]'),function(b){
+  b.onclick=function(){
+    var g=b.getAttribute('data-g');S.guess=g;
+    ['A','B'].forEach(function(i){stopTween(S[i],'f');stopTween(S[i],'Z');S[i].f=500;S[i].Z=2;});
+    tween(S.B,'f',1000,2200);tween(S.B,'Z',4,2200);
+    $('quizOut').innerHTML='<b>'+(g==='same'?'Yes, the same size.':'It ends up the same size.')+'</b> Doubling f doubles the width and doubling Z halves it, so they cancel: 1000 × 1 / 4 = 250 px, just like 500 × 1 / 2.';
+    dirty=true;
+  };
+});
+$('play').onclick=function(){if(playing)playing=false;else{if(net.n>=STEPS)resetNet();playing=true;hover=null;}dirty=true;};
+$('step').onclick=function(){playing=false;hover=null;trainStep();dirty=true;};
+$('again').onclick=function(){playing=false;hover=null;resetNet();};
+$('speed').oninput=function(){$('spO').textContent=this.value+' steps/s';};
+$('spO').textContent=$('speed').value+' steps/s';
+[['plR',false],['plC',true]].forEach(function(p){
+  var cv=$(p[0]);
+  function pick(e){
+    var r=cv.getBoundingClientRect(),c={w:r.width,h:PLH},x=e.clientX-r.left,y=e.clientY-r.top,best=null,bd=26;
+    data.forEach(function(d,i){var q=Math.hypot(px(c,d.w)-x,py(c,yOf(d,p[1]))-y);if(q<bd){bd=q;best=i;}});
+    if(best!==hover){hover=best;dirty=true;}
+  }
+  cv.addEventListener('pointermove',pick);cv.addEventListener('pointerdown',pick);
+  cv.addEventListener('pointerleave',function(e){if(e.pointerType==='mouse'){hover=null;dirty=true;}});
+});
+$('trLegend').innerHTML='Each dot is one photo, coloured by its camera:'+CAMS.map(function(f,i){return '<span class="dot" style="background:'+BLUES[i]+'"></span>f = '+f;}).join('')+' px. The thick curve is the network\u2019s answer.';
+window.addEventListener('resize',function(){dirty=true;});
+
+/* ---------- main loop ---------- */
+function frame(now){
+  var dt=Math.min(0.1,(now-last)/1000||0);last=now;
+  if(tweens.length){
+    tweens=tweens.filter(function(t){var u=Math.max(0,Math.min(1,(now-t.t0)/t.ms));t.o[t.k]=u>=1?t.b:t.a+(t.b-t.a)*ease(u);return u<1;});
+    dirty=true;
+  }
+  if(playing){
+    acc+=dt*(+$('speed').value);
+    while(acc>=1){acc-=1;trainStep();}
+    if(net.n>=STEPS){playing=false;acc=0;}
+    dirty=true;
+  }
+  if(!drag){
+    var tgt=7;
+    if(S.canon&&S.stage>=2)tgt=Math.max(7,1.15*Math.max(toCanon(S.A.Z,S.A.f),toCanon(S.B.Z,S.B.f)));
+    if(Math.abs(tgt-S.max)>0.01){S.max+=(tgt-S.max)*Math.min(1,dt*6);dirty=true;}else S.max=tgt;
+  }
+  if(dirty){
+    dirty=false;renderText();
+    if(S.stage===3){drawFit($('plR'),false);drawFit($('plC'),true);drawLoss();}
+    else{
+      drawScene('A',S.A,INK);drawPhoto('A',S.A,null);
+      if(S.stage>0){drawScene('B',S.B,BLUE);drawPhoto('B',S.B,S.A);}
+    }
+  }
+  requestAnimationFrame(frame);
+}
+resetNet();layout();requestAnimationFrame(frame);
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

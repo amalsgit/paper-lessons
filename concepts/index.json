@@ -256,6 +256,12 @@
     "date": "2026-12-27",
     "title": "One plain transformer, one target, 3D geometry",
     "in_this_paper": "The paper handles images with or without known camera poses, and estimating pose is one of the tasks it is tested on."
+   },
+   {
+    "slug": "2026-12-28-one-imaginary-camera-for-true-to",
+    "date": "2026-12-28",
+    "title": "One imaginary camera for true-to-scale 3D",
+    "in_this_paper": "Focal length explains why one photo cannot fix true size, and it drives the paper's camera conversion. Back-projection turns predicted depth into 3D points, from which surface directions are computed."
    }
   ],
   "demo": "demos/camera-model-projection.html",
@@ -1551,6 +1557,88 @@
   "demo_style": "rich"
  },
  {
+  "id": "convgru-iterative-refinement",
+  "name": "Iterative Refinement with a ConvGRU",
+  "level": "advanced",
+  "one_liner": "Instead of answering in one shot, the network makes a first guess and repeatedly corrects it, using a small memory that is updated at each step.",
+  "prereqs": [
+   "convolution",
+   "pretrained-vit-encoder-decoder"
+  ],
+  "explain": [
+   "Getting every pixel right in one pass is hard. **Iterative refinement** starts with a rough prediction and applies the same small module again and again, each time adding a correction.",
+   "The module needs to remember what it has been doing. A **recurrent unit** keeps a **hidden state** $h$, a memory of numbers carried from one step to the next. A **GRU** (gated recurrent unit) uses **gates**, numbers between 0 and 1, to decide how much old memory to keep and how much to replace.",
+   "A **ConvGRU** is a GRU whose calculations are convolutions. The memory is then a grid like an image, and each location updates itself by looking at its neighbours. It usually works at low resolution to save computation."
+  ],
+  "how_it_works": [
+   {
+    "step": "Initialize",
+    "detail": "An encoder-decoder produces image features, a first prediction $d_0$ and a starting memory $h_0$."
+   },
+   {
+    "step": "Compute gates",
+    "detail": "From the old memory and the current input $x$ (features and current prediction), convolutions produce an **update gate** $z$ and a **reset gate** $r$, each squashed into 0 to 1."
+   },
+   {
+    "step": "Propose new memory",
+    "detail": "Convolutions on $x$ and $r \\cdot h$ give a candidate $\\tilde{h}$. A small $r$ means \"mostly ignore the old memory here\"."
+   },
+   {
+    "step": "Blend",
+    "detail": "$h_{new} = (1 - z)h + z\\tilde{h}$."
+   },
+   {
+    "step": "Correct",
+    "detail": "A small extra network, called a **head**, reads $h_{new}$ and outputs a change $\\Delta d$. Set $d_{new} = d + \\Delta d$."
+   },
+   {
+    "step": "Repeat",
+    "detail": "Run the last four steps several times with the **same weights**."
+   }
+  ],
+  "how_trained": [
+   "The image goes in and a sequence of predictions comes out, one per step. The loss compares these predictions, often every one of them, with the labels, and later steps may be weighted more.",
+   "Gradients flow backwards through all the steps and update the shared weights of the gates, candidate and head. The memory values themselves are not weights: they are recomputed for every image."
+  ],
+  "example": {
+   "setup": "One pixel with made-up numbers. The starting depth is 2.5 m, the true depth is 4 m, memory $h = 0.2$, $z = 0.5$ each time, and the head outputs $\\Delta d = 2h$. The candidates are given rather than computed.",
+   "steps": [
+    "Step 1, candidate $0.8$: $h = 0.5 \\times 0.2 + 0.5 \\times 0.8 = 0.5$.",
+    "Correction $2 \\times 0.5 = 1.0$, so depth $= 3.5$.",
+    "Step 2, candidate $0.1$: $h = 0.5 \\times 0.5 + 0.5 \\times 0.1 = 0.3$.",
+    "Correction $0.6$, so depth $= 4.1$ (a slight overshoot).",
+    "Step 3, candidate $-0.4$: $h = 0.5 \\times 0.3 + 0.5 \\times (-0.4) = -0.05$.",
+    "Correction $-0.1$, so depth $= 4.0$."
+   ],
+   "result": "The error goes from 1.5 to 0.5, then 0.1, then 0, as the same module makes smaller and smaller corrections."
+  },
+  "analogy": "Tuning a guitar string: pluck, listen, turn the peg a bit, and repeat. You remember which way you were turning, and the adjustments shrink as you get close.",
+  "check": {
+   "question": "With $h = 0.4$, candidate $\\tilde{h} = 1.0$ and update gate $z = 0$, what is the new memory?",
+   "options": [
+    "1.0",
+    "0.7",
+    "0.4"
+   ],
+   "answer": 2,
+   "why": "$h_{new} = (1-0) \\times 0.4 + 0 \\times 1.0 = 0.4$. A closed update gate keeps the old memory."
+  },
+  "demo_pitch": "A short 1D depth profile is drawn against its true shape. The learner presses \"step\" and moves the update gate slider, seeing corrections stall when $z$ is near 0 and jump around when it is near 1.",
+  "first_seen": "2026-12-28-one-imaginary-camera-for-true-to",
+  "lessons": [
+   {
+    "slug": "2026-12-28-one-imaginary-camera-for-true-to",
+    "date": "2026-12-28",
+    "title": "One imaginary camera for true-to-scale 3D",
+    "in_this_paper": "Inspired by the RAFT method, a ConvGRU with two heads updates low-resolution depth and unnormalized normals (arrows not yet scaled to length 1) together over several steps. Shared hidden features let the two tasks inform each other."
+   }
+  ],
+  "demo": "demos/convgru-iterative-refinement.html",
+  "demo_caption": "A short 1D depth profile is drawn against its true shape. The learner presses \"step\" and moves the update gate slider, seeing corrections stall when $z$ is near 0 and jump around when it is near 1.",
+  "demo_style": "rich",
+  "videos_checked": "2026-12-28"
+ },
+ {
   "id": "knowledge-distillation",
   "name": "Knowledge Distillation",
   "level": "core",
@@ -1967,6 +2055,101 @@
   "demo_style": "rich"
  },
  {
+  "id": "metric-depth-ambiguity",
+  "name": "Metric Depth and the Focal Length Ambiguity",
+  "level": "core",
+  "one_liner": "Metric depth means distance in real units such as metres, and one photo alone cannot pin it down unless you know something about the camera.",
+  "prereqs": [
+   "camera-model-projection",
+   "monocular-depth-estimation"
+  ],
+  "explain": [
+   "**Metric depth** says \"this chair is 2 m away\". **Affine-invariant depth** is weaker: it is correct only up to an unknown **scale** $s$ (a multiplier) and **shift** $t$ (an added offset), so the true depth is $s \\cdot d + t$ for numbers you don't know.",
+   "The difficulty comes from projection. A nearby object seen with a wide lens can cover exactly the same pixels as a farther object seen with a zoomed-in lens. The pixels match, but the distances differ.",
+   "A network trained on a mix of cameras therefore gets contradictory lessons. One fix is to convert all training data so it looks as if **one reference camera**, called a **canonical camera**, took it, and then convert the answer back afterwards.",
+   "**Zero-shot** means testing on new datasets without any extra training on them. A **foundation model** is a large model trained on very broad data so that it can be reused in this way."
+  ],
+  "how_it_works": [
+   {
+    "step": "Project",
+    "detail": "An object of real width $W$ at depth $Z$ covers $w = f\\frac{W}{Z}$ pixels."
+   },
+   {
+    "step": "Spot the ambiguity",
+    "detail": "Doubling both $f$ and $Z$ leaves $w$ unchanged, so the image alone cannot separate zoom from distance."
+   },
+   {
+    "step": "Pick a reference camera",
+    "detail": "Choose one fixed focal length $f_c$ for the whole training set."
+   },
+   {
+    "step": "Convert the labels",
+    "detail": "For a photo taken with focal length $f$, replace the true depth by $Z_c = Z\\frac{f_c}{f}$. This is the depth at which the reference camera would see the object at the same pixel size."
+   },
+   {
+    "step": "Convert back",
+    "detail": "On a new photo, the network predicts $Z_c$. Recover the real depth with $Z = Z_c\\frac{f}{f_c}$."
+   }
+  ],
+  "how_trained": [
+   "The input is an image and the output is one depth per pixel. The loss compares that output with the **converted** depth $Z_c$, measured by a sensor or produced by a simulator, and gradients update the network's weights.",
+   "The conversion itself has nothing to learn. It is plain arithmetic using the known focal length."
+  ],
+  "example": {
+   "setup": "Made-up numbers: a box 1 m wide is photographed by two cameras. The reference focal length is $f_c = 1000$ pixels.",
+   "steps": [
+    "Camera A: $f = 500$, box at 2 m, so width $= 500 \\times 1 / 2 = 250$ pixels.",
+    "Camera B: $f = 1000$, box at 4 m, so width $= 1000 \\times 1 / 4 = 250$ pixels. The box looks identical.",
+    "Convert A's label: $Z_c = 2 \\times 1000 / 500 = 4$ m.",
+    "Convert B's label: $Z_c = 4 \\times 1000 / 1000 = 4$ m. The same picture now has the same answer.",
+    "At test time on camera A, the network says $4$ m.",
+    "Convert back: $Z = 4 \\times 500 / 1000 = 2$ m."
+   ],
+   "result": "After conversion, identical-looking inputs no longer have conflicting labels, and the known focal length restores real metres."
+  },
+  "analogy": "Prices in different currencies confuse comparison. Convert everything to one currency to reason about it, then convert back to the local one when you pay.",
+  "check": {
+   "question": "A network predicts a canonical depth of 6 m for a photo with $f = 500$, and $f_c = 1000$. What is the real depth?",
+   "options": [
+    "12 m",
+    "3 m",
+    "6 m"
+   ],
+   "answer": 1,
+   "why": "$Z = Z_c \\frac{f}{f_c} = 6 \\times 0.5 = 3$ m. A shorter focal length makes things look smaller, so the reference camera would have placed this object farther away."
+  },
+  "demo_pitch": "Two side-view cameras look at a box, with the resulting photos drawn underneath. The learner drags focal length and distance until the two photos match, then switches on \"canonical camera\" and watches the depth labels become equal.",
+  "first_seen": "2026-12-28-one-imaginary-camera-for-true-to",
+  "lessons": [
+   {
+    "slug": "2026-12-28-one-imaginary-camera-for-true-to",
+    "date": "2026-12-28",
+    "title": "One imaginary camera for true-to-scale 3D",
+    "in_this_paper": "This is the heart of the paper's metric depth method: a canonical camera transformation based on known focal length, undone at inference. Scale and shift are aligned only when comparing on affine-invariant benchmarks."
+   }
+  ],
+  "demo": "demos/metric-depth-ambiguity.html",
+  "demo_caption": "Two side-view cameras look at a box, with the resulting photos drawn underneath. The learner drags focal length and distance until the two photos match, then switches on \"canonical camera\" and watches the depth labels become equal.",
+  "demo_style": "rich",
+  "videos_checked": "2026-12-28",
+  "videos": [
+   {
+    "id": "4CoEsqePADw",
+    "title": "Camera Basics - Focal Length",
+    "channel": "Apalapse",
+    "length": "5:12",
+    "why": "Builds up what focal length is from the basics, so you can see why it changes how large an object appears in a photo, which is the root of the depth-scale ambiguity."
+   },
+   {
+    "id": "HG-vPzrEONM",
+    "title": "Focal Length Explained 1 - Don't just zoom - MOVE!",
+    "channel": "Mike Browne",
+    "length": "7:31",
+    "why": "Shows how zooming differs from moving closer. Try it with your phone to see how focal length and distance can trade off against each other."
+   }
+  ]
+ },
+ {
   "id": "monocular-depth-estimation",
   "name": "Monocular Depth Estimation",
   "level": "core",
@@ -2037,6 +2220,12 @@
     "date": "2026-12-24",
     "title": "Making millions of unlabeled photos teach depth",
     "in_this_paper": "The main model predicts relative depth as disparity. Its trained encoder (the part that reads the image) is then reused to build separate metric depth models for indoor and street scenes."
+   },
+   {
+    "slug": "2026-12-28-one-imaginary-camera-for-true-to",
+    "date": "2026-12-28",
+    "title": "One imaginary camera for true-to-scale 3D",
+    "in_this_paper": "This is one of the paper's two main tasks, and the goal is depth in real units on images from cameras and scenes it was not trained on."
    }
   ],
   "demo": "demos/monocular-depth-estimation.html",
@@ -2564,6 +2753,12 @@
     "date": "2026-12-27",
     "title": "One plain transformer, one target, 3D geometry",
     "in_this_paper": "A vanilla (unmodified) DINO encoder is given as an example of a backbone that is sufficient."
+   },
+   {
+    "slug": "2026-12-28-one-imaginary-camera-for-true-to",
+    "date": "2026-12-28",
+    "title": "One imaginary camera for true-to-scale 3D",
+    "in_this_paper": "Backbones are either DINOv2 vision transformers with DPT decoders or a ConvNeXt-Large inside a UNet. All start from pretrained weights and are trained further."
    }
   ],
   "demo": "demos/pretrained-vit-encoder-decoder.html",
@@ -2835,6 +3030,12 @@
     "date": "2026-12-24",
     "title": "Making millions of unlabeled photos teach depth",
     "in_this_paper": "Both the loss on labeled images and the loss on unlabeled images (scored against a model's guesses, called pseudo labels) use this error, following an earlier depth model called MiDaS, so that many mixed datasets can be trained together."
+   },
+   {
+    "slug": "2026-12-28-one-imaginary-camera-for-true-to",
+    "date": "2026-12-28",
+    "title": "One imaginary camera for true-to-scale 3D",
+    "in_this_paper": "The paper applies this normalization inside many randomly cropped patches rather than over the whole image, so small local depth differences count more. It uses this alongside other depth losses, including a scale-invariant logarithmic one, so metric scale is still learned."
    }
   ],
   "demo": "demos/scale-shift-invariant-loss.html",
@@ -3252,6 +3453,102 @@
   "demo": "demos/structural-reparameterization.html",
   "demo_style": "rich",
   "demo_caption": "Try this first: press Collapse and watch whether the total area changes."
+ },
+ {
+  "id": "depth-normal-consistency",
+  "name": "Surface Normals and Depth-Normal Consistency",
+  "level": "core",
+  "one_liner": "A surface normal is the direction a surface faces, and it can be computed from depth, which lets one prediction check the other.",
+  "prereqs": [
+   "camera-model-projection",
+   "monocular-depth-estimation"
+  ],
+  "explain": [
+   "A **surface normal** is an arrow of length 1 sticking straight out of a surface. A floor's normal points up and a wall's points sideways. **Normal estimation** predicts such an arrow for every pixel.",
+   "Depth and normals describe the same geometry. If you back-project neighbouring pixels into 3D points and fit a flat plane through them, that plane's perpendicular is the normal. The fit is usually done by **least squares**: pick the plane with the smallest total squared distance to the points.",
+   "Normal labels are much harder to get than depth labels. So we can compute a **pseudo-normal** (a stand-in label derived by geometry, not measured) from depth, and ask the predicted normal to agree with it. This passes knowledge from depth data to the normal output."
+  ],
+  "how_it_works": [
+   {
+    "step": "Back-project",
+    "detail": "Turn a pixel and its neighbours into 3D points using their depths and the camera numbers."
+   },
+   {
+    "step": "Span the surface",
+    "detail": "Subtract the centre point from two neighbours to get two arrows $a$ and $b$ lying on the surface. With many neighbours, fit a plane by least squares instead."
+   },
+   {
+    "step": "Take the perpendicular",
+    "detail": "The **cross product** $a \\times b = (a_y b_z - a_z b_y,\\ a_z b_x - a_x b_z,\\ a_x b_y - a_y b_x)$ is an arrow at right angles to both."
+   },
+   {
+    "step": "Tidy up",
+    "detail": "Divide by its length so it has length 1, and flip its sign if needed so it faces the camera."
+   },
+   {
+    "step": "Compare",
+    "detail": "The **dot product** $n_1 \\cdot n_2$ (multiply matching parts and add) is 1 when two unit arrows agree. So $1 - n_1 \\cdot n_2$ works as a penalty."
+   }
+  ],
+  "how_trained": [
+   "The network takes an image and outputs depth and normals. A **consistency loss** compares the predicted normal with the pseudo-normal from the predicted depth, and needs no normal label.",
+   "Where real normal labels exist, a supervised loss is added. It can be **uncertainty-aware**: the network also reports how unsure it is at each pixel, which softens the penalty there but charges a price for claiming doubt.",
+   "Consistency alone is not enough, because a wrong depth and an equally wrong normal can agree. Depth labels keep the geometry anchored."
+  ],
+  "example": {
+   "setup": "Made-up 3D points after back-projection ($Z$ points away from the camera): centre $(0, 0, 2.4)$, right neighbour $(0.1, 0, 2.5)$, lower neighbour $(0, 0.12, 2.4)$.",
+   "steps": [
+    "$a = (0.1, 0, 2.5) - (0, 0, 2.4) = (0.1, 0, 0.1)$",
+    "$b = (0, 0.12, 2.4) - (0, 0, 2.4) = (0, 0.12, 0)$",
+    "$a \\times b = (-0.012,\\ 0,\\ 0.012)$",
+    "Divide by its length, about $0.017$: $(-0.707, 0, 0.707)$.",
+    "Flip to face the camera: $n = (0.707, 0, -0.707)$.",
+    "Suppose the network predicted $(0, 0, -1)$, a wall facing straight at us. The dot product is $0.707$.",
+    "Penalty: $1 - 0.707 = 0.293$, which corresponds to a 45 degree disagreement."
+   ],
+   "result": "The depth says the surface is tilted, so the loss pushes the prediction of normals and depth toward agreeing with each other."
+  },
+  "analogy": "A hiking map gives heights, and from neighbouring heights you can work out which way each slope faces. If someone's description of the slope disagrees with the heights, one of them is wrong.",
+  "check": {
+   "question": "Why can depth data help train normal prediction?",
+   "options": [
+    "Normals can be computed from depth by geometry, giving a stand-in target",
+    "Depth values and normal values are the same numbers",
+    "Normal prediction needs no network weights"
+   ],
+   "answer": 0,
+   "why": "The slope of nearby 3D points determines which way the surface faces, so depth implies normals."
+  },
+  "demo_pitch": "A side view shows three depth points and the line fitted through them, with a predicted normal arrow beside the computed one. The learner drags a point's depth or rotates the arrow and watches the penalty fall to zero when the two arrows line up.",
+  "first_seen": "2026-12-28-one-imaginary-camera-for-true-to",
+  "lessons": [
+   {
+    "slug": "2026-12-28-one-imaginary-camera-for-true-to",
+    "date": "2026-12-28",
+    "title": "One imaginary camera for true-to-scale 3D",
+    "in_this_paper": "A pseudo-normal map is computed by least squares from the predicted real-world depth and compared with the predicted normals. This lets the large depth datasets also help teach normals."
+   }
+  ],
+  "demo": "demos/depth-normal-consistency.html",
+  "demo_caption": "A side view shows three depth points and the line fitted through them, with a predicted normal arrow beside the computed one. The learner drags a point's depth or rotates the arrow and watches the penalty fall to zero when the two arrows line up.",
+  "demo_style": "rich",
+  "videos_checked": "2026-12-28",
+  "videos": [
+   {
+    "id": "hkTjreiookM",
+    "title": "3D Basics - What are Normals?",
+    "channel": "CG Masters",
+    "length": "12:15",
+    "why": "A visual introduction to what a surface normal is, the building block you need before seeing how normals can be computed from depth and checked against it."
+   },
+   {
+    "id": "B9_NzTfT0P0",
+    "title": "Surface Normals | Lecture 33 (Part 4) | Applied Deep Learning (Supplementary)",
+    "channel": "Maziar Raissi",
+    "length": "5:50",
+    "why": "A short lecture segment on surface normals in a deep learning setting, linking the geometric idea to what a network predicts."
+   }
+  ]
  },
  {
   "id": "transformer-attention",

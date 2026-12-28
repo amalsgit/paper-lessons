@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Iterative Refinement with a ConvGRU</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#141414;font:15px/1.5 system-ui,sans-serif}
+#app{max-width:1160px;margin:0 auto;padding:14px 12px 20px}
+h1{font-size:17px;margin:0 0 2px}
+p{margin:0}
+.try{color:#444}
+.tour{border:1px solid #dcdcd8;border-radius:12px;padding:12px 14px;margin:12px 0}
+.tourTop{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:6px}
+.tourTop strong{flex:1 1 180px}
+.count{color:#555;font-size:14px}
+button{font:inherit;color:#141414;background:#fff;border:1px solid #8b8b86;border-radius:8px;padding:7px 13px;min-height:40px;cursor:pointer}
+button:hover{background:#f3f3ef}
+button.main{background:#ffe600;border-color:#141414}
+button.main:hover{background:#f2da00}
+button:disabled{color:#767676;border-color:#d5d5d0;cursor:default;background:#fff}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+.panels{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.panel{border:1px solid #dcdcd8;border-radius:12px;padding:12px;min-width:0}
+.panel h2{font-size:15px;margin:0 0 4px}
+canvas{display:block;width:100%}
+#profile{touch-action:none;cursor:ns-resize}
+#chart{margin-top:10px}
+#grid{touch-action:manipulation;cursor:pointer}
+.legend{display:flex;flex-wrap:wrap;gap:3px 14px;font-size:14px;color:#333;margin-top:4px}
+.legend i{display:inline-block;width:20px;height:0;border-top:4px solid;vertical-align:middle;margin-right:5px}
+#read{margin-top:8px;padding:8px 10px;background:#f5f5f1;border-radius:8px;font-size:14px;min-height:60px;overflow-wrap:anywhere}
+#live{margin:12px 0;padding:10px 14px;border-radius:12px;background:#fffbd1;min-height:44px}
+.controls{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.controls label{display:flex;flex-direction:column;font-size:14px;flex:1 1 190px;max-width:320px}
+.controls label.check{flex-direction:row;align-items:center;gap:8px;flex:0 1 auto;min-height:40px}
+input[type=range]{width:100%;accent-color:#141414;height:28px;margin:0}
+.check input{width:18px;height:18px;accent-color:#141414}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+#quiz{border:1px solid #dcdcd8;border-radius:12px;padding:12px 14px;margin-top:12px}
+#quiz .btns{margin:8px 0}
+#quizOut{min-height:24px}
+details{margin-top:12px;font-size:14px}
+summary{cursor:pointer;padding:6px 0}
+details p{margin:4px 0}
+[hidden]{display:none!important}
+@media(max-width:699px){
+  .panels{grid-template-columns:minmax(0,1fr)}
+  #app{padding:12px 9px 18px}
+  .panel{padding:10px}
+  .controls label{max-width:none;flex-basis:100%}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <h1>Iterative refinement with a ConvGRU</h1>
+  <p class="try">Try first: drag a dot in the depth profile up or down, then press Next.</p>
+
+  <div class="tour">
+    <div class="tourTop">
+      <strong id="stTitle"></strong>
+      <span class="count" id="stCount"></span>
+      <span class="btns"><button id="back">Back</button><button id="next" class="main">Next</button></span>
+    </div>
+    <p id="caption"></p>
+  </div>
+
+  <div class="panels">
+    <div class="panel">
+      <h2>Depth profile: 8 pixels in a row</h2>
+      <canvas id="profile" role="img" aria-label="Depth profile. True depth and current guess for eight pixels. Drag dots to change them."></canvas>
+      <div class="legend">
+        <span><i style="border-color:#2f5bd3"></i>true depth</span>
+        <span><i style="border-color:#ffe600;outline:1px solid #141414"></i>current guess d</span>
+        <span><i style="border-color:#8a8a86;border-top-style:dashed;border-top-width:2px"></i>first guess d₀</span>
+        <span><i style="border-color:#e4572e"></i>error</span>
+        <span id="lgArrow"><b>↕</b> next correction Δd</span>
+      </div>
+      <canvas id="chart" role="img" aria-label="Average error in metres after each step"></canvas>
+      <div class="legend">
+        <span><i style="border-color:#ffe600;outline:1px solid #141414"></i>your run</span>
+        <span><i style="border-color:#e4572e;border-top-style:dashed;border-top-width:2px"></i>one shot only (never refined)</span>
+        <span class="cmp"><i style="border-color:#777"></i>z near 0</span>
+        <span class="cmp"><i style="border-color:#2f5bd3"></i>z near 1</span>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Inside the module: one number per pixel</h2>
+      <canvas id="grid" role="img" aria-label="Rows of numbers inside the ConvGRU: inputs, memory, gates, candidate, new memory and correction"></canvas>
+      <div class="legend">
+        <span>Memory: blue = push deeper, grey = push nearer</span>
+        <span>Blue outline = numbers being read</span>
+      </div>
+      <p id="read"></p>
+    </div>
+  </div>
+
+  <p id="live" aria-live="polite"></p>
+
+  <div class="controls">
+    <div class="btns" id="runBtns">
+      <button id="step" class="main">Step</button>
+      <button id="play">Play</button>
+      <button id="wipe">Wipe memory</button>
+    </div>
+    <button id="reset">Reset</button>
+    <label id="zBox"><span>Update gate z, typical value: <b id="zVal"></b></span>
+      <input id="z" type="range" min="0" max="1" step="0.01" value="0.6"></label>
+    <label id="rBox"><span>Reset gate r, typical value: <b id="rVal"></b></span>
+      <input id="r" type="range" min="0" max="1" step="0.01" value="0.5"></label>
+    <label id="spBox"><span>Animation speed: <b id="spVal"></b></span>
+      <input id="speed" type="range" min="0.5" max="4" step="0.5" value="1"></label>
+    <label class="check" id="cmpBox"><input id="cmp" type="checkbox"> Compare with z near 0 and z near 1</label>
+  </div>
+
+  <div id="quiz">
+    <strong>Predict: what if z is pushed to 1, so old memory is fully replaced at every step?</strong>
+    <div class="btns">
+      <button data-a="0">It settles on the truth faster</button>
+      <button data-a="1">It keeps jumping past the truth</button>
+      <button data-a="2">It stops moving</button>
+    </div>
+    <p id="quizOut" aria-live="polite">Pick one to run 8 steps with z near 1.</p>
+  </div>
+
+  <details>
+    <summary>The exact weights in this toy (identical at every step)</summary>
+    <p>Every convolution uses the 3-pixel kernel K = [0.2, 0.6, 0.2]. At the two ends, the edge pixel is repeated.</p>
+    <p>mismatch m = K∗c − K∗d, where c is the image cue and d is the current guess.</p>
+    <p>z = sigmoid(slider bias + 0.3·m + 0.3·K∗h)</p>
+    <p>r = sigmoid(slider bias + 0.3·m − 0.3·K∗h)</p>
+    <p>h̃ = tanh(1.3·m + 0.2·K∗(r·h))</p>
+    <p>h new = (1 − z)·h + z·h̃, then Δd = 2·h new</p>
+    <p>These weights were set by hand, and the image cue is simply equal to the true depth. A real network learns its weights, has many memory channels, and must work from messier image features.</p>
+  </details>
+</div>
+
+<script>
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id);};
+var N=8, MAX=12, K=[0.2,0.6,0.2];
+var F0=[2.0,2.2,2.6,4.6,4.8,4.4,3.0,2.8];
+var D0=[3.2,3.1,3.1,3.2,3.4,3.4,3.5,3.6];
+var H0=[-0.02,-0.01,0.01,0.03,0.02,0.01,-0.01,-0.02];
+var f=F0.slice(), d0=D0.slice(), d=D0.slice(), h=H0.slice();
+var hist=[d.slice()], t=0, stage=0, sel=3, hoverRow=-1;
+var playing=false, limit=MAX, anim=null, last=0, raf=0, lastCorr=0;
+var reduce=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+var STAGES=[
+ ['Start with a rough first guess',
+  'An encoder-decoder looks at the image once and gives a first guess d₀ (yellow) and a starting memory h₀. The guess is too flat: it misses the bump in the true shape (blue). Rather than demand perfection in one shot, we will correct it repeatedly.'],
+ ['Compute two gates',
+  'Convolutions read the input x (image cue and current guess) and the old memory h, then produce two numbers from 0 to 1 per pixel. The update gate z says how much memory to replace; the reset gate r says how much old memory the next proposal may look at. Each pixel reads itself and its neighbours, outlined in blue.'],
+ ['Propose a new memory',
+  'Another convolution reads x and the reset-scaled memory r·h, and proposes a candidate memory h̃. Here a positive number means "push this pixel deeper" and a negative one means "push it nearer". A small r would make the proposal mostly ignore the old memory.'],
+ ['Blend old and new',
+  'The update gate mixes the two memories: h new = (1 − z)·h + z·h̃. Move the z slider: near 0 the old memory survives, near 1 the candidate takes over. This mix lets the module keep track of what it has been doing.'],
+ ['Turn memory into a correction',
+  'A small head reads the new memory and outputs a change Δd, drawn as arrows on the profile. The guess becomes d + Δd, so the module nudges the guess instead of redrawing it. Press Step to apply the correction.'],
+ ['Repeat with the same weights',
+  'Now loop: the new guess and new memory go back in, and the very same module runs again. Press Play and watch the corrections shrink, like the ever smaller turns when tuning a guitar string. Then try z near 0 and near 1, or drag the dots mid-run.']
+];
+var ROWS=[
+ {n:'Image cue c, metres (input x)',s:0,k:'depth'},
+ {n:'Current guess d, metres (input x)',s:0,k:'depth'},
+ {n:'Old memory h',s:0,k:'mem'},
+ {n:'Update gate z, 0 to 1',s:1,k:'gate'},
+ {n:'Reset gate r, 0 to 1',s:1,k:'gate'},
+ {n:'Candidate memory h̃',s:2,k:'mem'},
+ {n:'New memory = (1 − z)·h + z·h̃',s:3,k:'mem'},
+ {n:'Correction Δd, metres = 2 × new memory',s:4,k:'mem2'}
+];
+var FOCUS=[1,3,5,6,7,6];
+var reveal=ROWS.map(function(r){return r.s===0?1:0;});
+
+function fmt(v,n){
+  var s=v.toFixed(n);
+  if(Number(s)===0) s=(0).toFixed(n);
+  return s.replace('-','−');
+}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+function sig(v){return 1/(1+Math.exp(-v));}
+function logit(p){p=clamp(p,0.002,0.998);return Math.log(p/(1-p));}
+function conv(v,i){return K[0]*v[Math.max(0,i-1)]+K[1]*v[i]+K[2]*v[Math.min(N-1,i+1)];}
+function ease(p){p=clamp(p,0,1);return p*p*(3-2*p);}
+
+/* The whole ConvGRU step. Everything on screen comes from here. */
+function gru(dv,hv,zs,rs){
+  var o={mis:[],ch:[],z:[],r:[],crh:[],c:[],nh:[],dd:[]}, i, rh=[];
+  for(i=0;i<N;i++){
+    o.mis[i]=conv(f,i)-conv(dv,i);
+    o.ch[i]=conv(hv,i);
+    o.z[i]=sig(logit(zs)+0.3*o.mis[i]+0.3*o.ch[i]);
+    o.r[i]=sig(logit(rs)+0.3*o.mis[i]-0.3*o.ch[i]);
+    rh[i]=o.r[i]*hv[i];
+  }
+  for(i=0;i<N;i++){
+    o.crh[i]=conv(rh,i);
+    o.c[i]=Math.tanh(1.3*o.mis[i]+0.2*o.crh[i]);
+    o.nh[i]=(1-o.z[i])*hv[i]+o.z[i]*o.c[i];
+    o.dd[i]=2*o.nh[i];
+  }
+  return o;
+}
+function zs(){return Number($('z').value);}
+function rs(){return Number($('r').value);}
+function now(){return gru(d,h,zs(),rs());}
+function err(dv){var s=0;for(var i=0;i<N;i++)s+=Math.abs(f[i]-dv[i]);return s/N;}
+function simulate(z,n){
+  var a=d0.slice(),m=H0.slice(),out=[err(a)];
+  for(var k=0;k<n;k++){
+    var o=gru(a,m,z,rs());
+    a=a.map(function(v,i){return v+o.dd[i];});
+    m=o.nh; out.push(err(a));
+  }
+  return out;
+}
+
+function commit(){
+  if(!anim) return;
+  var o=now(), s=0;
+  for(var i=0;i<N;i++){d[i]+=o.dd[i];s+=Math.abs(o.dd[i]);}
+  h=o.nh.slice(); t++; lastCorr=s/N;
+  hist.push(d.slice()); anim=null;
+}
+function restart(){
+  anim=null; t=0; d=d0.slice(); h=H0.slice(); hist=[d.slice()]; lastCorr=0;
+}
+function pause(){playing=false;limit=MAX;$('play').textContent='Play';}
+function startStep(){
+  if(anim) commit();
+  if(t>=MAX) restart();
+  anim={p:0};
+  kick();
+}
+
+function kick(){if(!raf){last=0;raf=requestAnimationFrame(loop);}}
+function loop(ts){
+  raf=0;
+  var dt=last?Math.min(0.05,(ts-last)/1000):0.016; last=ts;
+  var busy=false;
+  for(var i=0;i<ROWS.length;i++){
+    var target=stage>=ROWS[i].s?1:0;
+    if(Math.abs(target-reveal[i])>0.01&&!reduce){reveal[i]+=(target-reveal[i])*Math.min(1,dt*8);busy=true;}
+    else reveal[i]=target;
+  }
+  if(anim){
+    anim.p+=dt*Number($('speed').value)/(reduce?0.5:1.6);
+    if(anim.p>=1){
+      commit();
+      if(playing){
+        if(t>=limit) pause(); else anim={p:0};
+      }
+    }
+    busy=busy||!!anim;
+  }
+  draw();
+  if(busy){raf=requestAnimationFrame(loop);}
+}
+
+/* ---------- drawing ---------- */
+function fit(cv,hgt){
+  cv.style.height=hgt+'px';
+  var w=Math.max(200,cv.clientWidth), q=window.devicePixelRatio||1;
+  var W=Math.round(w*q),H=Math.round(hgt*q);
+  if(cv.width!==W)cv.width=W;
+  if(cv.height!==H)cv.height=H;
+  var c=cv.getContext('2d');
+  c.setTransform(q,0,0,q,0,0);
+  c.clearRect(0,0,w,hgt);
+  c.font='13px system-ui,sans-serif';
+  c.textBaseline='middle';
+  return {c:c,w:w,h:hgt};
+}
+var PL=34,PT=24,PB=42,PH=250,YM=7;
+function px(i,w){return PL+(w-PL-8)*(i+0.5)/N;}
+function py(v){return PT+(PH-PT-PB)*(1-v/YM);}
+function line(c,pts,col,wd,dash){
+  c.beginPath();
+  pts.forEach(function(p,i){if(i)c.lineTo(p[0],p[1]);else c.moveTo(p[0],p[1]);});
+  c.strokeStyle=col;c.lineWidth=wd;c.setLineDash(dash||[]);c.stroke();c.setLineDash([]);
+}
+function dot(c,x,y,r,fill,stroke){
+  c.beginPath();c.arc(x,y,r,0,7);c.fillStyle=fill;c.fill();
+  if(stroke){c.strokeStyle=stroke;c.lineWidth=1.5;c.stroke();}
+}
+function shownD(o){
+  var e=anim?ease((anim.p-0.65)/0.35):0;
+  return d.map(function(v,i){return v+o.dd[i]*e;});
+}
+function drawProfile(o){
+  var g=fit($('profile'),PH),c=g.c,w=g.w,i,v;
+  var sd=shownD(o);
+  c.fillStyle='#fffbd1';
+  var cw=(w-PL-8)/N;
+  c.fillRect(px(sel,w)-cw/2,PT,cw,PH-PT-PB);
+  c.textAlign='right';
+  for(v=0;v<=6;v+=2){
+    line(c,[[PL,py(v)],[w-8,py(v)]],'#e6e6e2',1);
+    c.fillStyle='#555';c.fillText(String(v),PL-7,py(v));
+  }
+  c.textAlign='left';c.fillStyle='#555';c.fillText('depth (m)',0,9);
+  c.textAlign='center';
+  for(i=0;i<N;i++)c.fillText(String(i+1),px(i,w),PH-PB+13);
+  c.fillText('pixel',PL+(w-PL-8)/2,PH-9);
+  c.save();c.beginPath();c.rect(PL,PT-8,w-PL,PH-PT-PB+16);c.clip();
+  for(i=0;i<N;i++){
+    c.globalAlpha=0.5;
+    line(c,[[px(i,w),py(f[i])],[px(i,w),py(sd[i])]],'#e4572e',5);
+    c.globalAlpha=1;
+  }
+  var P=function(a){return a.map(function(q,j){return [px(j,w),py(q)];});};
+  line(c,P(d0),'#8a8a86',2,[5,4]);
+  line(c,P(f),'#2f5bd3',3);
+  line(c,P(sd),'#141414',5);
+  line(c,P(sd),'#ffe600',3);
+  for(i=0;i<N;i++){
+    dot(c,px(i,w),py(f[i]),5,'#2f5bd3');
+    dot(c,px(i,w),py(sd[i]),6,'#ffe600','#141414');
+  }
+  if(stage>=4){
+    for(i=0;i<N;i++){
+      var y0=py(sd[i]),y1=py(d[i]+o.dd[i]);
+      if(Math.abs(y1-y0)<5) continue;
+      var x=px(i,w)+9,s=y1>y0?1:-1;
+      line(c,[[x,y0],[x,y1]],'#141414',2);
+      c.beginPath();c.moveTo(x,y1);c.lineTo(x-4,y1-6*s);c.lineTo(x+4,y1-6*s);c.closePath();
+      c.fillStyle='#141414';c.fill();
+    }
+  }
+  c.restore();
+}
+function drawChart(){
+  var H=170,g=fit($('chart'),H),c=g.c,w=g.w,L=34,T=24,B=38;
+  var es=hist.map(err),cmp=$('cmp').checked&&stage===5;
+  var a=cmp?simulate(0,MAX):[],b=cmp?simulate(1,MAX):[];
+  var ym=Math.max(1,Math.max.apply(null,es.concat(a,b,[err(d0)])))*1.1;
+  var X=function(k){return L+(w-L-14)*k/MAX;},Y=function(v){return T+(H-T-B)*(1-v/ym);};
+  c.textAlign='left';c.fillStyle='#555';c.fillText('average error (m)',0,9);
+  c.textAlign='right';
+  [0,ym/2.2,ym/1.1].forEach(function(v){
+    line(c,[[L,Y(v)],[w-14,Y(v)]],'#e6e6e2',1);
+    c.fillStyle='#555';c.fillText(fmt(v,1),L-6,Y(v));
+  });
+  c.textAlign='center';
+  for(var k=0;k<=MAX;k+=2)c.fillText(String(k),X(k),H-B+12);
+  c.fillText('steps taken',L+(w-L-14)/2,H-8);
+  var P=function(z){return z.map(function(v,j){return [X(j),Y(v)];});};
+  line(c,[[X(0),Y(err(d0))],[X(MAX),Y(err(d0))]],'#e4572e',2,[6,4]);
+  if(cmp){line(c,P(a),'#777',2);line(c,P(b),'#2f5bd3',2);}
+  line(c,P(es),'#141414',5);line(c,P(es),'#ffe600',3);
+  es.forEach(function(v,j){dot(c,X(j),Y(v),4,'#ffe600','#141414');});
+}
+var RH=51;
+function rowY(r){return r*RH+20;}
+function values(o){return [f,d,h,o.z,o.r,o.c,o.nh,o.dd];}
+function focusRow(){
+  return hoverRow>=0&&stage>=ROWS[hoverRow].s?hoverRow:FOCUS[stage];
+}
+function activeRows(){
+  if(anim){
+    var p=anim.p;
+    return p<0.15?[0,1,2]:p<0.3?[3,4]:p<0.42?[5]:p<0.55?[6]:[7];
+  }
+  return [[1,2],[3,4],[5],[6],[7],[]][stage];
+}
+function readCells(row,i){
+  var w=[Math.max(0,i-1),Math.min(N-1,i+1)],s=[i,i];
+  if(row===3||row===4)return [[0,w],[1,w],[2,w]];
+  if(row===5)return [[0,w],[1,w],[2,w],[4,w]];
+  if(row===6)return [[2,s],[3,s],[5,s]];
+  if(row===7)return [[6,s]];
+  return [];
+}
+function cell(c,x,y,cw,v,kind){
+  c.fillStyle='#fff';c.fillRect(x,y,cw,28);
+  var q;
+  if(kind==='depth'){
+    q=clamp(v/YM,0,1);c.fillStyle='#dfe3ea';c.fillRect(x,y+28*(1-q),cw,28*q);
+  }else if(kind==='gate'){
+    q=clamp(v,0,1);c.fillStyle='#ffee55';c.fillRect(x,y+28*(1-q),cw,28*q);
+  }else{
+    q=clamp(Math.abs(v)/(kind==='mem2'?2:1),0,1)*0.5;
+    c.fillStyle=v>=0?'rgba(47,91,211,'+q+')':'rgba(90,90,86,'+q+')';
+    c.fillRect(x,y,cw,28);
+  }
+  c.strokeStyle='#c9c9c4';c.lineWidth=1;c.strokeRect(x+0.5,y+0.5,cw-1,27);
+  c.fillStyle='#141414';c.textAlign='center';
+  c.fillText(fmt(v,2),x+cw/2,y+15);
+}
+function drawGrid(o){
+  var g=fit($('grid'),ROWS.length*RH+2),c=g.c,w=g.w,cw=(w-4)/N;
+  var vals=values(o),act=activeRows(),fr=focusRow();
+  ROWS.forEach(function(R,r){
+    var y=rowY(r),i;
+    c.textAlign='left';
+    if(act.indexOf(r)>=0){
+      c.fillStyle='#ffe600';
+      c.fillRect(0,y-19,Math.min(w,c.measureText(R.n).width+12),18);
+    }
+    c.fillStyle=stage>=R.s?'#141414':'#767676';
+    c.fillText(R.n,5,y-9);
+    c.globalAlpha=1;
+    for(i=0;i<N;i++){
+      c.strokeStyle='#e2e2de';c.lineWidth=1;c.strokeRect(2+i*cw+0.5,y+0.5,cw-1,27);
+    }
+    if(reveal[r]>0.01){
+      c.globalAlpha=reveal[r];
+      for(i=0;i<N;i++)cell(c,2+i*cw,y,cw,vals[r][i],R.k);
+      c.globalAlpha=1;
+    }
+  });
+  if(anim&&anim.p>0.65){
+    var e=ease((anim.p-0.65)/0.35),yy=rowY(6)+(rowY(2)-rowY(6))*e;
+    for(var i=0;i<N;i++)cell(c,2+i*cw,yy,cw,o.nh[i],'mem');
+    c.strokeStyle='#141414';c.lineWidth=2;c.strokeRect(2,yy,w-4,28);
+  }else if(!anim){
+    readCells(fr,sel).forEach(function(q){
+      c.strokeStyle='#2f5bd3';c.lineWidth=2.5;
+      c.strokeRect(2+q[1][0]*cw+1,rowY(q[0])+1,(q[1][1]-q[1][0]+1)*cw-2,26);
+    });
+    c.strokeStyle='#141414';c.lineWidth=3;
+    c.strokeRect(2+sel*cw+1,rowY(fr)+1,cw-2,26);
+  }
+}
+
+/* ---------- words ---------- */
+function readout(o){
+  var i=sel,P='Pixel '+(i+1)+': ';
+  switch(focusRow()){
+    case 0:return P+'image cue c = '+fmt(f[i],2)+' m. In this toy it equals the true depth.';
+    case 1:return P+'current guess d = '+fmt(d[i],2)+' m, true depth '+fmt(f[i],2)+' m.';
+    case 2:return P+'old memory h = '+fmt(h[i],3)+(t?', carried over from step '+t+'.':', the starting memory h₀.');
+    case 3:return P+'z = '+fmt(o.z[i],3)+'. The slider sets the base level; the 3-pixel mismatch ('+fmt(o.mis[i],2)+' m) and nearby memory ('+fmt(o.ch[i],2)+') shift it.';
+    case 4:return P+'r = '+fmt(o.r[i],3)+', so r·h = '+fmt(o.r[i],2)+' × '+fmt(h[i],2)+' = '+fmt(o.r[i]*h[i],3)+'.';
+    case 5:return P+'h̃ = tanh(1.3 × mismatch '+fmt(o.mis[i],2)+' + 0.2 × nearby r·h '+fmt(o.crh[i],2)+') = '+fmt(o.c[i],3)+'. The function tanh squashes any number into −1 to 1.';
+    case 6:return P+'new memory = '+fmt(1-o.z[i],2)+' × '+fmt(h[i],2)+' + '+fmt(o.z[i],2)+' × '+fmt(o.c[i],2)+' = '+fmt(o.nh[i],3)+'.';
+    default:return P+'Δd = 2 × '+fmt(o.nh[i],2)+' = '+fmt(o.dd[i],2)+' m, so depth goes from '+fmt(d[i],2)+' to '+fmt(d[i]+o.dd[i],2)+' m.';
+  }
+}
+function pct(v){return Math.round(v*100)+'%';}
+function liveText(o){
+  var i=sel,P='Pixel '+(i+1),e=err(d);
+  if(stage===0)return P+' is guessed at '+fmt(d[i],2)+' m but is really '+fmt(f[i],2)+' m, so it is off by '+fmt(Math.abs(f[i]-d[i]),2)+' m. Averaged over all 8 pixels, the error is '+fmt(e,2)+' m.';
+  if(stage===1)return P+' will replace '+pct(o.z[i])+' of its memory (z = '+fmt(o.z[i],2)+'), and its proposal may look at '+pct(o.r[i])+' of its own old memory (r = '+fmt(o.r[i],2)+').';
+  if(stage===2)return P+' proposes '+fmt(o.c[i],2)+': '+(Math.abs(o.c[i])<0.05?'almost no push, since the guess nearby is about right.':'push '+(o.c[i]>0?'deeper':'nearer')+', because the guess around it is too '+(o.mis[i]>0?'shallow':'deep')+' by about '+fmt(Math.abs(o.mis[i]),2)+' m.');
+  if(stage===3)return P+' keeps '+pct(1-o.z[i])+' of its old memory ('+fmt(h[i],2)+') and takes '+pct(o.z[i])+' of the candidate ('+fmt(o.c[i],2)+'), giving a new memory of '+fmt(o.nh[i],2)+'.';
+  if(stage===4)return (t?'After '+t+(t===1?' step':' steps')+', the average error is '+fmt(e,2)+' m. ':'')+'The next correction moves '+P.toLowerCase()+' by '+fmt(o.dd[i],2)+' m, from '+fmt(d[i],2)+' to '+fmt(d[i]+o.dd[i],2)+' m (truth: '+fmt(f[i],2)+' m).';
+  if(!t)return 'No steps taken yet. The average error is '+fmt(e,2)+' m with only the first guess. Press Play to refine it.';
+  var s='Step '+t+': corrections averaged '+fmt(lastCorr,2)+' m and the average error is now '+fmt(e,2)+' m (it started at '+fmt(err(hist[0]),2)+' m). ';
+  if(zs()<=0.05)return s+'With z near 0, each step barely rewrites the memory, so useful corrections are slow to build.';
+  if(zs()<0.3)return s+'With a low z, memory changes slowly and can keep pushing in an old direction after the guess has passed the truth.';
+  if(zs()>=0.9)return s+'With z near 1, almost no old memory is left to steady each correction.';
+  return s+(e<0.1?'The guess has nearly settled on the true shape.':'Old memory and new evidence are being blended.');
+}
+function setText(id,s){var e=$(id);if(e.textContent!==s)e.textContent=s;}
+
+function draw(){
+  var o=now();
+  drawProfile(o);drawChart();drawGrid(o);
+  setText('read',readout(o));
+  if(!anim)setText('live',liveText(o));
+  setText('zVal',fmt(zs(),2));setText('rVal',fmt(rs(),2));
+  setText('spVal',$('speed').value+'×');
+}
+function syncStage(){
+  $('stTitle').textContent=STAGES[stage][0];
+  $('stCount').textContent='Step '+(stage+1)+' of '+STAGES.length;
+  $('caption').textContent=STAGES[stage][1];
+  $('back').disabled=stage===0;
+  $('next').textContent=stage===STAGES.length-1?'Start over':'Next';
+  $('runBtns').hidden=stage<4;
+  $('play').hidden=$('wipe').hidden=stage<5;
+  $('zBox').hidden=$('rBox').hidden=stage<1;
+  $('spBox').hidden=stage<4;
+  $('cmpBox').hidden=$('quiz').hidden=stage<5;
+  $('lgArrow').hidden=stage<4;
+  syncCmp();
+}
+function syncCmp(){
+  var on=$('cmp').checked&&stage===5;
+  Array.prototype.forEach.call(document.querySelectorAll('.cmp'),function(e){e.hidden=!on;});
+}
+function go(n){
+  pause();commit();
+  stage=n;hoverRow=-1;
+  if(stage<4)restart();
+  syncStage();kick();
+}
+
+/* ---------- events ---------- */
+$('back').onclick=function(){if(stage>0)go(stage-1);};
+$('next').onclick=function(){go((stage+1)%STAGES.length);};
+$('step').onclick=function(){pause();startStep();};
+$('play').onclick=function(){
+  if(playing){pause();commit();kick();}
+  else{playing=true;limit=MAX;$('play').textContent='Pause';startStep();}
+};
+$('wipe').onclick=function(){
+  commit();h=h.map(function(){return 0;});kick();
+};
+$('reset').onclick=function(){
+  pause();f=F0.slice();d0=D0.slice();restart();
+  $('z').value=0.6;$('r').value=0.5;kick();
+};
+['z','r','speed'].forEach(function(id){$(id).addEventListener('input',kick);});
+$('cmp').addEventListener('change',function(){syncCmp();kick();});
+
+Array.prototype.forEach.call(document.querySelectorAll('#quiz button'),function(b){
+  b.onclick=function(){
+    pause();f=F0.slice();d0=D0.slice();restart();
+    $('z').value=1;$('r').value=0.5;$('cmp').checked=true;syncCmp();
+    var a=simulate(1,8)[8],m=simulate(0.6,8)[8];
+    $('quizOut').textContent=(b.getAttribute('data-a')==='1'?'Yes. ':'Not quite: it keeps jumping past the truth. ')+
+      'With no old memory to steady it, this module overshoots back and forth: after 8 steps the error is '+fmt(a,2)+' m, against '+fmt(m,2)+' m with z = 0.6.';
+    playing=true;limit=8;$('play').textContent='Pause';
+    startStep();
+  };
+});
+
+var drag=null,pc=$('profile');
+function at(cv,e){var r=cv.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top,w:r.width};}
+function col(p){return clamp(Math.floor((p.x-PL)/((p.w-PL-8)/N)),0,N-1);}
+function applyDrag(p){
+  var v=clamp(YM*(1-(p.y-PT)/(PH-PT-PB)),0.5,6.5);
+  if(drag.w==='f')f[drag.i]=v;
+  else{
+    d[drag.i]=v;hist[hist.length-1]=d.slice();
+    if(t===0)d0[drag.i]=v;
+  }
+}
+pc.addEventListener('pointerdown',function(e){
+  pause();commit();
+  var p=at(pc,e),i=col(p);sel=i;
+  drag={i:i,w:Math.abs(p.y-py(f[i]))<Math.abs(p.y-py(d[i]))?'f':'d'};
+  try{pc.setPointerCapture(e.pointerId);}catch(x){}
+  applyDrag(p);kick();
+});
+pc.addEventListener('pointermove',function(e){
+  var p=at(pc,e);
+  if(drag)applyDrag(p);
+  else{var i=col(p);if(i===sel)return;sel=i;}
+  kick();
+});
+['pointerup','pointercancel','lostpointercapture'].forEach(function(n){
+  pc.addEventListener(n,function(){drag=null;});
+});
+var gc=$('grid');
+function pick(e){
+  var p=at(gc,e);
+  sel=clamp(Math.floor((p.x-2)/((p.w-4)/N)),0,N-1);
+  var r=clamp(Math.floor(p.y/RH),0,ROWS.length-1);
+  hoverRow=stage>=ROWS[r].s?r:-1;
+  kick();
+}
+gc.addEventListener('pointermove',pick);
+gc.addEventListener('pointerdown',pick);
+gc.addEventListener('pointerleave',function(e){if(e.pointerType==='mouse'){hoverRow=-1;kick();}});
+
+window.addEventListener('resize',kick);
+if(window.ResizeObserver)new ResizeObserver(kick).observe($('app'));
+syncStage();draw();
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

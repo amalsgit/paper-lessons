@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Surface normals from depth</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#141414;font:16px/1.5 system-ui,sans-serif}
+#app{max-width:1160px;margin:0 auto;padding:18px 16px 24px}
+h1{font-size:24px;line-height:1.25;margin:0 0 4px;text-wrap:balance}
+p{margin:0}
+.sub{color:#555}
+.nav{display:flex;align-items:center;gap:12px;margin:14px 0 8px;flex-wrap:wrap}
+.dots{display:flex;gap:6px}
+.dots i{width:10px;height:10px;border-radius:50%;background:#dcdcdc}
+.dots i.on{background:#ffe600;box-shadow:0 0 0 1.5px #141414}
+button{font:600 15px/1.2 system-ui,sans-serif;color:#141414;background:#fff;border:1.5px solid #bbb;border-radius:9px;padding:9px 14px;min-height:40px;cursor:pointer}
+button:hover{border-color:#141414}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+button.main{background:#ffe600;border-color:#141414}
+button[aria-pressed=true]{background:#141414;color:#fff;border-color:#141414}
+#caption{min-height:76px;max-width:900px}
+#caption b{display:block;font-size:17px}
+.grid{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:16px;margin-top:10px;align-items:start}
+.panel{border:1px solid #e0e0e0;border-radius:14px;padding:12px;min-width:0}
+.head{font-size:14px;color:#555;margin-bottom:6px}
+canvas{display:block;width:100%}
+#scene{height:410px}
+#chart{height:210px}
+#read{font-size:14px;color:#555;min-height:22px;margin-top:6px}
+#explain{background:#f5f5f5;border-radius:10px;padding:10px 12px;margin-top:8px;min-height:68px}
+.controls{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-top:12px}
+.controls label{font-size:14px;display:flex;flex-direction:column;flex:1 1 180px;min-width:150px}
+input[type=range]{width:100%;height:28px;margin:0;accent-color:#2f5bd3}
+.btns{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+table{border-collapse:separate;border-spacing:3px;width:100%;table-layout:fixed;font-size:14px;font-variant-numeric:tabular-nums}
+td,th{padding:4px 1px;text-align:center;border-radius:5px;font-weight:500}
+th{color:#555}
+.row{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:4px 8px;border-radius:7px;font-size:14px;font-variant-numeric:tabular-nums}
+.row span:first-child{color:#444}
+.row.hot{background:#fff6a3}
+.row b{font-weight:600}
+#rows{margin-top:6px}
+#chartBox{margin-top:10px}
+#quiz{margin-top:12px;border-top:1px solid #e0e0e0;padding-top:10px;font-size:15px}
+#quizOut{margin-top:8px;min-height:24px}
+[hidden]{display:none!important}
+@media(max-width:819px){.grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:599px){#app{padding:14px 10px}#scene{height:360px}h1{font-size:21px}.panel{padding:9px}#caption{min-height:120px}}
+</style>
+</head>
+<body>
+<div id="app">
+<h1>Which way does a surface face? Ask its depth</h1>
+<p class="sub">Try this first: drag the dot at pixel +1 up or down, then press Next to see how its depth sets the surface's direction.</p>
+<div class="nav">
+<button id="back">Back</button><span id="ind">Step 1 of 6</span><button id="next" class="main">Next</button>
+<span class="dots" id="dots" aria-hidden="true"></span>
+</div>
+<div id="caption"></div>
+<div class="grid">
+<div class="panel">
+<div class="head">Seen from above: X runs right, Z (depth) runs up the picture, away from the camera. Y goes into the page.</div>
+<canvas id="scene" role="img" aria-label="Top view of depth points, the surface through them, and normal arrows"></canvas>
+<div id="read"></div>
+<div id="explain"></div>
+<div class="controls">
+<div class="btns"><button id="play">Play</button><button id="step">Step</button><button id="reset">Reset</button></div>
+<label><span id="speedL"></span><input id="speed" type="range" min="0.25" max="3" step="0.25" value="1"></label>
+<label><span id="depL"></span><input id="dep" type="range" min="2.15" max="2.7" step="0.005" value="2.5"></label>
+<label id="angBox"><span id="angL"></span><input id="ang" type="range" min="-80" max="80" step="1" value="0"></label>
+<label id="noiBox"><span id="noiL"></span><input id="noi" type="range" min="0" max="30" step="1" value="20"></label>
+</div>
+<div id="final" class="controls">
+<div class="btns"><span>Normal from:</span><button id="mTwo">2 neighbours</button><button id="mFit">Plane fit</button></div>
+<div class="btns"><span>Training moves:</span><button id="wN">Normal only</button><button id="wB">Normal and depth</button></div>
+</div>
+</div>
+<div class="panel">
+<div class="head">The real numbers (metres), recomputed on every change</div>
+<table id="tab"></table>
+<div id="rows"></div>
+<div id="chartBox"><div class="head" id="chartHead"></div><canvas id="chart" role="img" aria-label="Chart for this step"></canvas></div>
+<div id="quiz">
+<p><b>Predict:</b> every depth doubles, so the surface is twice as far away. What happens to the normal computed from depth?</p>
+<div class="btns" style="margin-top:8px"><button id="q0">Tilts more</button><button id="q1">Stays the same</button><button id="q2">Gets twice as long</button><button id="qr">Put it back</button></div>
+<p id="quizOut"></p>
+</div>
+</div>
+</div>
+</div>
+<script>
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id);};
+var DARK='#141414',YEL='#ffe600',BLUE='#2f5bd3',RED='#e4572e',GREY='#8a8a8a',LIGHT='#d5d5d5';
+var FX=25,FY=20,U=[-2,-1,0,1,2],ZMIN=2.12,ZMAX=2.71,D=Math.PI/180;
+var NAMES=['pixel −2','pixel −1','centre pixel','pixel +1 (right neighbour)','pixel +2'];
+// Flat surface z = 2.4 + x, sampled along each pixel's ray x = (u / FX) z
+var BASE=U.map(function(u){return 2.4/(1-u/FX);});
+var calm=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+var N=6;
+var S={stage:1,Z:BASE.slice(),th:0,p:0,playing:false,speed:1,sc:1,scT:1,method:'fit',who:'normal',noise:20,
+ e2:[],eF:[],loss:[],steps:0,fade:1,acc:0,dir:1,hover:null,chartHover:null,drag:null};
+var CAP=[
+['Turn depth into points','Each pixel looks along its own ray. Its depth says how far to go, which gives a 3D point: this is back-projection. A row of depth numbers has become a surface you can see.'],
+['Lay two arrows on the surface','Subtract the centre point from its right neighbour to get arrow a. The pixel below gives arrow b, which goes straight into the page here. Together they say how the surface lies.'],
+['Take the perpendicular','The cross product a × b sticks out at right angles to both arrows. Divide by its length to make it length 1, then flip it if needed so it faces the camera. That is the surface normal, made only from depth.'],
+['Check a prediction against it','A network also predicts a normal, the blue arrow. The penalty is 1 − n₁·n₂: zero when the arrows agree, growing as they turn apart. Drag the blue tip and try to reach zero.'],
+['Use more neighbours when depth is noisy','Two arrows trust just two depths, so a small error swings the normal. Least squares fits one flat plane to all the dots, and errors partly cancel. The cost: a wide patch smooths over real corners.'],
+['Let one prediction teach the other','Press Play to shrink the penalty step by step. With "Normal only", depth supplies the pseudo-normal label. With "Normal and depth", both move until they agree, though agreeing does not prove that both are right.']
+];
+function fmt(v,d){var s=Math.abs(v).toFixed(d);return (v<0&&Number(s)!==0?'−':'')+s;}
+function vec(v,d){return '('+v.map(function(c){return fmt(c,d);}).join(', ')+')';}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+function ease(t){t=clamp(t,0,1);return t*t*(3-2*t);}
+function dot(a,b){return a[0]*b[0]+a[1]*b[1]+a[2]*b[2];}
+function cross(a,b){return [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];}
+function angleOf(n){return Math.atan2(n[0],-n[2]);}
+
+/* ---------- the actual maths ---------- */
+function points(Z){return Z.map(function(z,i){return [U[i]/FX*z,0,z];});}
+function twoNormal(P){
+ var c=P[2],r=P[3],low=[0,c[2]/FY,c[2]];
+ var a=[r[0]-c[0],r[1]-c[1],r[2]-c[2]],b=[low[0]-c[0],low[1]-c[1],low[2]-c[2]];
+ var x=cross(a,b),len=Math.sqrt(dot(x,x)),un=x.map(function(v){return v/len;});
+ var flip=dot(un,c)>0,n=flip?un.map(function(v){return -v;}):un;
+ return {a:a,b:b,x:x,len:len,un:un,flip:flip,n:n,th:angleOf(n)};
+}
+function fitNormal(P){
+ var mx=0,mz=0,xx=0,zz=0,xz=0;
+ P.forEach(function(p){mx+=p[0]/P.length;mz+=p[2]/P.length;});
+ P.forEach(function(p){var x=p[0]-mx,z=p[2]-mz;xx+=x*x;zz+=z*z;xz+=x*z;});
+ var f=0.5*Math.atan2(2*xz,xx-zz),n=[-Math.sin(f),0,Math.cos(f)];
+ if(n[0]*mx+n[2]*mz>0)n=[-n[0],0,-n[2]];
+ var ss=0;P.forEach(function(p){var d=(p[0]-mx)*n[0]+(p[2]-mz)*n[2];ss+=d*d;});
+ return {n:n,th:angleOf(n),mx:mx,mz:mz,rms:Math.sqrt(ss/P.length)};
+}
+function predN(){return [Math.sin(S.th),0,-Math.cos(S.th)];}
+function useFit(){return S.stage===6&&S.method==='fit';}
+function depthNormal(Z){var P=points(Z);return useFit()?fitNormal(P):twoNormal(P);}
+function lossOf(Z){return 1-dot(depthNormal(Z).n,predN());}
+function calc(){
+ var P=points(S.Z.map(function(z){return z*S.sc;})),t=twoNormal(P),f=fitNormal(P),m=useFit()?f:t,np=predN(),d=dot(m.n,np);
+ return {P:P,two:t,fit:f,cur:m,np:np,dot:d,pen:Math.max(0,1-d),ang:Math.acos(clamp(d,-1,1))/D};
+}
+function trainStep(){
+ var dn=depthNormal(S.Z),gTh=Math.sin(S.th-dn.th),g=null;
+ if(S.who==='both'){
+  g=S.Z.map(function(z,i){
+   var A=S.Z.slice(),B=S.Z.slice();A[i]+=1e-4;B[i]-=1e-4;
+   return (lossOf(A)-lossOf(B))/2e-4;
+  });
+ }
+ if(!S.loss.length)S.loss.push(lossOf(S.Z));
+ S.th=clamp(S.th-0.15*gTh,-80*D,80*D);
+ if(g){var lr=S.method==='fit'?0.06:0.003;S.Z=S.Z.map(function(z,i){return clamp(z-lr*g[i],ZMIN,ZMAX);});}
+ S.loss.push(lossOf(S.Z));S.steps++;
+}
+function trainDone(){return S.steps>=200||lossOf(S.Z)<2e-5;}
+var seed=7;
+function rnd(){seed=(seed*16807)%2147483647;return seed/2147483647;}
+function gauss(){return clamp(Math.sqrt(-2*Math.log(rnd()))*Math.cos(2*Math.PI*rnd()),-2.5,2.5);}
+function shake(){
+ S.Z=BASE.map(function(z){return clamp(z+gauss()*S.noise/1000,ZMIN,ZMAX);});
+ var P=points(S.Z);
+ S.e2.push(Math.abs(twoNormal(P).th/D-45));S.eF.push(Math.abs(fitNormal(P).th/D-45));
+ if(S.e2.length>40){S.e2.shift();S.eF.shift();}
+}
+function mean(a){return a.length?a.reduce(function(x,y){return x+y;},0)/a.length:0;}
+
+/* ---------- canvas helpers ---------- */
+var sc=$('scene'),cx=sc.getContext('2d'),ch=$('chart'),hx=ch.getContext('2d');
+var W=600,H=410,CW=300,CH=210,view={k:1/600,zc:2.42};
+function size(cv,g){
+ var r=window.devicePixelRatio||1,w=Math.max(200,cv.clientWidth||300),h=cv.clientHeight||200;
+ cv.width=Math.round(w*r);cv.height=Math.round(h*r);g.setTransform(r,0,0,r,0,0);return [w,h];
+}
+function target(){
+ var s;
+ if(S.scT===2){s=(H-90)/5.4;return {k:1/s,zc:(H/2-40)/s};}
+ if(S.stage===1&&S.p<0.5){s=(H-90)/2.7;return {k:1/s,zc:(H/2-40)/s};}
+ s=Math.min(H/0.64,W/0.55);return {k:1/s,zc:2.41};
+}
+function X(x){return W/2+x/view.k;}
+function Y(z){return H/2-(z-view.zc)/view.k;}
+function txt(g,s,x,y,o){
+ o=o||{};g.font=(o.w||500)+' '+(o.s||14)+'px system-ui,sans-serif';
+ var w=g.measureText(s).width,lim=o.lim||W,al=o.a||'center',l=al==='left'?x:al==='right'?x-w:x-w/2;
+ l=clamp(l,4,Math.max(4,lim-w-4));g.textAlign='left';g.textBaseline='middle';
+ g.lineJoin='round';g.lineWidth=4;g.strokeStyle='#fff';g.strokeText(s,l,y);g.fillStyle=o.c||DARK;g.fillText(s,l,y);
+}
+function line(g,x0,y0,x1,y1,c,w,dash){g.beginPath();g.setLineDash(dash||[]);g.moveTo(x0,y0);g.lineTo(x1,y1);g.strokeStyle=c;g.lineWidth=w;g.lineCap='round';g.stroke();g.setLineDash([]);}
+function arrow(x0,y0,x1,y1,c,w,edge){
+ var dx=x1-x0,dy=y1-y0,l=Math.sqrt(dx*dx+dy*dy);if(l<3)return;
+ dx/=l;dy/=l;var h=Math.min(l,8+w*1.8),q=h*0.55,bx=x1-dx*h,by=y1-dy*h;
+ function head(){cx.beginPath();cx.moveTo(x1,y1);cx.lineTo(bx-dy*q,by+dx*q);cx.lineTo(bx+dy*q,by-dx*q);cx.closePath();}
+ if(edge){line(cx,x0,y0,bx,by,edge,w+3);head();cx.strokeStyle=edge;cx.lineWidth=3;cx.lineJoin='round';cx.stroke();}
+ line(cx,x0,y0,bx,by,c,w);head();cx.fillStyle=c;cx.fill();
+}
+function aLen(){return W<450?92:125;}
+function tip(th,L){return [X(0)+Math.sin(th)*L,Y(S.Z[2]*S.sc)+Math.cos(th)*L];}
+function surface(px,pz,th,c,w,dash){
+ var L=(S.scT===2||S.sc>1.02)?0.55:0.3,dx=Math.cos(th)*L,dz=Math.sin(th)*L;
+ line(cx,X(px-dx),Y(pz-dz),X(px+dx),Y(pz+dz),c,w,dash);
+}
+
+/* ---------- main drawing ---------- */
+function draw(){
+ var c=calc(),P=c.P,st=S.stage,close=1/view.k>300,i,L=aLen(),ox=X(0),oy=Y(P[2][2]),far=S.sc>1.02;
+ cx.clearRect(0,0,W,H);
+ var grow=st===1?ease(S.p/0.4):1;
+ for(i=0;i<5;i++){
+  var kx=U[i]/FX;
+  if(close)line(cx,X(kx*P[i][2]),Y(P[i][2]),X(kx*2.8),Y(2.8),'#e4e4e4',1.5,[3,6]);
+  line(cx,X(0),Y(0),X(P[i][0]*grow),Y(P[i][2]*grow),LIGHT,1.5);
+ }
+ if(Y(0)<H+10){
+  cx.fillStyle=DARK;cx.fillRect(X(0)-15,Y(0),30,18);cx.beginPath();cx.moveTo(X(0),Y(0)+3);cx.lineTo(X(0)-9,Y(0)-8);cx.lineTo(X(0)+9,Y(0)-8);cx.closePath();cx.fill();
+  txt(cx,'camera',X(0)+24,Y(0)+8,{a:'left'});
+ }
+ // orientation marks and scale bar
+ arrow(16,58,16,18,GREY,1.5);arrow(16,58,56,58,GREY,1.5);
+ txt(cx,'Z',28,20,{s:13,c:'#555'});txt(cx,'X',66,58,{s:13,c:'#555'});
+ var bar=close?0.1:1,bw=bar/view.k;
+ if(bw<W*0.6){line(cx,W-12-bw,30,W-12,30,GREY,2);txt(cx,bar+' m',W-12-bw/2,16,{s:13,c:'#555'});}
+ if(far){
+  var O=points(S.Z),old=twoNormal(O);
+  O.forEach(function(p){cx.beginPath();cx.arc(X(p[0]),Y(p[2]),4,0,7);cx.fillStyle='#aaa';cx.fill();});
+  arrow(X(0),Y(O[2][2]),X(0)+Math.sin(old.th)*L*0.6,Y(O[2][2])+Math.cos(old.th)*L*0.6,'#aaa',3);
+  txt(cx,'before',X(0)-34,Y(O[2][2]),{a:'right',c:'#555'});
+  txt(cx,'now, '+fmt(S.sc,1)+'× as far',X(0)-34,oy,{a:'right'});
+ }
+ if(st===5)surface(0,2.4,45*D,GREY,2,[7,6]);
+ if(st>=2){
+  if(st===5||useFit())surface(c.fit.mx,c.fit.mz,c.fit.th,st===5?'#c9b500':'#bcbcbc',4);
+  else surface(0,P[2][2],c.two.th,'#cfcfcf',5);
+ }
+ // arrows on the surface
+ if(st===2||st===3||(st===4&&close)){
+  var ga=st===2?ease(S.p/0.6):1;
+  if(st<4||close)arrow(ox,oy,ox+(X(P[3][0])-ox)*ga,oy+(Y(P[3][2])-oy)*ga,DARK,3);
+  if(close&&ga>0.9&&st<4)txt(cx,'a',(ox+X(P[3][0]))/2+13,(oy+Y(P[3][2]))/2+13,{w:700,s:16});
+ }
+ // points
+ if(grow>0.98)for(i=0;i<5;i++){
+  var used=st===1||st>=5&&(st===5||useFit())||i===2||i===3,r=close?(S.hover==='p'+i?10:8):4;
+  cx.beginPath();cx.arc(X(P[i][0]),Y(P[i][2]),r,0,7);cx.fillStyle=used?YEL:'#eee';cx.fill();cx.lineWidth=close?2:1;cx.strokeStyle=used?DARK:'#999';cx.stroke();
+  if(close)txt(cx,fmt(P[i][2],2),X(P[i][0])-12,Y(P[i][2])-20,{s:13,c:used?DARK:'#777'});
+ }
+ if(st===1&&!close&&grow>0.98)txt(cx,'surface, about 2.4 m away',X(0),Y(2.62)-12);
+ if(close){
+  var by=H-30,zb=view.zc-(by-H/2)*view.k;
+  for(i=0;i<5;i++)txt(cx,(U[i]>0?'+':U[i]<0?'−':'')+Math.abs(U[i]),X(U[i]/FX*zb),by,{s:13,c:'#555'});
+  txt(cx,'pixel column (camera is further down)',W/2,H-11,{s:13,c:'#555'});
+ }
+ // b goes into the page
+ if((st===2&&S.p>0.65)||(st===3&&close)){
+  cx.beginPath();cx.arc(ox,oy,14,0,7);cx.strokeStyle=DARK;cx.lineWidth=2;cx.stroke();
+  line(cx,ox-5,oy-5,ox+5,oy+5,DARK,2);line(cx,ox-5,oy+5,ox+5,oy-5,DARK,2);
+  if(st===2)txt(cx,'b: into the page',ox+14,oy+32,{a:'left',w:600});
+ }
+ if(st===3){
+  var p=S.p,k=p<0.35?0.28*ease(p/0.35):p<0.65?0.28+0.72*ease((p-0.35)/0.3):(c.two.flip?1-2*ease((p-0.65)/0.35):1);
+  var ux=c.two.un[0],uy=-c.two.un[2],ex=ox+ux*L*k,ey=oy+uy*L*k,sg=k<0?-1:1;
+  if(close){
+   var al=Math.sqrt(c.two.a[0]*c.two.a[0]+c.two.a[2]*c.two.a[2]),ax=c.two.a[0]/al*20,ay=-c.two.a[2]/al*20,nx=ux*20*sg,ny=uy*20*sg;
+   if(Math.abs(k)>0.25){line(cx,ox+ax,oy+ay,ox+ax+nx,oy+ay+ny,GREY,2);line(cx,ox+nx,oy+ny,ox+ax+nx,oy+ay+ny,GREY,2);}
+  }
+  arrow(ox,oy,ex,ey,YEL,6,DARK);
+  var lab=p<0.35?'a × b':p<0.65?'made length 1':p<0.99?'flipping':'normal n';
+  txt(cx,lab,ex+ux*sg*22,ey+uy*sg*20,{w:700});
+ }
+ if(st===4||st===6){
+  cx.globalAlpha=S.fade;
+  var t1=c.cur.th,t2=S.th,A=tip(t1,L),B=tip(t2,L),df=t2-t1;
+  arrow(ox,oy,A[0],A[1],YEL,7,DARK);arrow(ox,oy,B[0],B[1],BLUE,S.hover==='n'?5:3.5);
+  cx.beginPath();cx.arc(B[0],B[1],S.hover==='n'?9:7,0,7);cx.fillStyle='#fff';cx.fill();cx.strokeStyle=BLUE;cx.lineWidth=3;cx.stroke();
+  if(Math.abs(df)>0.03){
+   cx.beginPath();cx.arc(ox,oy,42,Math.PI/2-Math.max(t1,t2),Math.PI/2-Math.min(t1,t2));cx.strokeStyle=RED;cx.lineWidth=3;cx.stroke();
+   if(Math.abs(df)>0.3){var m=(t1+t2)/2;txt(cx,Math.round(c.ang)+'°',ox+Math.sin(m)*62,oy+Math.cos(m)*62,{c:'#b83c17',w:700});}
+  }
+  var gap=Math.max(0,42*D-Math.abs(df))/2,s=df>=0?1:-1,la=tip(t1-s*gap,L+24),lb=tip(t2+s*gap,L+24);
+  txt(cx,'from depth',la[0],la[1],{w:700});txt(cx,'predicted',lb[0],lb[1],{w:700,c:BLUE});
+  cx.globalAlpha=1;
+ }
+ if(st===5){
+  cx.globalAlpha=S.fade;
+  var a2=c.two.th,af=c.fit.th,T2=tip(a2,L),TF=tip(af,L),dd=a2-af,gp=Math.max(0,46*D-Math.abs(dd))/2,q=dd>=0?1:-1;
+  arrow(ox,oy,TF[0],TF[1],YEL,7,DARK);arrow(ox,oy,T2[0],T2[1],RED,3.5);
+  var l2=tip(a2+q*gp,L+24),lf=tip(af-q*gp,L+24);
+  txt(cx,'2 neighbours',l2[0],l2[1],{w:700,c:'#b83c17'});txt(cx,'plane fit',lf[0],lf[1],{w:700});
+  txt(cx,'dashed: true surface',W-12,H-54,{a:'right',s:13,c:'#555'});
+  cx.globalAlpha=1;
+ }
+ panel(c);if(st>=4)chart(c);
+}
+
+/* ---------- numbers, words, chart ---------- */
+function row(a,b,hot){return '<div class="row'+(hot?' hot':'')+'"><span>'+a+'</span><b>'+b+'</b></div>';}
+function panel(c){
+ var st=S.stage,h='<tr><th>pixel</th>',i;
+ for(i=0;i<5;i++)h+='<th>'+(U[i]>0?'+':U[i]<0?'−':'')+Math.abs(U[i])+'</th>';
+ h+='</tr><tr><th>Z</th>';
+ for(i=0;i<5;i++)h+='<td style="background:rgba(47,91,211,'+(0.05+0.4*clamp((S.Z[i]-ZMIN)/(ZMAX-ZMIN),0,1)).toFixed(3)+')">'+fmt(c.P[i][2],3)+'</td>';
+ h+='</tr><tr><th>X</th>';
+ for(i=0;i<5;i++)h+='<td style="background:#f3f3f3">'+fmt(c.P[i][0],3)+'</td>';
+ $('tab').innerHTML=h+'</tr>';
+ var r='',t=c.two;
+ if(st===1)r=row('Depth Z','darker blue = farther')+row('Back-project','X = pixel × Z ÷ 25',true)+row('Pixel +1','1 × '+fmt(c.P[3][2],3)+' ÷ 25 = '+fmt(c.P[3][0],3))+row('25 is the focal length','a camera number, in pixels');
+ else if(st===5){
+  r=row('True normal','(0.707, 0, −0.707)')+row('2 neighbours',vec(t.n,3))+row('its error',fmt(Math.abs(t.th/D-45),1)+'°')+row('Plane fit',vec(c.fit.n,3),true)+row('its error',fmt(Math.abs(c.fit.th/D-45),1)+'°',true);
+ }else{
+  if(useFit())r+=row('Typical distance, dots to plane',fmt(c.fit.rms*1000,1)+' mm')+row('n from depth (plane fit)',vec(c.fit.n,3));
+  else{
+   r+=row('a = right − centre',vec(t.a,3),st===2)+row('b = below − centre',vec(t.b,3),st===2);
+   if(st>=3)r+=row('a × b',vec(t.x,3),st===3)+row('its length',fmt(t.len,4))+(st===3?row('divided by length',vec(t.un,3)):'')+row('n from depth'+(st===3?' (flipped)':''),vec(t.n,3),st===3);
+  }
+  if(st>=4)r+=row('n predicted','<span style="color:#2f5bd3">'+vec(c.np,3)+'</span>')+row('dot product',fmt(c.dot,3))+row('penalty = 1 − dot',fmt(c.pen,3),true);
+ }
+ $('rows').innerHTML=r;
+ var e,tilt=t.th/D;
+ if(st===1)e=S.p<0.4?'Rays leave the camera, one per pixel, and each travels as far as its depth says.':'The right neighbour is '+fmt(c.P[3][2],2)+' m deep and the centre is '+fmt(c.P[2][2],2)+' m deep, so moving one pixel right goes '+fmt(Math.abs(c.P[3][2]-c.P[2][2])*100,1)+' cm '+(c.P[3][2]>=c.P[2][2]?'farther away.':'closer.');
+ else if(st===2)e='Arrow a goes '+fmt(t.a[0]*100,1)+' cm right and '+fmt(Math.abs(t.a[2])*100,1)+' cm '+(t.a[2]>=0?'away from':'toward')+' the camera. Arrow b goes '+fmt(t.b[1]*100,1)+' cm down into the page, because this example gives the pixel below the same depth as the centre.';
+ else if(st===3)e=S.sc>1.02?'At '+fmt(S.sc,2)+'× the depth, a × b has length '+fmt(t.len,3)+'. After dividing by that length, n is still '+vec(t.n,3)+'.':'The raw a × b has length '+fmt(t.len,4)+'. Scaled to length 1 and facing the camera, it is '+vec(t.n,3)+': '+(Math.abs(tilt)<0.5?'the surface faces straight at us.':'the surface is turned '+fmt(Math.abs(tilt),0)+'° to the '+(tilt>0?'right.':'left.'));
+ else if(st===4)e=c.ang<1.5?'The arrows line up, so the penalty is '+fmt(c.pen,3)+'. Prediction and depth tell the same story.':'The arrows disagree by '+fmt(c.ang,0)+'°. Their dot product is '+fmt(c.dot,3)+', so the penalty is '+fmt(c.pen,3)+'.';
+ else if(st===5)e='Over the last '+S.e2.length+' noisy reading'+(S.e2.length===1?'':'s')+', the two-neighbour normal is off by '+fmt(mean(S.e2),1)+'° on average and the plane fit by '+fmt(mean(S.eF),1)+'°.';
+ else e=c.ang<1.5?'After '+S.steps+' training steps the arrows agree: penalty '+fmt(c.pen,4)+'. Press Play to start again from a bad guess.':'After '+S.steps+' training steps the arrows are '+fmt(c.ang,0)+'° apart and the penalty is '+fmt(c.pen,3)+'. '+(S.who==='both'?'Training turns the blue arrow and also shifts the depths.':'Training turns only the blue arrow; the depths stay fixed.');
+ $('explain').textContent=e;
+ $('depL').textContent='Depth at pixel +1: '+fmt(S.Z[3],3)+' m';$('angL').textContent='Predicted normal angle: '+fmt(S.th/D,0)+'°';
+ $('noiL').textContent='Depth noise: '+S.noise+' mm';$('speedL').textContent='Speed: '+S.speed+'×';
+ if(document.activeElement!==$('dep')||S.playing||S.drag)$('dep').value=S.Z[3];
+ if(document.activeElement!==$('ang')||S.playing||S.drag)$('ang').value=S.th/D;
+ $('play').textContent=S.playing?'Pause':'Play';
+ var hv=S.hover,rd='Point at or tap a dot'+(st>=4&&st!==5?' or the blue tip':'')+' for exact values. Drag to change it.';
+ if(hv&&hv[0]==='p'){i=+hv[1];rd=NAMES[i]+': (X, Y, Z) = '+vec(c.P[i],3)+' m';}
+ else if(hv==='n')rd='Predicted normal: '+vec(c.np,3)+', length 1';
+ $('read').textContent=rd;
+}
+function chart(c){
+ var g=hx,st=S.stage,l=42,r=CW-12,t=14,b=CH-42,i;
+ g.clearRect(0,0,CW,CH);
+ var ym,xm,xl,ticks;
+ if(st===4){ym=2;xm=180;xl='angle between the arrows (degrees)';ticks=[0,45,90,135,180];$('chartHead').textContent='Penalty for each angle. The yellow dot is you.';}
+ else if(st===5){ym=Math.max(5,Math.ceil(Math.max.apply(null,S.e2.concat(S.eF,[0]))/5)*5);xm=40;xl='noisy reading';ticks=[1,10,20,30,40];$('chartHead').innerHTML='Error in degrees. <span style="color:#b83c17">Red: 2 neighbours.</span> Yellow: plane fit.';}
+ else{ym=Math.max(0.1,Math.max.apply(null,S.loss.concat([c.pen]))*1.1);xm=Math.max(40,S.loss.length);xl='training step';ticks=[0,Math.round(xm/2),xm];$('chartHead').textContent='Penalty during training';}
+ function px(v){return l+(r-l)*v/xm;}function py(v){return b-(b-t)*v/ym;}
+ [0,0.5,1].forEach(function(f){line(g,l,py(f*ym),r,py(f*ym),'#e6e6e6',1);txt(g,fmt(f*ym,st===5?1:st===4?0:2),l-6,py(f*ym),{a:'right',s:13,c:'#555',lim:CW});});
+ ticks.forEach(function(v){txt(g,String(v),px(v),b+14,{s:13,c:'#555',lim:CW});});
+ txt(g,xl,(l+r)/2,CH-9,{s:13,c:'#555',lim:CW});
+ function path(n,fx,fy,col,w){g.beginPath();for(var j=0;j<n;j++){if(j)g.lineTo(px(fx(j)),py(fy(j)));else g.moveTo(px(fx(j)),py(fy(j)));}g.strokeStyle=col;g.lineWidth=w;g.lineJoin='round';g.stroke();}
+ function dotAt(x,y,col,R){g.beginPath();g.arc(px(x),py(y),R,0,7);g.fillStyle=col;g.fill();g.strokeStyle=DARK;g.lineWidth=1.5;g.stroke();}
+ if(st===4){
+  path(91,function(j){return j*2;},function(j){return 1-Math.cos(j*2*D);},DARK,2.5);
+  if(S.chartHover!==null){var a=clamp((S.chartHover-l)/(r-l)*180,0,180),v=1-Math.cos(a*D);line(g,px(a),t,px(a),b,GREY,1,[4,4]);dotAt(a,v,'#fff',5);txt(g,Math.round(a)+'° gives '+fmt(v,3),px(a),t+6,{s:14,lim:CW});}
+  line(g,px(c.ang),b,px(c.ang),py(c.pen),RED,3);dotAt(c.ang,c.pen,YEL,8);
+ }else if(st===5){
+  for(i=0;i<S.e2.length;i++){line(g,px(i+1),py(S.e2[i]),px(i+1),py(S.eF[i]),'#ddd',1);dotAt(i+1,S.e2[i],RED,3.5);dotAt(i+1,S.eF[i],YEL,3.5);}
+ }else{
+  if(S.loss.length>1)path(S.loss.length,function(j){return j;},function(j){return S.loss[j];},DARK,2.5);
+  dotAt(Math.max(0,S.loss.length-1),c.pen,YEL,7);
+ }
+}
+
+/* ---------- animation loop ---------- */
+var raf=0,last=0;
+function kick(){if(!raf){last=0;raf=requestAnimationFrame(tick);}}
+function snap(){view=target();}
+function tick(now){
+ raf=0;var dt=last?Math.min(0.05,(now-last)/1000):0.016;last=now;
+ var busy=false,T=target(),f=calm?1:1-Math.exp(-dt*5);
+ if(S.playing){
+  busy=true;var v=dt*S.speed;
+  if(S.stage<=3){S.p=Math.min(1,S.p+v/3);if(S.p>=1)S.playing=false;}
+  else if(S.stage===4){S.th+=S.dir*v*40*D;if(S.th>80*D){S.th=80*D;S.dir=-1;}if(S.th<-80*D){S.th=-80*D;S.dir=1;}}
+  else{
+   S.acc+=v*(S.stage===5?2.5:9);
+   while(S.acc>=1&&S.playing){S.acc-=1;if(S.stage===5)shake();else{trainStep();if(trainDone())S.playing=false;}}
+  }
+ }
+ if(Math.abs(S.scT-S.sc)>0.003){S.sc+=(S.scT-S.sc)*(calm?1:1-Math.exp(-dt*2.5));busy=true;}else S.sc=S.scT;
+ if(Math.abs(T.k-view.k)/T.k>0.002||Math.abs(T.zc-view.zc)>0.002){view.k+=(T.k-view.k)*f;view.zc+=(T.zc-view.zc)*f;busy=true;}else view=T;
+ if(S.fade<1){S.fade=calm?1:Math.min(1,S.fade+dt*2.5);busy=true;}
+ draw();
+ if(busy)raf=requestAnimationFrame(tick);
+}
+
+/* ---------- stages and controls ---------- */
+function pressed(id,on){$(id).setAttribute('aria-pressed',on?'true':'false');}
+function toggles(){pressed('mTwo',S.method==='two');pressed('mFit',S.method==='fit');pressed('wN',S.who==='normal');pressed('wB',S.who==='both');}
+function clearQuiz(){S.scT=1;$('quizOut').textContent='';}
+function initStage(){
+ S.playing=false;S.acc=0;S.fade=0;S.loss=[];S.steps=0;S.hover=null;S.drag=null;S.chartHover=null;clearQuiz();
+ if(S.stage<=3){S.p=calm?1:0;S.playing=!calm;}
+ if(S.stage===4){S.th=0;S.dir=1;}
+ if(S.stage===5){S.e2=[];S.eF=[];shake();}
+ if(S.stage===6)S.th=-20*D;
+}
+function go(n){
+ n=clamp(n,1,N);var old=S.stage;S.stage=n;
+ if(n>=5||old>=5)S.Z=BASE.slice();
+ initStage();ui();kick();
+}
+function ui(){
+ var n=S.stage;
+ $('ind').textContent='Step '+n+' of '+N;$('back').disabled=n===1;$('next').disabled=n===N;
+ $('caption').innerHTML='<b>'+CAP[n-1][0]+'</b>'+CAP[n-1][1];
+ Array.prototype.forEach.call($('dots').children,function(d,i){d.className=i===n-1?'on':'';});
+ $('angBox').hidden=!(n===4||n===6);$('noiBox').hidden=n!==5;$('final').hidden=n!==6;$('chartBox').hidden=n<4;$('quiz').hidden=n!==3;
+ toggles();
+ if(n>=4){var q=size(ch,hx);CW=q[0];CH=q[1];}
+}
+for(var d=0;d<N;d++)$('dots').appendChild(document.createElement('i'));
+$('back').onclick=function(){go(S.stage-1);};
+$('next').onclick=function(){go(S.stage+1);};
+$('play').onclick=function(){
+ if(S.playing)S.playing=false;
+ else{
+  if(S.stage<=3&&S.p>=1)S.p=0;
+  if(S.stage===6&&trainDone()){var t=depthNormal(S.Z).th;S.th=t>0?t-65*D:t+65*D;S.loss=[];S.steps=0;}
+  S.playing=true;
+ }
+ kick();
+};
+$('step').onclick=function(){
+ S.playing=false;
+ if(S.stage<=3)S.p=S.p>=1?0:Math.min(1,S.p+0.2);
+ else if(S.stage===4){var a=S.th/D+10;S.th=(a>80?-80:a)*D;}
+ else if(S.stage===5)shake();
+ else trainStep();
+ kick();
+};
+$('reset').onclick=function(){S.Z=BASE.slice();initStage();S.playing=false;if(S.stage<=3)S.p=1;kick();};
+$('speed').oninput=function(){S.speed=+this.value;kick();};
+$('dep').oninput=function(){S.playing=false;if(S.stage<=3)S.p=1;S.Z[3]=clamp(+this.value,ZMIN,ZMAX);kick();};
+$('ang').oninput=function(){S.playing=false;S.th=+this.value*D;kick();};
+$('noi').oninput=function(){S.noise=+this.value;S.e2=[];S.eF=[];shake();kick();};
+function setMode(k,v){return function(){S[k]=v;S.loss=[];S.steps=0;toggles();kick();};}
+$('mTwo').onclick=setMode('method','two');$('mFit').onclick=setMode('method','fit');
+$('wN').onclick=setMode('who','normal');$('wB').onclick=setMode('who','both');
+function guess(i){return function(){
+ S.playing=false;S.p=1;S.sc=1;S.scT=2;
+ $('quizOut').textContent=(i===1?'Correct. ':'Not quite: it stays the same. ')+'Doubling every depth doubles a and b alike, so a × b gets 4 times longer but keeps its direction, and dividing by the length removes the 4.';
+ kick();
+};}
+$('q0').onclick=guess(0);$('q1').onclick=guess(1);$('q2').onclick=guess(2);
+$('qr').onclick=function(){clearQuiz();kick();};
+
+/* ---------- pointer ---------- */
+function pos(e,cv){var r=cv.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top];}
+function hit(m){
+ var best=null,bd=26,i,q;
+ if(S.stage===4||S.stage===6){q=tip(S.th,aLen());var dn=Math.hypot(m[0]-q[0],m[1]-q[1]);if(dn<bd){bd=dn;best='n';}}
+ for(i=0;i<5;i++){var z=S.Z[i]*S.sc,dd=Math.hypot(m[0]-X(U[i]/FX*z),m[1]-Y(z));if(dd<bd){bd=dd;best='p'+i;}}
+ return best;
+}
+function dragTo(m){
+ if(S.drag==='n'){
+  var a=Math.atan2(m[0]-X(0),m[1]-Y(S.Z[2]*S.sc));S.th=clamp(a,-80*D,80*D);
+ }else{
+  var i=+S.drag[1],k=U[i]/FX,wx=(m[0]-W/2)*view.k,wz=view.zc-(m[1]-H/2)*view.k;
+  S.Z[i]=clamp((wz+k*wx)/(1+k*k)/S.sc,ZMIN,ZMAX);
+ }
+}
+sc.addEventListener('pointerdown',function(e){
+ var h=hit(pos(e,sc));S.hover=h;
+ if(h){S.drag=h;S.playing=false;if(S.stage<=3)S.p=1;try{sc.setPointerCapture(e.pointerId);}catch(err){}}
+ kick();
+});
+sc.addEventListener('pointermove',function(e){
+ var m=pos(e,sc);
+ if(S.drag){dragTo(m);kick();return;}
+ var h=hit(m);sc.style.cursor=h?'grab':'default';if(h!==S.hover){S.hover=h;kick();}
+});
+function drop(){S.drag=null;}
+sc.addEventListener('pointerup',drop);sc.addEventListener('pointercancel',drop);
+sc.addEventListener('pointerleave',function(){if(!S.drag&&S.hover){S.hover=null;kick();}});
+// Only block page scrolling when the finger lands on something draggable
+sc.addEventListener('touchstart',function(e){if(e.touches.length&&hit(pos(e.touches[0],sc)))e.preventDefault();},{passive:false});
+function chartMove(e){S.chartHover=pos(e,ch)[0];kick();}
+ch.addEventListener('pointermove',chartMove);ch.addEventListener('pointerdown',chartMove);
+ch.addEventListener('pointerleave',function(){S.chartHover=null;kick();});
+
+/* ---------- sizing ---------- */
+var lastW=0;
+function resize(){
+ var q=size(sc,cx);W=q[0];H=q[1];
+ if(S.stage>=4){q=size(ch,hx);CW=q[0];CH=q[1];}
+ snap();draw();
+}
+window.addEventListener('resize',resize);
+if(window.ResizeObserver)new ResizeObserver(function(){var w=sc.clientWidth;if(w!==lastW){lastW=w;resize();}}).observe(sc);
+S.p=calm?1:0;S.playing=!calm;
+ui();resize();kick();
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

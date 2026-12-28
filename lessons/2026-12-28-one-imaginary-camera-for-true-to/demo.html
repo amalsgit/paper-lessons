@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The canonical camera</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#ffffff;color:#141414;font:15px/1.5 system-ui,sans-serif}
+#root{max-width:1160px;margin:0 auto;padding:16px}
+h1{font-size:24px;line-height:1.25;margin:0 0 4px}
+h2{font-size:17px;margin:0 0 4px}
+h3{font-size:15px;margin:0 0 6px}
+p{margin:0}
+.lead{margin-bottom:12px;color:#444}
+.tour{border:1px solid #ddd;border-left:6px solid #ffe600;border-radius:12px;padding:12px 14px;margin-bottom:14px}
+.nav{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-top:10px}
+.segs{display:flex;gap:4px;flex:1;min-width:90px;max-width:260px}
+.segs i{height:8px;flex:1;border-radius:4px;background:#e4e4e4;transition:background .3s}
+.segs i.on{background:#ffe600;box-shadow:inset 0 0 0 1px #b8a600}
+button{font:inherit;color:#141414;background:#fff;border:1px solid #999;border-radius:9px;padding:7px 13px;min-height:38px;cursor:pointer}
+button:hover{background:#f4f4f4}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+button.main,button.sel{background:#ffe600;border-color:#8f8200;font-weight:600}
+button:disabled{opacity:.4;cursor:default}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;margin-bottom:14px}
+.panel{border:1px solid #ddd;border-radius:12px;padding:12px;min-width:0}
+.photos{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+.photos>div{min-width:0}
+canvas{display:block;width:100%}
+#scene{touch-action:pan-y;cursor:grab}
+#chart{touch-action:pan-y;cursor:crosshair}
+.photo{border-radius:8px;outline:3px solid #ddd}
+.photo.match{outline-color:#ffe600;box-shadow:0 0 0 4px #8f8200}
+.calc{font-size:14px;margin:8px 0 6px;min-height:42px}
+label{display:block;font-size:14px;margin-top:4px}
+input[type=range]{display:block;width:100%;height:26px;margin:0;accent-color:#2f5bd3}
+.b input[type=range]{accent-color:#141414}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;margin-top:6px}
+.sw{display:inline-block;width:14px;height:14px;border-radius:4px;margin-right:5px;vertical-align:-2px;border:1px solid #555}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+table{width:100%;border-collapse:collapse;font-size:14px;table-layout:fixed}
+th,td{padding:5px 6px;border-bottom:1px solid #e6e6e6;text-align:right;overflow-wrap:break-word;font-variant-numeric:tabular-nums}
+th:first-child,td:first-child{text-align:left;width:50%}
+tr.hi td{background:#fff7a8;font-weight:600}
+.err{color:#b8330f;font-weight:600}
+.note{font-size:14px;color:#444;margin-top:6px}
+.quiz{border:1px solid #ddd;background:#fafafa;border-radius:12px;padding:12px 14px;margin-bottom:14px}
+.live{background:#f3f5fb;border-radius:12px;padding:12px 14px;margin-bottom:14px;font-size:16px;min-height:72px}
+.bar{display:grid;grid-template-columns:minmax(0,140px) minmax(0,1fr) 48px;gap:8px;align-items:center;font-size:14px;margin:6px 0}
+.bar b{font-weight:600;text-align:right}
+.track{background:#eee;border-radius:5px;height:16px;overflow:hidden}
+.fill{height:100%;border-radius:5px;transition:width .3s}
+[hidden]{display:none!important}
+@media(max-width:819px){.row{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:599px){#root{padding:10px}.photos{grid-template-columns:minmax(0,1fr)}h1{font-size:21px}}
+</style>
+</head>
+<body>
+<div id="root">
+<h1>The canonical camera: one reference camera for every photo</h1>
+<p class="lead">Try this first: in the view from above, drag car B sideways until the two photos look the same.</p>
+
+<section class="tour">
+  <h2 id="title"></h2>
+  <p id="caption"></p>
+  <div class="nav">
+    <button id="back">Back</button>
+    <button id="next" class="main">Next</button>
+    <span id="ind"></span>
+    <span class="segs" id="segs" aria-hidden="true"></span>
+    <button id="reset">Load the 100-pixel example</button>
+  </div>
+</section>
+
+<section class="quiz" id="quiz" hidden>
+  <h3>Predict: one picture, labelled 20 m by camera A and 10 m by camera B. What will the network learn to say?</h3>
+  <div class="btns">
+    <button data-q="20">20 m</button><button data-q="10">10 m</button><button data-q="mid">Something in between</button>
+  </div>
+  <p id="fb" class="note" aria-live="polite"></p>
+</section>
+
+<section class="btns" id="modes" hidden style="margin:0 0 14px">
+  <button data-m="none">No conversion</button>
+  <button data-m="label">Way 1: change labels</button>
+  <button data-m="image">Way 2: resize image</button>
+</section>
+
+<div class="live" id="live"></div>
+
+<div class="row">
+  <section class="panel">
+    <h3>The scene from above (drag a car or a sensor)</h3>
+    <canvas id="scene" role="img" aria-label="Two pinhole cameras seen from above, each looking at a car 2 metres wide"></canvas>
+    <div class="legend">
+      <span><i class="sw" style="background:#2f5bd3"></i>Camera A</span>
+      <span><i class="sw" style="background:#141414"></i>Camera B</span>
+      <span id="legRef"><i class="sw" style="background:#ffe600"></i>Reference camera, f<sup>c</sup> = 1000 px</span>
+    </div>
+    <p class="note">The gap from sensor to pinhole is the focal length. Car widths are drawn enlarged.</p>
+  </section>
+  <section class="panel">
+    <div class="photos">
+      <div>
+        <h3 id="phA">Photo from camera A</h3>
+        <canvas id="photoA" class="photo" role="img" aria-label="Photo from camera A"></canvas>
+        <p class="calc" id="calcA"></p>
+        <label for="fA">Focal length: <b id="fAv"></b></label><input type="range" id="fA" min="500" max="1500" step="50">
+        <label for="zA">Distance to car: <b id="zAv"></b></label><input type="range" id="zA" min="8" max="30" step="0.5">
+      </div>
+      <div class="b">
+        <h3 id="phB">Photo from camera B</h3>
+        <canvas id="photoB" class="photo" role="img" aria-label="Photo from camera B"></canvas>
+        <p class="calc" id="calcB"></p>
+        <label for="fB">Focal length: <b id="fBv"></b></label><input type="range" id="fB" min="500" max="1500" step="50">
+        <label for="zB">Distance to car: <b id="zBv"></b></label><input type="range" id="zB" min="8" max="30" step="0.5">
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="row" id="learn">
+  <section class="panel">
+    <h3>A tiny network learning from the two photos</h3>
+    <canvas id="chart" role="img" aria-label="Chart of depth against car width in the picture, with the network's curve"></canvas>
+    <p class="note" id="read"></p>
+    <div class="btns">
+      <button id="play">Play training</button>
+      <button id="step">One step</button>
+      <button id="restart">Start over</button>
+      <button id="replay">Replay the conversion</button>
+    </div>
+  </section>
+  <section class="panel">
+    <h3>The numbers behind the picture</h3>
+    <table><thead><tr><th>Quantity</th><th style="color:#2f5bd3">Camera A</th><th>Camera B</th></tr></thead><tbody id="tb"></tbody></table>
+    <p class="note">The toy network learns one number, k, and answers depth = k ÷ car width. Every car here is 2 m wide.</p>
+  </section>
+</div>
+
+<div class="row" id="compare" hidden>
+  <section class="panel">
+    <h3>Your two cameras, after full training</h3>
+    <div id="toy"></div>
+    <p class="note">Average error as a fraction of the true depth, for the toy network above.</p>
+  </section>
+  <section class="panel">
+    <h3>The paper's result on one driving test set</h3>
+    <div id="paper"></div>
+    <p class="note">AbsRel: average error as a fraction of the true depth. Lower is better. These are published numbers and do not change with the sliders.</p>
+  </section>
+</div>
+</div>
+
+<script>
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+const FC=1000, CAR=2, K0=400, BLUE='#2f5bd3', INK='#141414', YEL='#ffe600', RED='#e4572e';
+const COL={A:BLUE,B:INK}, FONT='system-ui,sans-serif';
+const S={fA:1000,zA:20,fB:500,zB:20,t:0,tb:0,k:K0};
+let stage=0, mode='none', playing=false, auto=false, picked=false, steps=0, hist=[], dirty=true, hoverX=null;
+const tweens={};
+const calm=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const STAGES=[
+ ['Same picture, different distance','Both cameras photograph the same 2 m wide car. Camera B starts with half the focal length of camera A, so at the same distance its car looks half as wide. Drag car B until the two photos match, then compare the distances.'],
+ ['One picture, two answers','A network learns depth from photos paired with a measured depth, called the label. This network is not told the focal length, so matching photos can arrive with different labels. Make a guess below, then watch it train.'],
+ ['Way 1: change the labels','Choose one reference camera, the canonical camera, with focal length f<sup>c</sup> = 1000 px. Multiply each label by f<sup>c</sup> ÷ f and leave the photo alone. The new label says how far away the car would be if the reference camera had taken this same photo.'],
+ ['Convert back to real metres','The trained network answers for the reference camera, not for the camera you own. Divide its answer by the same ratio, f<sup>c</sup> ÷ f, to get the real distance. This is why the real focal length f must be known.'],
+ ['Way 2: change the image','This time, resize the photo by f<sup>c</sup> ÷ f and keep the label as it was. The resized photo shows the car as the reference camera would see it from the same place. The depth number never changed, so it needs no division at the end.'],
+ ['The whole mechanism, all yours','Switch between no conversion and the two ways, and change any camera you like. Without conversion, one curve cannot fit two different focal lengths. With either way, the same curve fits both cameras.']
+];
+
+const num=n=>String(Math.round(n*10)/10);
+const m1=n=>num(n)+' m';
+const rat=r=>String(Math.round(r*100)/100);
+const pct=e=>Math.round(e*100)+'%';
+
+function cam(c){
+  const f=S['f'+c], z=S['z'+c], r=FC/f, w=f*CAR/z, rt=1+(r-1)*S.t;
+  const inW=mode==='image'?w*rt:w, lab=mode==='label'?z*rt:z;
+  const out=S.k/inW, real=mode==='label'?out/r:out;
+  return {f,z,r,w,rt,inW,lab,out,real,err:Math.abs(real-z)/z};
+}
+const matched=()=>Math.abs(S.fA*CAR/S.zA-S.fB*CAR/S.zB)<=1;
+
+/* Training: squared relative error, one weight k */
+function slopes(){return ['A','B'].map(c=>{const q=cam(c);return FC/(q.inW*q.lab);});}
+function loss(){const u=S.k/FC;return slopes().reduce((s,a)=>s+(a*u-1)*(a*u-1),0)/2;}
+function trainStep(){
+  const u=S.k/FC, g=slopes().reduce((s,a)=>s+2*(a*u-1)*a,0)/2, d=-0.15*g;
+  S.k=(u+d)*FC; steps++;
+  hist.push(loss()); if(hist.length>160)hist.shift();
+  dirty=true;
+  return Math.abs(d*FC);
+}
+function best(md){
+  const a=['A','B'].map(c=>md==='none'?FC/(S['f'+c]*CAR):FC/(FC*CAR));
+  const u=(a[0]+a[1])/(a[0]*a[0]+a[1]*a[1]);
+  return {k:u*FC, err:(Math.abs(a[0]*u-1)+Math.abs(a[1]*u-1))/2};
+}
+function restart(run){S.k=K0;steps=0;hist=[loss()];playing=run;auto=run;dirty=true;}
+function touched(){if(auto)playing=true;dirty=true;}
+
+function tween(key,to,dur,delay){
+  if(calm){dur=1;delay=0;}
+  tweens[key]={from:S[key],to,dur,start:performance.now()+(delay||0)};
+  dirty=true;
+}
+function example(){tween('fA',1000,600);tween('zA',20,600);tween('fB',500,600);tween('zB',10,600);}
+function convert(){
+  delete tweens.t;delete tweens.tb;
+  if(mode==='none'){S.t=0;S.tb=0;}
+  else if(stage===3){S.t=1;S.tb=0;tween('tb',1,1500,500);}
+  else{S.t=0;S.tb=0;tween('t',1,1500,500);if(stage===5&&mode==='label')tween('tb',1,1200,2300);}
+  dirty=true;
+}
+function go(i){
+  const prev=stage;
+  stage=Math.max(0,Math.min(STAGES.length-1,i));
+  if(prev===0&&stage>0&&!matched())example();
+  mode=['none','none','label','label','image','label'][stage];
+  convert();
+  if(stage===3){
+    S.k=best('label').k;steps=0;hist=[loss()];playing=false;auto=true;
+  }else if(stage===0)restart(false);
+  else if(stage===1)restart(picked);
+  else restart(true);
+  layout();
+}
+function layout(){
+  $('title').textContent=STAGES[stage][0];
+  $('caption').innerHTML=STAGES[stage][1];
+  $('ind').textContent='Step '+(stage+1)+' of '+STAGES.length;
+  $('segs').innerHTML=STAGES.map((_,i)=>'<i class="'+(i<=stage?'on':'')+'"></i>').join('');
+  $('back').disabled=stage===0;
+  $('next').disabled=stage===STAGES.length-1;
+  $('quiz').hidden=stage!==1;
+  $('modes').hidden=stage!==5;
+  $('learn').hidden=stage===0;
+  $('compare').hidden=stage!==5;
+  $('legRef').hidden=stage<2;
+  dirty=true;
+}
+
+/* Canvas helpers */
+function fit(cv,hFn){
+  const w=cv.clientWidth; if(!w)return null;
+  const h=Math.round(hFn(w)), d=window.devicePixelRatio||1;
+  const W=Math.round(w*d),H=Math.round(h*d);
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;cv.style.height=h+'px';}
+  const g=cv.getContext('2d');
+  g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);g.setLineDash([]);
+  return {g,w,h};
+}
+function line(g,x1,y1,x2,y2,col,lw,dash){
+  g.strokeStyle=col;g.lineWidth=lw||1;g.setLineDash(dash||[]);
+  g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke();g.setLineDash([]);
+}
+function text(g,s,x,y,o){
+  o=o||{};
+  g.font=(o.b?'600 ':'')+(o.s||13)+'px '+FONT;g.textAlign=o.a||'left';g.textBaseline='alphabetic';
+  if(o.halo){g.strokeStyle='#fff';g.lineWidth=4;g.lineJoin='round';g.strokeText(s,x,y);}
+  g.fillStyle=o.c||INK;g.fillText(s,x,y);
+}
+function rr(g,x,y,w,h,r){
+  r=Math.max(0,Math.min(r,w/2,h/2));g.beginPath();g.moveTo(x+r,y);
+  g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();
+}
+
+/* Scene from above */
+const ROW=124, CH=36;
+let G={px:100,s:6,kf:0.07};
+function drawScene(){
+  const o=fit($('scene'),()=>ROW*2+46); if(!o)return;
+  const g=o.g,w=o.w, left=w*0.2;
+  G={px:left+8,s:(w-left-8-Math.max(26,w*0.075))/60,kf:left/1500};
+  const X=z=>G.px+z*G.s;
+  ['A','B'].forEach((c,i)=>{
+    const q=cam(c),y0=i*ROW,cy=y0+70,col=COL[c];
+    text(g,'Camera '+c+': f = '+Math.round(q.f)+' px, car at '+m1(q.z),2,y0+17,{b:1,s:14,c:col});
+    for(const z of [0,20,40,60])line(g,X(z),cy-40,X(z),cy+40,'#ececec',1);
+    const cone=(f,z,fill,stroke,dash)=>{
+      const sx=G.px-f*G.kf,h=(CH/2)*(f*G.kf)/(z*G.s),cx=X(z);
+      if(fill){
+        g.globalAlpha=.13;g.fillStyle=fill;
+        g.beginPath();g.moveTo(sx,cy-h);g.lineTo(G.px,cy);g.lineTo(sx,cy+h);g.fill();
+        g.beginPath();g.moveTo(cx,cy-CH/2);g.lineTo(G.px,cy);g.lineTo(cx,cy+CH/2);g.fill();g.globalAlpha=1;
+      }
+      line(g,sx,cy+h,cx,cy-CH/2,stroke,1.3,dash);line(g,sx,cy-h,cx,cy+CH/2,stroke,1.3,dash);
+      return {sx,h};
+    };
+    const showRef=stage>=2&&mode!=='none';
+    if(showRef){
+      const fg=q.f*q.rt, zg=mode==='label'?q.lab:q.z, e=cone(fg,zg,null,'#a89800',[4,4]);
+      line(g,e.sx,cy-40,e.sx,cy+40,'#8f8200',8);line(g,e.sx,cy-40,e.sx,cy+40,YEL,6);
+      if(mode==='label'&&Math.abs(zg-q.z)>.2){
+        rr(g,X(zg),cy-CH/2,4.5*G.s,CH,5);g.fillStyle='rgba(255,230,0,.55)';g.fill();
+        g.setLineDash([4,3]);g.strokeStyle='#8f8200';g.lineWidth=1.5;g.stroke();g.setLineDash([]);
+        text(g,'as if '+m1(zg),Math.min(w-42,X(zg)+2.2*G.s),cy+36,{a:'center',halo:1,b:1});
+      }
+    }
+    const e=cone(q.f,q.z,col,col);
+    g.strokeStyle='#aaa';g.lineWidth=1;g.strokeRect(e.sx,cy-40,G.px-e.sx,80);
+    line(g,e.sx,cy-40,e.sx,cy+40,'#777',2);
+    line(g,e.sx,cy-e.h,e.sx,cy+e.h,col,5);
+    g.fillStyle=INK;g.beginPath();g.arc(G.px,cy,4,0,7);g.fill();
+    rr(g,X(q.z),cy-CH/2,4.5*G.s,CH,5);g.fillStyle=col;g.fill();
+    rr(g,X(q.z)+1.2*G.s,cy-CH/2+5,2*G.s,CH-10,3);g.fillStyle='rgba(255,255,255,.55)';g.fill();
+  });
+  const ay=ROW*2+2;
+  line(g,X(0),ay,X(60),ay,'#777',1);
+  for(const z of [0,20,40,60]){line(g,X(z),ay,X(z),ay+5,'#777',1);text(g,String(z),X(z),ay+19,{a:'center'});}
+  text(g,'sensor',Math.max(0,G.px-left),ay+19,{c:'#444'});
+  text(g,'distance from pinhole (m)',X(60),ay+38,{a:'right',c:'#444'});
+}
+
+/* Photos: window of 400 image pixels, camera 1.5 m above the road, car 1.5 m tall */
+function drawPhoto(c){
+  const cv=$('photo'+c),o=fit(cv,w=>w*0.56); if(!o)return;
+  const g=o.g,q=cam(c),u=o.w/400,hx=200*u,hy=70*u,cw=q.inW*u,ch=cw*.75,x=hx-cw/2;
+  g.fillStyle='#e6eefb';g.fillRect(0,0,o.w,hy);
+  g.fillStyle='#dce6d6';g.fillRect(0,hy,o.w,o.h-hy);
+  const d=o.h-hy;
+  g.fillStyle='#c6c8cc';g.beginPath();g.moveTo(hx,hy);g.lineTo(hx-2*d,o.h);g.lineTo(hx+2*d,o.h);g.fill();
+  line(g,hx,hy,hx-1.9*d,o.h,'#fff',2);line(g,hx,hy,hx+1.9*d,o.h,'#fff',2);
+  g.fillStyle='#222';
+  g.fillRect(x+cw*.08,hy+ch*.8,cw*.16,ch*.2);g.fillRect(x+cw*.76,hy+ch*.8,cw*.16,ch*.2);
+  g.fillStyle='#5b6472';
+  g.beginPath();g.moveTo(x+cw*.2,hy);g.lineTo(x+cw*.8,hy);g.lineTo(x+cw*.92,hy+ch*.42);g.lineTo(x+cw*.08,hy+ch*.42);g.fill();
+  rr(g,x,hy+ch*.38,cw,ch*.5,cw*.06);g.fill();
+  g.fillStyle='#cfe0f5';
+  g.beginPath();g.moveTo(x+cw*.25,hy+ch*.07);g.lineTo(x+cw*.75,hy+ch*.07);g.lineTo(x+cw*.83,hy+ch*.36);g.lineTo(x+cw*.17,hy+ch*.36);g.fill();
+  g.fillStyle='#b5392a';g.fillRect(x+cw*.05,hy+ch*.48,cw*.15,ch*.12);g.fillRect(x+cw*.8,hy+ch*.48,cw*.15,ch*.12);
+  g.fillStyle='#fff';g.fillRect(x+cw*.38,hy+ch*.58,cw*.24,ch*.12);
+  if(mode==='image'&&Math.abs(q.inW-q.w)>1){
+    const ow=q.w*u;g.setLineDash([4,3]);g.strokeStyle=INK;g.lineWidth=3.5;g.strokeRect(hx-ow/2,hy,ow,ow*.75);
+    g.strokeStyle=YEL;g.lineWidth=2;g.strokeRect(hx-ow/2,hy,ow,ow*.75);g.setLineDash([]);
+  }
+  const by=hy-6;
+  line(g,x,by,x+cw,by,COL[c],2);line(g,x,by-4,x,by+4,COL[c],2);line(g,x+cw,by-4,x+cw,by+4,COL[c],2);
+  text(g,Math.round(q.inW)+' px',hx,by-6,{a:'center',b:1,c:COL[c],halo:1});
+  cv.classList.toggle('match',Math.abs(cam('A').inW-cam('B').inW)<=1);
+  $('ph'+c).textContent=(mode==='image'?'Resized photo, camera ':'Photo from camera ')+c;
+  let s=Math.round(q.f)+' × 2 ÷ '+num(q.z)+' = <b>'+Math.round(q.w)+' px wide</b>';
+  if(mode==='image')s+='<br>× '+rat(q.rt)+' = <b>'+Math.round(q.inW)+' px</b>'+(Math.abs(q.r-1)>.001?' (dashed: before)':'');
+  $('calc'+c).innerHTML=s;
+}
+
+/* Chart */
+let P={l:40,w:200};
+function drawChart(){
+  const o=fit($('chart'),()=>260); if(!o)return;
+  const g=o.g,l=36,t=24,b=o.h-42,r=o.w-14,X=v=>l+v/400*(r-l),Y=v=>b-v/60*(b-t);
+  P={l,w:r-l};
+  for(const v of [0,20,40,60]){line(g,l,Y(v),r,Y(v),'#e8e8e8',1);text(g,String(v),l-6,Y(v)+4,{a:'right'});}
+  for(const v of [0,100,200,300,400]){line(g,X(v),b,X(v),b+4,'#777',1);text(g,String(v),X(v),b+18,{a:'center'});}
+  line(g,l,b,r,b,'#777',1);line(g,l,t,l,b,'#777',1);
+  text(g,'depth (m)',2,13,{c:'#444'});
+  text(g,'car width in the picture (px)',r,b+37,{a:'right',c:'#444'});
+  const curve=(col,lw)=>{
+    g.strokeStyle=col;g.lineWidth=lw;g.lineJoin='round';g.beginPath();let first=true;
+    for(let v=Math.max(2,S.k/60);v<=400;v+=2){const y=Y(S.k/v);if(first){g.moveTo(X(v),y);first=false;}else g.lineTo(X(v),y);}
+    g.stroke();
+  };
+  curve('#6d6300',7);curve(YEL,4.5);
+  ['A','B'].forEach(c=>{
+    const q=cam(c),x=X(q.inW),y=Y(q.lab),ox=X(q.w),oy=Y(q.z);
+    const py=Math.max(t,Y(q.out));
+    if(Math.abs(py-y)>3)line(g,x+(c==='A'?-2:2),y,x+(c==='A'?-2:2),py,RED,3);
+    if(Math.hypot(x-ox,y-oy)>3){
+      line(g,ox,oy,x,y,'#777',1.5,[4,3]);
+      g.fillStyle='#fff';g.strokeStyle=COL[c];g.lineWidth=2;g.beginPath();g.arc(ox,oy,6,0,7);g.fill();g.stroke();
+    }
+    g.fillStyle=COL[c];g.strokeStyle='#fff';g.lineWidth=2;
+    g.beginPath();g.arc(x,y,c==='A'?10:6,0,7);g.fill();g.stroke();
+    text(g,c,x+(c==='A'?-14:13),y+(c==='A'?5:-6),{a:c==='A'?'right':'left',b:1,s:15,c:COL[c],halo:1});
+  });
+  if(mode==='label'&&S.tb>0)['A','B'].forEach(c=>{
+    const q=cam(c);if(Math.abs(q.r-1)<.001)return;
+    const x=X(q.inW),y=Y(Math.min(60,q.out/(1+(q.r-1)*S.tb)));
+    g.beginPath();g.moveTo(x,y-9);g.lineTo(x+9,y);g.lineTo(x,y+9);g.lineTo(x-9,y);g.closePath();
+    g.fillStyle=YEL;g.fill();g.strokeStyle=INK;g.lineWidth=2;g.stroke();
+    text(g,'÷ '+rat(q.r),x+14,y+5,{b:1,halo:1});
+  });
+  /* loss inset */
+  const ix=l+(r-l)*.56,iw=r-ix,iy=t+2,ih=82;
+  g.fillStyle='#fff';g.fillRect(ix,iy,iw,ih);g.strokeStyle='#ccc';g.lineWidth=1;g.strokeRect(ix,iy,iw,ih);
+  text(g,'training error',ix+6,iy+15,{c:'#444'});
+  if(hist.length){
+    const mx=Math.max(.05,...hist),n=Math.max(40,hist.length-1);
+    g.strokeStyle=RED;g.lineWidth=2;g.beginPath();
+    hist.forEach((v,i)=>{const xx=ix+6+i/n*(iw-12),yy=iy+ih-6-v/mx*(ih-30);i?g.lineTo(xx,yy):g.moveTo(xx,yy);});g.stroke();
+  }
+  let msg='Yellow curve: the network’s answer, with k = '+Math.round(S.k)+' after '+steps+' steps'+(stage===3&&steps===0?' (already trained)':'')+'. Point at the chart to read it.';
+  if(hoverX!==null){
+    const v=Math.max(5,Math.min(400,(hoverX-l)/(r-l)*400)),d=S.k/v;
+    line(g,X(v),t,X(v),b,'#999',1,[3,3]);
+    if(d<=60){g.fillStyle=INK;g.beginPath();g.arc(X(v),Y(d),4,0,7);g.fill();}
+    msg='For a car '+Math.round(v)+' px wide, the network says '+Math.round(S.k)+' ÷ '+Math.round(v)+' = '+m1(d)+'.';
+  }
+  $('read').textContent=msg;
+}
+
+function drawTable(){
+  const q=[cam('A'),cam('B')],e=x=>'<span class="'+(x.err>.02?'err':'')+'">'+x.err.toFixed(2)+'</span>';
+  const rows=[
+    ['True depth',x=>m1(x.z),1],
+    ['Ratio 1000 ÷ f',x=>mode==='none'?'not used':'× '+rat(x.r),2],
+    ['Car width the network sees',x=>Math.round(x.inW)+' px',1],
+    [mode==='label'?'Label, for the reference camera':'Label it is trained on',x=>m1(x.lab),1],
+    ['Network says',x=>m1(x.out),1],
+    ['Answer in real metres',x=>mode==='label'?num(x.out)+' ÷ '+rat(x.r)+' = '+m1(x.real):m1(x.real),3],
+    ['Error ÷ true depth',e,stage===2?9:1]
+  ];
+  const hi=[-1,3,3,5,2,5][stage];
+  $('tb').innerHTML=rows.map((r,i)=>stage<r[2]?'':'<tr class="'+(i===hi?'hi':'')+'"><td>'+r[0]+'</td><td>'+r[1](q[0])+'</td><td>'+r[1](q[1])+'</td></tr>').join('');
+}
+
+function bar(name,v,max,col){
+  return '<div class="bar"><span>'+name+'</span><div class="track"><div class="fill" style="width:'+(v/max*100)+'%;background:'+col+'"></div></div><b>'+v.toFixed(max>.55?3:2)+'</b></div>';
+}
+function drawCompare(){
+  if(stage!==5)return;
+  $('toy').innerHTML=bar('No conversion',best('none').err,.55,RED)+bar('Change labels',best('label').err,.55,BLUE)+bar('Resize image',best('image').err,.55,BLUE);
+}
+
+function liveText(){
+  const a=cam('A'),b=cam('B'),same=Math.abs(a.w-b.w)<=1,sameF=Math.abs(a.f-b.f)<1;
+  if(stage===0){
+    if(same&&sameF)return 'Both cameras have the same focal length and distance, so of course the photos match. Change one focal length and match them again.';
+    if(same)return '<b>The photos match.</b> Both cars are about '+Math.round(a.w)+' px wide, yet one is '+m1(a.z)+' away and the other is '+m1(b.z)+' away. The photo alone cannot tell you which.';
+    return 'Car A is '+Math.round(a.w)+' px wide and car B is '+Math.round(b.w)+' px wide. Move car B '+(b.w<a.w?'closer':'farther away')+', or change a focal length, to make them match.';
+  }
+  const says='The network now says '+m1(a.out)+' for A and '+m1(b.out)+' for B';
+  if(mode==='none'){
+    if(sameF)return 'Both focal lengths are '+Math.round(a.f)+' px, so there is no conflict and one curve can fit both points. '+says+'.';
+    return (same?'Both cars are about '+Math.round(a.w)+' px wide, but the labels say '+m1(a.z)+' and '+m1(b.z)+'. ':'The focal lengths differ, so no single curve can pass through both points. ')+says+', off by '+pct(a.err)+' and '+pct(b.err)+'.';
+  }
+  if(mode==='label'){
+    if(stage===2)return 'Camera B’s label is multiplied by '+rat(b.rt)+': '+m1(b.z)+' becomes '+m1(b.lab)+'. Camera A’s goes from '+m1(a.z)+' to '+m1(a.lab)+'. '+(same&&S.t>.99?'Matching photos now have matching labels.':'Both points head for the same curve.');
+    return 'For camera B, the network says '+m1(b.out)+' on the reference scale. Divide by '+rat(b.r)+' to get '+m1(b.real)+'; the true depth is '+m1(b.z)+'. For camera A, '+num(a.out)+' ÷ '+rat(a.r)+' = '+m1(a.real)+'.';
+  }
+  return 'Camera B’s photo is resized by '+rat(b.rt)+', so its car goes from '+Math.round(b.w)+' to '+Math.round(b.inW)+' px wide while its label stays '+m1(b.z)+'. '+says+', already in real metres.';
+}
+
+function render(){
+  for(const k of ['fA','zA','fB','zB']){
+    const el=$(k);if(document.activeElement!==el||tweens[k]||+el.value!==S[k])el.value=S[k];
+    $(k+'v').textContent=k[0]==='f'?Math.round(S[k])+' px':m1(S[k]);
+  }
+  drawScene();drawPhoto('A');drawPhoto('B');
+  if(stage>0){drawChart();drawTable();}
+  drawCompare();
+  $('live').innerHTML=liveText();
+  $('play').textContent=playing?'Pause training':'Play training';
+  $('replay').hidden=mode==='none';
+  document.querySelectorAll('[data-m]').forEach(x=>{x.classList.toggle('sel',x.dataset.m===mode);x.setAttribute('aria-pressed',x.dataset.m===mode);});
+}
+
+/* Main loop */
+let last=performance.now(),acc=0;
+function loop(now){
+  const dt=Math.min(.1,Math.max(0,(now-last)/1000));last=now;
+  for(const k of Object.keys(tweens)){
+    const w=tweens[k],p=(now-w.start)/w.dur;
+    if(p<0)continue;
+    if(p>=1){S[k]=w.to;delete tweens[k];}
+    else S[k]=w.from+(w.to-w.from)*(p<.5?4*p*p*p:1-Math.pow(-2*p+2,3)/2);
+    touched();
+  }
+  if(playing&&stage>0){
+    acc+=dt*20;
+    while(acc>=1){
+      acc-=1;
+      if(trainStep()<.05&&!Object.keys(tweens).length){playing=false;acc=0;break;}
+    }
+  }
+  if(dirty){dirty=false;render();}
+  requestAnimationFrame(loop);
+}
+
+/* Controls */
+function setVal(k,v){
+  const f=k[0]==='f',lo=f?500:8,hi=f?1500:30,st=f?50:.5;
+  v=Math.round(Math.max(lo,Math.min(hi,v))/st)*st;
+  delete tweens[k];
+  if(S[k]!==v){S[k]=v;touched();}
+}
+['fA','zA','fB','zB'].forEach(k=>$(k).addEventListener('input',e=>setVal(k,+e.target.value)));
+$('back').onclick=()=>go(stage-1);
+$('next').onclick=()=>go(stage+1);
+$('reset').onclick=()=>{example();dirty=true;};
+$('play').onclick=()=>{
+  if(playing){playing=false;auto=false;}
+  else{
+    const k=S.k,s=steps,h=hist.slice(),settled=trainStep()<.06;
+    S.k=k;steps=s;hist=h;
+    if(settled)restart(true);else{playing=true;auto=true;}
+  }
+  dirty=true;
+};
+$('step').onclick=()=>{playing=false;auto=false;trainStep();};
+$('restart').onclick=()=>restart(true);
+$('replay').onclick=()=>{convert();if(stage!==3)restart(true);};
+document.querySelectorAll('[data-m]').forEach(x=>x.onclick=()=>{mode=x.dataset.m;convert();restart(true);});
+document.querySelectorAll('[data-q]').forEach(x=>x.onclick=()=>{
+  picked=true;
+  document.querySelectorAll('[data-q]').forEach(y=>y.classList.toggle('sel',y===x));
+  $('fb').textContent=(x.dataset.q==='mid'?'Yes. ':'Not quite. ')+'It settles near 12 m, which is wrong for both cameras. One picture with two answers forces a compromise, and more training cannot fix that.';
+  example();restart(true);
+});
+
+let drag=null;
+const sc=$('scene');
+function pos(e,el){const r=el.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top};}
+function moveDrag(e){
+  const p=pos(e,sc);
+  if(drag.key[0]==='f')setVal(drag.key,(G.px-p.x-drag.off)/G.kf);
+  else setVal(drag.key,(p.x-G.px-drag.off)/G.s);
+}
+sc.addEventListener('pointerdown',e=>{
+  const p=pos(e,sc),c=p.y<ROW?'A':'B',f=p.x<G.px,key=(f?'f':'z')+c;
+  const at=f?G.px-S[key]*G.kf:G.px+S[key]*G.s;
+  let off=f?at-p.x:p.x-at;
+  if(Math.abs(off)>34)off=0;
+  drag={key,off};sc.style.cursor='grabbing';
+  try{sc.setPointerCapture(e.pointerId);}catch(_){}
+  moveDrag(e);
+});
+sc.addEventListener('pointermove',e=>{if(drag)moveDrag(e);});
+['pointerup','pointercancel','lostpointercapture'].forEach(n=>sc.addEventListener(n,()=>{drag=null;sc.style.cursor='grab';}));
+const ch=$('chart');
+['pointermove','pointerdown'].forEach(n=>ch.addEventListener(n,e=>{hoverX=pos(e,ch).x;dirty=true;}));
+ch.addEventListener('pointerleave',()=>{hoverX=null;dirty=true;});
+window.addEventListener('resize',()=>{dirty=true;});
+if(window.ResizeObserver)new ResizeObserver(()=>{dirty=true;}).observe($('root'));
+
+$('paper').innerHTML=bar('No conversion',.530,.6,RED)+bar('CSTM_label (change labels)',.183,.6,BLUE);
+go(0);
+render();
+requestAnimationFrame(loop);
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

@@ -1,0 +1,1083 @@
+{
+ "title": "One imaginary camera for true-to-scale 3D",
+ "subtitle": "You will understand how a network can estimate real distances and surface directions from one photo, even from a camera it has never seen.",
+ "minutes": 25,
+ "intro": [
+  "A photo flattens the world. A small thing nearby and a big thing far away can look the same, and changing the camera's zoom adds even more confusion. A robot or a car needs distances in metres, so this matters.",
+  "There is a second problem. **Surface normals** (which way each surface faces) need training answers that are hard to collect, especially outdoors. Measured depth is far more plentiful.",
+  "**Today's paper, Metric3Dv2, in one line:** convert all training data to one imaginary camera so depth in metres becomes learnable, and let depth teach the network about normals."
+ ],
+ "tags": [
+  "camera geometry",
+  "metric depth",
+  "monocular 3d",
+  "multi-task learning",
+  "surface normals"
+ ],
+ "ideas": [
+  {
+   "name": "The canonical camera",
+   "headline": "Convert every camera into one reference camera, then convert back",
+   "body": [
+    "From **Metric Depth and the Focal Length Ambiguity**, two different scenes can produce the same pixels. Toy example: a 2 m wide car at 20 m, seen with focal length 1000 pixels, is $1000 \\times 2 / 20 = 100$ pixels wide. The same car at 10 m, seen with focal length 500, is also $500 \\times 2 / 10 = 100$ pixels wide.",
+    "A network trained on both is told \"20 m\" and \"10 m\" for the same appearance. The fix is a **canonical camera**: one reference camera, here with focal length $f^c = 1000$, that all data is converted to. The conversion uses the real focal length $f$, which must be known.",
+    "**Way 1, change the labels** (the **ground truth**, meaning the measured correct depths). Multiply them by $f^c/f$ and leave the image alone. The second car's label becomes $10 \\times 2 = 20$ m, so both identical images now have the same answer. When using the trained model, divide its output by the same ratio: $20 / 2 = 10$ m.",
+    "**Way 2, change the image.** Resize it by $f^c/f$, so the second car becomes 200 pixels wide, and keep its depth at 10 m, which is what the reference camera would see. The paper tries both, calling them **CSTM_label** and **CSTM_image**. Without either, depth error on one driving test set was 0.530; with CSTM_label it was 0.183 (**AbsRel**, the average error as a fraction of the true depth, so lower is better)."
+   ],
+   "analogy": "It is like converting every price into one currency before comparing them, then converting the answer back into the shopper's own currency.",
+   "check": {
+    "question": "With reference focal length 1000, a photo comes from a camera with focal length 2000. Using the change-the-labels method, the network outputs 8 m. What is the real depth?",
+    "options": [
+     "4 m",
+     "16 m",
+     "8 m"
+    ],
+    "answer": 1,
+    "why": "The ratio is $1000/2000 = 0.5$, and you divide the output by it: $8 / 0.5 = 16$ m. A more zoomed-in camera makes far things look close, so the real distance is larger."
+   }
+  },
+  {
+   "name": "Patch-wise normalized depth loss",
+   "headline": "Grade small crops separately so fine detail is not drowned out",
+   "body": [
+    "The **Scale-and-Shift-Invariant Loss** normalizes depth before comparing it. If you do this over a whole image that stretches from a nearby cup to a far wall, the spread is huge. Small bumps on the cup shrink to almost nothing after dividing by that spread.",
+    "The remedy is to cut out random patches and normalize **each patch by its own** median and spread. A tiny difference inside a patch now counts as a big one.",
+    "Toy patch: the true depths are 2.0, 2.1, 2.2 m. The median is 2.1 and the mean distance from it is about 0.067, giving roughly -1.5, 0, 1.5. A prediction of 2.0, 2.0, 2.3 has median 2.0 and spread 0.1, giving 0, 0, 3, so the average gap is $(1.5 + 0 + 1.5)/3 = 1$, which is large even though no pixel is off by more than 0.1 m.",
+    "The paper calls this the **random proposal normalization loss**, where a \"proposal\" is just a randomly cut patch. It is added to other depth losses that still care about actual metres, because a normalized patch alone cannot tell 2 m from 20 m."
+   ],
+   "analogy": "A teacher who grades each paragraph on its own will catch small errors that disappear in one overall mark for a long essay.",
+   "check": {
+    "question": "Why could this patch loss not be the only depth loss for a model that must output metres?",
+    "options": [
+     "Normalizing removes each patch's overall distance and scale, so wrong metres could go unpunished",
+     "Patches are too small to contain any depth differences",
+     "It only works on surface normals"
+    ],
+    "answer": 0,
+    "why": "Shifting or rescaling a patch's predicted depth leaves its normalized values unchanged. Something else has to pin down the real distances."
+   }
+  },
+  {
+   "name": "Letting depth teach normals",
+   "headline": "Depth implies surface direction, so it can act as a training hint",
+   "body": [
+    "From **Surface Normals and Depth-Normal Consistency**, you can compute normals from depth. Toy case: moving 0.1 m sideways along a surface, if depth stays the same, the surface faces the camera. If depth grows by 0.1 m, the surface is tilted by 45 degrees.",
+    "A normal computed this way is called a **pseudo-normal**: a stand-in answer that no human or sensor labelled. If the network's depth says \"45 degrees\" but its normal output says \"facing me\", a **consistency loss** penalizes the disagreement. This works on any image, even with no normal labels.",
+    "This resembles **knowledge distillation**, where a model learns from another model's outputs, often called the **teacher** and the **student**. Here there is no separate teacher network: the depth branch of the same model guides the normal branch. The hint is only as good as the depth behind it.",
+    "The paper computes pseudo-normals from the depth converted back to the **real** camera, because the 3D shape must be rebuilt with real geometry. Where true normal labels exist, it also uses them, with a loss that lets the network signal how unsure it is at each pixel."
+   ],
+   "analogy": "You have an answer key for only a few geometry problems, but for all the others you can still check that your two answers do not contradict each other.",
+   "check": {
+    "question": "If the depth predictions were badly wrong on glass windows, what would you expect from the consistency hint there?",
+    "options": [
+     "It would still give correct normals, since it needs no labels",
+     "It would switch itself off automatically",
+     "It could push the normals toward the wrong direction"
+    ],
+    "answer": 2,
+    "why": "Pseudo-normals are computed from predicted depth, so depth mistakes carry over. Needing no labels does not make a hint correct."
+   }
+  },
+  {
+   "name": "Refining depth and normals together",
+   "headline": "Two predictions share one memory and correct themselves step by step",
+   "body": [
+    "**Iterative Refinement with a ConvGRU** starts with a rough guess and nudges it repeatedly. Toy example: a pixel starts at 5.0 m, gets updates of +0.6, +0.3 and +0.1, and ends at 6.0 m.",
+    "You could run one such loop for depth and another for normals. A **joint** loop instead keeps one shared memory that looks at both current guesses. It then has two small output layers, called **heads**: one proposes a depth correction and the other a normal correction.",
+    "Sharing lets information flow both ways inside the network. For example, evidence that a road is flat can steady its depth and its normals at once. This learned flow is softer than the consistency loss, which explicitly demands agreement.",
+    "The paper starts from the decoder's low-resolution guesses and adds the corrections over several steps. It then enlarges the results, forces depth to be non-negative, and sets each normal arrow to length one. More steps did not always help."
+   ],
+   "analogy": "Two people solving a crossword on one shared grid: each filled word gives the other new letters to work with.",
+   "check": {
+    "question": "What is the main advantage of one shared memory over two separate refinement loops?",
+    "options": [
+     "Each update to depth or normals can use what has been learned about the other",
+     "It removes the need for any training data",
+     "It guarantees the first guess is already correct"
+    ],
+    "answer": 0,
+    "why": "The shared memory sees both predictions, so knowledge can pass between them. It still has to be trained, and it improves on imperfect first guesses."
+   }
+  }
+ ],
+ "together": {
+  "summary": [
+   "The **canonical camera** removes the focal length confusion, so data from thousands of camera models can be pooled: over 16 million training images. A pretrained encoder-decoder makes first guesses, **joint refinement** improves them, **patch normalization** sharpens depth, and **depth-teaches-normals** spreads geometric knowledge to images without normal labels.",
+   "One payoff is in **SLAM**, software that tracks a moving camera while mapping its surroundings. With one camera it suffers **drift**, a gradually growing error. On one driving sequence, feeding predicted depth into an existing SLAM system cut translation drift (lower is better) from 33.9 to 1.44."
+  ],
+  "steps": [
+   {
+    "title": "Gather mixed data",
+    "role": "data",
+    "short": "Pool indoor and outdoor images from many cameras",
+    "detail": "Every image has depth labels and a known camera description, including focal length. About 10 million frames also have normal labels, mostly indoors."
+   },
+   {
+    "title": "Convert to one camera",
+    "role": "data",
+    "short": "Rescale depth labels or resize images",
+    "detail": "Use the ratio of reference focal length to real focal length. Normal labels are left unchanged, because surface direction does not suffer this distance confusion."
+   },
+   {
+    "title": "Make first guesses",
+    "role": "model",
+    "short": "Encoder-decoder predicts rough depth, normals and memory",
+    "detail": "A pretrained backbone (the main feature-extracting part) reads the image. A decoder outputs low-resolution starting predictions."
+   },
+   {
+    "title": "Refine jointly",
+    "role": "model",
+    "short": "ConvGRU repeatedly corrects both predictions together",
+    "detail": "A shared memory is updated at each step. Two heads then add small corrections to depth and to normals."
+   },
+   {
+    "title": "Grade the depth",
+    "role": "loss",
+    "short": "Compare with true depth, including inside random patches",
+    "detail": "Several losses check distances and 3D geometry in the reference camera's terms. The patch loss emphasizes fine local shape."
+   },
+   {
+    "title": "Grade the normals",
+    "role": "loss",
+    "short": "Use labels if present, and check agreement with depth",
+    "detail": "Labelled pixels are compared with true normals. The consistency check compares predicted normals with pseudo-normals from depth and needs no labels."
+   },
+   {
+    "title": "Convert back",
+    "role": "output",
+    "short": "Undo the camera conversion to get real metres",
+    "detail": "When using the trained model, either divide depth by the focal length ratio or resize the prediction back to the original size. Which one depends on the method chosen."
+   }
+  ]
+ },
+ "built_from": {
+  "summary": "The system starts from pretrained image backbones, adds a decoder and a joint refinement module, and trains the network on the pooled depth and normal data. The paper describes no frozen parts.",
+  "parts": [
+   {
+    "name": "ConvNeXt-Large",
+    "what_it_is": "A convolutional network (one that scans an image with small filters), pretrained on a large labelled photo collection.",
+    "role": "Backbone in the UNet version of the model.",
+    "status": "fine-tuned"
+   },
+   {
+    "name": "DINOv2 vision transformers",
+    "what_it_is": "Image-patch transformers in several sizes, pretrained by self-supervision, meaning from images without human labels.",
+    "role": "Backbone in the transformer versions of the model.",
+    "status": "fine-tuned"
+   },
+   {
+    "name": "DPT",
+    "what_it_is": "A decoder design that turns transformer features back into per-pixel outputs.",
+    "role": "Produces the first predictions in the transformer versions.",
+    "status": "not stated"
+   },
+   {
+    "name": "ConvGRU block with two heads",
+    "what_it_is": "A small memory unit plus two output layers.",
+    "role": "Repeatedly corrects depth and normals together.",
+    "status": "not stated"
+   },
+   {
+    "name": "Droid-SLAM",
+    "what_it_is": "An existing system that tracks camera motion and builds a map.",
+    "role": "Receives the predicted depth to test its usefulness.",
+    "status": "used as a tool"
+   },
+   {
+    "name": "COLMAP",
+    "what_it_is": "Software that works out where the camera was for each of several photos.",
+    "role": "Supplies camera positions when testing 3D reconstruction.",
+    "status": "used as a tool"
+   }
+  ],
+  "training": [
+   {
+    "title": "Start pretrained",
+    "detail": "The backbones begin with weights learned on earlier image tasks."
+   },
+   {
+    "title": "Prepare mixed batches",
+    "detail": "Each small group of training images draws about equally from the datasets, and images are converted to the reference camera, randomly flipped and cropped."
+   },
+   {
+    "title": "Train the whole network",
+    "detail": "Depth, normal and consistency losses together adjust all layers."
+   },
+   {
+    "title": "Optional extra fine-tuning",
+    "detail": "Only for results marked as fine-tuned, training continues briefly on a specific benchmark (a standard test collection)."
+   }
+  ]
+ },
+ "insight": {
+  "question": "Outdoor normal labels are very scarce. The authors compared a model trained to predict only normals with the full model that also learns depth. On an outdoor test set, what happened to the typical normal error?",
+  "options": [
+   "It got worse, because the depth task competed for the network's capacity",
+   "It stayed identical, because normals can only be learned from normal labels",
+   "It got lower, because depth data carries information about surface direction",
+   "It became zero, because normals can be calculated exactly from depth"
+  ],
+  "answer": 2,
+  "reveal": [
+   "The full model did better: the median angle error (the middle value of how many degrees the predicted direction is off) was 14.91, compared with 16.25 for the normal-only model. These come from a small transformer version in a controlled comparison.",
+   "It is surprising because adding a second task often competes with the first. Here the extra task brings plentiful outdoor evidence about shape that normal labels lack. The gain is real but modest, and far from perfect, since depth-based hints carry their own errors."
+  ],
+  "takeaway": "When labels for one task are scarce, a geometrically linked task with plentiful labels can help fill the gap.",
+  "evidence": {
+   "caption": "Median surface normal error on DIODE (Outdoor), small transformer model. Lower is better.",
+   "unit": "degrees",
+   "bars": [
+    {
+     "label": "Normals only, no depth",
+     "value": 16.25,
+     "highlight": false
+    },
+    {
+     "label": "Full method with depth",
+     "value": 14.91,
+     "highlight": true
+    }
+   ]
+  }
+ },
+ "results": null,
+ "limits": [
+  {
+   "title": "Focal length must be known",
+   "text": "Without it, metres cannot be recovered reliably. For web photos lacking it, the authors picked values by inspecting whether the 3D shapes looked right."
+  },
+  {
+   "title": "Not best everywhere",
+   "text": "On some unseen depth test sets, another method or a different model size scores better."
+  },
+  {
+   "title": "Single images by design",
+   "text": "The method is not specifically built for video or for combining several views."
+  },
+  {
+   "title": "Uneven SLAM gains",
+   "text": "The improvement is smaller on small indoor scenes than on driving scenes, and measured depth is still much better there."
+  }
+ ],
+ "quiz": [
+  {
+   "kind": "concept",
+   "question": "Why can two photos with identical pixels have different true depths?",
+   "options": [
+    "A longer focal length combined with a proportionally larger distance gives the same image size",
+    "The pixels store depth in a hidden colour channel",
+    "Depth depends only on the image's brightness"
+   ],
+   "answer": 0,
+   "why": "Image size is $fX/Z$, so doubling both $f$ and $Z$ leaves it unchanged. One image alone cannot separate them."
+  },
+  {
+   "kind": "apply",
+   "question": "A drone app estimates real heights from single photos taken by many phone models. Following this paper's approach, what must it obtain for each photo?",
+   "options": [
+    "The phone's brand colour settings",
+    "The camera's focal length in pixels",
+    "A second photo from the same spot"
+   ],
+   "answer": 1,
+   "why": "The conversion to and from the reference camera depends on the focal length. A second photo from the same spot would add no new viewpoint."
+  },
+  {
+   "kind": "apply",
+   "question": "You crop away the border of a photo without resizing what remains. Does the focal length in pixels change?",
+   "options": [
+    "Yes, it shrinks in proportion to the crop",
+    "Yes, it grows because objects now fill more of the frame",
+    "No, objects keep the same pixel size; only the view and image centre position change"
+   ],
+   "answer": 2,
+   "why": "Cropping removes pixels but does not magnify anything. Resizing, by contrast, does change the focal length in pixels."
+  },
+  {
+   "kind": "concept",
+   "question": "Using the pinhole model, why does turning depth into a 3D surface matter for checking normals?",
+   "options": [
+    "A normal describes the tilt of the 3D surface, which you get by back-projecting neighbouring pixels using their depths",
+    "A normal is just the depth value divided by the image width",
+    "Normals are the colours of the nearest pixels"
+   ],
+   "answer": 0,
+   "why": "Back-projection turns pixels and depths into 3D points. The direction the local surface faces follows from how those points are arranged."
+  },
+  {
+   "kind": "concept",
+   "question": "A depth map gets fine details wrong, but the whole-image normalized loss barely notices. Why might normalizing small patches help?",
+   "options": [
+    "It adds more camera models to the data",
+    "Each patch is divided by its own small spread, so small local errors become large",
+    "It removes the need for true depth"
+   ],
+   "answer": 1,
+   "why": "Over a whole scene, the spread is dominated by big distance differences. A local spread magnifies local detail."
+  },
+  {
+   "kind": "apply",
+   "question": "You have many labelled examples for predicting how high terrain is, but few for predicting how steep it is. What idea from this lesson fits best?",
+   "options": [
+    "Discard the height data to avoid confusion",
+    "Copy the few steepness labels onto all other locations",
+    "Penalize disagreement between predicted steepness and steepness computed from predicted height"
+   ],
+   "answer": 2,
+   "why": "Height determines steepness, just as depth determines normals. A consistency check can train the second output without its own labels."
+  },
+  {
+   "kind": "result",
+   "question": "What happened to depth error on a driving test set when the camera conversion was removed?",
+   "options": [
+    "It became much larger",
+    "It stayed about the same",
+    "It became slightly smaller"
+   ],
+   "answer": 0,
+   "why": "The error was 0.530 without the conversion and 0.183 with CSTM_label. Mixing cameras without it gives the network conflicting answers."
+  }
+ ],
+ "glossary": [
+  {
+   "term": "Canonical camera",
+   "meaning": "A single imaginary reference camera that all training data is converted to."
+  },
+  {
+   "term": "Ground truth",
+   "meaning": "The measured or trusted correct answer used for training and testing."
+  },
+  {
+   "term": "Zero-shot",
+   "meaning": "Testing on datasets the model was not trained or fine-tuned on."
+  },
+  {
+   "term": "AbsRel",
+   "meaning": "The average depth error as a fraction of the true depth. Lower is better."
+  },
+  {
+   "term": "Pseudo-normal",
+   "meaning": "A surface direction computed from predicted depth and used as a stand-in training answer."
+  },
+  {
+   "term": "Consistency loss",
+   "meaning": "A penalty for two predictions that contradict each other, here depth and normals."
+  },
+  {
+   "term": "Knowledge distillation",
+   "meaning": "Training a model using another model's outputs as hints. This paper uses a related idea, passing knowledge from depth to normals inside one network."
+  },
+  {
+   "term": "Head",
+   "meaning": "A small output part of a network that produces one particular kind of prediction."
+  },
+  {
+   "term": "SLAM",
+   "meaning": "Simultaneous localization and mapping: tracking where a camera moves while building a map."
+  },
+  {
+   "term": "Drift",
+   "meaning": "Error that gradually builds up as a tracking system keeps running."
+  }
+ ],
+ "foundations": [
+  {
+   "id": "camera-model-projection",
+   "name": "Camera Model and Projection",
+   "known": true,
+   "recap": "A pinhole camera puts a 3D point $(X, Y, Z)$ at pixel $u = f\\frac{X}{Z} + c_x$, $v = f\\frac{Y}{Z} + c_y$. Here $f$ is the **focal length** in pixels (how zoomed in the camera is) and $(c_x, c_y)$ is the **principal point** (roughly the image centre). **Back-projection** runs this backwards: with the depth $Z$ known, $X = \\frac{(u - c_x)Z}{f}$ and $Y = \\frac{(v - c_y)Z}{f}$.",
+   "in_this_paper": "Focal length explains why one photo cannot fix true size, and it drives the paper's camera conversion. Back-projection turns predicted depth into 3D points, from which surface directions are computed.",
+   "full": {
+    "id": "camera-model-projection",
+    "name": "Camera Model and Projection",
+    "level": "basic",
+    "one_liner": "A camera model is a small set of numbers and formulas that says where a 3D point lands as a pixel in a photo.",
+    "prereqs": [],
+    "explain": [
+     "A photo is flat, but the world has depth. To connect them we need a rule that says which **pixel** (a dot in the image, with column $u$ and row $v$) a 3D point $(X, Y, Z)$ shows up at. Turning a 3D point into a pixel is called **projection**.",
+     "The simplest rule is the **pinhole camera**: light travels in straight lines through one tiny hole. Far things look smaller because we divide by the distance $Z$ in front of the camera.",
+     "**Intrinsics** describe the inside of the camera. They are the **focal length** $f$ (zoom strength, in pixels) and the **principal point** $(c_x, c_y)$ (the pixel straight ahead of the lens). The **field of view** (the angle the camera can see) carries the same information as $f$: $f = \\frac{W/2}{\\tan(\\text{fov}/2)}$ for image width $W$.",
+     "**Extrinsics** describe where the camera is and which way it faces. They are a **rotation** $R$ (turning) and a **translation** $t$ (shifting). A rotation can be stored as 4 numbers called a **quaternion**, a compact code for \"turn by this angle around this axis\"."
+    ],
+    "how_it_works": [
+     {
+      "step": "Move the point into camera coordinates",
+      "detail": "Compute $X_{cam} = R X + t$. Now the point is described as seen from the camera, with $Z$ pointing forward."
+     },
+     {
+      "step": "Divide by depth",
+      "detail": "Compute $X_{cam}/Z_{cam}$ and $Y_{cam}/Z_{cam}$. This creates the effect that distant things look small."
+     },
+     {
+      "step": "Scale and shift to pixels",
+      "detail": "$u = f \\cdot X_{cam}/Z_{cam} + c_x$ and $v = f \\cdot Y_{cam}/Z_{cam} + c_y$."
+     },
+     {
+      "step": "Reverse it if you know the depth",
+      "detail": "$X_{cam} = (u - c_x) Z / f$ and $Y_{cam} = (v - c_y) Z / f$. Without $Z$, a pixel only tells you a ray (a line of possible points)."
+     }
+    ],
+    "how_trained": [
+     "The projection formulas have nothing to learn. They are fixed geometry.",
+     "A network can be trained to **predict** the camera numbers. A photo goes in, and predicted rotation, translation and field of view come out. A **loss** (a number measuring how wrong the answer is) compares them with the true values, and only the network's **weights** (its adjustable numbers) are updated."
+    ],
+    "example": {
+     "setup": "Made-up camera: $f = 500$, principal point $(320, 240)$, no rotation, translation $t = (0, 0, 1)$. The world point is $(1, 0.5, 4)$.",
+     "steps": [
+      "Camera coordinates: $(1, 0.5, 4) + (0, 0, 1) = (1, 0.5, 5)$",
+      "Divide by depth: $1/5 = 0.2$ and $0.5/5 = 0.1$",
+      "Column: $u = 500 \\times 0.2 + 320 = 420$",
+      "Row: $v = 500 \\times 0.1 + 240 = 290$",
+      "Reverse with depth 5: $X = (420 - 320) \\times 5 / 500 = 1$"
+     ],
+     "result": "The point appears at pixel $(420, 290)$, and knowing its depth lets us recover its 3D position."
+    },
+    "analogy": "Looking through a window and tracing what you see onto the glass with a marker: where you stand is the extrinsics, and the size and distance of the glass are the intrinsics.",
+    "check": {
+     "question": "A point moves to twice the distance along the camera's forward axis, with $X$ and $Y$ unchanged. What happens to its pixel?",
+     "options": [
+      "It moves twice as far from the principal point",
+      "It moves halfway toward the principal point",
+      "It stays exactly where it was"
+     ],
+     "answer": 1,
+     "why": "The offset from the principal point is $fX/Z$, so doubling $Z$ halves it."
+    },
+    "demo_pitch": "A top-down view of a camera and one draggable 3D point, next to the resulting image. The learner drags the point farther away or changes the focal length and watches the pixel move toward the centre or spread out. Sliding the point along one ray shows that the pixel does not change at all.",
+    "demo": "demos/camera-model-projection.html",
+    "demo_caption": "A top-down view of a camera and one draggable 3D point, next to the resulting image. The learner drags the point farther away or changes the focal length and watches the pixel move toward the centre or spread out. Sliding the point along one ray shows that the pixel does not change at all.",
+    "videos": [
+     {
+      "id": "_EhY31MSbNM",
+      "title": "Pinhole and Perspective Projection | Image Formation",
+      "channel": "First Principles of Computer Vision",
+      "length": "20:43",
+      "why": "Builds pinhole projection from first principles, showing with geometry how a 3D point lands on a 2D pixel."
+     },
+     {
+      "id": "ND2fa08vxkY",
+      "title": "Camera Intrinsics and Extrinsics - 5 Minutes with Cyrill",
+      "channel": "Cyrill Stachniss",
+      "length": "5:59",
+      "why": "Short explanation of intrinsics (the camera's internal numbers) versus extrinsics (where the camera is and which way it points)."
+     }
+    ],
+    "videos_checked": "2026-12-25"
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/camera-model-projection.html",
+    "caption": "A top-down view of a camera and one draggable 3D point, next to the resulting image. The learner drags the point farther away or changes the focal length and watches the pixel move toward the centre or spread out. Sliding the point along one ray shows that the pixel does not change at all."
+   },
+   "videos": [
+    {
+     "id": "_EhY31MSbNM",
+     "title": "Pinhole and Perspective Projection | Image Formation",
+     "channel": "First Principles of Computer Vision",
+     "length": "20:43",
+     "why": "Builds pinhole projection from first principles, showing with geometry how a 3D point lands on a 2D pixel."
+    },
+    {
+     "id": "ND2fa08vxkY",
+     "title": "Camera Intrinsics and Extrinsics - 5 Minutes with Cyrill",
+     "channel": "Cyrill Stachniss",
+     "length": "5:59",
+     "why": "Short explanation of intrinsics (the camera's internal numbers) versus extrinsics (where the camera is and which way it points)."
+    }
+   ]
+  },
+  {
+   "id": "monocular-depth-estimation",
+   "name": "Monocular Depth Estimation",
+   "known": true,
+   "recap": "A network looks at **one** image and predicts a distance for every pixel. It has no second view to triangulate with, so it relies on learned cues such as familiar object sizes, perspective lines and which object hides which.",
+   "in_this_paper": "This is one of the paper's two main tasks, and the goal is depth in real units on images from cameras and scenes it was not trained on.",
+   "full": {
+    "id": "monocular-depth-estimation",
+    "name": "Monocular Depth Estimation",
+    "level": "core",
+    "one_liner": "Predicting the relative 3D distance of every pixel in a scene from a single 2D image using visual cues learned by a neural network.",
+    "prereqs": [
+     "latent-autoencoder"
+    ],
+    "explain": [
+     "A single 2D photo loses the third dimension: mathematically, infinitely many different 3D scenes could project to the exact same 2D pixel grid. Despite this ambiguity, humans easily perceive which objects are close and which are far away by interpreting contextual cues like perspective lines, object sizes, shadows, and occlusion boundaries.",
+     "**Monocular depth estimation** trains a deep neural network to replicate this ability. Given a single RGB (red, green, blue color) image, the network outputs a dense 2D depth map of the exact same spatial dimensions, predicting an estimated depth value $Z$ (or relative inverse depth $1/Z$) for every pixel.",
+     "In stereo generation pipelines where true physical camera measurements do not exist, monocular depth models provide the geometric foundation required to calculate disparity shifts and warp views."
+    ],
+    "how_it_works": [
+     {
+      "step": "Input single RGB frame",
+      "detail": "Pass a decoded 2D image frame through a vision backbone (such as a Vision Transformer neural network)."
+     },
+     {
+      "step": "Extract multi-scale contextual features",
+      "detail": "The network examines global context (horizon lines, vanishing points) and local boundaries (sharp object silhouettes)."
+     },
+     {
+      "step": "Predict dense depth map",
+      "detail": "A convolutional or attention decoder outputs a single-channel map of the same height and width containing estimated depth values."
+     },
+     {
+      "step": "Normalize to relative disparity",
+      "detail": "Scale the predicted values between $0$ (infinitely far background) and $1$ (closest foreground object) to establish proportional parallax shifts."
+     }
+    ],
+    "how_trained": [
+     "A monocular depth estimation model is trained on diverse datasets containing millions of images paired with ground-truth depth maps recorded from LiDAR (laser distance measuring) scanners, RGB-D (color plus depth) sensors, or derived via multi-view 3D reconstruction.",
+     "The model is trained using scale-invariant loss functions, which penalize errors in the relative depth relationships between pairs of pixels rather than demanding exact physical meter units (since photos can be taken with unknown zoom levels or crop factors).",
+     "An edge-aware smoothness loss is also applied to ensure that depth values change smoothly across flat surfaces (like walls and roads) while maintaining crisp, sudden depth jumps precisely at object silhouettes."
+    ],
+    "example": {
+     "setup": "A monocular depth model processes a 3-pixel horizontal strip showing a person standing in front of a distant mountain (values made up).",
+     "steps": [
+      "Model receives RGB pixel colors: [Person_Jacket, Person_Arm, Mountain].",
+      "Model predicts raw depth values $Z$: [2.0 meters, 2.0 meters, 50.0 meters].",
+      "Calculate inverse depth values $1/Z$: [0.5, 0.5, 0.02].",
+      "Normalize inverse depth into $[0, 1]$ disparity range: min value is 0.02, max value is 0.5.",
+      "Normalized disparity: Person pixels get 1.0 (shift maximum amount), Mountain gets 0.0 (does not shift)."
+     ],
+     "result": "The model successfully isolated foreground surfaces from background surfaces from a single view, enabling accurate disparity calculation."
+    },
+    "analogy": "A painter looking at a flat canvas knows that a small car drawn near the top of the canvas is far away on the horizon, whereas a large car drawn near the bottom is parked right next to the viewer.",
+    "check": {
+     "question": "Why do monocular depth estimators output relative inverse depth ($1/Z$) rather than absolute physical meters when guiding stereo disparity?",
+     "options": [
+      "Inverse depth cannot be computed with neural networks due to division by zero.",
+      "Single images lack physical scale calibration, and horizontal stereo disparity is directly proportional to inverse depth.",
+      "Relative depth only works for black-and-white images."
+     ],
+     "answer": 1,
+     "why": "Single photos lack scale metadata (a toy car close up looks like a real car far away), and stereo disparity $d \\propto 1/Z$ naturally scales linearly with inverse depth."
+    },
+    "demo": "demos/monocular-depth-estimation.html",
+    "demo_caption": "Try first: drag the person in the side view toward and away from the camera, and watch the photo.",
+    "videos": [
+     {
+      "id": "sz30TDttIBA",
+      "title": "How Neural Nets estimate depth from 2D images? Monocular Depth Estimation Explained!",
+      "channel": "Neural Breakdown with AVB",
+      "length": "12:57",
+      "why": "Explains the visual cues and network architectures convolutional and transformer models use to infer depth from a single 2D image."
+     },
+     {
+      "id": "fs0jZx9o9rc",
+      "title": "Depth Anything V2 Monocular Depth Estimation (Explanation and Real Time Demo)",
+      "channel": "Kevin Wood | Robotics & AI",
+      "length": "13:33",
+      "why": "Breaks down modern foundation depth models like Depth Anything V2 with live visual output demonstrations."
+     }
+    ],
+    "videos_checked": "2026-12-21"
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/monocular-depth-estimation.html",
+    "caption": "Try first: drag the person in the side view toward and away from the camera, and watch the photo."
+   },
+   "videos": [
+    {
+     "id": "sz30TDttIBA",
+     "title": "How Neural Nets estimate depth from 2D images? Monocular Depth Estimation Explained!",
+     "channel": "Neural Breakdown with AVB",
+     "length": "12:57",
+     "why": "Explains the visual cues and network architectures convolutional and transformer models use to infer depth from a single 2D image."
+    },
+    {
+     "id": "fs0jZx9o9rc",
+     "title": "Depth Anything V2 Monocular Depth Estimation (Explanation and Real Time Demo)",
+     "channel": "Kevin Wood | Robotics & AI",
+     "length": "13:33",
+     "why": "Breaks down modern foundation depth models like Depth Anything V2 with live visual output demonstrations."
+    }
+   ]
+  },
+  {
+   "id": "metric-depth-ambiguity",
+   "name": "Metric Depth and the Focal Length Ambiguity",
+   "level": "core",
+   "one_liner": "Metric depth means distance in real units such as metres, and one photo alone cannot pin it down unless you know something about the camera.",
+   "prereqs": [
+    "camera-model-projection",
+    "monocular-depth-estimation"
+   ],
+   "explain": [
+    "**Metric depth** says \"this chair is 2 m away\". **Affine-invariant depth** is weaker: it is correct only up to an unknown **scale** $s$ (a multiplier) and **shift** $t$ (an added offset), so the true depth is $s \\cdot d + t$ for numbers you don't know.",
+    "The difficulty comes from projection. A nearby object seen with a wide lens can cover exactly the same pixels as a farther object seen with a zoomed-in lens. The pixels match, but the distances differ.",
+    "A network trained on a mix of cameras therefore gets contradictory lessons. One fix is to convert all training data so it looks as if **one reference camera**, called a **canonical camera**, took it, and then convert the answer back afterwards.",
+    "**Zero-shot** means testing on new datasets without any extra training on them. A **foundation model** is a large model trained on very broad data so that it can be reused in this way."
+   ],
+   "how_it_works": [
+    {
+     "step": "Project",
+     "detail": "An object of real width $W$ at depth $Z$ covers $w = f\\frac{W}{Z}$ pixels."
+    },
+    {
+     "step": "Spot the ambiguity",
+     "detail": "Doubling both $f$ and $Z$ leaves $w$ unchanged, so the image alone cannot separate zoom from distance."
+    },
+    {
+     "step": "Pick a reference camera",
+     "detail": "Choose one fixed focal length $f_c$ for the whole training set."
+    },
+    {
+     "step": "Convert the labels",
+     "detail": "For a photo taken with focal length $f$, replace the true depth by $Z_c = Z\\frac{f_c}{f}$. This is the depth at which the reference camera would see the object at the same pixel size."
+    },
+    {
+     "step": "Convert back",
+     "detail": "On a new photo, the network predicts $Z_c$. Recover the real depth with $Z = Z_c\\frac{f}{f_c}$."
+    }
+   ],
+   "how_trained": [
+    "The input is an image and the output is one depth per pixel. The loss compares that output with the **converted** depth $Z_c$, measured by a sensor or produced by a simulator, and gradients update the network's weights.",
+    "The conversion itself has nothing to learn. It is plain arithmetic using the known focal length."
+   ],
+   "example": {
+    "setup": "Made-up numbers: a box 1 m wide is photographed by two cameras. The reference focal length is $f_c = 1000$ pixels.",
+    "steps": [
+     "Camera A: $f = 500$, box at 2 m, so width $= 500 \\times 1 / 2 = 250$ pixels.",
+     "Camera B: $f = 1000$, box at 4 m, so width $= 1000 \\times 1 / 4 = 250$ pixels. The box looks identical.",
+     "Convert A's label: $Z_c = 2 \\times 1000 / 500 = 4$ m.",
+     "Convert B's label: $Z_c = 4 \\times 1000 / 1000 = 4$ m. The same picture now has the same answer.",
+     "At test time on camera A, the network says $4$ m.",
+     "Convert back: $Z = 4 \\times 500 / 1000 = 2$ m."
+    ],
+    "result": "After conversion, identical-looking inputs no longer have conflicting labels, and the known focal length restores real metres."
+   },
+   "analogy": "Prices in different currencies confuse comparison. Convert everything to one currency to reason about it, then convert back to the local one when you pay.",
+   "demo_pitch": "Two side-view cameras look at a box, with the resulting photos drawn underneath. The learner drags focal length and distance until the two photos match, then switches on \"canonical camera\" and watches the depth labels become equal.",
+   "in_this_paper": "This is the heart of the paper's metric depth method: a canonical camera transformation based on known focal length, undone at inference. Scale and shift are aligned only when comparing on affine-invariant benchmarks.",
+   "check": {
+    "question": "A network predicts a canonical depth of 6 m for a photo with $f = 500$, and $f_c = 1000$. What is the real depth?",
+    "options": [
+     "12 m",
+     "3 m",
+     "6 m"
+    ],
+    "answer": 1,
+    "why": "$Z = Z_c \\frac{f}{f_c} = 6 \\times 0.5 = 3$ m. A shorter focal length makes things look smaller, so the reference camera would have placed this object farther away."
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/metric-depth-ambiguity.html",
+    "caption": "Two side-view cameras look at a box, with the resulting photos drawn underneath. The learner drags focal length and distance until the two photos match, then switches on \"canonical camera\" and watches the depth labels become equal."
+   },
+   "videos": [
+    {
+     "id": "4CoEsqePADw",
+     "title": "Camera Basics - Focal Length",
+     "channel": "Apalapse",
+     "length": "5:12",
+     "why": "Builds up what focal length is from the basics, so you can see why it changes how large an object appears in a photo, which is the root of the depth-scale ambiguity."
+    },
+    {
+     "id": "HG-vPzrEONM",
+     "title": "Focal Length Explained 1 - Don't just zoom - MOVE!",
+     "channel": "Mike Browne",
+     "length": "7:31",
+     "why": "Shows how zooming differs from moving closer. Try it with your phone to see how focal length and distance can trade off against each other."
+    }
+   ]
+  },
+  {
+   "id": "pretrained-vit-encoder-decoder",
+   "name": "Pretrained Vision Transformer Encoder-Decoder and Fine-Tuning",
+   "known": true,
+   "recap": "An **encoder** turns image patches into rich feature descriptions, and a **decoder** turns those back into one output per pixel. Starting from **pretrained** weights and continuing to train them (**fine-tuning**) reuses knowledge learned elsewhere. A convolutional **UNet** follows the same encode-then-decode pattern, with shortcut links that carry fine detail to the decoder.",
+   "in_this_paper": "Backbones are either DINOv2 vision transformers with DPT decoders or a ConvNeXt-Large inside a UNet. All start from pretrained weights and are trained further.",
+   "full": {
+    "id": "pretrained-vit-encoder-decoder",
+    "name": "Pretrained Vision Transformer Encoder-Decoder and Fine-Tuning",
+    "level": "basic",
+    "one_liner": "A network that cuts an image into patches, turns them into rich descriptions, and converts those back into one output per pixel, starting from weights (its adjustable numbers) already learned elsewhere.",
+    "prereqs": [
+     "transformer-attention",
+     "monocular-depth-estimation"
+    ],
+    "explain": [
+     "Many vision tasks need an answer for **every pixel**. A common design has two halves: an **encoder** that turns the image into **features** (lists of numbers describing what is where), and a **decoder** that turns those features into the output map, such as depth.",
+     "A **Vision Transformer (ViT)** is one kind of encoder. It chops the image into small square **patches**, turns each into a vector (a list of numbers) called a **token**, and uses attention so every patch can look at every other patch. The **DPT** decoder gathers tokens from several depths of the ViT, reshapes them back into grids, and merges and enlarges them into a full-size map.",
+     "**Transfer learning** means starting from weights learned on another, usually much larger, job. **DINOv2** is a ViT that learned from a huge image collection without human labels, so it already understands a lot about objects and parts. **Fine-tuning** means continuing to train those weights on your own task.",
+     "The same trained encoder can later be given a new decoder for another task. One such task is **semantic segmentation**, which labels every pixel with a category like road, person or sky."
+    ],
+    "how_it_works": [
+     {
+      "step": "Cut into patches",
+      "detail": "With patch size $p$, an $H \\times W$ image gives $(H/p) \\times (W/p)$ patches."
+     },
+     {
+      "step": "Make tokens",
+      "detail": "Each patch's pixels are multiplied by a learned matrix (a grid of numbers) to give a vector, and position information is added."
+     },
+     {
+      "step": "Mix with attention",
+      "detail": "A stack of transformer blocks (repeated processing layers) lets each token gather context from all the others. Bigger ViTs (Small, Base, Large) use wider vectors and more computation."
+     },
+     {
+      "step": "Decode",
+      "detail": "The decoder rearranges tokens into grids, combines several of them and upsamples (enlarges) the result to pixel size."
+     },
+     {
+      "step": "Predict",
+      "detail": "A final small layer outputs one number per pixel."
+     }
+    ],
+    "how_trained": [
+     "**Supervised training** uses images paired with correct answers, called **ground truth**. The image goes in, a depth map comes out, and a **loss** (one number measuring the error) compares the two. The **gradient** says how each weight should change to lower the loss.",
+     "The **learning rate** sets the step size. A pretrained encoder usually gets a small one so its knowledge is not wrecked, while a randomly initialized decoder gets a larger one because it starts from nothing.",
+     "**AdamW** is a popular update rule that adapts the step for each weight and gently shrinks weights to discourage overfitting (memorising the training images instead of learning general patterns). A **linear decay schedule** lowers the learning rate steadily towards zero as training goes on."
+    ],
+    "example": {
+     "setup": "Made-up numbers: a 28 × 42 image, patch size 14, and one weight in each half of the network. We use a plain gradient step instead of AdamW to keep the arithmetic simple.",
+     "steps": [
+      "Patches: $(28/14) \\times (42/14) = 2 \\times 3 = 6$ tokens.",
+      "Encoder weight is $1.0$ with gradient $2$ and learning rate $0.01$.",
+      "New encoder weight: $1.0 - 0.01 \\times 2 = 0.98$.",
+      "Decoder weight is $1.0$ with gradient $2$ and a 10× learning rate of $0.1$.",
+      "New decoder weight: $1.0 - 0.1 \\times 2 = 0.8$."
+     ],
+     "result": "For the same gradient, the fresh decoder moves ten times farther than the pretrained encoder."
+    },
+    "analogy": "You hire an experienced photographer (the pretrained encoder) and a brand-new sketch artist (the decoder). The photographer only needs small adjustments, while the artist has to learn the job quickly.",
+    "check": {
+     "question": "Why give a pretrained encoder a smaller learning rate than a new decoder?",
+     "options": [
+      "The encoder has no gradient",
+      "The encoder already holds useful knowledge, so large changes could destroy it",
+      "The decoder is never updated otherwise"
+     ],
+     "answer": 1,
+     "why": "Pretrained weights start in a good place and need only gentle adjustment, while random weights have far to go."
+    },
+    "demo_pitch": "A small image with a draggable patch-size slider shows the grid of tokens and the token count changing. A second panel has two weight dials with separate learning-rate sliders, so the learner sees the decoder leap while the encoder creeps.",
+    "demo": "demos/pretrained-vit-encoder-decoder.html",
+    "demo_caption": "A small image with a draggable patch-size slider shows the grid of tokens and the token count changing. A second panel has two weight dials with separate learning-rate sliders, so the learner sees the decoder leap while the encoder creeps.",
+    "videos": [
+     {
+      "id": "j3VNqtJUoz0",
+      "title": "Vision Transformer Quick Guide - Theory and Code in (almost) 15 min",
+      "channel": "DeepFindr",
+      "length": "16:51",
+      "why": "Shows with theory and code how an image is cut into patches and processed by a Vision Transformer, the encoder half of this building block."
+     },
+     {
+      "id": "qU7wO02urYU",
+      "title": "Vision Transformers (ViT) Explained + Fine-tuning in Python",
+      "channel": "James Briggs",
+      "length": "30:27",
+      "why": "Walks through ViT and then fine-tunes a pretrained one in Python, so you can try starting from learned weights yourself (it does classification, not per-pixel output)."
+     }
+    ],
+    "videos_checked": "2026-12-24"
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/pretrained-vit-encoder-decoder.html",
+    "caption": "A small image with a draggable patch-size slider shows the grid of tokens and the token count changing. A second panel has two weight dials with separate learning-rate sliders, so the learner sees the decoder leap while the encoder creeps."
+   },
+   "videos": [
+    {
+     "id": "j3VNqtJUoz0",
+     "title": "Vision Transformer Quick Guide - Theory and Code in (almost) 15 min",
+     "channel": "DeepFindr",
+     "length": "16:51",
+     "why": "Shows with theory and code how an image is cut into patches and processed by a Vision Transformer, the encoder half of this building block."
+    },
+    {
+     "id": "qU7wO02urYU",
+     "title": "Vision Transformers (ViT) Explained + Fine-tuning in Python",
+     "channel": "James Briggs",
+     "length": "30:27",
+     "why": "Walks through ViT and then fine-tunes a pretrained one in Python, so you can try starting from learned weights yourself (it does classification, not per-pixel output)."
+    }
+   ]
+  },
+  {
+   "id": "scale-shift-invariant-loss",
+   "name": "Scale-and-Shift-Invariant (Affine-Invariant) Loss",
+   "known": true,
+   "recap": "Before comparing predicted and true depth, each is **normalized**: subtract its median, then divide by the mean absolute distance from that median. Multiplying all depths by a positive number or adding an offset then no longer changes the loss, so it judges only the shape of the depth.",
+   "in_this_paper": "The paper applies this normalization inside many randomly cropped patches rather than over the whole image, so small local depth differences count more. It uses this alongside other depth losses, including a scale-invariant logarithmic one, so metric scale is still learned.",
+   "full": {
+    "id": "scale-shift-invariant-loss",
+    "name": "Scale-and-Shift-Invariant (Affine-Invariant) Loss",
+    "level": "core",
+    "one_liner": "A way of measuring depth error that ignores any overall stretching and offset of the values.",
+    "prereqs": [
+     "monocular-depth-estimation",
+     "pretrained-vit-encoder-decoder"
+    ],
+    "explain": [
+     "Different depth datasets are recorded with different cameras and methods. One may store values in one unit, another in unknown units with an unknown offset. Comparing raw numbers would punish the model for differences that say nothing about the scene's shape.",
+     "An **affine** change means $d' = a d + b$: multiply by a positive **scale** $a$ and add a **shift** $b$. A loss that is **invariant** to it gives the same answer no matter which $a$ and $b$ were applied.",
+     "The trick is to standardize both maps before comparing. Subtract each map's **median** (middle value), then divide by its **mean absolute deviation** (the average distance from that median)."
+    ],
+    "how_it_works": [
+     {
+      "step": "Find the shift",
+      "detail": "Take the median of the map: $t = \\text{median}(d)$."
+     },
+     {
+      "step": "Find the scale",
+      "detail": "Compute $s = \\frac{1}{N}\\sum_i |d_i - t|$, where $N$ is the number of pixels."
+     },
+     {
+      "step": "Normalize",
+      "detail": "Replace each value with $\\hat d_i = \\frac{d_i - t}{s}$."
+     },
+     {
+      "step": "Repeat for both",
+      "detail": "Do this separately for the prediction and for the ground truth, each with its own $t$ and $s$."
+     },
+     {
+      "step": "Compare",
+      "detail": "The loss is $L = \\frac{1}{N}\\sum_i |\\hat d_i - \\hat d^*_i|$, where $*$ marks ground truth."
+     }
+    ],
+    "how_trained": [
+     "This is not a network and has no weights. It sits at the end of training: the model predicts a disparity map, both maps are normalized, and their difference is the loss.",
+     "Gradients flow back through the normalization into the model, and the ground truth stays fixed. The model is rewarded for getting relative structure right, so its raw output is not in metres."
+    ],
+    "example": {
+     "setup": "Three pixels with made-up disparities. Truth is $[2, 4, 6]$ and the prediction is $[10, 16, 25]$.",
+     "steps": [
+      "Truth: median $4$, scale $(2+0+2)/3 = 4/3$.",
+      "Normalized truth: $[-1.5, 0, 1.5]$.",
+      "Prediction: median $16$, scale $(6+0+9)/3 = 5$.",
+      "Normalized prediction: $[-1.2, 0, 1.8]$.",
+      "Loss: $(0.3 + 0 + 0.3)/3 = 0.2$."
+     ],
+     "result": "The large raw gap disappears and only the mismatch in shape remains. A prediction of $[7, 13, 19]$, which is $3d+1$, would score exactly 0."
+    },
+    "analogy": "Two people draw the same mountain skyline on different-sized paper, starting at different heights. You resize and slide both drawings to line up before judging whether the shapes match.",
+    "check": {
+     "question": "A prediction equals the truth multiplied by 5 with 2 added. What is the invariant loss?",
+     "options": [
+      "5",
+      "2",
+      "0"
+     ],
+     "answer": 2,
+     "why": "Median subtraction removes the shift and dividing by the deviation removes the positive scale, so the normalized maps are identical."
+    },
+    "demo_pitch": "Plot a true depth profile and a predicted one, with sliders for scale, shift and individual points. The learner sees the raw error swing wildly with scale and shift while the invariant loss changes only when a point's shape is bent.",
+    "demo": "demos/scale-shift-invariant-loss.html",
+    "demo_caption": "Plot a true depth profile and a predicted one, with sliders for scale, shift and individual points. The learner sees the raw error swing wildly with scale and shift while the invariant loss changes only when a point's shape is bent.",
+    "videos": [
+     {
+      "id": "324UGvwUkQg",
+      "title": "Scale-Invariant Monocular Depth Estimation via SSI Depth - Full SIGGRAPH Presentation by Mahdi",
+      "channel": "Yağız Aksoy - Computational Photography Lab @ SFU",
+      "length": "8:55",
+      "why": "Shows why single-image depth is often known only up to scale and shift, and how that affects training and results."
+     }
+    ],
+    "videos_checked": "2026-12-24"
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/scale-shift-invariant-loss.html",
+    "caption": "Plot a true depth profile and a predicted one, with sliders for scale, shift and individual points. The learner sees the raw error swing wildly with scale and shift while the invariant loss changes only when a point's shape is bent."
+   },
+   "videos": [
+    {
+     "id": "324UGvwUkQg",
+     "title": "Scale-Invariant Monocular Depth Estimation via SSI Depth - Full SIGGRAPH Presentation by Mahdi",
+     "channel": "Yağız Aksoy - Computational Photography Lab @ SFU",
+     "length": "8:55",
+     "why": "Shows why single-image depth is often known only up to scale and shift, and how that affects training and results."
+    }
+   ]
+  },
+  {
+   "id": "depth-normal-consistency",
+   "name": "Surface Normals and Depth-Normal Consistency",
+   "level": "core",
+   "one_liner": "A surface normal is the direction a surface faces, and it can be computed from depth, which lets one prediction check the other.",
+   "prereqs": [
+    "camera-model-projection",
+    "monocular-depth-estimation"
+   ],
+   "explain": [
+    "A **surface normal** is an arrow of length 1 sticking straight out of a surface. A floor's normal points up and a wall's points sideways. **Normal estimation** predicts such an arrow for every pixel.",
+    "Depth and normals describe the same geometry. If you back-project neighbouring pixels into 3D points and fit a flat plane through them, that plane's perpendicular is the normal. The fit is usually done by **least squares**: pick the plane with the smallest total squared distance to the points.",
+    "Normal labels are much harder to get than depth labels. So we can compute a **pseudo-normal** (a stand-in label derived by geometry, not measured) from depth, and ask the predicted normal to agree with it. This passes knowledge from depth data to the normal output."
+   ],
+   "how_it_works": [
+    {
+     "step": "Back-project",
+     "detail": "Turn a pixel and its neighbours into 3D points using their depths and the camera numbers."
+    },
+    {
+     "step": "Span the surface",
+     "detail": "Subtract the centre point from two neighbours to get two arrows $a$ and $b$ lying on the surface. With many neighbours, fit a plane by least squares instead."
+    },
+    {
+     "step": "Take the perpendicular",
+     "detail": "The **cross product** $a \\times b = (a_y b_z - a_z b_y,\\ a_z b_x - a_x b_z,\\ a_x b_y - a_y b_x)$ is an arrow at right angles to both."
+    },
+    {
+     "step": "Tidy up",
+     "detail": "Divide by its length so it has length 1, and flip its sign if needed so it faces the camera."
+    },
+    {
+     "step": "Compare",
+     "detail": "The **dot product** $n_1 \\cdot n_2$ (multiply matching parts and add) is 1 when two unit arrows agree. So $1 - n_1 \\cdot n_2$ works as a penalty."
+    }
+   ],
+   "how_trained": [
+    "The network takes an image and outputs depth and normals. A **consistency loss** compares the predicted normal with the pseudo-normal from the predicted depth, and needs no normal label.",
+    "Where real normal labels exist, a supervised loss is added. It can be **uncertainty-aware**: the network also reports how unsure it is at each pixel, which softens the penalty there but charges a price for claiming doubt.",
+    "Consistency alone is not enough, because a wrong depth and an equally wrong normal can agree. Depth labels keep the geometry anchored."
+   ],
+   "example": {
+    "setup": "Made-up 3D points after back-projection ($Z$ points away from the camera): centre $(0, 0, 2.4)$, right neighbour $(0.1, 0, 2.5)$, lower neighbour $(0, 0.12, 2.4)$.",
+    "steps": [
+     "$a = (0.1, 0, 2.5) - (0, 0, 2.4) = (0.1, 0, 0.1)$",
+     "$b = (0, 0.12, 2.4) - (0, 0, 2.4) = (0, 0.12, 0)$",
+     "$a \\times b = (-0.012,\\ 0,\\ 0.012)$",
+     "Divide by its length, about $0.017$: $(-0.707, 0, 0.707)$.",
+     "Flip to face the camera: $n = (0.707, 0, -0.707)$.",
+     "Suppose the network predicted $(0, 0, -1)$, a wall facing straight at us. The dot product is $0.707$.",
+     "Penalty: $1 - 0.707 = 0.293$, which corresponds to a 45 degree disagreement."
+    ],
+    "result": "The depth says the surface is tilted, so the loss pushes the prediction of normals and depth toward agreeing with each other."
+   },
+   "analogy": "A hiking map gives heights, and from neighbouring heights you can work out which way each slope faces. If someone's description of the slope disagrees with the heights, one of them is wrong.",
+   "demo_pitch": "A side view shows three depth points and the line fitted through them, with a predicted normal arrow beside the computed one. The learner drags a point's depth or rotates the arrow and watches the penalty fall to zero when the two arrows line up.",
+   "in_this_paper": "A pseudo-normal map is computed by least squares from the predicted real-world depth and compared with the predicted normals. This lets the large depth datasets also help teach normals.",
+   "check": {
+    "question": "Why can depth data help train normal prediction?",
+    "options": [
+     "Normals can be computed from depth by geometry, giving a stand-in target",
+     "Depth values and normal values are the same numbers",
+     "Normal prediction needs no network weights"
+    ],
+    "answer": 0,
+    "why": "The slope of nearby 3D points determines which way the surface faces, so depth implies normals."
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/depth-normal-consistency.html",
+    "caption": "A side view shows three depth points and the line fitted through them, with a predicted normal arrow beside the computed one. The learner drags a point's depth or rotates the arrow and watches the penalty fall to zero when the two arrows line up."
+   },
+   "videos": [
+    {
+     "id": "hkTjreiookM",
+     "title": "3D Basics - What are Normals?",
+     "channel": "CG Masters",
+     "length": "12:15",
+     "why": "A visual introduction to what a surface normal is, the building block you need before seeing how normals can be computed from depth and checked against it."
+    },
+    {
+     "id": "B9_NzTfT0P0",
+     "title": "Surface Normals | Lecture 33 (Part 4) | Applied Deep Learning (Supplementary)",
+     "channel": "Maziar Raissi",
+     "length": "5:50",
+     "why": "A short lecture segment on surface normals in a deep learning setting, linking the geometric idea to what a network predicts."
+    }
+   ]
+  },
+  {
+   "id": "convgru-iterative-refinement",
+   "name": "Iterative Refinement with a ConvGRU",
+   "level": "advanced",
+   "one_liner": "Instead of answering in one shot, the network makes a first guess and repeatedly corrects it, using a small memory that is updated at each step.",
+   "prereqs": [
+    "convolution",
+    "pretrained-vit-encoder-decoder"
+   ],
+   "explain": [
+    "Getting every pixel right in one pass is hard. **Iterative refinement** starts with a rough prediction and applies the same small module again and again, each time adding a correction.",
+    "The module needs to remember what it has been doing. A **recurrent unit** keeps a **hidden state** $h$, a memory of numbers carried from one step to the next. A **GRU** (gated recurrent unit) uses **gates**, numbers between 0 and 1, to decide how much old memory to keep and how much to replace.",
+    "A **ConvGRU** is a GRU whose calculations are convolutions. The memory is then a grid like an image, and each location updates itself by looking at its neighbours. It usually works at low resolution to save computation."
+   ],
+   "how_it_works": [
+    {
+     "step": "Initialize",
+     "detail": "An encoder-decoder produces image features, a first prediction $d_0$ and a starting memory $h_0$."
+    },
+    {
+     "step": "Compute gates",
+     "detail": "From the old memory and the current input $x$ (features and current prediction), convolutions produce an **update gate** $z$ and a **reset gate** $r$, each squashed into 0 to 1."
+    },
+    {
+     "step": "Propose new memory",
+     "detail": "Convolutions on $x$ and $r \\cdot h$ give a candidate $\\tilde{h}$. A small $r$ means \"mostly ignore the old memory here\"."
+    },
+    {
+     "step": "Blend",
+     "detail": "$h_{new} = (1 - z)h + z\\tilde{h}$."
+    },
+    {
+     "step": "Correct",
+     "detail": "A small extra network, called a **head**, reads $h_{new}$ and outputs a change $\\Delta d$. Set $d_{new} = d + \\Delta d$."
+    },
+    {
+     "step": "Repeat",
+     "detail": "Run the last four steps several times with the **same weights**."
+    }
+   ],
+   "how_trained": [
+    "The image goes in and a sequence of predictions comes out, one per step. The loss compares these predictions, often every one of them, with the labels, and later steps may be weighted more.",
+    "Gradients flow backwards through all the steps and update the shared weights of the gates, candidate and head. The memory values themselves are not weights: they are recomputed for every image."
+   ],
+   "example": {
+    "setup": "One pixel with made-up numbers. The starting depth is 2.5 m, the true depth is 4 m, memory $h = 0.2$, $z = 0.5$ each time, and the head outputs $\\Delta d = 2h$. The candidates are given rather than computed.",
+    "steps": [
+     "Step 1, candidate $0.8$: $h = 0.5 \\times 0.2 + 0.5 \\times 0.8 = 0.5$.",
+     "Correction $2 \\times 0.5 = 1.0$, so depth $= 3.5$.",
+     "Step 2, candidate $0.1$: $h = 0.5 \\times 0.5 + 0.5 \\times 0.1 = 0.3$.",
+     "Correction $0.6$, so depth $= 4.1$ (a slight overshoot).",
+     "Step 3, candidate $-0.4$: $h = 0.5 \\times 0.3 + 0.5 \\times (-0.4) = -0.05$.",
+     "Correction $-0.1$, so depth $= 4.0$."
+    ],
+    "result": "The error goes from 1.5 to 0.5, then 0.1, then 0, as the same module makes smaller and smaller corrections."
+   },
+   "analogy": "Tuning a guitar string: pluck, listen, turn the peg a bit, and repeat. You remember which way you were turning, and the adjustments shrink as you get close.",
+   "demo_pitch": "A short 1D depth profile is drawn against its true shape. The learner presses \"step\" and moves the update gate slider, seeing corrections stall when $z$ is near 0 and jump around when it is near 1.",
+   "in_this_paper": "Inspired by the RAFT method, a ConvGRU with two heads updates low-resolution depth and unnormalized normals (arrows not yet scaled to length 1) together over several steps. Shared hidden features let the two tasks inform each other.",
+   "check": {
+    "question": "With $h = 0.4$, candidate $\\tilde{h} = 1.0$ and update gate $z = 0$, what is the new memory?",
+    "options": [
+     "1.0",
+     "0.7",
+     "0.4"
+    ],
+    "answer": 2,
+    "why": "$h_{new} = (1-0) \\times 0.4 + 0 \\times 1.0 = 0.4$. A closed update gate keeps the old memory."
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/convgru-iterative-refinement.html",
+    "caption": "A short 1D depth profile is drawn against its true shape. The learner presses \"step\" and moves the update gate slider, seeing corrections stall when $z$ is near 0 and jump around when it is near 1."
+   }
+  }
+ ],
+ "date": "2026-12-28",
+ "slug": "2026-12-28-one-imaginary-camera-for-true-to",
+ "model": "Claude (claude-sonnet-5-6)",
+ "paper": {
+  "title": "Metric3Dv2: A Versatile Monocular Geometric Foundation Model for Zero-shot Metric Depth and Surface Normal Estimation",
+  "arxiv_id": "2404.15506",
+  "url": "https://arxiv.org/abs/2404.15506",
+  "upvotes": 0,
+  "venue": "TPAMI",
+  "citations": 722,
+  "authors": "Mu Hu et al."
+ },
+ "notes": {
+  "removed_numbers": 0,
+  "source": "full text",
+  "why_this_paper": "Metric3Dv2's canonical camera transformation teaches a lasting computer vision idea (how focal length makes size and distance ambiguous in a single photo, and how normalising to one virtual camera fixes it) through a clear mechanism that suits worked numerical examples and hands-on experiments, while also introducing depth estimation, surface normals and distillation-style joint learning from the basics."
+ },
+ "demo": {
+  "where": "idea",
+  "index": 0,
+  "file": "demo.html",
+  "caption": "Show two pinhole cameras photographing the same 2 m car, with sliders for each focal length and distance, until the two pictures match exactly. A toggle for \"change labels\" or \"resize image\" converts both to the reference camera, so the learner sees the conflicting answers become consistent and then converts back to metres."
+ },
+ "videos": [
+  {
+   "id": "cZXrZtq15po",
+   "title": "Metric3D: Towards Zero-shot Metric 3D Prediction from A Single Image",
+   "channel": "ComputerVisionFoundation Videos",
+   "length": "5:03",
+   "why": "The conference talk for the original Metric3D, the predecessor of this v2 paper (not v2 itself). It explains the core idea of handling camera focal length to predict metric depth."
+  }
+ ]
+}
