@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Every pyramid level should hear about every object</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#141414;font:15px/1.45 system-ui,sans-serif}
+main{max-width:1200px;margin:0 auto;padding:14px 16px 20px}
+h1{font-size:22px;line-height:1.25;margin:0 0 4px}
+p{margin:0}
+.try{color:#444;margin-bottom:12px}
+.tour{background:#f6f6f6;border-radius:14px;padding:12px 14px;margin-bottom:10px}
+.nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.nav b{font-size:16px}
+.cap{min-height:66px;max-width:900px}
+button{font:inherit;color:#141414;background:#fff;border:1.5px solid #bbb;border-radius:10px;min-height:40px;padding:6px 14px;cursor:pointer}
+button:hover{border-color:#141414}
+button:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+button.main,button.on{background:#ffe600;border-color:#141414}
+.row{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-bottom:10px}
+.row label{display:flex;align-items:center;gap:8px}
+.row input{width:120px;accent-color:#2f5bd3;height:28px}
+.seg{display:flex;align-items:center;gap:6px}
+output{font-weight:600;min-width:28px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.panel{min-width:0;border:2px solid #e3e3e3;border-radius:14px;padding:9px;background:#fff;transition:border-color .3s,box-shadow .3s}
+.panel.focus{border-color:#ffe600;box-shadow:0 0 0 2px #ffe600}
+.panel h2{font-size:15px;line-height:1.3;margin:0 0 7px}
+.panel .note{font-size:14px;line-height:1.35;color:#444;margin-top:7px;min-height:38px}
+.cv{overflow:hidden}
+canvas{display:block;margin:0 auto}
+.key{display:inline-block;width:26px;border-top:3px solid #2f5bd3;vertical-align:middle;margin:0 5px 0 0}
+.key.r{border-top:3px dashed #e4572e;margin-left:0}
+.live{margin-top:12px;padding:12px 14px;border-radius:12px;background:#fffbd0;border-left:6px solid #ffe600;min-height:68px}
+.quiz{margin-top:12px;padding:12px 14px;border-radius:14px;background:#f6f6f6}
+.quiz .row{margin:8px 0 0}
+.quiz .ans{margin-top:8px}
+.hide{display:none!important}
+@media(max-width:599px){main{padding:12px}.panel.old{display:none}.row label{width:100%}.row input{flex:1}}
+@media(min-width:600px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}#pChart{grid-column:span 2}}
+@media(min-width:820px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}#pChart{grid-column:span 3}}
+@media(min-width:1100px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}#pChart{grid-column:span 2}}
+</style>
+</head>
+<body>
+<main>
+<h1>Every pyramid level should hear about every object</h1>
+<p class="try">Try first: press Next until step 3, then watch the bus fade from the features even though it is still in the image.</p>
+
+<section class="tour">
+  <div class="nav">
+    <button id="back">Back</button>
+    <button id="next" class="main">Next</button>
+    <span id="stepNo">Step 1 of 5</span>
+    <b id="stTitle"></b>
+  </div>
+  <p class="cap" id="cap"></p>
+</section>
+
+<div class="row" id="playRow">
+  <button id="play" class="main">Play</button>
+  <button id="one">One step</button>
+  <button id="restart">Restart</button>
+  <label>Training step <input id="tS" type="range" min="0" max="20" step="1" value="0"><output id="tO">0</output></label>
+  <label>Speed <input id="spS" type="range" min="1" max="8" step="1" value="2"><output id="spO">2 steps/s</output></label>
+</div>
+<div class="row" id="mergeRow">
+  <button id="merge" aria-pressed="false">Integration network: off</button>
+  <span class="seg" id="lvl">Follow level: <button id="lvF" class="on">Fine</button><button id="lvC">Coarse</button></span>
+  <label class="exp">Bus length <input id="busS" type="range" min="2" max="7" step="1" value="5"><output id="busO">5</output></label>
+  <label class="exp">“Turn up” strength <input id="upS" type="range" min="0.5" max="3" step="0.5" value="2"><output id="upO">+2</output></label>
+  <button id="resetAll" class="exp">Reset everything</button>
+</div>
+
+<div class="grid">
+  <section class="panel" id="pImg"><h2>Image: drag to move, pull a yellow corner to resize</h2><div class="cv"><canvas id="cImg" tabindex="0" aria-label="Toy image with a cat and a bus. Arrow keys move the chosen pixel."></canvas></div><p class="note"></p></section>
+  <section class="panel" id="pFine"><h2>Fine head’s message (small objects)</h2><div class="cv"><canvas id="cFine"></canvas></div><p class="note"></p></section>
+  <section class="panel" id="pCoarse"><h2>Coarse head’s message (large objects)</h2><div class="cv"><canvas id="cCoarse"></canvas></div><p class="note"></p></section>
+  <section class="panel" id="pWire"><h2>Messages travelling back, for the chosen pixel</h2><div class="cv"><canvas id="cWire"></canvas></div><p class="note"></p></section>
+  <section class="panel" id="pAlone"><h2 id="hAlone"></h2><div class="cv"><canvas id="cAlone"></canvas></div><p class="note"></p></section>
+  <section class="panel" id="pInt"><h2>With integration: features hear both heads</h2><div class="cv"><canvas id="cInt"></canvas></div><p class="note"></p></section>
+  <section class="panel" id="pChart"><h2>Evidence at the chosen pixel (0 = erased, 1 = full)</h2><div class="cv"><canvas id="cChart"></canvas></div><p class="note"><span class="key r"></span><span id="kA"></span> &nbsp; <span class="key"></span>with integration</p></section>
+</div>
+
+<p class="live" id="live"></p>
+
+<section class="quiz" id="quiz">
+  <b>Predict first.</b> Suppose “turn this up” is weak: +0.5 instead of +2. “Turn this down” is still −1. In the integrated map, what will the bus do?
+  <div class="row">
+    <button data-a="0">Stay bright</button>
+    <button data-a="1">Fade, but more slowly</button>
+    <button data-a="2">Fade just as fast as without integration</button>
+  </div>
+  <p class="ans" id="ans"></p>
+</section>
+</main>
+
+<script>
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id);};
+var NX=10,NY=7,N=NX*NY,T=20,LR=0.05,SMALL=3;
+var RED='#e4572e',BLUE='#2f5bd3',YEL='#ffe600',INK='#141414';
+var FONT='13px system-ui,sans-serif',BOLD='600 13px system-ui,sans-serif';
+
+var cat,bus,up,follow,merge=false,probe,t=0,playing=false,acc=0,speed=2,stage=0;
+var msg={fine:[],coarse:[],net:[]},hist={fine:[],coarse:[],net:[]};
+var disp={alone:[],net:[]};
+var drag=null,raf=0,last=0;
+var calm=!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+function defaults(){
+  cat={name:'cat',x:1,y:1,w:2,h:2};
+  bus={name:'bus',x:4,y:3,w:5,h:3};
+  up=2;follow='fine';probe={x:6,y:4};
+}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+function levelOf(o){return Math.max(o.w,o.h)<=SMALL?'fine':'coarse';}
+function inside(o,x,y){return x>=o.x&&x<o.x+o.w&&y>=o.y&&y<o.y+o.h;}
+function objsAt(x,y){return [cat,bus].filter(function(o){return inside(o,x,y);});}
+function placeName(x,y){
+  var a=objsAt(x,y).map(function(o){return 'the '+o.name;});
+  return a.length?a.join(' and '):'empty ground';
+}
+function sgn(v){
+  var r=Math.round(v*100)/100;
+  return r>0?'+'+r:r<0?'\u2212'+Math.abs(r):'0';
+}
+function ev(v){return v.toFixed(2);}
+function cellEv(v){return v<0.005?'0':v>0.995?'1':v.toFixed(2).slice(1);}
+
+/* The whole toy computation: messages, then T clamped updates. */
+function simulate(){
+  var i,s,k,start=[];
+  for(i=0;i<N;i++){
+    var here=objsAt(i%NX,Math.floor(i/NX));
+    ['fine','coarse'].forEach(function(l){
+      msg[l][i]=here.some(function(o){return levelOf(o)===l;})?up:-1;
+    });
+    msg.net[i]=msg.fine[i]+msg.coarse[i];
+    start[i]=here.length?0.5:0.3;
+  }
+  for(k in hist){
+    hist[k]=[start];
+    for(s=1;s<=T;s++){
+      hist[k][s]=hist[k][s-1].map(function(v,j){return clamp(v+LR*msg[k][j],0,1);});
+    }
+  }
+}
+
+/* ---------- canvas helpers ---------- */
+function fit(id,h,maxW){
+  var c=$(id),w=Math.floor(c.parentNode.clientWidth);
+  if(w<20)return null;
+  if(maxW)w=Math.min(w,maxW);
+  if(typeof h==='function')h=h(w);
+  var d=window.devicePixelRatio||1,W=Math.round(w*d),H=Math.round(h*d);
+  if(c.width!==W||c.height!==H){c.width=W;c.height=H;}
+  c.style.width=w+'px';c.style.height=h+'px';
+  var g=c.getContext('2d');
+  g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);
+  g.textBaseline='middle';g.textAlign='center';g.font=FONT;
+  return {g:g,w:w,h:h};
+}
+function gridH(w){return w*NY/NX;}
+function rr(g,x,y,w,h,r){
+  r=Math.min(r,w/2,h/2);
+  g.beginPath();g.moveTo(x+r,y);
+  g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);
+  g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();
+}
+function mix(a,b,f){
+  return 'rgb('+a.map(function(v,i){return Math.round(v+(b[i]-v)*f);}).join(',')+')';
+}
+function markProbe(g,s){
+  g.lineWidth=5;g.strokeStyle=INK;g.strokeRect(probe.x*s+1,probe.y*s+1,s-2,s-2);
+  g.lineWidth=2;g.strokeStyle='#fff';g.strokeRect(probe.x*s+1,probe.y*s+1,s-2,s-2);
+}
+function drawCells(id,color,text,dark){
+  var f=fit(id,gridH,340);if(!f)return;
+  var g=f.g,s=f.w/NX,i,x,y;
+  for(i=0;i<N;i++){
+    x=(i%NX)*s;y=Math.floor(i/NX)*s;
+    g.fillStyle=color(i);g.fillRect(x+0.5,y+0.5,s-1,s-1);
+    g.fillStyle=dark(i)?'#fff':INK;
+    g.fillText(text(i),x+s/2,y+s/2+1,s-2);
+  }
+  [cat,bus].forEach(function(o){
+    g.setLineDash([4,3]);g.lineWidth=1.5;g.strokeStyle='#888';
+    g.strokeRect(o.x*s,o.y*s,o.w*s,o.h*s);g.setLineDash([]);
+  });
+  markProbe(g,s);
+}
+function drawMsg(id,arr){
+  drawCells(id,function(i){
+    var v=arr[i];
+    return v>=0?mix([255,255,255],[47,91,211],0.15+0.12*v):mix([255,255,255],[228,87,46],0.28);
+  },function(i){return sgn(arr[i]);},function(){return false;});
+}
+function drawFeat(id,show,real){
+  drawCells(id,function(i){return mix([58,58,58],[255,230,0],show[i]);},
+    function(i){return cellEv(real[i]);},function(i){return show[i]<0.3;});
+}
+
+function drawImage(){
+  var f=fit('cImg',gridH,340);if(!f)return;
+  var g=f.g,s=f.w/NX,i;
+  g.fillStyle='#eef3f6';g.fillRect(0,0,f.w,f.h);
+  g.strokeStyle='#d9e0e4';g.lineWidth=1;
+  for(i=0;i<=NX;i++){g.beginPath();g.moveTo(i*s,0);g.lineTo(i*s,f.h);g.stroke();}
+  for(i=0;i<=NY;i++){g.beginPath();g.moveTo(0,i*s);g.lineTo(f.w,i*s);g.stroke();}
+  // bus
+  var x=bus.x*s,y=bus.y*s,w=bus.w*s,h=bus.h*s,r=Math.min(h*0.14,w*0.14);
+  g.fillStyle='#8b929b';rr(g,x+1,y+1,w-2,h-2-r,7);g.fill();
+  g.fillStyle='#e4f0f7';
+  var n=Math.max(1,bus.w);
+  for(i=0;i<n;i++)g.fillRect(x+w*(i+0.18)/n,y+h*0.18,w*0.64/n,h*0.28);
+  g.fillStyle='#333';
+  [0.23,0.77].forEach(function(q){g.beginPath();g.arc(x+w*q,y+h-r-1,r,0,7);g.fill();});
+  // cat
+  x=cat.x*s;y=cat.y*s;w=cat.w*s;h=cat.h*s;
+  g.fillStyle='#4a4038';
+  g.beginPath();g.moveTo(x+w*0.12,y+h*0.5);g.lineTo(x+w*0.16,y+2);g.lineTo(x+w*0.45,y+h*0.28);
+  g.lineTo(x+w*0.55,y+h*0.28);g.lineTo(x+w*0.84,y+2);g.lineTo(x+w*0.88,y+h*0.5);g.closePath();g.fill();
+  g.beginPath();g.ellipse(x+w/2,y+h*0.6,w*0.42,h*0.37,0,0,7);g.fill();
+  g.fillStyle='#fff';
+  [0.35,0.65].forEach(function(q){g.beginPath();g.arc(x+w*q,y+h*0.55,Math.min(w,h)*0.07,0,7);g.fill();});
+  markProbe(g,s);
+  // labels and handles
+  [cat,bus].forEach(function(o){
+    var txt=o.name+' \u2192 '+levelOf(o)+' head';
+    g.font=BOLD;
+    var tw=g.measureText(txt).width+10;
+    var lx=clamp(o.x*s,0,f.w-tw),ly=o.y*s-21;
+    if(ly<0)ly=(o.y+o.h)*s+3;
+    ly=clamp(ly,0,f.h-19);
+    g.fillStyle='rgba(255,255,255,.93)';rr(g,lx,ly,tw,19,5);g.fill();
+    g.fillStyle=INK;g.textAlign='left';g.fillText(txt,lx+5,ly+10);g.textAlign='center';
+    var hx=clamp((o.x+o.w)*s,8,f.w-8),hy=clamp((o.y+o.h)*s,8,f.h-8);
+    g.fillStyle=YEL;g.strokeStyle=INK;g.lineWidth=1.5;
+    g.beginPath();g.rect(hx-7,hy-7,14,14);g.fill();g.stroke();
+  });
+}
+
+function box(g,x,y,w,h,a,b,fill,edge){
+  g.fillStyle=fill;g.strokeStyle=edge;g.lineWidth=2;
+  rr(g,x+1,y+1,w-2,h-2,9);g.fill();g.stroke();
+  g.fillStyle=INK;g.font=BOLD;g.fillText(a,x+w/2,y+h/2-8,w-8);
+  g.font=FONT;g.fillText(b,x+w/2,y+h/2+9,w-8);
+}
+function arrow(g,x1,y1,x2,y2,col){
+  var a=Math.atan2(y2-y1,x2-x1);
+  g.strokeStyle=col;g.fillStyle=col;g.lineWidth=2;
+  g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke();
+  g.beginPath();g.moveTo(x2,y2);
+  g.lineTo(x2-9*Math.cos(a-0.45),y2-9*Math.sin(a-0.45));
+  g.lineTo(x2-9*Math.cos(a+0.45),y2-9*Math.sin(a+0.45));g.closePath();g.fill();
+}
+function dot(g,x1,y1,x2,y2,p,v){
+  var x=x1+(x2-x1)*p,y=y1+(y2-y1)*p,txt=sgn(v);
+  g.font=BOLD;
+  var w=Math.max(26,g.measureText(txt).width+10);
+  g.fillStyle='#fff';g.strokeStyle=v>0?BLUE:v<0?RED:'#777';g.lineWidth=2.5;
+  rr(g,x-w/2,y-11,w,22,11);g.fill();g.stroke();
+  g.fillStyle=INK;g.fillText(txt,x,y+1);
+}
+function drawWire(){
+  var f=fit('cWire',226,340);if(!f)return;
+  var g=f.g,i=probe.y*NX+probe.x,a=msg.fine[i],b=msg.coarse[i],n=msg.net[i];
+  var bw=(f.w-12)/2,x1=bw/2,x2=f.w-bw/2,p=(playing||acc>0)?acc:0.35,H=44,yb=f.h-H;
+  if(merge){
+    var my=91;
+    arrow(g,x1,H,x1,my,'#999');arrow(g,x2,H,x2,my,'#999');
+    arrow(g,x1,my+H,x1,yb,'#999');arrow(g,x2,my+H,x2,yb,'#999');
+    box(g,0,my,f.w,H,'Integration network',
+      'toy sum: '+sgn(a)+(b<0?' \u2212 ':' + ')+Math.abs(b)+' = '+sgn(n),'#fff9b8','#141414');
+    if(p<0.5){dot(g,x1,H+8,x1,my-8,p*2,a);dot(g,x2,H+8,x2,my-8,p*2,b);}
+    else{dot(g,x1,my+H+8,x1,yb-8,p*2-1,n);dot(g,x2,my+H+8,x2,yb-8,p*2-1,n);}
+  }else{
+    arrow(g,x1,H,x1,yb,'#999');arrow(g,x2,H,x2,yb,'#999');
+    g.setLineDash([4,5]);g.strokeStyle='#bbb';g.lineWidth=2;
+    g.beginPath();g.moveTo(f.w/2,H+6);g.lineTo(f.w/2,yb-6);g.stroke();g.setLineDash([]);
+    dot(g,x1,H+12,x1,yb-14,p,a);dot(g,x2,H+12,x2,yb-14,p,b);
+  }
+  box(g,0,0,bw,H,'Fine head','says '+sgn(a),'#f3f3f3','#aaa');
+  box(g,f.w-bw,0,bw,H,'Coarse head','says '+sgn(b),'#f3f3f3','#aaa');
+  var ff=follow==='fine';
+  box(g,0,yb,bw,H,'Fine features','hear '+sgn(merge?n:a),ff?YEL:'#f3f3f3',ff?INK:'#aaa');
+  box(g,f.w-bw,yb,bw,H,'Coarse features','hear '+sgn(merge?n:b),ff?'#f3f3f3':YEL,ff?'#aaa':INK);
+}
+
+function drawChart(){
+  var f=fit('cChart',190);if(!f)return;
+  var g=f.g,L=34,R=14,Tp=12,B=42,i=probe.y*NX+probe.x;
+  var X=function(s){return L+(f.w-L-R)*s/T;},Y=function(v){return Tp+(f.h-Tp-B)*(1-v);};
+  [0,0.5,1].forEach(function(v){
+    g.strokeStyle='#e3e3e3';g.lineWidth=1;g.beginPath();g.moveTo(L,Y(v));g.lineTo(f.w-R,Y(v));g.stroke();
+    g.fillStyle='#444';g.textAlign='right';g.fillText(String(v),L-7,Y(v));
+  });
+  g.textAlign='center';
+  [0,5,10,15,20].forEach(function(s){g.fillStyle='#444';g.fillText(String(s),X(s),f.h-B+14);});
+  g.fillText('training step',(L+f.w-R)/2,f.h-9);
+  [[hist.net,BLUE,[]],[hist[follow],RED,[7,5]]].forEach(function(d){
+    g.strokeStyle=d[1];g.lineWidth=3;g.setLineDash(d[2]);g.beginPath();
+    for(var s=0;s<=t;s++){if(s)g.lineTo(X(s),Y(d[0][s][i]));else g.moveTo(X(0),Y(d[0][0][i]));}
+    g.stroke();g.setLineDash([]);
+    g.fillStyle=d[1];g.beginPath();g.arc(X(t),Y(d[0][t][i]),5,0,7);g.fill();
+  });
+}
+
+/* ---------- words ---------- */
+function setNote(p,s){var e=$(p).querySelector('.note');if(e.textContent!==s)e.textContent=s;}
+var hover=null;
+function notes(){
+  var d={
+    pImg:'Rule in this toy: longest side of '+SMALL+' cells or less goes to the fine head, longer goes to the coarse head.',
+    pFine:'Blue + means “turn this up”. Red \u2212 means “background, turn this down”.',
+    pCoarse:'Same grid as the fine head, for easy comparison. Real coarse maps have fewer cells.',
+    pWire:merge?'Both messages meet first, so each level receives the combined one.':'Two separate lanes: neither level hears the other head.',
+    pAlone:'Yellow = strong evidence, dark = erased. Each step adds '+LR+' \u00d7 message.',
+    pInt:'Same start and same step size. Only the message is different.'
+  };
+  if(hover){
+    var i=hover.y*NX+hover.x,at='Column '+(hover.x+1)+', row '+(hover.y+1)+' ('+placeName(hover.x,hover.y)+')';
+    if(hover.p==='pFine')d.pFine=at+': message '+sgn(msg.fine[i])+'.';
+    if(hover.p==='pCoarse')d.pCoarse=at+': message '+sgn(msg.coarse[i])+'.';
+    if(hover.p==='pAlone')d.pAlone=at+': evidence '+hist[follow][t][i].toFixed(3)+'.';
+    if(hover.p==='pInt')d.pInt=at+': evidence '+hist.net[t][i].toFixed(3)+'.';
+    if(hover.p==='pImg')d.pImg=at+'. Click to choose this pixel.';
+  }
+  for(var k in d)setNote(k,d[k]);
+}
+function change(a,b){
+  var d=b-a;
+  return Math.abs(d)<0.0005?'stayed at '+ev(b):(d>0?'rose':'fell')+' from '+ev(a)+' to '+ev(b);
+}
+function liveText(){
+  var i=probe.y*NX+probe.x,s='Step '+t+' of '+T+'. The chosen pixel is on '+placeName(probe.x,probe.y)+'. ';
+  if(stage===0)return s+'Its starting evidence is '+ev(hist.net[0][i])+'. The cat goes to the '+levelOf(cat)+' head and the bus goes to the '+levelOf(bus)+' head.';
+  s+='The fine head says '+sgn(msg.fine[i])+' and the coarse head says '+sgn(msg.coarse[i])+'. ';
+  if(stage===1)return s+(msg.fine[i]*msg.coarse[i]<0?'They disagree about the same pixel.':'They agree about this pixel.');
+  if(t===0)s+='Nothing has been updated yet: evidence is '+ev(hist.net[0][i])+'.';
+  else s+='Hearing only the '+follow+' head, its evidence '+change(hist[follow][0][i],hist[follow][t][i])+'.';
+  if(stage>=3)s+=' With integration the net message is '+sgn(msg.net[i])+(t?', and evidence '+change(hist.net[0][i],hist.net[t][i]):'')+'.';
+  return s;
+}
+
+/* ---------- interface ---------- */
+var STAGES=[
+ {t:'One image, two sizes',c:'A small cat and a large bus share one image. The lower grid of numbers is a toy feature map: how much evidence the network keeps at each pixel. At the start, both objects have evidence of 0.50.',show:['pImg','pAlone'],focus:['pImg','pAlone']},
+ {t:'Two heads, two opinions',c:'Each head is told to find only its own size of object. For the fine head the bus is background, so it says \u22121 there. The coarse head says +2 about those very same pixels.',show:['pImg','pFine','pCoarse','pAlone'],focus:['pFine','pCoarse']},
+ {t:'Heard alone, the bus fades',c:'With ordinary deep supervision, the fine level hears only the fine head. Every step repeats \u22121 on the bus, so its evidence is erased. Later layers that still need the bus have lost it.',show:['pImg','pFine','pCoarse','pWire','pAlone'],focus:['pWire','pAlone']},
+ {t:'Combine first, then update',c:'The integration network gathers the messages before they reach the main branch. In this toy it adds them: \u22121 + 2 = +1, so the bus stays. The real network uses learned layers, not a fixed sum.',show:['pImg','pFine','pCoarse','pWire','pAlone','pInt','pChart'],focus:['pWire','pAlone','pInt','pChart']},
+ {t:'Now experiment',c:'Everything is live. Shrink the bus to 3 cells and it switches heads, or follow the coarse level and see the cat fade instead. Click any pixel to trace its messages, then try the prediction at the bottom.',show:['pImg','pFine','pCoarse','pWire','pAlone','pInt','pChart'],focus:null}
+];
+var PANELS=['pImg','pFine','pCoarse','pWire','pAlone','pInt','pChart'];
+
+function ui(){
+  var S=STAGES[stage],focus=S.focus||['pWire',merge?'pInt':'pAlone'];
+  $('stepNo').textContent='Step '+(stage+1)+' of '+STAGES.length;
+  $('stTitle').textContent=S.t;$('cap').textContent=S.c;
+  $('back').disabled=stage===0;$('next').disabled=stage===STAGES.length-1;
+  PANELS.forEach(function(p){
+    var c=$(p).classList;
+    c.toggle('hide',S.show.indexOf(p)<0);
+    c.toggle('focus',focus.indexOf(p)>=0);
+    c.toggle('old',!!S.focus&&S.focus.indexOf(p)<0);
+  });
+  $('playRow').classList.toggle('hide',stage<2);
+  $('mergeRow').classList.toggle('hide',stage<3);
+  $('lvl').classList.toggle('hide',stage<4);
+  document.querySelectorAll('.exp').forEach(function(e){e.classList.toggle('hide',stage<4);});
+  $('quiz').classList.toggle('hide',stage<4);
+  $('merge').textContent='Integration network: '+(merge?'on':'off');
+  $('merge').classList.toggle('on',merge);$('merge').setAttribute('aria-pressed',String(merge));
+  $('lvF').classList.toggle('on',follow==='fine');$('lvC').classList.toggle('on',follow==='coarse');
+  $('lvF').setAttribute('aria-pressed',String(follow==='fine'));$('lvC').setAttribute('aria-pressed',String(follow==='coarse'));
+  $('hAlone').textContent=stage<2?'Toy feature map: evidence kept per pixel':'Without: '+follow+' features hear only the '+follow+' head';
+  $('kA').textContent='hearing only the '+follow+' head';
+  $('busS').value=bus.w;$('busO').textContent=bus.w+' cells';
+  $('upS').value=up;$('upO').textContent=sgn(up);
+  $('spO').textContent=speed+(speed===1?' step/s':' steps/s');
+  kick();
+}
+function draw(){
+  $('play').textContent=playing?'Pause':'Play';
+  $('tS').value=t;$('tO').textContent=t;
+  drawImage();drawMsg('cFine',msg.fine);drawMsg('cCoarse',msg.coarse);
+  drawWire();
+  drawFeat('cAlone',disp.alone,hist[follow][t]);drawFeat('cInt',disp.net,hist.net[t]);
+  drawChart();notes();
+  var s=liveText();if($('live').textContent!==s)$('live').textContent=s;
+}
+function ease(dt){
+  var moving=false,k=calm?1:1-Math.exp(-dt*12);
+  [['alone',hist[follow][t]],['net',hist.net[t]]].forEach(function(q){
+    var d=disp[q[0]];
+    for(var i=0;i<N;i++){
+      var v=d[i]===undefined?q[1][i]:d[i]+(q[1][i]-d[i])*k;
+      if(Math.abs(v-q[1][i])<0.004)v=q[1][i];else moving=true;
+      d[i]=v;
+    }
+  });
+  return moving;
+}
+function frame(ts){
+  raf=0;
+  var dt=last?Math.min(0.05,Math.max(0,(ts-last)/1000)):0.016;
+  last=ts;
+  if(playing){
+    acc+=dt*speed;
+    if(acc>=1){acc-=1;t=Math.min(T,t+1);}
+    if(t>=T){playing=false;acc=0;}
+  }
+  var moving=ease(dt);
+  draw();
+  if(playing||moving)kick();else last=0;
+}
+function kick(){if(!raf)raf=requestAnimationFrame(frame);}
+function go(){t=0;acc=0;playing=true;kick();}
+
+function setStage(n){
+  stage=clamp(n,0,STAGES.length-1);
+  playing=false;acc=0;t=0;
+  if(stage<4)defaults();
+  merge=stage>=3;
+  $('ans').textContent='';
+  simulate();ui();
+  if(stage===2||stage===3)go();
+}
+$('back').onclick=function(){setStage(stage-1);};
+$('next').onclick=function(){setStage(stage+1);};
+$('play').onclick=function(){
+  if(playing){playing=false;kick();}
+  else if(t>=T)go();
+  else{playing=true;kick();}
+};
+$('one').onclick=function(){playing=false;acc=0;t=t>=T?0:t+1;kick();};
+$('restart').onclick=function(){playing=false;acc=0;t=0;kick();};
+$('tS').oninput=function(){playing=false;acc=0;t=clamp(Math.round(+this.value)||0,0,T);kick();};
+$('spS').oninput=function(){speed=clamp(+this.value||1,1,8);ui();};
+$('merge').onclick=function(){merge=!merge;ui();};
+$('lvF').onclick=function(){follow='fine';ui();};
+$('lvC').onclick=function(){follow='coarse';ui();};
+$('busS').oninput=function(){
+  bus.w=clamp(Math.round(+this.value)||2,1,NX);bus.x=Math.min(bus.x,NX-bus.w);simulate();ui();
+};
+$('upS').oninput=function(){up=clamp(+this.value||0.5,0.5,3);simulate();ui();};
+$('resetAll').onclick=function(){
+  defaults();merge=true;playing=false;acc=0;t=0;$('ans').textContent='';simulate();ui();
+};
+document.querySelectorAll('[data-a]').forEach(function(b){
+  b.onclick=function(){
+    defaults();up=0.5;merge=true;simulate();ui();go();
+    $('ans').textContent=(b.getAttribute('data-a')==='1'?'Yes. ':'Not quite: it fades, but more slowly. ')+
+      'The net message is \u22121 + 0.5 = \u22120.5, half as strong as \u22121 alone, so the bus takes 20 steps to vanish instead of 10. Hearing everyone helps, but how the messages are combined matters too, and in the real network learned layers do the combining.';
+  };
+});
+
+/* ---------- pointer ---------- */
+function cellAt(c,e){
+  var r=c.getBoundingClientRect(),s=(r.width||1)/NX;
+  var fx=(e.clientX-r.left)/s,fy=(e.clientY-r.top)/s;
+  return {fx:fx,fy:fy,s:s,x:clamp(Math.floor(fx),0,NX-1),y:clamp(Math.floor(fy),0,NY-1)};
+}
+[['cImg','pImg'],['cFine','pFine'],['cCoarse','pCoarse'],['cAlone','pAlone'],['cInt','pInt']].forEach(function(q){
+  var c=$(q[0]);
+  c.style.cursor='pointer';
+  c.addEventListener('pointermove',function(e){
+    var p=cellAt(c,e);hover={p:q[1],x:p.x,y:p.y};kick();
+  });
+  c.addEventListener('pointerleave',function(){hover=null;kick();});
+  if(q[0]!=='cImg')c.addEventListener('click',function(e){
+    var p=cellAt(c,e);probe={x:p.x,y:p.y};kick();
+  });
+});
+var ci=$('cImg');
+ci.style.touchAction='none';
+function hit(p){
+  var best=null,bd=Math.max(0.55,15/p.s);
+  [cat,bus].forEach(function(o){
+    var d=Math.hypot(p.fx-(o.x+o.w),p.fy-(o.y+o.h));
+    if(d<bd){bd=d;best={o:o,mode:'size'};}
+  });
+  if(best)return best;
+  var o=inside(cat,p.x,p.y)?cat:inside(bus,p.x,p.y)?bus:null;
+  return o?{o:o,mode:'move',dx:p.fx-o.x,dy:p.fy-o.y}:null;
+}
+ci.addEventListener('pointerdown',function(e){
+  var p=cellAt(ci,e);drag=hit(p);
+  if(!drag||drag.mode==='move')probe={x:p.x,y:p.y};
+  if(drag){drag.px=probe.x-drag.o.x;drag.py=probe.y-drag.o.y;}
+  try{ci.setPointerCapture(e.pointerId);}catch(err){}
+  kick();
+});
+ci.addEventListener('pointermove',function(e){
+  var p=cellAt(ci,e);
+  if(!drag){
+    var h=hit(p);ci.style.cursor=h?(h.mode==='size'?'nwse-resize':'grab'):'pointer';return;
+  }
+  var o=drag.o,a=[o.x,o.y,o.w,o.h].join();
+  if(drag.mode==='size'){
+    o.w=clamp(Math.round(p.fx)-o.x,1,NX-o.x);o.h=clamp(Math.round(p.fy)-o.y,1,NY-o.y);
+  }else{
+    o.x=clamp(Math.round(p.fx-drag.dx),0,NX-o.w);o.y=clamp(Math.round(p.fy-drag.dy),0,NY-o.h);
+    probe={x:clamp(o.x+drag.px,0,NX-1),y:clamp(o.y+drag.py,0,NY-1)};
+  }
+  if(a!==[o.x,o.y,o.w,o.h].join()){simulate();ui();}
+});
+function endDrag(){drag=null;}
+ci.addEventListener('pointerup',endDrag);
+ci.addEventListener('pointercancel',endDrag);
+ci.addEventListener('keydown',function(e){
+  var d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+  if(!d)return;
+  e.preventDefault();
+  probe={x:clamp(probe.x+d[0],0,NX-1),y:clamp(probe.y+d[1],0,NY-1)};kick();
+});
+window.addEventListener('resize',kick);
+
+defaults();setStage(0);
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

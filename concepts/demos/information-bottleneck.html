@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What survives the layers?</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#141414;font:16px/1.5 system-ui,sans-serif}
+main{max-width:1160px;margin:0 auto;padding:16px}
+h1{font-size:24px;line-height:1.25;margin:0 0 4px}
+p{margin:0}
+.try{margin-bottom:14px;color:#444}
+.card{border:1px solid #dcdcdc;border-radius:14px;padding:14px 16px;background:#fff}
+.tour{background:#f7f7f7;border-color:#e6e6e6;margin-bottom:12px}
+.top{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-bottom:6px}
+.top strong{font-size:17px;flex:1 1 220px}
+.step{font-size:14px;background:#ffe600;border-radius:99px;padding:3px 12px;font-weight:600}
+button{font:inherit;font-size:15px;color:#141414;background:#fff;border:1.5px solid #8b8b8b;border-radius:10px;padding:7px 13px;min-height:40px;cursor:pointer}
+button:hover{border-color:#141414}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+button[aria-pressed=true],button.main{background:#ffe600;border-color:#141414;font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#quiz{margin-top:12px;padding-top:12px;border-top:1px solid #ddd}
+#quiz .row{margin-top:8px}
+#fb{margin-top:8px;font-weight:600}
+#wrap{position:relative;width:100%}
+canvas{display:block;width:100%}
+#cv{touch-action:pan-y}
+#tip{position:absolute;pointer-events:none;background:#141414;color:#fff;font-size:14px;line-height:1.35;padding:7px 10px;border-radius:8px;max-width:230px;display:none;z-index:2}
+#legend{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;color:#444;margin:8px 0}
+#legend i{display:inline-block;width:16px;height:11px;border:1px solid #777;border-radius:3px;margin-right:6px}
+#live{border-left:6px solid #ffe600;background:#fafafa;padding:10px 14px;border-radius:0 10px 10px 0;margin:10px 0 14px;min-height:68px}
+.bottom{display:flex;flex-wrap:wrap;gap:12px}
+.ctrl{flex:1 1 300px;min-width:0;display:flex;flex-direction:column;gap:14px}
+.lab{font-size:15px;font-weight:600;margin-bottom:6px}
+.plane{flex:1 1 300px;min-width:0}
+label{font-size:15px;display:inline-flex;gap:8px;align-items:center}
+input[type=range]{accent-color:#2f5bd3;width:120px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>What survives the layers?</h1>
+<p class="try">Try this first: tap any shape to make it the secret, then press “Ask a yes/no question”.</p>
+
+<section class="card tour">
+  <div class="top">
+    <span class="step" id="step"></span><strong id="ttl"></strong>
+    <span class="row"><button id="back">Back</button><button id="next" class="main">Next</button></span>
+  </div>
+  <p id="cap"></p>
+  <div id="quiz">
+    <p><b>Predict:</b> Layer 1 dropped shape. Layer 2 now tries to sort by shape. What will Layer 2’s target meter read?</p>
+    <div class="row"><button data-q="0">It climbs back to 1 bit</button><button data-q="1">It stays at 0 bits</button><button data-q="2">About half a bit</button></div>
+    <p id="fb" aria-live="polite"></p>
+  </div>
+</section>
+
+<div id="wrap"><canvas id="cv" role="img" aria-label="Sixteen shapes sorted into boxes by each layer, with meters of information kept"></canvas><div id="tip"></div></div>
+<div id="legend"></div>
+<p id="live" aria-live="polite"></p>
+
+<div class="bottom">
+  <section class="card ctrl">
+    <div class="row">
+      <button id="play" class="main">Play</button>
+      <label>Speed <input type="range" id="speed" min="0.5" max="2" step="0.1" value="1"><span id="spv">1.0×</span></label>
+      <button id="ask">Ask a yes/no question</button>
+    </div>
+    <div id="c1"><div class="lab" id="l1"></div><div class="row" id="k1"></div>
+      <div class="row" style="margin-top:8px"><button id="move">Move secret shape to next box</button></div></div>
+    <div id="c2"><div class="lab" id="l2"></div><div class="row" id="k2"></div></div>
+    <div id="ct"><div class="lab">Target Y: the question the network must answer</div><div class="row" id="kt"></div></div>
+    <div id="cx"><div class="lab">Compare two set-ups</div><div class="row"><button id="good">Good bottleneck</button><button id="bad">Drops what matters</button></div></div>
+  </section>
+  <section class="card plane" id="planeBox">
+    <div class="lab">Map of information: each layer can only move left or down</div>
+    <canvas id="pl" role="img" aria-label="Chart of information about the input against information about the target"></canvas>
+  </section>
+</div>
+</main>
+<script>
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id);};
+var F=[{n:'colour',v:['teal','purple']},{n:'shape',v:['circle','square']},{n:'size',v:['big','small']},{n:'fill',v:['solid','hollow']}];
+var QY=['is it teal?','is it a circle?','is it big?','is it solid?'];
+var COL=['#12806f','#8a4fc7'],YEL='#ffe600',BLUE='#2f5bd3',RED='#e4572e',INK='#141414';
+var STG=[
+ ['List the possibilities','One of these 16 shapes is the secret input X, and each is equally likely. Every fair yes/no question halves the suspects, and that is what one bit means. Four questions always pin it down, so the uncertainty (entropy) is H(X) = 4 bits.'],
+ ['A layer merges shapes into boxes','Layer 1 reports only which box the shape fell into. Shapes sharing a box can no longer be told apart, so some uncertainty remains. The bits that did disappear are the mutual information I(X, Z₁).'],
+ ['Same amount kept, different usefulness','The target Y asks one question: is it a circle? Layers A and B each keep 2 bits about the input, but only B keeps the bit the target needs. Look at the strip in each box: a single colour means the answer is known.'],
+ ['Can a later layer win it back?','Layer 2 never sees the original shape. It sees only which box Layer 1 chose. Make a prediction, then watch what it can do with that.'],
+ ['Build your own bottleneck','A good bottleneck squeezes out irrelevant bits and keeps the one the target needs. Choose what each layer keeps, change the target, or drag shapes between Layer 1’s boxes. If the needed bit is lost, the loss judges a picture with the answer missing, so its gradients mislead too.']
+];
+var stage=0,secret=0,asked=0,target=1,k1=[1,0,1,0],k2=[0,1,0,0],map1=[],map2=[],custom=false,revealed=false;
+var W=0,H=0,stack=false,P={},vis=[],pos={X:[],a:[],b:[]},tgt={X:[],a:[],b:[]},disp={},M={};
+var flow={active:false,playing:false,t:0},askT=0,drag=null,last=0;
+var cv=$('cv'),cx=cv.getContext('2d'),pl=$('pl'),px=pl.getContext('2d');
+var still=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function val(i,f){return (i>>(3-f))&1;}
+function nk(k){return k[0]+k[1]+k[2]+k[3];}
+function featId(k,get){var id=0;for(var f=0;f<4;f++)if(k[f])id=id*2+get(f);return id;}
+function featMap(k){var m=[];for(var i=0;i<16;i++)(function(i){m.push(featId(k,function(f){return val(i,f);}));})(i);return m;}
+function fmt(n){return (Math.abs(n)<0.005?0:n).toFixed(2);}
+function lg(n){return Math.log(n)/Math.LN2;}
+function name(i){return F[2].v[val(i,2)]+' '+F[3].v[val(i,3)]+' '+F[0].v[val(i,0)]+' '+F[1].v[val(i,1)];}
+function members(m,b){var r=[];for(var i=0;i<16;i++)if(m[i]===b)r.push(i);return r;}
+function boxName(k,b){var out=[],n=nk(k),j=0;for(var f=0;f<4;f++)if(k[f]){out.push(F[f].v[(b>>(n-1-j))&1]);j++;}return out.length?out.join(' · '):'everything';}
+function keepText(k){var o=[];for(var f=0;f<4;f++)if(k[f])o.push(F[f].n);return o.length?o.join(', '):'nothing';}
+function measure(m){
+  var c={},y={},hx=0,hy=0,acc=0,i;
+  for(i=0;i<16;i++){c[m[i]]=(c[m[i]]||0)+1;y[m[i]]=(y[m[i]]||0)+(val(i,target)===0?1:0);}
+  for(var b in c){var n=c[b],p=y[b]/n;hx+=n/16*lg(n);
+    if(p>0&&p<1)hy+=n/16*(-p*lg(p)-(1-p)*lg(1-p));
+    acc+=Math.max(y[b],n-y[b])/16;}
+  return {hx:hx,hy:hy,ix:4-hx,iy:1-hy,acc:acc};
+}
+function compute(){
+  if(stage===2)map2=featMap(k2);
+  else{
+    // Layer 2 is a function of the Layer 1 box only: majority vote inside the box, ties get the first answer
+    var g={};
+    for(var b=0;b<Math.pow(2,nk(k1));b++){
+      var mem=members(map1,b);
+      g[b]=featId(k2,function(f){var o=0;mem.forEach(function(i){o+=val(i,f);});return o>mem.length-o?1:0;});
+    }
+    map2=map1.map(function(b){return g[b];});
+  }
+  var id=[];for(var i=0;i<16;i++)id.push(i);
+  M={X:measure(id),a:measure(map1),b:measure(map2)};
+}
+function mapOf(p){return p==='a'?map1:map2;}
+function keepOf(p){return p==='a'?k1:k2;}
+
+/* ---------- layout ---------- */
+function place(items,r,out,boxed){
+  var n=items.length;if(!n)return;
+  var best=0,bc=1;
+  for(var c=1;c<=n;c++){var q=Math.min(r.w/c,r.h/Math.ceil(n/c));if(q>best+0.01){best=q;bc=c;}}
+  var cell=Math.min(best,boxed?34:46),rows=Math.ceil(n/bc);
+  items.forEach(function(i,j){
+    var row=Math.floor(j/bc),inRow=row===rows-1?n-row*bc:bc;
+    out[i]={x:r.x+r.w/2+((j%bc)-(inRow-1)/2)*cell,y:r.y+r.h/2+(row-(rows-1)/2)*cell,s:Math.min(1.35,cell/27)};
+  });
+}
+function gridPos(p){
+  var o=[];for(var i=0;i<16;i++)o[i]={x:p.gx+p.gw*((i%4)+0.5)/4,y:p.gy+p.gh*(Math.floor(i/4)+0.5)/4,s:1.25};
+  return o;
+}
+function layout(){
+  vis=stage===0?['X']:stage===1?['X','a']:stage===2?['a','b']:['X','a','b'];
+  stack=W<760;
+  var gap=44,n=vis.length,showY=stage>=2,ph=showY?424:366,pw=stack?W-4:Math.min(560,(W-4-gap*(n-1))/n);
+  var x0=(W-(stack?pw:pw*n+gap*(n-1)))/2;
+  P={};
+  vis.forEach(function(id,j){
+    var x=stack?x0:x0+j*(pw+gap),y=2+(stack?j*(ph+gap):0);
+    P[id]={x:x,y:y,w:pw,h:ph,gx:x+10,gy:y+56,gw:pw-20,gh:232,boxes:[]};
+  });
+  H=4+(stack?n*ph+(n-1)*gap:ph);
+  var d=window.devicePixelRatio||1;
+  if(cv.width!==Math.round(W*d)||cv.height!==Math.round(H*d)){cv.width=Math.round(W*d);cv.height=Math.round(H*d);cv.style.height=H+'px';}
+  retarget();
+}
+function retarget(){
+  vis.forEach(function(id){
+    var p=P[id];
+    if(id==='X'){tgt.X=gridPos(p);return;}
+    var k=keepOf(id),m=mapOf(id),n=Math.pow(2,nk(k));
+    var g={1:[1,1],2:[1,2],4:[2,2],8:[2,4],16:[4,4]}[n],bw=p.gw/g[0],bh=p.gh/g[1];
+    p.boxes=[];tgt[id]=[];
+    for(var b=0;b<n;b++){
+      var bx={id:b,x:p.gx+(b%g[0])*bw+3,y:p.gy+Math.floor(b/g[0])*bh+3,w:bw-6,h:bh-6};
+      cx.font='13px system-ui';
+      bx.label=boxName(k,b);bx.show=n<16&&cx.measureText(bx.label).width<bx.w-8;
+      p.boxes.push(bx);
+      var top=n<16?18:3;
+      place(members(m,b),{x:bx.x+4,y:bx.y+top,w:bx.w-8,h:bx.h-top-(stage>=2?9:3)},tgt[id],true);
+    }
+  });
+}
+function snap(){vis.forEach(function(id){pos[id]=tgt[id].map(function(q){return {x:q.x,y:q.y,s:q.s};});});}
+function copy(a){return a.map(function(q){return {x:q.x,y:q.y,s:q.s};});}
+
+/* ---------- drawing ---------- */
+function rr(c,x,y,w,h,r){r=Math.max(0,Math.min(r,w/2,h/2));c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath();}
+function text(c,s,x,y,o){o=o||{};c.font=(o.b?'600 ':'')+(o.z||13)+'px system-ui';c.fillStyle=o.c||INK;c.textAlign=o.a||'left';c.textBaseline='alphabetic';c.fillText(s,x,y);}
+function token(i,q,alpha){
+  var r=(val(i,2)?6:10)*q.s;
+  cx.globalAlpha=alpha;
+  if(i===secret){cx.beginPath();cx.arc(q.x,q.y,r+5*q.s,0,7);cx.fillStyle=YEL;cx.fill();cx.lineWidth=1.5;cx.strokeStyle=INK;cx.stroke();}
+  cx.beginPath();
+  if(val(i,1))cx.rect(q.x-r*0.88,q.y-r*0.88,r*1.76,r*1.76);else cx.arc(q.x,q.y,r,0,7);
+  cx.fillStyle=val(i,3)?'#fff':COL[val(i,0)];cx.fill();
+  cx.lineWidth=2.4*Math.min(1,q.s);cx.strokeStyle=COL[val(i,0)];cx.stroke();
+  cx.globalAlpha=1;
+}
+function arrow(c,x1,y1,x2,y2,col){
+  var a=Math.atan2(y2-y1,x2-x1);c.strokeStyle=c.fillStyle=col;c.lineWidth=2;
+  c.beginPath();c.moveTo(x1,y1);c.lineTo(x2-6*Math.cos(a),y2-6*Math.sin(a));c.stroke();
+  c.beginPath();c.moveTo(x2,y2);c.lineTo(x2-9*Math.cos(a-0.5),y2-9*Math.sin(a-0.5));c.lineTo(x2-9*Math.cos(a+0.5),y2-9*Math.sin(a+0.5));c.fill();
+}
+function zn(id){return id==='X'?'X':stage===2?(id==='a'?'Zᴀ':'Zʙ'):(id==='a'?'Z₁':'Z₂');}
+function ln(id){return stage===2?(id==='a'?'Layer A':'Layer B'):(id==='a'?'Layer 1':'Layer 2');}
+function meter(p,y,title,eq,v,ceil,max,col){
+  text(cx,title,p.gx+2,y+12,{b:1,z:14});
+  text(cx,eq,p.gx+2,y+29);
+  var bw=p.gw-4,x=p.gx+2,by=y+35;
+  rr(cx,x,by,bw,11,4);cx.fillStyle='#ececec';cx.fill();
+  if(ceil>v+0.004){cx.fillStyle='#f4b8a8';cx.fillRect(x+bw*v/max,by,bw*(ceil-v)/max,11);}
+  if(v>0.004){rr(cx,x,by,bw*v/max,11,4);cx.fillStyle=col;cx.fill();}
+  rr(cx,x,by,bw,11,4);cx.strokeStyle='#777';cx.lineWidth=1;cx.stroke();
+}
+function suspects(){var r=[];for(var i=0;i<16;i++){var ok=true;for(var f=0;f<asked;f++)if(val(i,f)!==val(secret,f))ok=false;if(ok)r.push(i);}return r;}
+function hiddenB(){return stage===3&&!revealed;}
+function clamp(v){return Math.max(0,Math.min(1,v));}
+function draw(){
+  var d=window.devicePixelRatio||1;cx.setTransform(d,0,0,d,0,0);cx.clearRect(0,0,W,H);
+  var key=stage===0?'X':stage===1?'a':'b',sus=suspects();
+  vis.forEach(function(id,j){
+    var p=P[id],m=M[id],lost=stage>=2&&id!=='X'&&m.iy<0.005&&!(id==='b'&&hiddenB());
+    rr(cx,p.x,p.y,p.w,p.h,14);cx.fillStyle='#fff';cx.fill();
+    cx.lineWidth=lost||id===key?3:1.2;cx.strokeStyle=lost?RED:id===key?'#e0c900':'#cfcfcf';cx.stroke();
+    if(id===key){cx.fillStyle=YEL;cx.font='600 16px system-ui';var tw=cx.measureText(id==='X'?'Input X':ln(id)+' → '+zn(id)).width;cx.fillRect(p.gx,p.y+16,tw+6,11);}
+    text(cx,id==='X'?'Input X':ln(id)+' → '+zn(id),p.gx+2,p.y+25,{b:1,z:16});
+    if(id==='b'&&hiddenB()){
+      text(cx,'?',p.x+p.w/2,p.gy+130,{b:1,z:64,a:'center',c:'#999'});
+      text(cx,'Make your prediction first',p.x+p.w/2,p.gy+165,{z:14,a:'center'});
+    }else{
+      text(cx,id==='X'?'16 shapes, equally likely':id==='a'&&custom?'your own custom boxes':(id==='b'&&stage>2?'sorts by ':'keeps ')+keepText(keepOf(id)),p.gx+2,p.y+45,{c:'#444'});
+      p.boxes.forEach(function(b){
+        var mem=members(mapOf(id),b.id),has=mapOf(id)[secret]===b.id;
+        rr(cx,b.x,b.y,b.w,b.h,8);cx.fillStyle=has?'#fffbd0':'#f7f7f7';cx.fill();
+        cx.lineWidth=has?2:1;cx.strokeStyle=has?INK:'#c4c4c4';cx.stroke();
+        if(b.show)text(cx,b.label,b.x+6,b.y+15,{c:'#333'});
+        if(!mem.length&&b.w>60)text(cx,'empty',b.x+b.w/2,b.y+b.h/2+12,{a:'center',c:'#666'});
+        if(stage>=2&&mem.length){
+          var y=mem.filter(function(i){return val(i,target)===0;}).length/mem.length,sx=b.x+6,sw=b.w-12,sy=b.y+b.h-8;
+          cx.fillStyle='#a9a9a9';cx.fillRect(sx,sy,sw,5);cx.fillStyle=YEL;cx.fillRect(sx,sy,sw*y,5);
+          cx.strokeStyle='#666';cx.lineWidth=0.7;cx.strokeRect(sx,sy,sw,5);
+        }
+      });
+      var my=p.gy+p.gh+10;
+      if(stage===0){
+        var u=lg(sus.length);
+        meter(p,my,'Uncertainty left','log₂ '+sus.length+' = '+u+(u===1?' bit':' bits')+' (full bar = 4 bits)',disp.u,0,4,BLUE);
+      }else{
+        var prev=id==='X'||stage===2||id==='a'?'X':'a';
+        meter(p,my,'About the input','I(X, '+zn(id)+') = 4 − '+fmt(m.hx)+' = '+fmt(m.ix)+' bits',disp[id].x,M[prev].ix,4,BLUE);
+        if(stage>=2)meter(p,my+58,'About the target','I(Y, '+zn(id)+') = 1 − '+fmt(m.hy)+' = '+fmt(m.iy)+' bits',disp[id].y,M[prev].iy,1,YEL);
+      }
+    }
+    if(j>0&&stage!==2){
+      var lab=id==='a'?'f':'g';
+      if(stack){arrow(cx,p.x+p.w/2,p.y-38,p.x+p.w/2,p.y-6,INK);text(cx,lab+' = '+ln(id),p.x+p.w/2+12,p.y-16,{z:14});}
+      else{arrow(cx,p.x-38,p.gy+116,p.x-6,p.gy+116,INK);text(cx,lab,p.x-22,p.gy+106,{z:16,b:1,a:'center'});}
+    }
+  });
+  var seg=Math.floor(flow.t),uT=flow.t-seg,fly=[];
+  vis.forEach(function(id,j){
+    if(id==='b'&&hiddenB())return;
+    for(var i=0;i<16;i++){
+      var q=pos[id][i];if(!q)continue;
+      var al=1;
+      if(id==='X'){if(stage===0&&sus.indexOf(i)<0)al=0.14;}
+      else if(mapOf(id)[i]!==mapOf(id)[secret])al=0.5;
+      if(flow.active&&id!=='X'){
+        var from=stage===2?null:vis[j-1],mySeg=stage===2?0:j-1;
+        if(mySeg>seg)al=0.1;
+        else if(mySeg===seg){
+          var dl=from==='a'?map1[i]/Math.pow(2,nk(k1))*0.5:i/16*0.5,l=clamp((uT-dl)/0.5);
+          if(l<1){
+            var s=from?pos[from][i]:gridPos(P[id])[i],e=l*l*(3-2*l);
+            if(l>0||!from)fly.push([i,{x:s.x+(q.x-s.x)*e,y:s.y+(q.y-s.y)*e,s:s.s+(q.s-s.s)*e}]);
+            al=from?0.1:0;
+          }
+        }
+      }
+      if(!(drag&&drag.p===id&&drag.i===i)&&al>0)token(i,q,al);
+    }
+  });
+  fly.forEach(function(f){token(f[0],f[1],1);});
+  if(drag&&pos[drag.p][drag.i])token(drag.i,pos[drag.p][drag.i],1);
+}
+function drawPlane(){
+  if(stage!==4)return;
+  var w=pl.clientWidth,h=230,d=window.devicePixelRatio||1;if(!w)return;
+  if(pl.width!==Math.round(w*d)){pl.width=Math.round(w*d);pl.height=h*d;pl.style.height=h+'px';}
+  px.setTransform(d,0,0,d,0,0);px.clearRect(0,0,w,h);
+  var L=44,R=w-26,T=48,B=h-46,X=function(v){return L+(R-L)*v/4;},Y=function(v){return B-(B-T)*v;};
+  px.fillStyle='#f1f4fd';px.fillRect(L,Y(disp.a.y),X(disp.a.x)-L,B-Y(disp.a.y));
+  px.strokeStyle='#999';px.lineWidth=1;px.beginPath();px.moveTo(L,T-6);px.lineTo(L,B);px.lineTo(R+6,B);px.stroke();
+  for(var i=0;i<5;i++)text(px,String(i),X(i),B+17,{a:'center'});
+  text(px,'0',L-8,B+4,{a:'right'});text(px,'1',L-8,T+4,{a:'right'});
+  text(px,'About the target (bits)',4,16);
+  text(px,'About the input (bits)',(L+R)/2,h-8,{a:'center'});
+  px.setLineDash([4,3]);px.strokeStyle=INK;px.beginPath();px.arc(X(1),Y(1),13,0,7);px.stroke();px.setLineDash([]);
+  text(px,'goal',X(1)+17,Y(1)+18);
+  var pts=[[4,1,'X','#777'],[disp.a.x,disp.a.y,'Z₁',BLUE],[disp.b.x,disp.b.y,'Z₂',YEL]];
+  for(i=0;i<2;i++){var a=pts[i],b=pts[i+1],x1=X(a[0]),y1=Y(a[1]),x2=X(b[0]),y2=Y(b[1]),D=Math.hypot(x2-x1,y2-y1);
+    if(D>24)arrow(px,x1+(x2-x1)*9/D,y1+(y2-y1)*9/D,x2-(x2-x1)*9/D,y2-(y2-y1)*9/D,'#666');}
+  pts.forEach(function(p,j){px.beginPath();px.arc(X(p[0]),Y(p[1]),8-j,0,7);px.fillStyle=p[3];px.fill();px.strokeStyle=INK;px.lineWidth=1.3;px.stroke();
+    text(px,p[2],X(p[0])+(j===2?-12:0),Y(p[1])+(j===0?-14:j===1?-14:-14),{b:1,z:14,a:j===2?'right':j===1&&p[0]>3.7?'right':'center'});
+  });
+}
+
+/* ---------- words ---------- */
+function live(){
+  var s,a=M.a,b=M.b,n=members(map1,map1[secret]).length;
+  if(stage===0){
+    var c=suspects().length;
+    s='The secret is the '+name(secret)+'. ';
+    if(asked===0)s+='Before any question there are 16 suspects, so the uncertainty is log₂ 16 = 4 bits.';
+    else s+='After '+asked+(asked===1?' question':' questions')+' ('+F.slice(0,asked).map(function(f){return f.n;}).join(', ')+'), '+c+(c===1?' suspect remains':' suspects remain')+': '+(4-asked)+(asked===3?' bit':' bits')+' of uncertainty left.';
+  }else if(stage===1){
+    s='The secret '+name(secret)+' shares its Layer 1 box with '+(n-1)+(n===2?' other shape':' other shapes')+', so log₂ '+n+' = '+fmt(lg(n))+' bits stay unknown for it. Averaged over all 16 shapes, '+fmt(a.hx)+' bits stay unknown and '+fmt(a.ix)+' of the 4 bits are kept.';
+  }else if(stage===2){
+    s='Layer A keeps '+fmt(a.ix)+' bits about the input and '+fmt(a.iy)+' about the target. Layer B keeps '+fmt(b.ix)+' and '+fmt(b.iy)+'. Best possible score on “'+QY[target]+'”: '+Math.round(a.acc*100)+'% from A, '+Math.round(b.acc*100)+'% from B.';
+  }else if(hiddenB()){
+    s='Every Layer 1 box holds 2 circles and 2 squares. Layer 2 will be told only the box. Pick a prediction above.';
+  }else{
+    s='About the input: 4.00 → '+fmt(a.ix)+' → '+fmt(b.ix)+' bits. About the target: 1.00 → '+fmt(a.iy)+' → '+fmt(b.iy)+' bits. ';
+    if(b.iy<0.005)s+=a.iy<0.005?'Layer 1 already lost what “'+QY[target]+'” needs, so Layer 2 can only guess, 50% right at best.':'Layer 2 threw away the target’s bit, so the best guess is 50% right.';
+    else if(b.iy>0.995)s+=b.ix<1.005?'Perfect bottleneck: only the bit the target needs is left.':'The target is safe, but '+fmt(b.ix-1)+' extra bits about the input could still be squeezed out.';
+    else s+='The target is only partly known: the best guess is right '+Math.round(b.acc*100)+'% of the time.';
+  }
+  $('live').textContent=s;
+}
+function press(box,arr){Array.prototype.forEach.call(box.children,function(b,f){b.setAttribute('aria-pressed',String(!!arr[f]));});}
+function ui(){
+  $('step').textContent='Step '+(stage+1)+' of 5';$('ttl').textContent=STG[stage][0];$('cap').textContent=STG[stage][1];
+  $('back').disabled=stage===0;$('next').disabled=stage===4;
+  $('quiz').hidden=stage!==3;$('ask').hidden=stage!==0;
+  $('ask').textContent=asked===4?'Start again':'Ask a yes/no question';
+  $('c1').hidden=stage===0||hiddenB();$('c2').hidden=stage<2||hiddenB();$('ct').hidden=stage<2||hiddenB();
+  $('cx').hidden=$('planeBox').hidden=stage!==4;
+  $('l1').textContent=ln('a')+' keeps (or drag shapes between its boxes)';
+  $('l2').textContent=stage===2?'Layer B keeps':'Layer 2 tries to sort by (it sees only Layer 1’s boxes)';
+  press($('k1'),custom?[0,0,0,0]:k1);press($('k2'),k2);press($('kt'),[0,1,2,3].map(function(f){return f===target;}));
+  $('play').textContent=flow.playing?'Pause':'Play';
+  var li=function(c,t){return '<span><i style="background:'+c+'"></i>'+t+'</span>';};
+  $('legend').innerHTML=stage===0?li(YEL,'yellow ring: the secret shape')+li(BLUE,'uncertainty left')+'<span>faded: ruled out</span>':
+    li('#fffbd0','box holding the secret')+li(BLUE,'bits kept about the input')+li('#f4b8a8','bits lost at this layer')+
+    (stage>=2?li(YEL,'bits kept about the target; in box strips, “'+QY[target]+'” yes')+li('#a9a9a9','strips: no'):'');
+  live();
+}
+function refresh(){compute();retarget();ui();}
+function endFlow(){flow.active=flow.playing=false;flow.t=0;}
+
+/* ---------- actions ---------- */
+function setK1(k){k1=k.slice();map1=featMap(k1);custom=false;}
+function go(s){
+  var old=pos;stage=s;endFlow();drag=null;asked=0;askT=0;target=1;revealed=false;$('fb').textContent='';tipOff();
+  setK1(s===4?[1,1,0,0]:[1,0,1,0]);k2=s===2?[1,1,0,0]:[0,1,0,0];
+  compute();ui();W=$('wrap').clientWidth;layout();snap();
+  if(!still&&s>0){
+    if(s===2){pos.a=gridPos(P.a);pos.b=gridPos(P.b);}
+    else{pos.a=copy(pos.X);if(pos.b.length&&P.b)pos.b=copy(pos.X);}
+  }
+}
+function toggle(k,f){k=k.slice();k[f]=k[f]?0:1;return k;}
+F.forEach(function(ft,f){
+  [['k1',function(){setK1(custom?[0,1,2,3].map(function(g){return g===f?1:0;}):toggle(k1,f));}],['k2',function(){k2=toggle(k2,f);}],['kt',function(){target=f;}]].forEach(function(z){
+    var b=document.createElement('button');b.textContent=z[0]==='kt'?QY[f]:ft.n;
+    b.addEventListener('click',function(){z[1]();endFlow();refresh();});$(z[0]).appendChild(b);
+  });
+});
+$('back').addEventListener('click',function(){if(stage>0)go(stage-1);});
+$('next').addEventListener('click',function(){if(stage<4)go(stage+1);});
+$('ask').addEventListener('click',function(){asked=asked>=4?0:asked+1;flow.playing=false;ui();});
+$('play').addEventListener('click',function(){
+  if(flow.playing)flow.playing=false;
+  else{
+    if(stage===0){if(asked>=4)asked=0;askT=0;}
+    else if(!flow.active){flow.active=true;flow.t=0;}
+    flow.playing=true;
+  }
+  ui();
+});
+$('speed').addEventListener('input',function(){$('spv').textContent=(+this.value).toFixed(1)+'×';});
+$('move').addEventListener('click',function(){moveTo(secret,(map1[secret]+1)%Math.pow(2,nk(k1)));});
+$('good').addEventListener('click',function(){var o=target===0?1:0;setK1([0,1,2,3].map(function(f){return f===target||f===o?1:0;}));k2=[0,1,2,3].map(function(f){return f===target?1:0;});startFlow();});
+$('bad').addEventListener('click',function(){var c=0;setK1([0,1,2,3].map(function(f){return f!==target&&c++<2?1:0;}));k2=[0,1,2,3].map(function(f){return f===target?1:0;});startFlow();});
+function startFlow(){refresh();snap();flow={active:true,playing:true,t:0};ui();}
+Array.prototype.forEach.call(document.querySelectorAll('[data-q]'),function(b){
+  b.addEventListener('click',function(){
+    if(stage!==3)return;
+    var ok=b.getAttribute('data-q')==='1';
+    target=1;setK1([1,0,1,0]);k2=[0,1,0,0];revealed=true;startFlow();flow.t=1;
+    $('fb').textContent=(ok?'Right. ':'Not this time: it stays at 0 bits. ')+'Each Layer 1 box is half circles, half squares, so Layer 2 has to give them all the same answer.';
+    $('fb').style.color=ok?INK:'#b53a16';
+  });
+});
+function moveTo(i,b){
+  map1[i]=b;custom=featMap(k1).some(function(v,j){return v!==map1[j];});endFlow();refresh();
+}
+
+/* ---------- pointer ---------- */
+function pt(e){var r=cv.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top};}
+function hit(q){
+  var best=null,bd=18;
+  vis.forEach(function(id){if(id==='b'&&hiddenB())return;
+    pos[id].forEach(function(t,i){var d=Math.hypot(t.x-q.x,t.y-q.y);if(d<bd){bd=d;best={p:id,i:i};}});});
+  return best;
+}
+function boxAt(q){
+  var r=null;vis.forEach(function(id){if(id==='X'||(id==='b'&&hiddenB()))return;
+    P[id].boxes.forEach(function(b){if(q.x>=b.x&&q.x<=b.x+b.w&&q.y>=b.y&&q.y<=b.y+b.h)r={p:id,b:b};});});
+  return r;
+}
+function canDrag(h){return h&&h.p==='a'&&!hiddenB();}
+function tipOff(){$('tip').style.display='none';}
+function tip(q){
+  var h=hit(q),b=boxAt(q),s='';
+  if(h){s=name(h.i);if(stage>=2)s+='. '+QY[target]+' '+(val(h.i,target)?'no':'yes');}
+  if(b){
+    var m=members(mapOf(b.p),b.b.id),y=m.filter(function(i){return val(i,target)===0;}).length;
+    s+=(s?'. ':'')+'Box “'+b.b.label+'”: '+m.length+(m.length===1?' shape':' shapes')+(m.length?', '+fmt(lg(m.length))+' bits still unknown':'')+(stage>=2&&m.length?', target “yes” for '+y:'');
+  }
+  if(!s)return tipOff();
+  var t=$('tip');t.textContent=s;t.style.display='block';
+  t.style.left=Math.max(0,Math.min(W-t.offsetWidth,q.x+14))+'px';
+  t.style.top=(q.y-t.offsetHeight-16<0?q.y+22:q.y-t.offsetHeight-16)+'px';
+}
+cv.addEventListener('touchstart',function(e){
+  var t=e.touches[0];if(t&&canDrag(hit(pt(t)))&&e.cancelable)e.preventDefault();
+},{passive:false});
+cv.addEventListener('pointerdown',function(e){
+  var q=pt(e),h=hit(q);
+  if(h){
+    secret=h.i;
+    if(canDrag(h)){endFlow();drag=h;try{cv.setPointerCapture(e.pointerId);}catch(_){}}
+    ui();
+  }
+  tip(q);
+});
+cv.addEventListener('pointermove',function(e){
+  var q=pt(e);
+  if(drag){var t=pos.a[drag.i];t.x=q.x;t.y=q.y;tipOff();return;}
+  cv.style.cursor=hit(q)?(canDrag(hit(q))?'grab':'pointer'):'default';
+  tip(q);
+});
+cv.addEventListener('pointerup',function(e){
+  if(!drag)return;
+  var b=boxAt(pt(e)),i=drag.i;drag=null;
+  if(b&&b.p==='a'&&b.b.id!==map1[i])moveTo(i,b.b.id);
+});
+cv.addEventListener('pointercancel',function(){drag=null;});
+cv.addEventListener('pointerleave',function(){if(!drag)tipOff();});
+
+/* ---------- loop ---------- */
+function tick(now){
+  var dt=Math.min(0.05,(now-last)/1000||0);last=now;
+  var sp=+$('speed').value,k=still?1:1-Math.exp(-dt*6*sp);
+  if(flow.playing){
+    if(stage===0){askT+=dt*sp;if(askT>1.1){askT=0;asked=Math.min(4,asked+1);if(asked===4)flow.playing=false;ui();}}
+    else{
+      flow.t+=dt*sp/2.4;
+      if(flow.t>=(stage===1||stage===2||hiddenB()?1:2)){endFlow();ui();}
+    }
+  }
+  vis.forEach(function(id){for(var i=0;i<16;i++){
+    if(drag&&drag.p===id&&drag.i===i)continue;
+    var a=pos[id][i],b=tgt[id][i];if(!a||!b)continue;
+    a.x+=(b.x-a.x)*k;a.y+=(b.y-a.y)*k;a.s+=(b.s-a.s)*k;
+  }});
+  ['X','a','b'].forEach(function(id){disp[id].x+=(M[id].ix-disp[id].x)*k;disp[id].y+=(M[id].iy-disp[id].y)*k;});
+  disp.u+=(4-asked-disp.u)*k;
+  draw();drawPlane();
+  requestAnimationFrame(tick);
+}
+disp={X:{x:4,y:1},a:{x:4,y:1},b:{x:4,y:1},u:4};
+function resize(){var w=$('wrap').clientWidth;if(w&&w!==W){W=w;drag=null;layout();snap();}}
+go(0);
+window.addEventListener('resize',resize);
+if(window.ResizeObserver)new ResizeObserver(resize).observe($('wrap'));
+requestAnimationFrame(tick);
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

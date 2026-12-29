@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shortcuts and side branches: residual, CSP, ELAN</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#141414;font:15px/1.5 system-ui,sans-serif}
+main{max-width:1120px;margin:0 auto;padding:14px 12px 20px}
+h1{font-size:22px;line-height:1.25;margin:0 0 4px}
+p{margin:0}
+.sub{color:#555;margin-bottom:12px}
+.tour{background:#f6f7f9;border-radius:14px;padding:12px 14px;margin-bottom:12px}
+.bar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:6px}
+.bar strong{flex:1 1 200px;font-size:17px;line-height:1.3}
+.step{color:#555;font-size:14px}
+.cap{min-height:68px}
+button{font:600 15px system-ui,sans-serif;color:#141414;background:#fff;border:1.5px solid #c3c7cd;border-radius:10px;padding:8px 14px;min-height:40px;cursor:pointer}
+button:hover{border-color:#141414}
+button:disabled{opacity:.4;cursor:default}
+button.main,button.on{background:#ffe600;border-color:#141414}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+.grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:12px;align-items:start}
+.panel{border:1px solid #dfe2e6;border-radius:14px;padding:10px;min-width:0}
+canvas{display:block;width:100%;touch-action:pan-y}
+.read{margin-top:8px;padding:6px 10px;border-radius:8px;background:#f6f7f9;font-size:14px;min-height:54px}
+.live{margin:12px 0;padding:10px 14px;border-left:6px solid #ffe600;background:#fffdea;border-radius:8px;min-height:64px}
+.controls{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:flex-end}
+.ctl{display:flex;flex-direction:column;flex:1 1 180px;max-width:280px;font-size:14px}
+.ctl b{font-weight:600}
+input[type=range]{width:100%;height:28px;margin:0;accent-color:#2f5bd3}
+.types{display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex:1 1 100%;font-size:14px}
+.quiz{margin-top:12px;border:1.5px solid #141414;border-radius:14px;padding:12px 14px}
+.quiz div{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.key{font-size:14px;color:#555;margin-top:10px}
+[hidden]{display:none!important}
+@media(max-width:700px){.grid{grid-template-columns:minmax(0,1fr)}.ctl{max-width:none;flex-basis:100%}h1{font-size:19px}}
+</style>
+</head>
+<body>
+<main>
+<h1>Shortcuts and side branches: how deep networks stay trainable and cheap</h1>
+<p class="sub"><b>Try first:</b> drag the "Slope of each layer" slider and watch the gradient fade on its way back. Then press Next.</p>
+
+<section class="tour">
+  <div class="bar"><strong id="ttl"></strong><span class="step" id="step"></span>
+    <button id="back">Back</button><button id="next" class="main">Next</button></div>
+  <p class="cap" id="cap"></p>
+</section>
+
+<div class="grid">
+  <div class="panel"><canvas id="cv" role="img" aria-label="Diagram of the layers and their wiring"></canvas>
+    <p class="read" id="read"></p></div>
+  <div class="panel"><canvas id="sd" role="img" aria-label="Numbers computed from the diagram"></canvas></div>
+</div>
+
+<p class="live" id="live" aria-live="polite"></p>
+
+<div class="controls">
+  <button id="play">Pause</button>
+  <button id="dir" data-s="3456">Show gradient going back</button>
+  <button id="reset">Reset numbers</button>
+  <label class="ctl"><span>Animation speed: <b id="vSp"></b></span><input type="range" id="sp" min="0.5" max="3" step="0.5" value="1"></label>
+  <label class="ctl" data-s="12"><span>Number of layers: <b id="vL"></b></span><input type="range" id="L" min="2" max="8" step="1"></label>
+  <label class="ctl" data-s="12"><span>Slope of each layer, F′: <b id="vS"></b></span><input type="range" id="S" min="0.05" max="0.5" step="0.05"></label>
+  <label class="ctl" data-s="3456"><span>Channels sent through the blocks: <b id="vK"></b></span><input type="range" id="K" min="1" max="7" step="1"></label>
+  <label class="ctl" data-s="456"><span>Number of blocks: <b id="vN"></b></span><input type="range" id="N" min="1" max="4" step="1"></label>
+  <label class="ctl" data-s="456"><span>Input value a: <b id="vA"></b></span><input type="range" id="A" min="0" max="6" step="0.5"></label>
+  <label class="ctl" data-s="456"><span>Input value b: <b id="vB"></b></span><input type="range" id="B" min="0" max="6" step="0.5"></label>
+  <div class="types" data-s="6"><span>What is inside each block?</span>
+    <button data-t="conv">One 3×3 conv</button><button data-t="res">Two 3×3 convs + shortcut</button><button data-t="light">Light conv</button></div>
+</div>
+
+<section class="quiz" data-s="6">
+  <b>Predict:</b> we go from 2 blocks to 4. What happens to the <b>shortest</b> route the gradient can take back to the input?
+  <div><button data-q="0">It gets twice as long</button><button data-q="1">It stays the same</button><button data-q="2">It gets shorter</button></div>
+  <p id="ans">Pick an answer and the diagram will show the result.</p>
+</section>
+<p class="key" id="key"></p>
+</main>
+
+<script>
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+const C=8, INK='#141414', YEL='#ffe600', BLUE='#2f5bd3', RED='#e4572e', GREY='#cfd3d8', MID='#5d6269', LINE='#9aa0a8';
+const SUB=['₁','₂','₃','₄'];
+const CC=['#b9c9f5','#a2b7f1','#8ba5ec','#7593e6'];
+const RULE=[
+  {t:'+1',f:x=>x+1,s:1},{t:'×2',f:x=>2*x,s:2},
+  {t:'+1',f:x=>x+1,s:1},{t:'×2',f:x=>2*x,s:2}];
+const TYPES={
+  conv:{name:'3×3 conv',w:k=>9*k*k,d:1,note:'9 × channels in × channels out'},
+  res:{name:'2 convs + skip',w:k=>18*k*k,d:2,note:'two 3×3 convolutions, with the input added back'},
+  light:{name:'light conv',w:k=>9*k+k*k,d:2,note:'one 3×3 filter per channel, then a 1×1 convolution'}};
+const DEF=()=>({L:6,S:0.2,K:4,N:2,A:2,B:3,W:[0.5,0,0.25,0.125,0.125,0.125],type:'conv'});
+let st=DEF(), stage=1, playing=true, back=false, speed=1, dist=0, cyc=400, fade=0, timer=null;
+if(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches) playing=false;
+
+const STAGES=[
+ ['The problem: a fading gradient','Training sends a correction signal, the gradient, from the output back to the first layer. In a plain stack it is multiplied by each layer\'s slope on the way. When those slopes are below 1, little is left for the early layers, so they barely learn.'],
+ ['The fix: a residual connection','Add each layer\'s input to its output: y = x + F(x). The slope becomes 1 + F′, and that 1 is a direct route that does not depend on the layer. Compare the two stacks: same layers, very different signal at the top.'],
+ ['CSP: send only some channels through','Shortcuts help training, but the layers still cost a lot. CSP splits the channels into a and b, sends only b through the heavy blocks, then rejoins the parts. A convolution links every input channel to every output channel, so half the channels need only a quarter of the weights.'],
+ ['ELAN: keep every draft','ELAN also keeps b and each block\'s output, then concatenates them. A residual connection adds numbers together; concatenation lines them up side by side, so nothing is merged yet. The next layer now sees both short and long routes.'],
+ ['Mix: a 1×1 convolution','At each pixel, the 1×1 convolution multiplies every kept channel by a weight and adds the results. It is like an editor deciding how much to use from the notes and from each draft. Drag the weight bars to be the editor.'],
+ ['The whole mechanism','Everything is live now. Change the split, the number of blocks, or what a block is made of: a more general ELAN leaves that last choice to you. Watch the weight count and the route lengths respond.']];
+
+function f(x){const r=Math.round(x*10000)/10000;return String(r===0?0:r).replace('-','−');}
+function g(x){return x<0.0001?'<0.0001':x<0.01?x.toFixed(4):x<10?x.toFixed(2):x.toFixed(1);}
+function s1(n,w){return n+' '+w+(n===1?'':'s');}
+const T=()=>TYPES[stage===6?st.type:'conv'];
+
+/* the real computation */
+function calc(){
+  const c=[];let v=st.B,sl=1;const slopes=[];
+  for(let i=0;i<st.N;i++){v=RULE[i].f(v);sl*=RULE[i].s;c.push(v);slopes.push(sl);}
+  const items=[{id:'a',v:st.A,n:C-st.K,len:0,sl:1,col:GREY},{id:'b',v:st.B,n:st.K,len:0,sl:1,col:'#dbe4fb'}];
+  c.forEach((x,i)=>items.push({id:'c'+SUB[i],v:x,n:st.K,len:i+1,sl:slopes[i],col:CC[i]}));
+  let y=0;items.forEach((it,i)=>{it.w=st.W[i];it.p=it.w*it.v;y+=it.p;});
+  const cat=C+st.N*st.K, blocks=st.N*T().w(st.K), mix=cat*C, plain=st.N*T().w(C);
+  return {items,y,cat,blocks,mix,total:blocks+mix,plain};
+}
+
+/* canvas helpers */
+const smooth={};
+function ez(key,target){
+  if(!(key in smooth))smooth[key]=target;
+  smooth[key]+=(target-smooth[key])*0.16;
+  if(Math.abs(target-smooth[key])<0.002)smooth[key]=target;
+  return smooth[key];
+}
+function Pane(cv){this.cv=cv;this.x=cv.getContext('2d');this.h=300;this.hits=[];}
+Pane.prototype.paint=function(fn){
+  for(let i=0;i<2;i++){
+    const w=Math.max(240,this.cv.clientWidth),d=window.devicePixelRatio||1;
+    const pw=Math.round(w*d),ph=Math.round(this.h*d);
+    if(this.cv.width!==pw||this.cv.height!==ph){this.cv.width=pw;this.cv.height=ph;this.cv.style.height=this.h+'px';}
+    this.x.setTransform(d,0,0,d,0,0);this.x.clearRect(0,0,w,this.h);this.hits=[];
+    const h=Math.ceil(fn(this,w));
+    if(h===this.h)return;
+    this.h=h;
+  }
+};
+Pane.prototype.text=function(s,x,y,o){
+  o=o||{};const c=this.x;c.font=(o.b?'600 ':'')+(o.z||14)+'px system-ui,sans-serif';
+  c.fillStyle=o.c||INK;c.textAlign=o.a||'left';c.textBaseline='middle';c.fillText(s,x,y);
+};
+Pane.prototype.box=function(x,y,w,h,fill,stroke,r,lw){
+  const c=this.x;r=Math.max(0,Math.min(r==null?6:r,w/2,h/2));w=Math.max(0,w);
+  c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath();
+  if(fill){c.fillStyle=fill;c.fill();}
+  if(stroke){c.strokeStyle=stroke;c.lineWidth=lw||1.5;c.stroke();}
+};
+Pane.prototype.path=function(p,col,lw){
+  const c=this.x;c.beginPath();p.forEach((q,i)=>i?c.lineTo(q[0],q[1]):c.moveTo(q[0],q[1]));
+  c.strokeStyle=col;c.lineWidth=lw;c.lineJoin='round';c.stroke();
+};
+Pane.prototype.arrow=function(x,y,up){
+  const c=this.x,s=up?-1:1;c.beginPath();c.moveTo(x,y);c.lineTo(x-5,y-8*s);c.lineTo(x+5,y-8*s);c.closePath();c.fillStyle=MID;c.fill();
+};
+Pane.prototype.dot=function(x,y,r,col){
+  const c=this.x;c.beginPath();c.arc(x,y,r,0,7);c.fillStyle=col;c.fill();c.strokeStyle=INK;c.lineWidth=1.5;c.stroke();
+};
+Pane.prototype.hit=function(x,y,w,h,t,drag){this.hits.push({x,y,w,h,t,drag});};
+function plen(p){let s=0;for(let i=1;i<p.length;i++)s+=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);return s;}
+function at(p,d){
+  for(let i=1;i<p.length;i++){
+    const l=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);
+    if(d<=l&&l>0){const u=Math.max(0,d)/l;return [p[i-1][0]+(p[i][0]-p[i-1][0])*u,p[i-1][1]+(p[i][1]-p[i-1][1])*u];}
+    d-=l;
+  }
+  return p[p.length-1];
+}
+
+/* stages 1 and 2: stacks of layers */
+function towers(P,W){
+  const two=stage===2,L=st.L,bh=32,gap=16,top=62;
+  const col=two?W/2:Math.min(W,260);
+  const endY=top+L*(bh+gap);
+  const one=(x0,res)=>{
+    const s=res?1+st.S:st.S,c=res?BLUE:RED,bx=x0+22,bw=62,cx=bx+bw/2,nx=bx+bw+8;
+    P.text(res?'Residual: x + F(x)':'Plain: F(x)',x0+2,12,{b:1,c:res?BLUE:'#b83c18'});
+    P.text('Input',cx,38,{a:'center',c:MID});
+    P.path([[cx,50],[cx,endY]],LINE,2);
+    for(let i=0;i<L;i++){
+      const y=top+i*(bh+gap),gr=Math.pow(s,L-i);
+      if(res){
+        P.path([[cx,y-9],[x0+8,y-9],[x0+8,y+bh+5],[cx,y+bh+5]],YEL,6);
+        P.path([[cx,y-9],[x0+8,y-9],[x0+8,y+bh+5],[cx,y+bh+5]],INK,1.5);
+      }
+      P.box(bx,y,bw,bh,'#fff',INK,7);
+      P.x.globalAlpha=Math.min(0.5,ez('t'+res+i,gr)*0.5);P.box(bx,y,bw,bh,c,null,7);P.x.globalAlpha=1;
+      P.text('Layer '+(i+1),cx,y+bh/2,{a:'center'});
+      P.text(g(gr),nx,y+bh/2-3,{b:1});
+      P.box(nx,y+bh/2+8,Math.max(1,(col-(nx-x0)-8)*Math.min(1,smooth['t'+res+i])),4,c,null,2);
+      P.hit(x0,y-6,col-4,bh+12,(res?'Residual':'Plain')+' stack, layer '+(i+1)+': the gradient has crossed '+s1(L-i,'layer')+', so its size is '+f(s)+' to the power '+(L-i)+' = '+gr.toPrecision(3)+'.');
+    }
+    P.text('Output',cx,endY+12,{a:'center',c:MID});
+    P.text('starts at 1',nx,endY+12,{b:1});
+    const prog=Math.min(dist,endY-50),y=endY-prog,passed=Math.max(0,Math.min(L,prog/(bh+gap)));
+    const r=2+7*Math.min(1,Math.pow(s,passed));
+    P.dot(cx,y,r,c);
+    if(res)P.dot(x0+8,Math.min(endY-8,Math.max(top-9,y)),6,YEL);
+  };
+  const off=two?0:Math.max(0,(W-col)/2);
+  one(off,false);if(two)one(col,true);
+  cyc=endY-50;
+  P.text('Gradient travels upward, from output to input',W/2,endY+42,{a:'center',c:MID,z:W<330?13:14});
+  return endY+56;
+}
+
+/* stages 3 to 6: split, blocks, concatenate, mix */
+function elan(P,W){
+  const R=calc(),n=st.N,k=st.K,csp=stage===3,c=P.x;
+  const sw=W<420?108:142,sx=W-sw-18,x0=8,wx=sx+16;
+  const slots=csp?[R.items[0],R.items[R.items.length-1]]:R.items;
+  const total=slots.reduce((s,q)=>s+q.n,0),cell=Math.min(24,(sx-18-x0)/total);
+  const inY=28,inB=54,s0=88,bh=44,gap=36,bt=i=>s0+18+i*(bh+gap),tap=i=>bt(i)+bh+gap/2;
+  const conY=tap(n-1)+30,conB=conY+26,mixY=conB+54,outY=mixY+62,hasMix=stage>=5;
+  let acc=x0;slots.forEach(q=>{q.x=acc;q.cx=acc+q.n*cell/2;acc+=q.n*cell;});
+  const bIn=x0+(C-k+k/2)*cell,ocx=x0+4*cell;
+  const strip=(x,y,cnt,col)=>{for(let i=0;i<cnt;i++){c.fillStyle=col;c.fillRect(x+i*cell,y,cell,26);c.strokeStyle='#fff';c.lineWidth=1;c.strokeRect(x+i*cell,y,cell,26);}
+    c.strokeStyle=INK;c.lineWidth=1.5;c.strokeRect(x,y,cnt*cell,26);};
+
+  slots.forEach(q=>{
+    q.route=q.len===0?[[q.cx,inB],[q.cx,conY]]:
+      [[bIn,inB],[bIn,s0],[wx,s0],[wx,tap(q.len-1)],[q.cx,tap(q.len-1)],[q.cx,conY]];
+  });
+  if(stage===4){c.globalAlpha=fade;slots.forEach(q=>P.path(q.len?q.route.slice(3):q.route,YEL,9));c.globalAlpha=1;}
+  slots.forEach(q=>P.path(q.route,MID,1.5+q.n*0.25));
+  slots.forEach(q=>P.arrow(q.cx,conY));
+
+  P.text('Input: a = '+f(st.A)+' ('+(C-k)+' ch), b = '+f(st.B)+' ('+k+' ch)',x0,12,{b:1,z:W<330?13:14});
+  strip(x0,inY,C-k,GREY);strip(x0+(C-k)*cell,inY,k,'#dbe4fb');
+  P.text('a',x0+(C-k)*cell/2,inY+13,{a:'center',b:1});P.text('b',bIn,inY+13,{a:'center',b:1});
+  const hx=x0+(C-k)*cell;
+  P.box(hx-4,inY-4,8,34,YEL,INK,4);
+  P.text('◂ drag split ▸',x0+C*cell+12,inY+13,{c:MID,z:13});
+  P.hit(x0-6,inY-8,C*cell+12,42,'Split: '+(C-k)+' channels in a, '+k+' in b. Drag sideways to move the split.',
+    ()=>{const k0=st.K,ce=cell;return dx=>setK(k0-Math.round(dx/ce));});
+
+  P.text('b = '+f(st.B),wx+9,s0-9,{b:1});
+  for(let i=0;i<n;i++){
+    const y=bt(i);
+    P.box(sx,y,sw,bh,'#f1f3f6',INK,9);
+    P.text('Block '+(i+1)+': '+RULE[i].t,sx+sw/2,y+14,{a:'center',b:1});
+    P.text(T().name,sx+sw/2,y+31,{a:'center',c:MID,z:13});
+    if(stage===6&&st.type==='res'){
+      P.path([[wx,y-7],[W-9,y-7],[W-9,y+bh+7],[wx,y+bh+7]],YEL,5);
+      P.path([[wx,y-7],[W-9,y-7],[W-9,y+bh+7],[wx,y+bh+7]],INK,1.3);
+    }
+    P.text('c'+SUB[i]+' = '+f(R.items[i+2].v),wx+9,tap(i)+1,{b:1});
+    P.hit(sx,y,sw,bh,'Block '+(i+1)+' turns '+f(R.items[i+1].v)+' into '+f(R.items[i+2].v)+' ('+RULE[i].t+'). It has '+T().w(k)+' weights: '+T().note+'.');
+  }
+  slots.forEach(q=>{
+    strip(q.x,conY,q.n,q.col);
+    P.text(q.id,q.cx,conB+14,{a:'center',b:1,z:13});
+    const m=q.id==='a'?f(q.w):f(q.w)+' × '+f(q.sl)+' = '+f(q.w*q.sl);
+    P.hit(q.x,conY-4,q.n*cell,44,q.id+' = '+f(q.v)+', '+s1(q.n,'channel')+'. This route crosses '+s1(q.len,'block')+'.'+(csp?'':' Slope of the output along it: '+m+'.'));
+  });
+  P.text(csp?'Rejoined: '+(C-k)+' + '+k+' = 8 channels':'Concatenated: 8 + '+n+'×'+k+' = '+R.cat+' channels',x0,conB+36,{c:MID,z:W<330?13:14});
+  if(hasMix){
+    const mw=Math.max(150,C*cell);
+    P.path([[ocx,mixY+34],[ocx,outY]],MID,3);P.arrow(ocx,outY);
+    P.box(x0,mixY,mw,34,stage===5?YEL:'#fff9b0',INK,9);
+    P.text('Mix: 1×1 conv',x0+mw/2,mixY+17,{a:'center',b:1});
+    P.hit(x0,mixY,mw,34,'The 1×1 convolution takes '+R.cat+' channels in and gives 8 out: '+R.cat+' × 8 = '+R.mix+' weights.');
+    strip(x0,outY,C,'#fff9b0');
+    P.text('Output y = '+f(R.y),x0+C*cell+10,outY+13,{b:1});
+    P.hit(x0,outY-4,C*cell+120,34,'Output for one channel at one pixel: y = '+f(R.y)+'.');
+  }
+  /* moving dots */
+  const lens=slots.map(q=>plen(q.route)),mx=Math.max.apply(null,lens);
+  const merge=slots.map(q=>hasMix?[[q.cx,conB],[ocx,mixY],[ocx,outY]]:[[q.cx,conY],[q.cx,conY]]);
+  const Lm=hasMix?Math.max.apply(null,merge.map(plen)):0;
+  cyc=mx+Lm;
+  slots.forEach((q,i)=>{
+    let p;
+    if(!back)p=dist<=mx||!hasMix?at(q.route,Math.min(dist,lens[i])):at(merge[i],(dist-mx)/Lm*plen(merge[i]));
+    else p=dist<Lm?at(merge[i],(1-dist/Lm)*plen(merge[i])):at(q.route,Math.max(0,lens[i]-(dist-Lm)));
+    P.dot(p[0],p[1],6,back?YEL:BLUE);
+  });
+  return hasMix?outY+36:conB+50;
+}
+
+/* right-hand panel sections */
+function chart(P,W,y){
+  const two=stage===2,L=st.L,s=st.S,x0=44,x1=W-14,y0=y+34,y1=y0+210,top=two?Math.max(1,Math.pow(1+s,L)):1,Y=ez('top',top);
+  P.text('Gradient size after each layer',0,y+10,{b:1,z:15});
+  const X=i=>x0+(x1-x0)*i/L,V=v=>y1-(y1-y0)*Math.min(1,v/Y);
+  P.path([[x0,y0],[x0,y1],[x1,y1]],LINE,1.5);
+  P.text(f(Math.round(top*100)/100),x0-6,y0,{a:'right',c:MID,z:13});P.text('0',x0-6,y1,{a:'right',c:MID,z:13});
+  for(let i=0;i<=L;i++)P.text(String(i),X(i),y1+14,{a:'center',c:MID,z:13});
+  P.text('layers crossed on the way back',(x0+x1)/2,y1+34,{a:'center',c:MID,z:13});
+  const curve=(m,col,name)=>{
+    const p=[];for(let i=0;i<=L;i++)p.push([X(i),V(Math.pow(m,i))]);
+    P.path(p,col,3);
+    p.forEach((q,i)=>{P.dot(q[0],q[1],4,col);P.hit(q[0]-12,q[1]-12,24,24,name+': after '+s1(i,'layer')+' the gradient is '+Math.pow(m,i).toPrecision(3)+'.');});
+  };
+  curve(s,RED,'Plain');if(two)curve(1+s,BLUE,'Residual');
+  let yy=y1+64;
+  P.text('Plain: '+f(s)+' multiplied '+L+' times',0,yy,{b:1,c:'#b83c18'});
+  P.text('leaves '+Math.pow(s,L).toPrecision(2)+' of the gradient',0,yy+20);
+  if(two){
+    P.text('Residual: (1 + '+f(s)+') multiplied '+L+' times',0,yy+50,{b:1,c:BLUE,z:W<330?13:14});
+    P.text('gives '+g(Math.pow(1+s,L)),0,yy+70);
+    P.text('It can also grow. Real networks',0,yy+98,{c:MID,z:13});P.text('use normalisation to keep it in check.',0,yy+116,{c:MID,z:13});
+    return yy+130;
+  }
+  return yy+34;
+}
+function bars(P,W,y,rows){
+  const mx=Math.max.apply(null,rows.map(r=>r.v));
+  rows.forEach((r,i)=>{
+    P.text(r.t,0,y+10,{z:W<330?13:14});P.text(String(r.v),W-2,y+10,{a:'right',b:1});
+    P.box(0,y+22,W-2,14,'#eef0f3',null,5);P.box(0,y+22,Math.max(3,(W-2)*ez('bar'+stage+i,r.v/mx)),14,r.c,null,5);
+    P.hit(0,y,W,38,r.h);y+=48;
+  });
+  return y;
+}
+function gridSec(P,W,y){
+  const k=st.K,gs=Math.min(26,(W-40)/8),x0=30;
+  P.text('Weights in one 3×3 layer',0,y+10,{b:1,z:15});
+  P.text('Each square: one channel pair, 9 weights',0,y+32,{c:MID,z:13});
+  P.text('channels in →',x0,y+54,{c:MID,z:13});
+  const c=P.x;c.save();c.translate(12,y+68+gs*4);c.rotate(-Math.PI/2);P.text('channels out',0,0,{a:'center',c:MID,z:13});c.restore();
+  const gy=y+66;
+  for(let r=0;r<8;r++)for(let q=0;q<8;q++){
+    const on=r<k&&q<k;
+    P.box(x0+q*gs,gy+r*gs,gs-2,gs-2,on?YEL:'#eef0f3',on?INK:null,4,1);
+    P.text('9',x0+q*gs+gs/2-1,gy+r*gs+gs/2,{a:'center',z:13,c:on?INK:'#8b9097'});
+  }
+  P.hit(x0,gy,8*gs,8*gs,'Yellow: '+k+' × '+k+' = '+k*k+' channel pairs, 9 weights each. Drag or tap here to change the split.',
+    ()=>(dx,px,py)=>setK(Math.max(Math.floor((px-x0)/gs),Math.floor((py-gy)/gs))+1));
+  return bars(P,W,gy+8*gs+16,[
+    {t:'All channels: 9 × 8 × 8',v:576,c:RED,h:'Without the split, one 3×3 layer from 8 to 8 channels has 576 weights.'},
+    {t:'After the split: 9 × '+k+' × '+k,v:9*k*k,c:BLUE,h:'With the split, one layer has '+9*k*k+' weights, '+Math.round(k*k/64*100)+'% of 576.'}]);
+}
+function routes(P,W,y){
+  const R=calc(),n=st.N,bx=84,u=Math.min(38,(W-bx-10)/4);
+  P.text('Blocks crossed on each route',0,y+10,{b:1,z:15});y+=28;
+  const row=(name,len,col,h)=>{
+    P.text(name,0,y+12);
+    if(!len){P.path([[bx,y+12],[bx+u*0.7,y+12]],INK,2);P.text('0: direct',bx+u*0.7+8,y+12,{b:1});}
+    for(let i=0;i<len;i++){P.box(bx+i*u,y+1,u-5,22,col,INK,5,1);P.text(String(i+1),bx+i*u+(u-5)/2,y+12,{a:'center',z:13});}
+    P.hit(0,y,W,26,h);y+=29;
+  };
+  R.items.forEach(q=>row('via '+q.id,q.len,q.col,'The route through '+q.id+' crosses '+s1(q.len,'block')+'.'));
+  y+=4;row('plain stack',n,'#f6b9a8','In a plain stack the only route crosses all '+s1(n,'block')+'.');
+  return y+6;
+}
+function mixSec(P,W,y){
+  const R=calc(),bx=Math.min(176,W*0.56),bw=W-bx-10,mid=bx+bw/2;
+  P.text('Value × weight',0,y+10,{b:1,z:15});P.text('◂ drag weight ▸',mid,y+10,{a:'center',c:MID,z:13});
+  P.text('−1',bx,y+30,{a:'center',c:MID,z:13});P.text('0',mid,y+30,{a:'center',c:MID,z:13});P.text('1',bx+bw,y+30,{a:'center',c:MID,z:13});
+  y+=42;
+  R.items.forEach((q,i)=>{
+    P.box(0,y+3,24,24,q.col,null,5);P.text(q.id,12,y+15,{a:'center',b:1});
+    P.text(f(q.v)+' × '+f(q.w)+' = '+f(q.p),31,y+15,{z:W<330?13:14});
+    P.box(bx,y+7,bw,16,'#eef0f3',null,5);
+    const v=ez('w'+i,q.w)*bw/2;
+    P.box(Math.min(mid,mid+v),y+7,Math.abs(v),16,v<0?RED:BLUE,null,3);
+    P.path([[mid,y+4],[mid,y+26]],MID,1);P.dot(mid+v,y+15,7,YEL);
+    P.hit(bx-10,y,bw+20,30,'Weight for '+q.id+' = '+f(q.w)+'. It contributes '+f(q.p)+' to the output.',
+      ()=>(dx,px)=>{st.W[i]=Math.max(-1,Math.min(1,Math.round((px-mid)/(bw/2)*8)/8));});
+    y+=33;
+  });
+  P.box(0,y+4,W-2,34,'#fff9b0',INK,8);P.text('Sum: y = '+f(R.y),12,y+21,{b:1,z:16});
+  P.hit(0,y+4,W,34,'y = '+R.items.map(q=>f(q.p)).join(' + ')+' = '+f(R.y));
+  return y+56;
+}
+function costSec(P,W,y){
+  const R=calc(),n=st.N,k=st.K;
+  P.text('Total weights',0,y+10,{b:1,z:15});
+  return bars(P,W,y+24,[
+    {t:'Plain: '+s1(n,'block')+', 8 channels',v:R.plain,c:RED,h:'Plain stack: '+n+' × '+T().w(C)+' = '+R.plain+' weights.'},
+    {t:'ELAN: blocks '+R.blocks+' + mix '+R.mix,v:R.total,c:BLUE,h:'ELAN: '+n+' × '+T().w(k)+' in the blocks, plus '+R.cat+' × 8 = '+R.mix+' in the 1×1 mix.'}]);
+}
+function side(P,W){
+  if(stage<=2)return chart(P,W,0);
+  if(stage===3)return gridSec(P,W,0);
+  if(stage===4)return routes(P,W,0);
+  if(stage===5)return mixSec(P,W,0);
+  return routes(P,W,costSec(P,W,mixSec(P,W,0)));
+}
+
+/* words */
+function liveText(){
+  const R=calc(),L=st.L,s=st.S,n=st.N,k=st.K;
+  if(stage===1)return 'Each layer multiplies the gradient by '+f(s)+'. After '+L+' layers, layer 1 receives '+Math.pow(s,L).toPrecision(2)+' of the original 1.';
+  if(stage===2)return 'With the shortcut each layer multiplies by 1 + '+f(s)+' = '+f(1+s)+'. Layer 1 receives '+g(Math.pow(1+s,L))+', against '+Math.pow(s,L).toPrecision(2)+' without it.';
+  if(stage===3)return k+' of 8 channels go through the blocks. One 3×3 layer now has 9 × '+k+' × '+k+' = '+9*k*k+' weights, or '+Math.round(k*k/64*100)+'% of the full 576. The other '+s1(C-k,'channel')+' in a skip'+(C-k===1?'s':'')+' the blocks.';
+  if(stage===4)return 'We keep ['+R.items.map(q=>q.id).join(', ')+'] = ['+R.items.map(q=>f(q.v)).join(', ')+']. The shortest routes cross 0 blocks and the longest crosses '+n+'. A plain stack has only the route of length '+n+'.';
+  if(stage===5)return 'y = '+R.items.map(q=>f(q.w)+'('+f(q.v)+')').join(' + ')+' = '+f(R.y)+'. A larger weight, positive or negative, makes that channel matter more.';
+  const r=R.total/R.plain;
+  return 'This design uses '+R.total+' weights; the plain stack uses '+R.plain+', so it '+(r<1?'saves '+Math.round((1-r)*100)+'%':r===1?'costs the same':'costs '+Math.round((r-1)*100)+'% more, because the mix has many channels to read')+'. Routes range from 0 to '+s1(n,'block')+' ('+s1(n*T().d,'conv layer')+'), and the output is '+f(R.y)+'.';
+}
+function put(id,t){const e=$(id);if(e.textContent!==t)e.textContent=t;}
+function sync(){
+  [['L','vL',st.L],['S','vS',f(st.S)],['K','vK',st.K+' of 8'],['N','vN',st.N],['A','vA',f(st.A)],['B','vB',f(st.B)]].forEach(q=>{
+    if(+$(q[0]).value!==st[q[0]])$(q[0]).value=st[q[0]];put(q[1],String(q[2]));});
+  put('vSp',speed+'×');put('live',liveText());put('play',playing?'Pause':'Play');
+  put('dir',back?'Show data going forward':'Show gradient going back');
+  document.querySelectorAll('[data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===st.type));
+}
+function setK(v){st.K=Math.max(1,Math.min(7,v));}
+const TIP='Hover over or tap any part to read its exact value.';
+function go(s){
+  stage=Math.max(1,Math.min(6,s));dist=0;fade=0;clearTimeout(timer);
+  put('ttl',STAGES[stage-1][0]);put('cap',STAGES[stage-1][1]);put('step','Step '+stage+' of 6');put('read',TIP);
+  $('back').disabled=stage===1;$('next').textContent=stage===6?'Start again':'Next';
+  document.querySelectorAll('[data-s]').forEach(e=>{e.hidden=e.dataset.s.indexOf(String(stage))<0;});
+  put('key',stage<3?'Red: plain stack. Blue: residual stack. Yellow lines: shortcuts. The dot shrinks as the gradient fades. For simplicity, every layer has the same slope.':
+    'Grey: channels that skip the blocks (a). Blues: b and what the blocks make from it. Strip width: number of channels (ch). Blue dots: data; yellow dots: gradient. The values follow one channel per group at one pixel, with simple made-up block rules. Weight counts leave out biases.');
+}
+
+/* events */
+$('next').onclick=()=>go(stage===6?1:stage+1);
+$('back').onclick=()=>go(stage-1);
+$('play').onclick=()=>{playing=!playing;};
+$('dir').onclick=()=>{back=!back;dist=0;};
+$('reset').onclick=()=>{clearTimeout(timer);st=DEF();dist=0;};
+$('sp').oninput=e=>{speed=+e.target.value;};
+['L','S','K','N','A','B'].forEach(id=>{$(id).oninput=e=>{if(id==='N')clearTimeout(timer);st[id]=+e.target.value;};});
+document.querySelectorAll('[data-t]').forEach(b=>{b.onclick=()=>{st.type=b.dataset.t;};});
+document.querySelectorAll('[data-q]').forEach(b=>{b.onclick=()=>{
+  clearTimeout(timer);st.N=2;back=true;playing=true;dist=0;
+  put('ans','Starting with 2 blocks. Adding two more…');
+  const ok=b.dataset.q==='1';
+  timer=setTimeout(()=>{st.N=4;dist=0;
+    put('ans',(ok?'Correct. ':'Not quite: it stays the same. ')+'The routes through a and b still cross 0 blocks, while the longest route grows from 2 blocks to 4.');},1100);
+};});
+
+const main=new Pane($('cv')),sd=new Pane($('sd'));
+[main,sd].forEach(P=>{
+  let drag=null,sx=0;
+  const pos=e=>{const r=P.cv.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top];};
+  const find=p=>{for(let i=P.hits.length-1;i>=0;i--){const h=P.hits[i];if(p[0]>=h.x&&p[0]<=h.x+h.w&&p[1]>=h.y&&p[1]<=h.y+h.h)return h;}return null;};
+  P.cv.addEventListener('pointerdown',e=>{
+    const p=pos(e),h=find(p);if(!h)return;put('read',h.t);
+    if(h.drag){drag=h.drag();sx=p[0];try{P.cv.setPointerCapture(e.pointerId);}catch(_){}drag(0,p[0],p[1]);}
+  });
+  P.cv.addEventListener('pointermove',e=>{
+    const p=pos(e);if(drag)drag(p[0]-sx,p[0],p[1]);
+    const h=find(p);if(h)put('read',h.t);
+    P.cv.style.cursor=drag?'grabbing':h?(h.drag?'grab':'help'):'default';
+  });
+  ['pointerup','pointercancel','lostpointercapture'].forEach(n=>P.cv.addEventListener(n,()=>{drag=null;}));
+  P.cv.addEventListener('pointerleave',()=>{if(!drag)put('read',TIP);});
+});
+
+let last=0;
+function frame(t){
+  const dt=Math.min(0.05,(t-last)/1000||0);last=t;
+  fade=Math.min(1,fade+dt*2);
+  if(playing){dist+=dt*130*speed;if(dist>cyc+90)dist=0;}
+  sync();
+  main.paint(stage<3?towers:elan);sd.paint(side);
+  const a=0.25+0.75*(1-Math.pow(1-fade,3));
+  main.cv.style.opacity=a;sd.cv.style.opacity=a;
+  requestAnimationFrame(frame);
+}
+go(1);
+requestAnimationFrame(frame);
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

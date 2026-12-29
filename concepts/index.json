@@ -651,6 +651,79 @@
   "demo_style": "rich"
  },
  {
+  "id": "deep-supervision",
+  "name": "Deep (Auxiliary) Supervision",
+  "level": "advanced",
+  "one_liner": "Deep supervision attaches extra prediction heads and losses inside a network during training to give earlier layers a more direct learning signal.",
+  "prereqs": [
+   "backpropagation",
+   "information-bottleneck",
+   "multiscale-detection",
+   "label-assignment"
+  ],
+  "explain": [
+   "In a very deep network the only feedback comes from the far end. **Deep supervision** adds small **auxiliary heads** partway through, each with its own loss against the target.",
+   "The **main branch** is the path you keep. The auxiliary parts exist only to shape its weights, and at **inference** (when you use the trained model) you delete them, so they cost nothing then.",
+   "It can also backfire. An early layer asked to satisfy a side head may discard information that later layers needed, and the errors build up. In detection, if each side head only handles one object size, the features at that level may treat other sizes as background."
+  ],
+  "how_it_works": [
+   {
+    "step": "Attach",
+    "detail": "Add an auxiliary head to an intermediate feature."
+   },
+   {
+    "step": "Two losses",
+    "detail": "Compute $L = L_{main} + \\lambda L_{aux}$, where $\\lambda$ sets how much the side head counts."
+   },
+   {
+    "step": "Merge gradients",
+    "detail": "A shared early weight receives the sum of the gradients from both losses."
+   },
+   {
+    "step": "Remove",
+    "detail": "After training, delete the auxiliary head. The main output is computed exactly as before."
+   }
+  ],
+  "how_trained": [
+   "The same image and labels supervise both heads. The main branch and auxiliary parts are updated together, and nothing needs to be frozen.",
+   "Each head can get its own label assignment. In lead-head guided assignment, the main head's predictions help decide what the auxiliary head should learn.",
+   "Extra networks can also combine information from several pyramid levels before it returns as gradient, so that the main branch hears about objects of all sizes."
+  ],
+  "example": {
+   "setup": "Reuse the made-up network: $x=2$, $w_1=1$, $w_2=3$, $t=4$, so $h=2$. Add an auxiliary output $a = v h$ with $v=1$ and $\\lambda = 0.5$.",
+   "steps": [
+    "The main gradient from before is $\\frac{\\partial L_{main}}{\\partial w_1} = 24$.",
+    "Auxiliary output: $a = 1 \\times 2 = 2$, so $L_{aux} = (2-4)^2 = 4$.",
+    "Auxiliary gradient: $\\frac{\\partial L_{aux}}{\\partial w_1} = 2(2-4) \\times v \\times x = -8$.",
+    "Total: $24 + 0.5 \\times (-8) = 20$.",
+    "At inference, compute only $y = w_2 w_1 x$ and drop $v$."
+   ],
+   "result": "The side head changed how $w_1$ learns. Here it partly disagrees with the main head, which shows how auxiliary signals can help or interfere."
+  },
+  "analogy": "A long course with mid-term quizzes as well as a final exam: the quizzes give early feedback, but cramming for a narrow quiz can hurt the final.",
+  "check": {
+   "question": "Why can an auxiliary head add no cost at inference?",
+   "options": [
+    "It only affected training, and the main output does not depend on it",
+    "It runs on a separate computer",
+    "Its weights are all set to one after training"
+   ],
+   "answer": 0,
+   "why": "Its job was to shape the main weights through gradients, so it can be deleted afterwards."
+  },
+  "demo_pitch": "A network with a main head and a removable side head, with gradient arrows meeting at the early weight. The learner drags $\\lambda$ and the side head's target, sees the arrows reinforce or cancel, and presses deploy to watch the side head vanish while the output stays the same.",
+  "first_seen": "2026-12-29-better-training-signals-from-a-disposable",
+  "lessons": [
+   {
+    "slug": "2026-12-29-better-training-signals-from-a-disposable",
+    "date": "2026-12-29",
+    "title": "Better training signals from a disposable branch",
+    "in_this_paper": "PGI (Programmable Gradient Information, the paper's training recipe) is presented as an improved form of deep supervision: it adds a reversible auxiliary branch and merges multi-level auxiliary information, then removes the auxiliary branch at inference."
+   }
+  ],
+  "videos_checked": "2026-12-29"
+ },
+ {
   "id": "depth-point-maps-frames",
   "name": "Depth Maps, Point Maps and Reference Frames",
   "level": "basic",
@@ -1557,6 +1630,94 @@
   "demo_style": "rich"
  },
  {
+  "id": "information-bottleneck",
+  "name": "Information Bottleneck and Mutual Information",
+  "level": "core",
+  "one_liner": "Mutual information measures how much one quantity tells you about another, and processing data can never create more of it about the original.",
+  "prereqs": [
+   "backpropagation"
+  ],
+  "explain": [
+   "**Entropy** measures uncertainty in **bits**, where one bit is the answer to one fair yes-or-no question. **Mutual information** $I(X, Z)$ is how many bits of uncertainty about $X$ disappear once you see $Z$.",
+   "A network transforms the input $X$ step by step. Each step can keep information or destroy it, but cannot recover what is gone: $I(X,X) \\ge I(X, f(X)) \\ge I(X, g(f(X)))$, where $f$ and $g$ are successive layers. This is the **data processing inequality**.",
+   "The **information bottleneck** idea says a good internal description should drop irrelevant detail but keep what is relevant to the target $Y$, measured by $I(Y, Z)$. The danger is a layer dropping something the target needed, because then the loss gets a misleading picture and so do the gradients."
+  ],
+  "how_it_works": [
+   {
+    "step": "List the possibilities",
+    "detail": "Write down the values $X$ can take and how likely each is."
+   },
+   {
+    "step": "Apply the transformation",
+    "detail": "Compute $Z = f(X)$ for each value. Different inputs that give the same $Z$ can no longer be told apart."
+   },
+   {
+    "step": "Measure what is kept",
+    "detail": "Use $I(X,Z) = H(X) - H(X \\mid Z)$, where $H$ is entropy and $H(X \\mid Z)$ is the uncertainty left after seeing $Z$."
+   },
+   {
+    "step": "Check relevance",
+    "detail": "Do the same with the target: $I(Y,Z) = H(Y) - H(Y \\mid Z)$."
+   }
+  ],
+  "how_trained": [
+   "Mutual information is usually not computed or optimized directly in large networks. It is a lens for reasoning about what a design can and cannot preserve.",
+   "One way to encourage keeping information is **masked modeling**: hide parts of the input and train the network to rebuild them, with a **reconstruction loss** comparing rebuilt and original pixels. That loss rewards keeping details the task may not care about, so it can pull against the target loss."
+  ],
+  "example": {
+   "setup": "Made-up data: $X$ is 0, 1, 2 or 3, each equally likely. The target $Y$ is whether $X$ is odd.",
+   "steps": [
+    "$H(X) = \\log_2 4 = 2$ bits, and $H(Y) = 1$ bit.",
+    "Layer A keeps whether $X \\ge 2$. Each answer leaves 2 options, so $I(X,Z_A) = 2 - 1 = 1$ bit.",
+    "Within each group there is one odd and one even value, so $I(Y,Z_A) = 1 - 1 = 0$ bits.",
+    "Layer B keeps whether $X$ is odd. It also leaves 2 options, so $I(X,Z_B) = 1$ bit.",
+    "Now $Y$ is fully known, so $I(Y,Z_B) = 1 - 0 = 1$ bit."
+   ],
+   "result": "Both layers keep the same amount about the input, but only one keeps what the target needs."
+  },
+  "analogy": "Summarizing a book onto one index card: you must throw things away, and a card about font sizes is useless if the exam is about the plot.",
+  "check": {
+   "question": "Once a layer has lost some information about the input, what can later layers do?",
+   "options": [
+    "They cannot recover it from that layer's output alone",
+    "They can always rebuild it if they are wide enough",
+    "They recover it during the forward pass by using gradients"
+   ],
+   "answer": 0,
+   "why": "By the data processing inequality, further processing of the output adds no information about the original."
+  },
+  "demo_pitch": "Sixteen colored shapes flow through layers that merge items into buckets. The learner chooses which feature each layer keeps and watches two meters, information about the input and about the target, which can fall but never climb back.",
+  "first_seen": "2026-12-29-better-training-signals-from-a-disposable",
+  "lessons": [
+   {
+    "slug": "2026-12-29-better-training-signals-from-a-disposable",
+    "date": "2026-12-29",
+    "title": "Better training signals from a disposable branch",
+    "in_this_paper": "This is the paper's explanation for why deep networks lose information, and why keeping the target-relevant part matters for reliable gradients."
+   }
+  ],
+  "demo": "demos/information-bottleneck.html",
+  "demo_caption": "Sixteen colored shapes flow through layers that merge items into buckets. The learner chooses which feature each layer keeps and watches two meters, information about the input and about the target, which can fall but never climb back.",
+  "demo_style": "rich",
+  "videos_checked": "2026-12-29",
+  "videos": [
+   {
+    "id": "eJIp_mgVLwE",
+    "title": "Mutual Information, Clearly Explained!!!",
+    "channel": "StatQuest with Josh Starmer",
+    "length": "16:14",
+    "why": "Teaches mutual information from the basics with small worked numbers, showing how one variable can tell you about another."
+   },
+   {
+    "id": "QgxdnV7Ylq0",
+    "title": "Information Bottleneck for Understanding DNN in Training & Decision-Making Processes:Shujian Yu(UiT)",
+    "channel": "SFI Visual Intelligence",
+    "length": "20:40",
+    "why": "Connects mutual information to the information bottleneck view of what deep networks keep and discard during training."
+   }
+  ]
+ },
+ {
   "id": "convgru-iterative-refinement",
   "name": "Iterative Refinement with a ConvGRU",
   "level": "advanced",
@@ -1880,6 +2041,12 @@
     "date": "2026-12-22",
     "title": "End-to-End Efficiency in Object Detection",
     "in_this_paper": "The paper uses dual label assignments (one-to-many and one-to-one) to provide rich supervision while removing the need for NMS."
+   },
+   {
+    "slug": "2026-12-29-better-training-signals-from-a-disposable",
+    "date": "2026-12-29",
+    "title": "Better training signals from a disposable branch",
+    "in_this_paper": "The paper reuses the scheme of YOLOv7 (an earlier detector), in which the main (lead) head's predictions guide the targets given to the auxiliary (extra, training-only) head."
    }
   ],
   "demo": "demos/label-assignment.html",
@@ -1973,6 +2140,99 @@
    }
   ],
   "demo_style": "rich"
+ },
+ {
+  "id": "backpropagation",
+  "name": "Loss Functions, Backpropagation and Gradients",
+  "level": "basic",
+  "one_liner": "Backpropagation works out how each weight in a network should change to make the error smaller.",
+  "prereqs": [],
+  "explain": [
+   "A network is a chain of simple calculations with adjustable numbers called **weights**. A **loss function** turns the difference between the network's output and the correct answer (the **target**) into one number, where smaller is better.",
+   "The **gradient** of a weight says how fast the loss changes when you nudge that weight. Its sign says which direction raises the loss, so we step the opposite way.",
+   "**Backpropagation** computes all gradients efficiently by starting at the loss and moving backward, multiplying local slopes together (the **chain rule**). The gradient is only as useful as the signal that reaches it: if a layer throws away something about the input, later layers and the loss cannot respond to it."
+  ],
+  "how_it_works": [
+   {
+    "step": "Forward pass",
+    "detail": "Feed the input through the layers and keep every intermediate value."
+   },
+   {
+    "step": "Measure the loss",
+    "detail": "Compare output $y$ with target $t$, for example $L = (y-t)^2$."
+   },
+   {
+    "step": "Backward pass",
+    "detail": "Start with $\\frac{\\partial L}{\\partial y}$ and multiply by each layer's local slope as you move back. The symbol $\\frac{\\partial L}{\\partial w}$ means how much $L$ changes per unit change in $w$."
+   },
+   {
+    "step": "Update",
+    "detail": "Set $w \\leftarrow w - \\eta \\frac{\\partial L}{\\partial w}$, where the **learning rate** $\\eta$ controls the step size."
+   },
+   {
+    "step": "Repeat",
+    "detail": "Do this over many batches (small groups) of examples. One full pass through the data is an **epoch**."
+   }
+  ],
+  "how_trained": [
+   "Inputs go in, predictions come out, and the loss compares them with the targets. All weights that are not **frozen** (deliberately held fixed) get updated.",
+   "**Training from scratch** starts with random weights. **Transfer learning** instead starts from **pretrained** weights learned on another task, such as naming what a picture shows, and keeps adjusting them.",
+   "Common tricks include **warm-up** (starting with a small learning rate and raising it) and **learning-rate decay** (shrinking it later)."
+  ],
+  "example": {
+   "setup": "Made-up two-layer network with $h = w_1 x$ and $y = w_2 h$. Take $x=2$, $w_1=1$, $w_2=3$, target $t=4$ and $\\eta=0.01$.",
+   "steps": [
+    "Forward: $h = 1 \\times 2 = 2$ and $y = 3 \\times 2 = 6$.",
+    "Loss: $L = (6-4)^2 = 4$.",
+    "At the output: $\\frac{\\partial L}{\\partial y} = 2(6-4) = 4$.",
+    "Last weight: $\\frac{\\partial L}{\\partial w_2} = 4 \\times h = 8$.",
+    "First weight: $\\frac{\\partial L}{\\partial w_1} = 4 \\times w_2 \\times x = 4 \\times 3 \\times 2 = 24$.",
+    "Update: $w_1 = 1 - 0.24 = 0.76$ and $w_2 = 3 - 0.08 = 2.92$.",
+    "New output: $2.92 \\times 0.76 \\times 2 \\approx 4.44$, so the loss falls to about $0.19$."
+   ],
+   "result": "One backward pass told both weights which way to move, and the error dropped sharply."
+  },
+  "analogy": "It is like a kitchen tracing a too-salty dish back through each station, telling every cook how much their step contributed and in which direction to adjust.",
+  "check": {
+   "question": "A weight has a positive gradient. What does gradient descent do to it?",
+   "options": [
+    "Increases it",
+    "Decreases it",
+    "Leaves it unchanged"
+   ],
+   "answer": 1,
+   "why": "A positive gradient means raising the weight raises the loss, so we move it down."
+  },
+  "demo_pitch": "A two-weight network drawn as a chain, with values flowing forward and gradients flowing backward. The learner drags $w_1$, $w_2$ and the learning rate, presses step, and notices that a step size that is too large overshoots the target.",
+  "first_seen": "2026-12-29-better-training-signals-from-a-disposable",
+  "lessons": [
+   {
+    "slug": "2026-12-29-better-training-signals-from-a-disposable",
+    "date": "2026-12-29",
+    "title": "Better training signals from a disposable branch",
+    "in_this_paper": "The paper argues that deep networks can produce unreliable gradients because information is lost on the way, and it designs extra training paths to supply better ones."
+   }
+  ],
+  "demo": "demos/backpropagation.html",
+  "demo_caption": "A two-weight network drawn as a chain, with values flowing forward and gradients flowing backward. The learner drags $w_1$, $w_2$ and the learning rate, presses step, and notices that a step size that is too large overshoots the target.",
+  "demo_style": "rich",
+  "videos_checked": "2026-12-29",
+  "videos": [
+   {
+    "id": "Ilg3gGewQ5U",
+    "title": "Backpropagation, intuitively | Deep Learning Chapter 3",
+    "channel": "3Blue1Brown",
+    "length": "12:47",
+    "why": "Builds a visual intuition for how each training example nudges every weight to reduce the loss, before any heavy maths."
+   },
+   {
+    "id": "sDv4f4s2SB8",
+    "title": "Gradient Descent, Step-by-Step",
+    "channel": "StatQuest with Josh Starmer",
+    "length": "23:54",
+    "why": "Works through gradient descent with actual numbers, so you can follow each update by hand and then try it in Python."
+   }
+  ]
  },
  {
   "id": "lora",
@@ -2498,6 +2758,98 @@
   "demo_style": "rich"
  },
  {
+  "id": "multiscale-detection",
+  "name": "Object Detection and Feature Pyramids (Backbone, Neck, Head)",
+  "level": "core",
+  "one_liner": "A detector finds objects and their boxes, using feature maps at several resolutions to handle small and large objects.",
+  "prereqs": [
+   "convolution",
+   "layer-aggregation"
+  ],
+  "explain": [
+   "**Object detection** outputs a list of **bounding boxes** (rectangles), each with a class label and a confidence score. The **backbone** is the convolutional network that extracts features, the **neck** mixes them, and the **head** turns them into predictions.",
+   "Deeper layers produce smaller grids called **feature maps**. The **stride** is how many image pixels one grid cell steps over. Fine grids keep location detail for small objects, while coarse grids see wide context for large ones.",
+   "A **feature pyramid network (FPN)** passes information from coarse maps down to fine ones by upsampling (enlarging) and combining them. A **path aggregation network (PAN)** then adds a second pass from fine back up to coarse.",
+   "An **anchor-free** head predicts boxes directly from each cell, without preset template boxes. Overlapping duplicates are often removed afterward by non-maximum suppression, which keeps the highest-scoring box and drops others that overlap it heavily."
+  ],
+  "how_it_works": [
+   {
+    "step": "Extract",
+    "detail": "The backbone produces maps at, say, strides 8, 16 and 32."
+   },
+   {
+    "step": "Fuse",
+    "detail": "FPN sends coarse meaning downward, and PAN sends fine detail upward."
+   },
+   {
+    "step": "Predict",
+    "detail": "At every cell of every level the head outputs class scores and four distances $l, t, r, b$ to the left, top, right and bottom box edges."
+   },
+   {
+    "step": "Decode",
+    "detail": "For a cell centered at $(c_x, c_y)$ the box is $(c_x - l, c_y - t, c_x + r, c_y + b)$."
+   },
+   {
+    "step": "Score overlap",
+    "detail": "**IoU** (intersection over union) is the shared area of two boxes divided by the total area they cover."
+   }
+  ],
+  "how_trained": [
+   "An image goes in and boxes with classes come out. The **detection loss** compares class scores with true labels and predicted boxes with true boxes, typically rewarding higher IoU. Which cells are responsible for which object is decided by label assignment.",
+   "Backbone, neck and head are trained together. Data augmentation (making varied versions of training images), such as **mosaic** (stitching four images into one), is often used and sometimes switched off near the end."
+  ],
+  "example": {
+   "setup": "Made-up: a $640 \\times 640$ image, and one cell centered at $(100,100)$ predicting $l=20$, $t=30$, $r=40$, $b=10$.",
+   "steps": [
+    "Grid sizes: $640/8 = 80$, $640/16 = 40$, $640/32 = 20$.",
+    "Total cells: $6400 + 1600 + 400 = 8400$.",
+    "Predicted box: $(80, 70, 140, 110)$, with area $60 \\times 40 = 2400$.",
+    "True box: $(80, 70, 140, 130)$, with area $60 \\times 60 = 3600$.",
+    "The prediction lies inside the true box, so the intersection is $2400$ and the union is $3600$.",
+    "IoU is $2400 / 3600 \\approx 0.67$."
+   ],
+   "result": "Each cell proposes a box, and IoU says how good it is. Training would push $b$ from 10 toward 30."
+  },
+  "analogy": "Searching a city with a street-level view for keys, a rooftop view for cars and a helicopter view for stadiums, with the observers sharing notes.",
+  "check": {
+   "question": "Which feature map is usually best for locating very small objects?",
+   "options": [
+    "The coarsest, stride 32",
+    "All are identical in this respect",
+    "The finest, stride 8"
+   ],
+   "answer": 2,
+   "why": "A fine grid keeps more spatial detail, so a small object is not blurred into one large cell."
+  },
+  "demo_pitch": "An image with three overlaid grids of different strides. The learner drags an object and resizes it, sees which level's cells fit it best, and drags the four box distances while the IoU updates.",
+  "first_seen": "2026-12-29-better-training-signals-from-a-disposable",
+  "lessons": [
+   {
+    "slug": "2026-12-29-better-training-signals-from-a-disposable",
+    "date": "2026-12-29",
+    "title": "Better training signals from a disposable branch",
+    "in_this_paper": "The paper's detector follows this pipeline, and it tackles the problem that different pyramid levels may only learn about objects of certain sizes."
+   }
+  ],
+  "videos_checked": "2026-12-29",
+  "videos": [
+   {
+    "id": "BRS9bEP8rhA",
+    "title": "Let's Visualize How YOLO Works",
+    "channel": "AGI Lambda",
+    "length": "6:01",
+    "why": "Visualises how a YOLO detector turns an image into boxes and class predictions, giving you the overall picture."
+   },
+   {
+    "id": "FKsgO0U7CUw",
+    "title": "Feature Pyramid Network | Neck | Essentials of Object Detection",
+    "channel": "Kapil Sachdeva",
+    "length": "14:38",
+    "why": "Explains the feature pyramid neck and how mixing resolutions helps detect both small and large objects."
+   }
+  ]
+ },
+ {
   "id": "on-policy-training",
   "name": "On-Policy Training",
   "level": "advanced",
@@ -2871,6 +3223,166 @@
   "demo": "demos/promptable-segmentation.html",
   "demo_caption": "Try first: press Next to follow one click on a dog as it turns into a mask. From step 2 on, click or drag on the picture.",
   "demo_style": "rich"
+ },
+ {
+  "id": "layer-aggregation",
+  "name": "Residual Connections and Efficient Layer Aggregation (CSP, ELAN)",
+  "level": "core",
+  "one_liner": "These are ways of wiring convolution layers (layers that slide small pattern detectors across an image) with shortcuts and side branches so that deep networks train well and stay cheap.",
+  "prereqs": [
+   "backpropagation",
+   "convolution"
+  ],
+  "explain": [
+   "A **convolutional neural network** stacks convolution layers. Each produces several grids of numbers called **channels**, one per pattern it detects. Stacking many layers adds power, but the gradient has a long way to travel and can fade out.",
+   "A **residual connection** adds a layer's input to its output: $y = x + F(x)$, where $F$ is what the layers compute. The gradient then has a direct route back, because the slope is $1 + F'(x)$, with $F'$ meaning the slope of $F$.",
+   "**CSP** (cross stage partial) splits the channels into two parts, sends only one through the heavy layers, and rejoins them. **ELAN** (efficient layer aggregation network) also keeps the output of intermediate layers and **concatenates** them, meaning it lines the channels up side by side. A $1 \\times 1$ convolution then mixes them.",
+   "A **computational block** is the small group of layers repeated inside this wiring. A more general ELAN lets you choose what that block is, so you can trade accuracy, speed and size for your hardware."
+  ],
+  "how_it_works": [
+   {
+    "step": "Split",
+    "detail": "Divide the incoming channels into two parts, $a$ and $b$."
+   },
+   {
+    "step": "Stack blocks",
+    "detail": "Compute $c_1 = B_1(b)$ and then $c_2 = B_2(c_1)$, where each $B$ is a computational block that may have its own residual shortcut."
+   },
+   {
+    "step": "Concatenate",
+    "detail": "Line up $a$, $b$, $c_1$ and $c_2$, giving the next layer both short and long paths."
+   },
+   {
+    "step": "Mix",
+    "detail": "A $1 \\times 1$ convolution takes a weighted sum of these channels at each pixel and produces the output."
+   }
+  ],
+  "how_trained": [
+   "The wiring itself has nothing to learn. The convolution weights inside the blocks and the mixing weights are all updated by backpropagation from the task loss.",
+   "The short paths matter during training because they give early layers a less distorted gradient."
+  ],
+  "example": {
+   "setup": "Made-up single pixel with two channels, $a=2$ and $b=3$. Block 1 adds 1 and block 2 doubles. The mixing weights are $[0.5, 0, 0.25, 0.125]$.",
+   "steps": [
+    "Block 1: $c_1 = 3 + 1 = 4$.",
+    "Block 2: $c_2 = 2 \\times 4 = 8$.",
+    "Concatenate: $[a, b, c_1, c_2] = [2, 3, 4, 8]$.",
+    "Mix: $0.5(2) + 0(3) + 0.25(4) + 0.125(8) = 3$.",
+    "Cost check: a $3 \\times 3$ convolution from 8 to 8 channels has $9 \\times 8 \\times 8 = 576$ weights.",
+    "On a half split, 4 to 4 channels, it has $9 \\times 4 \\times 4 = 144$ weights."
+   ],
+   "result": "The output draws on shallow and deep features at once, and halving the channels cuts that layer's weights to a quarter."
+  },
+  "analogy": "A report committee where the final editor sees the raw notes, the first draft and the second draft, not only the last version.",
+  "check": {
+   "question": "Why does a CSP-style split save computation?",
+   "options": [
+    "It removes the need for gradients",
+    "It shrinks the input image",
+    "Only part of the channels goes through the expensive layers"
+   ],
+   "answer": 2,
+   "why": "The bypassed channels cost almost nothing and are rejoined afterwards."
+  },
+  "demo_pitch": "A block diagram with channels drawn as colored strips flowing through split, blocks and concatenation. The learner changes the number of blocks and the split ratio and watches the weight count and the shortest and longest gradient paths change.",
+  "first_seen": "2026-12-29-better-training-signals-from-a-disposable",
+  "lessons": [
+   {
+    "slug": "2026-12-29-better-training-signals-from-a-disposable",
+    "date": "2026-12-29",
+    "title": "Better training signals from a disposable branch",
+    "in_this_paper": "The authors build GELAN, a generalized ELAN that uses CSP-style computational blocks with ordinary convolutions, as the lightweight design of their detector's backbone (the part that pulls useful descriptions out of an image)."
+   }
+  ],
+  "demo": "demos/layer-aggregation.html",
+  "demo_caption": "A block diagram with channels drawn as colored strips flowing through split, blocks and concatenation. The learner changes the number of blocks and the split ratio and watches the weight count and the shortest and longest gradient paths change.",
+  "demo_style": "rich",
+  "videos_checked": "2026-12-29",
+  "videos": [
+   {
+    "id": "w1UsKanMatM",
+    "title": "Residual Networks (ResNet) [Physics Informed Machine Learning]",
+    "channel": "Steve Brunton",
+    "length": "17:26",
+    "why": "Explains residual networks and why adding a shortcut helps deep models train. It covers the foundation for CSP and ELAN, though the title does not mention either."
+   },
+   {
+    "id": "Gey9CG6R6w8",
+    "title": "Why Residual Connections (ResNet) Work",
+    "channel": "DataMListic",
+    "length": "4:58",
+    "why": "A short, focused look at why skip connections work, which is the key idea behind the more elaborate wiring patterns."
+   }
+  ]
+ },
+ {
+  "id": "reversible-networks",
+  "name": "Reversible Functions and Reversible Architectures",
+  "level": "advanced",
+  "one_liner": "A reversible layer has an exact inverse, so its input can always be rebuilt from its output and nothing is lost.",
+  "prereqs": [
+   "layer-aggregation",
+   "information-bottleneck"
+  ],
+  "explain": [
+   "A function is **reversible** if each output comes from exactly one input. Adding 5 is reversible; squaring is not, since $3$ and $-3$ both give $9$.",
+   "The trick for networks is to split the features (the numbers passed between layers) into two halves and only **add** something computed from one half to the other. To undo it, you recompute that same something and subtract it.",
+   "The computation $F$ inside can be any network, even a non-reversible one, because you never need to invert $F$ itself. The price is that the structure is constrained and the network keeps everything, including useless detail, which can cost extra computation and accuracy in small models."
+  ],
+  "how_it_works": [
+   {
+    "step": "Split",
+    "detail": "Divide the input into two halves, $x_1$ and $x_2$."
+   },
+   {
+    "step": "Couple",
+    "detail": "Set $y_1 = x_1$ and $y_2 = x_2 + F(x_1)$."
+   },
+   {
+    "step": "Alternate",
+    "detail": "In the next layer swap roles: $z_2 = y_2$ and $z_1 = y_1 + G(y_2)$, so both halves get transformed."
+   },
+   {
+    "step": "Invert",
+    "detail": "Go backward with $y_1 = z_1 - G(z_2)$, then $x_2 = y_2 - F(y_1)$."
+   }
+  ],
+  "how_trained": [
+   "The weights inside $F$ and $G$ are trained with backpropagation against the usual task loss. No reconstruction loss is needed, because the structure itself guarantees that the input can be recovered.",
+   "Since inputs can be recomputed from outputs, some implementations save memory by not storing intermediate values."
+  ],
+  "example": {
+   "setup": "Made-up values $x_1=3$, $x_2=5$, with $F(a)=a^2$ and $G(a)=2a$.",
+   "steps": [
+    "Layer 1: $y_1 = 3$ and $y_2 = 5 + 3^2 = 14$.",
+    "Layer 2: $z_2 = 14$ and $z_1 = 3 + 2 \\times 14 = 31$.",
+    "Undo layer 2: $y_1 = 31 - 2 \\times 14 = 3$.",
+    "Undo layer 1: $x_2 = 14 - 3^2 = 5$, and $x_1 = y_1 = 3$."
+   ],
+   "result": "The original inputs come back exactly, even though squaring alone could not be undone."
+  },
+  "analogy": "A lock-step dance in which every move is described relative to your partner, who holds still while you move, so you can always retrace your steps.",
+  "check": {
+   "question": "In $y_2 = x_2 + F(x_1)$ with $y_1 = x_1$, must $F$ be invertible?",
+   "options": [
+    "Yes, or the layer cannot be undone",
+    "No, because inverting only needs $F$ recomputed and subtracted",
+    "Only if $F$ has trainable weights"
+   ],
+   "answer": 1,
+   "why": "Since $y_1 = x_1$ is available, you can compute $F(y_1)$ and subtract it."
+  },
+  "demo_pitch": "Two number sliders feed a two-layer network built from these add-only steps, with forward and reverse buttons. The learner changes $F$ to anything, even a function that outputs zero, sees that inversion still works, then swaps in an ordinary layer that squashes values into a narrow range and watches different inputs collide.",
+  "first_seen": "2026-12-29-better-training-signals-from-a-disposable",
+  "lessons": [
+   {
+    "slug": "2026-12-29-better-training-signals-from-a-disposable",
+    "date": "2026-12-29",
+    "title": "Better training signals from a disposable branch",
+    "in_this_paper": "The paper puts a reversible design in an extra branch used only during training, instead of forcing the detector that runs at inference to be reversible."
+   }
+  ],
+  "videos_checked": "2026-12-29"
  },
  {
   "id": "rotary-positional-encoding",

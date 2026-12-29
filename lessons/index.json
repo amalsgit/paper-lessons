@@ -908,5 +908,97 @@
       "depth-normal-consistency",
       "convgru-iterative-refinement"
     ]
+  },
+  {
+    "slug": "2026-12-29-better-training-signals-from-a-disposable",
+    "date": "2026-12-29",
+    "path": "lessons/2026-12-29-better-training-signals-from-a-disposable/",
+    "title": "Better training signals from a disposable branch",
+    "subtitle": "You will understand how a training-only side path can give a detector better learning signals, and how a flexible building block keeps it small.",
+    "paper_title": "YOLOv9: Learning What You Want to Learn Using Programmable Gradient Information",
+    "arxiv_id": "2402.13616",
+    "minutes": 25,
+    "tags": [
+      "auxiliary supervision",
+      "information bottleneck",
+      "network architecture",
+      "object detection"
+    ],
+    "model": "Claude (claude-sonnet-5-6)",
+    "glossary": [
+      {
+        "term": "Weight",
+        "meaning": "An adjustable number inside a network that is changed during training."
+      },
+      {
+        "term": "Object detector",
+        "meaning": "A model that finds objects in images, draws boxes around them and names them."
+      },
+      {
+        "term": "Mutual information",
+        "meaning": "A measure of how much one quantity tells you about another."
+      },
+      {
+        "term": "Convolution layer",
+        "meaning": "A layer that slides small pattern detectors across an image or feature map."
+      },
+      {
+        "term": "Features",
+        "meaning": "The numbers a network computes and passes between layers to describe the input."
+      },
+      {
+        "term": "Backbone",
+        "meaning": "The part of a network that extracts features from the input."
+      },
+      {
+        "term": "Inference",
+        "meaning": "Using a trained model to make predictions on new data."
+      },
+      {
+        "term": "Information bottleneck",
+        "meaning": "The loss of information as data is transformed layer by layer."
+      },
+      {
+        "term": "PGI",
+        "meaning": "Programmable Gradient Information, the paper's training recipe that uses extra paths to give the main network more reliable gradients."
+      },
+      {
+        "term": "Auxiliary branch",
+        "meaning": "A side path used during training to provide extra learning signals, then removed."
+      },
+      {
+        "term": "Main branch",
+        "meaning": "The part of the network that is kept and used to make predictions."
+      },
+      {
+        "term": "Integration network",
+        "meaning": "Layers that combine information from several pyramid levels and prediction heads."
+      },
+      {
+        "term": "GELAN",
+        "meaning": "Generalized Efficient Layer Aggregation Network, a compact wiring design whose blocks can be swapped."
+      },
+      {
+        "term": "From scratch",
+        "meaning": "Training that starts from random weights, not weights learned earlier on other data."
+      },
+      {
+        "term": "AP",
+        "meaning": "Average precision, a detection accuracy score where higher is better."
+      },
+      {
+        "term": "Parameters",
+        "meaning": "The learned numbers (weights) inside a model. Fewer parameters means a smaller model."
+      }
+    ],
+    "concepts": [
+      "backpropagation",
+      "layer-aggregation",
+      "information-bottleneck",
+      "reversible-networks",
+      "multiscale-detection",
+      "label-assignment",
+      "deep-supervision"
+    ]
   }
 ]

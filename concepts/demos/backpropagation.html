@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Backpropagation: tracing the error back to each weight</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:14px;background:#fff;color:#141414;font:15px/1.5 system-ui,sans-serif}
+main{max-width:1120px;margin:0 auto}
+h1{font-size:22px;line-height:1.25;margin:0 0 4px}
+h2{font-size:15px;margin:0 0 2px}
+p{margin:0}
+.try{color:#444;margin-bottom:12px}
+.panel{border:1px solid #dcdcdc;border-radius:14px;padding:12px;background:#fff;min-width:0}
+.tour{background:#f6f6f4;border-color:#f6f6f4;margin-bottom:12px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tour .row{margin-bottom:6px}
+.tour strong{font-size:16px}
+#count{color:#555;font-size:14px}
+button{font:600 15px system-ui,sans-serif;color:#141414;background:#fff;border:1px solid #aaa;border-radius:10px;padding:8px 14px;min-height:40px;cursor:pointer}
+button:hover{border-color:#141414}
+button:disabled{color:#888;border-color:#ddd;cursor:default}
+button.main{background:#ffe600;border-color:#cdb900}
+button.on{background:#e4572e;color:#fff;border-color:#e4572e}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+canvas{display:block;width:100%}
+#net{touch-action:pan-y}
+#par{touch-action:pan-y;cursor:ew-resize}
+#map{touch-action:none;cursor:crosshair}
+#live{margin:10px 0;padding:10px 14px;border-left:5px solid #ffe600;background:#fffdea;border-radius:0 10px 10px 0;min-height:68px}
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:8px 20px;margin:10px 0}
+.controls label{display:block;font-size:14px}
+.controls output{font-weight:700;float:right}
+input[type=range]{width:100%;height:26px;margin:0;accent-color:#2f5bd3;display:block}
+.plots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:12px;margin-top:12px}
+.note{font-size:14px;color:#444;margin-bottom:6px}
+.key{display:inline-block;width:18px;height:4px;vertical-align:middle;margin-right:4px;border-radius:2px}
+#quiz{margin-top:12px}
+#quiz .row{margin-top:8px}
+#fb{margin-top:8px;font-weight:600}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>Backpropagation: tracing the error back to each weight</h1>
+<p class="try">Try this first: drag the <b>w₁</b> box left or right and watch every number after it change.</p>
+
+<section class="panel tour">
+  <div class="row">
+    <button id="back">Back</button><button id="next" class="main">Next</button>
+    <span id="count"></span><strong id="stitle"></strong>
+  </div>
+  <p id="cap"></p>
+</section>
+
+<section class="panel">
+  <canvas id="net" role="img" aria-label="Network chain: input x, weight w1, hidden value h, weight w2, output y, loss L, with gradients flowing back"></canvas>
+  <p id="live"></p>
+  <div class="row">
+    <button id="play" class="main">Play</button>
+    <button id="step" data-from="5">Step once</button>
+    <button id="n1" data-only="3">Nudge w₁ by +0.01</button>
+    <button id="n2" data-only="3">Nudge w₂ by +0.01</button>
+    <button id="block" data-from="5" aria-pressed="false">Block layer 1</button>
+    <button id="reset">Reset</button>
+  </div>
+  <div class="controls">
+    <label>Weight w₁ <output id="ow1"></output><input id="w1" type="range" min="-1" max="2.5" step="0.01"></label>
+    <label>Weight w₂ <output id="ow2"></output><input id="w2" type="range" min="-1" max="4" step="0.01"></label>
+    <label>Input x <output id="ox"></output><input id="x" type="range" min="0" max="3" step="0.1"></label>
+    <label data-from="2">Target t <output id="ot"></output><input id="t" type="range" min="0" max="8" step="0.1"></label>
+    <label data-from="4">Learning rate η <output id="olr"></output><input id="lr" type="range" min="0.001" max="0.06" step="0.001"></label>
+    <label>Animation speed <output id="osp"></output><input id="sp" type="range" min="0.5" max="3" step="0.25" value="1"></label>
+  </div>
+</section>
+
+<div class="plots">
+  <section class="panel" data-from="2">
+    <h2>Loss for each possible output y</h2>
+    <p class="note">Drag sideways to move the target t. The dark line is the slope ∂L/∂y.</p>
+    <canvas id="par" role="img" aria-label="Loss parabola against output y"></canvas>
+  </section>
+  <section class="panel" data-from="4">
+    <h2>Loss for each pair of weights</h2>
+    <p class="note">Yellow is low loss, blue is high. Drag the dot to choose weights.</p>
+    <canvas id="map" role="img" aria-label="Map of loss over weights w1 and w2"></canvas>
+  </section>
+  <section class="panel" data-from="5">
+    <h2>Two runs from the same start</h2>
+    <p class="note"><span class="key" style="background:#2f5bd3"></span><span id="k1"></span><br><span class="key" style="background:#e4572e"></span><span id="k2"></span></p>
+    <canvas id="cmp" role="img" aria-label="Loss after each step for two runs"></canvas>
+  </section>
+</div>
+
+<section class="panel" id="quiz" data-from="5">
+  <h2>Predict, then reveal</h2>
+  <p>Start from w₁ = 1, w₂ = 3, x = 2, t = 4. One step with η = 0.01 cuts the loss from 4 to about 0.19. What does one step with η = 0.05 do?</p>
+  <div class="row">
+    <button class="q">Loss falls below 0.19</button>
+    <button class="q">Loss lands exactly on 0</button>
+    <button class="q">Loss rises above 4</button>
+  </div>
+  <p id="fb"></p>
+</section>
+</main>
+
+<script>
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+const INK='#141414',YEL='#ffe600',BLUE='#2f5bd3',RED='#e4572e',GREY='#8a8a8a',SOFT='#f1f1ef';
+const DEF={x:2,w1:1,w2:3,t:4,lr:0.01,block:false};
+const S=Object.assign({},DEF);
+const STAGES=[null,
+ ['Forward pass','The input x flows through two multiplications, one per weight. We keep every value along the way, because the backward pass will need them.'],
+ ['Measure the loss','The loss turns "how wrong is y?" into one number by squaring the gap between y and the target t. Smaller is better, and zero means a perfect answer.'],
+ ['Backward pass','Start with the slope at the loss and move backward, multiplying by one local slope at each link. Both weights reuse the same ∂L/∂y, which is why this is efficient. Nudge a weight to check that its gradient is right.'],
+ ['Update the weights','A gradient points toward higher loss, so each weight moves the opposite way. The learning rate η sets how far. Press "Take one step" and watch the dot move on the weight map.'],
+ ['Everything together','Forward, loss, backward, update, repeat. Try a large η to see overshooting, or block layer 1 so it throws its input away and see what happens to the gradients.']];
+const START=[0,0,0,1,2,0],END=[0,1,1,2,3,3],REST=[0,1,1,2,2,2];
+let stage=1,p=0,playing=false,once=false,nxt=null,last=0,raf=0,speed=1;
+let start={w1:1,w2:3},path=[],steps=0,lastStep=null,nudge=null,pending=-1,diverged=false;
+let boxes=[],hovPar=null,hovMap=null,heat=null,heatKey='',parGeo=null,mapGeo=null;
+const calm=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- the actual math ---------- */
+function net(w1,w2,o){
+  o=o||S;
+  const g=o.block?0:1,h=g*w1*o.x,y=w2*h,e=y-o.t;
+  const dy=2*e,dh=dy*w2,d2=dy*h,d1=dh*g*o.x;
+  return {w1,w2,h,y,e,L:e*e,dy,dh,d1,d2,local:g*o.x};
+}
+function after(w1,w2,o){const n=net(w1,w2,o);return {w1:w1-o.lr*n.d1,w2:w2-o.lr*n.d2};}
+function wild(w){return !(Math.abs(w.w1)<50&&Math.abs(w.w2)<50);}
+function sim(o,N){
+  let w={w1:start.w1,w2:start.w2};const out=[net(w.w1,w.w2,o).L];
+  for(let i=0;i<N;i++){w=after(w.w1,w.w2,o);if(wild(w))break;out.push(net(w.w1,w.w2,o).L);}
+  return out;
+}
+function ease(u){return u<0?0:u>1?1:u*u*(3-2*u);}
+function cur(){
+  if(!nxt)return {w1:S.w1,w2:S.w2};
+  const u=ease(p-2);
+  return {w1:S.w1+(nxt.w1-S.w1)*u,w2:S.w2+(nxt.w2-S.w2)*u};
+}
+function f(v){
+  const a=Math.abs(v);let s;
+  if(a<0.00005)return '0';
+  if(a>=1000)s=Math.round(a).toLocaleString('en-US');
+  else if(a>=100)s=a.toFixed(1);
+  else if(a<0.01)s=a.toFixed(4);
+  else s=a.toFixed(2);
+  if(s.indexOf('.')>=0)s=s.replace(/0+$/,'').replace(/\.$/,'');
+  return (v<0?'−':'')+s;
+}
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+
+/* ---------- drawing helpers ---------- */
+function fit(c,h){
+  const w=c.clientWidth;if(!w)return null;
+  const d=window.devicePixelRatio||1,W=Math.round(w*d),H=Math.round(h*d);
+  if(c.width!==W||c.height!==H){c.width=W;c.height=H;}
+  c.style.height=h+'px';
+  const g=c.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);
+  return {g,w,h};
+}
+function T(g,s,x,y,o){
+  o=o||{};
+  g.font=(o.b?'700 ':'400 ')+(o.s||14)+'px system-ui,sans-serif';
+  g.textAlign=o.a||'center';g.textBaseline='middle';g.fillStyle=o.c||INK;g.fillText(s,x,y);
+}
+function rr(g,x,y,w,h,r,fill,stroke,lw){
+  g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);
+  g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();
+  if(fill){g.fillStyle=fill;g.fill();}
+  if(stroke){g.strokeStyle=stroke;g.lineWidth=lw||1.5;g.stroke();}
+}
+function line(g,x1,y1,x2,y2,c,w,dash){
+  g.save();g.strokeStyle=c;g.lineWidth=w||2;g.setLineDash(dash||[]);
+  g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke();g.restore();
+}
+function arrow(g,x1,y1,x2,y2,c,w){
+  const a=Math.atan2(y2-y1,x2-x1),k=8;
+  if(Math.hypot(x2-x1,y2-y1)<1)return;
+  line(g,x1,y1,x2-Math.cos(a)*5,y2-Math.sin(a)*5,c,w);
+  g.fillStyle=c;g.beginPath();g.moveTo(x2,y2);
+  g.lineTo(x2-k*Math.cos(a-0.5),y2-k*Math.sin(a-0.5));
+  g.lineTo(x2-k*Math.cos(a+0.5),y2-k*Math.sin(a+0.5));g.fill();
+}
+function dot(g,x,y,r,fill,stroke){
+  g.beginPath();g.arc(x,y,r,0,7);g.fillStyle=fill;g.fill();
+  if(stroke){g.strokeStyle=stroke;g.lineWidth=2;g.stroke();}
+}
+
+/* ---------- network chain ---------- */
+function drawNet(n){
+  const c=$('net'),tall=c.clientWidth<640,showBack=stage>=3;
+  const H=tall?446:(showBack?320:136);
+  const q=fit(c,H);if(!q)return;
+  const g=q.g,W=q.w,col=W/6;
+  const fp=clamp(p,0,1),bp=clamp(p-1,0,1);
+  const all=stage===5;
+  const seen=i=>all||fp*5>=i-0.001;
+  const seenB=i=>all||(p>1.0001&&5-4*bp<=i+0.001);
+  const names=['input x','weight w₁',S.block?'h (blocked)':'h = w₁ × x','weight w₂','y = w₂ × h','L = (y − t)²'];
+  const vals=[S.x,n.w1,n.h,n.w2,n.y,n.L];
+  const calc=['given','drag ↔',S.block?'always 0':f(n.w1)+' × '+f(S.x),'drag ↔',f(n.w2)+' × '+f(n.h),'('+f(n.y)+' − '+f(S.t)+')²'];
+  const bw=tall?118:Math.min(col-22,128),bh=48;
+  boxes=[];
+  for(let i=0;i<6;i++)boxes.push(tall?{x:2+bw/2,y:58+i*70}:{x:col*(i+0.5),y:62});
+  T(g,tall?'Forward ↓':'Forward pass: values →',tall?2:8,14,{a:'left',b:1,c:BLUE});
+  for(let i=0;i<5;i++){
+    const a=boxes[i],b=boxes[i+1];
+    if(tall)arrow(g,a.x,a.y+bh/2,b.x,b.y-bh/2,BLUE,2);
+    else arrow(g,a.x+bw/2,a.y,b.x-bw/2,b.y,BLUE,2);
+  }
+  let hot=[];
+  if(stage===1)hot=[Math.round(fp*5)];
+  else if(stage===2)hot=[5];
+  else if(stage===4)hot=[1,3];
+  else if(stage===5)hot=p<1?[Math.round(fp*5)]:(p>2?[1,3]:[]);
+  boxes.forEach((b,i)=>{
+    const w=i===1||i===3,bad=S.block&&i===2;
+    const known=w||seen(i);
+    rr(g,b.x-bw/2,b.y-bh/2,bw,bh,w?8:16,hot.includes(i)?YEL:(w?'#e8eefc':SOFT),bad?RED:(w?BLUE:'#b5b5b5'),bad?3:1.5);
+    T(g,names[i],b.x,b.y-11,{s:13});
+    T(g,known?f(vals[i]):'?',b.x,b.y+10,{s:17,b:1,c:bad?RED:INK});
+    const tag=nudge?nudge.tags[i]:null;
+    if(tag){
+      if(tall)T(g,tag,b.x+10,b.y-bh/2-10,{s:13,b:1,c:RED,a:'left'});
+      else T(g,tag,b.x,b.y+40,{s:14,b:1,c:RED});
+    }else if(!tall)T(g,known?calc[i]:'',b.x,b.y+40,{s:13,c:'#555'});
+    else if(!showBack&&known)T(g,calc[i],bw+18,b.y,{s:14,a:'left',c:'#555'});
+  });
+  if(p>0&&p<1){
+    const u=fp*5,i=Math.min(4,Math.floor(u)),k=u-i,a=boxes[i],b=boxes[i+1];
+    dot(g,a.x+(b.x-a.x)*k,a.y+(b.y-a.y)*k,8,BLUE,'#fff');
+  }
+  if(!showBack)return;
+
+  const chips={
+    4:['∂L/∂y = '+f(n.dy),'2 × ('+f(n.y)+' − '+f(S.t)+')'],
+    3:['∂L/∂w₂ = '+f(n.d2),f(n.dy)+' × '+f(n.h)],
+    2:['∂L/∂h = '+f(n.dh),f(n.dy)+' × '+f(n.w2)],
+    1:['∂L/∂w₁ = '+f(n.d1),f(n.dh)+' × '+f(n.local)]};
+  const fill=stage===3||(stage===5&&p>=1&&p<=2)?YEL:'#fff8b0';
+  function chip(i,x,y,w){
+    const on=seenB(i);
+    rr(g,x-w/2,y-24,w,48,8,on?fill:'#fafafa',on?'#a89600':'#d0d0d0',1.5);
+    if(on){T(g,chips[i][0],x,y-10,{s:14,b:1});T(g,chips[i][1],x,y+11,{s:13});}
+    else T(g,'?',x,y,{s:16,c:GREY});
+  }
+  let pos;
+  if(tall){
+    const x0=bw+16,x1=W-24,cx=(x0+x1)/2,cw=x1-x0,rail=W-8;
+    T(g,'Backward ↑',W-2,14,{a:'right',b:1});
+    line(g,rail,boxes[5].y,rail,boxes[1].y,INK,2);
+    line(g,x1,boxes[5].y,rail,boxes[5].y,INK,2);
+    rr(g,x0,boxes[5].y-20,cw,40,8,'#fff','#b5b5b5');
+    T(g,'start at the loss',cx,boxes[5].y,{s:13});
+    for(let i=4;i>=1;i--){arrow(g,rail,boxes[i].y,x1,boxes[i].y,INK,2);chip(i,cx,boxes[i].y,cw);}
+    pos=u=>({x:rail,y:boxes[5].y+(boxes[1].y-boxes[5].y)*u});
+  }else{
+    const A=192,B=290,cw=Math.min(140,col*1.25),X=i=>boxes[i].x;
+    T(g,'← Backward pass: gradients',W-8,146,{a:'right',b:1});
+    line(g,X(5),A,X(1),A,INK,2);
+    arrow(g,X(1),A,X(1),B-24,INK,2);
+    arrow(g,X(3),A,X(3),B-24,INK,2);
+    const sw=Math.min(col-16,100);
+    rr(g,X(5)-sw/2,A-20,sw,40,8,'#fff','#b5b5b5');T(g,'start here',X(5),A,{s:13});
+    T(g,'× w₂ = '+f(n.w2),X(3),A-13,{s:13});
+    T(g,'× h = '+f(n.h),X(3)+9,A+36,{s:13,a:'left'});
+    T(g,S.block?'× 0 (blocked)':'× x = '+f(S.x),X(1)+9,A+36,{s:13,a:'left',c:S.block?RED:INK});
+    T(g,'x is given,',X(0),A-9,{s:13,c:'#666'});T(g,'not trained',X(0),A+9,{s:13,c:'#666'});
+    chip(4,X(4),A,cw);chip(2,X(2),A,cw);chip(3,X(3),B,cw);chip(1,X(1),B,cw);
+    pos=u=>({x:X(5)+(X(1)-X(5))*u,y:A});
+  }
+  if(p>1&&p<2){const a=pos(bp);dot(g,a.x,a.y,9,YEL,INK);}
+}
+
+/* ---------- loss against y ---------- */
+function drawPar(n){
+  const q=fit($('par'),270);if(!q)return;
+  const g=q.g,l=44,r=q.w-12,top=14,bot=222;
+  const lo=Math.min(-2,Math.floor(n.y-1)),hi=Math.max(10,Math.ceil(n.y+1)),mx=Math.max(20,n.L*1.2);
+  const X=v=>l+(v-lo)/(hi-lo)*(r-l),Y=v=>bot-v/mx*(bot-top);
+  parGeo={l,r,lo,hi};
+  line(g,l,bot,r,bot,GREY,1);line(g,l,top,l,bot,GREY,1);
+  const st=Math.max(1,Math.ceil((hi-lo)/6));
+  for(let v=Math.ceil(lo/st)*st;v<=hi;v+=st)T(g,f(v),X(v),bot+14,{s:13,c:'#555'});
+  T(g,'0',l-8,bot,{s:13,a:'right',c:'#555'});T(g,f(Math.round(mx)),l-6,top+4,{s:13,a:'right',c:'#555'});
+  T(g,'output y',(l+r)/2,bot+36,{s:13});
+  T(g,'loss L',l+6,top,{s:13,a:'left'});
+  g.save();g.beginPath();g.rect(l,top-8,r-l,bot-top+9);g.clip();
+  g.beginPath();
+  for(let i=0;i<=100;i++){const v=lo+(hi-lo)*i/100,e=v-S.t;i?g.lineTo(X(v),Y(e*e)):g.moveTo(X(v),Y(e*e));}
+  g.strokeStyle=BLUE;g.lineWidth=3;g.stroke();
+  line(g,X(S.t),top+16,X(S.t),bot,'#555',2,[5,4]);
+  if(stage>=3){const k=(hi-lo)*0.16;line(g,X(n.y-k),Y(n.L-k*n.dy),X(n.y+k),Y(n.L+k*n.dy),INK,2.5);}
+  line(g,X(S.t),bot-3,X(n.y),bot-3,RED,5);
+  line(g,X(n.y),bot,X(n.y),Y(n.L),RED,1.5,[3,3]);
+  g.restore();
+  dot(g,X(S.t),bot,7,'#fff','#555');
+  dot(g,X(n.y),Y(n.L),8,YEL,INK);
+  T(g,'t = '+f(S.t),clamp(X(S.t),l+30,r-30),top+34,{s:13,b:1,c:'#444'});
+  const right=X(n.y)<r-110;
+  T(g,'L = '+f(n.L),X(n.y)+(right?14:-14),clamp(Y(n.L)-12,top+16,bot-24),{s:14,b:1,a:right?'left':'right'});
+  if(hovPar!==null){
+    const v=lo+(hovPar-l)/(r-l)*(hi-lo);
+    if(v>=lo&&v<=hi){const e=v-S.t;T(g,'At y = '+f(v)+', L = '+f(e*e),r,top,{s:13,a:'right',c:BLUE});}
+  }
+}
+
+/* ---------- loss map over weights ---------- */
+const M={a:-2,b:3,c:-2,d:4};
+function makeHeat(){
+  const key=[S.x,S.t,S.block].join();if(key===heatKey)return;heatKey=key;
+  const N=90;heat=heat||document.createElement('canvas');heat.width=heat.height=N;
+  const g=heat.getContext('2d'),im=g.createImageData(N,N);
+  const A=[255,230,0],B=[255,252,232],C=[159,178,222];
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){
+    const L=net(M.a+(M.b-M.a)*(i+0.5)/N,M.d-(M.d-M.c)*(j+0.5)/N).L;
+    const v=Math.min(1,Math.log(1+L)/Math.log(151)),k=(j*N+i)*4;
+    const u=v<0.3?v/0.3:(v-0.3)/0.7,P=v<0.3?A:B,Q=v<0.3?B:C;
+    for(let z=0;z<3;z++)im.data[k+z]=P[z]+(Q[z]-P[z])*u;
+    im.data[k+3]=255;
+  }
+  g.putImageData(im,0,0);
+}
+function drawMap(n){
+  const q=fit($('map'),290);if(!q)return;
+  makeHeat();
+  const g=q.g,l=40,r=q.w-10,top=24,bot=242;
+  const X=v=>l+(v-M.a)/(M.b-M.a)*(r-l),Y=v=>bot-(v-M.c)/(M.d-M.c)*(bot-top);
+  mapGeo={l,r,top,bot};
+  g.imageSmoothingEnabled=true;g.drawImage(heat,l,top,r-l,bot-top);
+  for(let v=M.a;v<=M.b;v++)T(g,f(v),X(v),bot+14,{s:13,c:'#555'});
+  for(let v=M.c;v<=M.d;v+=2)T(g,f(v),l-7,Y(v),{s:13,a:'right',c:'#555'});
+  T(g,'weight w₁',(l+r)/2,bot+34,{s:13});T(g,'weight w₂',4,10,{s:13,a:'left'});
+  g.save();g.beginPath();g.rect(l,top,r-l,bot-top);g.clip();
+  const pts=path.concat([{w1:n.w1,w2:n.w2}]);
+  g.beginPath();pts.forEach((a,i)=>i?g.lineTo(X(a.w1),Y(a.w2)):g.moveTo(X(a.w1),Y(a.w2)));
+  g.strokeStyle=BLUE;g.lineWidth=2.5;g.stroke();
+  path.forEach(a=>dot(g,X(a.w1),Y(a.w2),4,BLUE));
+  const to=nxt||after(S.w1,S.w2,S),px=X(n.w1),py=Y(n.w2);
+  if(Math.hypot(n.d1,n.d2)>0.01){
+    const dx=X(to.w1)-px,dy=Y(to.w2)-py;
+    if(Math.hypot(dx,dy)>3){arrow(g,px,py,X(to.w1),Y(to.w2),INK,2.5);
+      g.beginPath();g.arc(X(to.w1),Y(to.w2),6,0,7);g.strokeStyle=INK;g.lineWidth=2;g.stroke();}
+  }
+  g.restore();
+  const cx=clamp(px,l,r),cy=clamp(py,top,bot);
+  dot(g,cx,cy,8,YEL,INK);
+  if(cx!==px||cy!==py)T(g,'dot is off the map',l+6,bot-12,{s:13,b:1,a:'left',c:RED});
+  else T(g,'ring = next step',l+6,bot-12,{s:13,a:'left'});
+  if(hovMap){
+    const a=M.a+(hovMap.x-l)/(r-l)*(M.b-M.a),b=M.c+(bot-hovMap.y)/(bot-top)*(M.d-M.c);
+    if(a>=M.a&&a<=M.b&&b>=M.c&&b<=M.d)T(g,'('+f(a)+', '+f(b)+'): L = '+f(net(a,b).L),r,10,{s:13,a:'right',c:BLUE});
+  }
+}
+
+/* ---------- two runs ---------- */
+function drawCmp(){
+  const q=fit($('cmp'),250);if(!q)return;
+  const g=q.g,l=44,r=q.w-14,top=22,bot=206,N=Math.max(10,steps);
+  const good=sim(Object.assign({},S,{block:false}),N);
+  const bad=sim(S.block?S:Object.assign({},S,{lr:0.05}),N);
+  $('k1').textContent='Normal network, your η = '+f(S.lr);
+  $('k2').textContent=S.block?'Layer 1 blocked, your η = '+f(S.lr):'Same network, η = 0.05';
+  const mx=clamp(Math.max.apply(null,good.concat(bad))*1.1,1,80);
+  const X=i=>l+i/N*(r-l),Y=v=>bot-v/mx*(bot-top);
+  line(g,l,bot,r,bot,GREY,1);line(g,l,top,l,bot,GREY,1);
+  const st=Math.ceil(N/5);
+  for(let i=0;i<=N;i+=st)T(g,String(i),X(i),bot+14,{s:13,c:'#555'});
+  T(g,'0',l-8,bot,{s:13,a:'right',c:'#555'});T(g,f(mx>=10?Math.round(mx):mx),l-6,top,{s:13,a:'right',c:'#555'});
+  T(g,'loss L',4,8,{s:13,a:'left'});T(g,'update steps',(l+r)/2,bot+34,{s:13});
+  g.save();g.beginPath();g.rect(l-5,top-5,r-l+12,bot-top+12);g.clip();
+  [[bad,RED],[good,BLUE]].forEach(d=>{
+    g.beginPath();d[0].forEach((v,i)=>i?g.lineTo(X(i),Y(v)):g.moveTo(X(i),Y(v)));
+    g.strokeStyle=d[1];g.lineWidth=2.5;g.stroke();
+    d[0].forEach((v,i)=>dot(g,X(i),Y(v),3,d[1]));
+  });
+  g.restore();
+  const v=(S.block?bad:good)[steps];
+  if(v!==undefined){
+    const y=clamp(Y(v),top,bot);dot(g,X(steps),y,7,YEL,INK);
+    const rt=X(steps)<r-90;
+    T(g,'you are here',X(steps)+(rt?12:-12),clamp(y-14,top+4,bot-14),{s:13,b:1,a:rt?'left':'right'});
+  }
+}
+
+/* ---------- words ---------- */
+function direction(d,name){
+  if(Math.abs(d)<0.00005)return name+' has zero gradient, so it stays put';
+  return name+' has a '+(d>0?'positive':'negative')+' gradient, so it should go '+(d>0?'down':'up');
+}
+function explain(n){
+  if(nudge)return nudge.msg;
+  if(diverged)return 'The next step would throw the weights beyond ±50, so the run stopped. The step size is too large here. Lower η or press Reset.';
+  if(stage===1){
+    if(p<1)return 'The input x = '+f(S.x)+' is moving through the chain. Each weight multiplies whatever reaches it.';
+    return 'x = '+f(S.x)+' times w₁ = '+f(n.w1)+' gives h = '+f(n.h)+'. Then h times w₂ = '+f(n.w2)+' gives the output y = '+f(n.y)+'.';
+  }
+  if(stage===2)return Math.abs(n.e)<0.00005?'The output y equals the target t = '+f(S.t)+', so the loss is 0.':
+    'The output y = '+f(n.y)+' is '+f(Math.abs(n.e))+(n.e>0?' above':' below')+' the target t = '+f(S.t)+'. Squaring that gap gives a loss of '+f(n.L)+'.';
+  if(stage===3){
+    if(p<2)return 'The signal starts at the loss with ∂L/∂y = '+f(n.dy)+' and is multiplied by a local slope at each link.';
+    return '∂L/∂w₁ = '+f(n.dy)+' × '+f(n.w2)+' × '+f(n.local)+' = '+f(n.d1)+'. '+direction(n.d1,'w₁')+'; '+direction(n.d2,'w₂')+'.';
+  }
+  if(nxt){
+    const a=net(S.w1,S.w2);
+    return 'Updating: w₁ = '+f(S.w1)+' − '+f(S.lr)+' × ('+f(a.d1)+') = '+f(nxt.w1)+', and w₂ = '+f(S.w2)+' − '+f(S.lr)+' × ('+f(a.d2)+') = '+f(nxt.w2)+'.';
+  }
+  if(S.block)return 'Layer 1 outputs 0 whatever x is. Both weight gradients are 0, so no step can change the loss of '+f(n.L)+'. The error exists, but its signal cannot reach the weights.';
+  if(lastStep){
+    const u=lastStep.b>lastStep.a+1e-9;
+    return 'Step '+steps+': the loss went from '+f(lastStep.a)+' to '+f(lastStep.b)+'. '+
+      (u?'It rose because the step overshot. Try a smaller η.':(n.L<0.0001?'The output y = '+f(n.y)+' now practically matches the target.':'The output is now y = '+f(n.y)+', with target '+f(S.t)+'.'));
+  }
+  const z=after(S.w1,S.w2,S),L2=net(z.w1,z.w2).L;
+  return 'The loss is '+f(n.L)+'. With η = '+f(S.lr)+', the next step moves w₁ to '+f(z.w1)+' and w₂ to '+f(z.w2)+', giving a loss of '+f(L2)+'.';
+}
+
+/* ---------- render ---------- */
+function render(){
+  const w=cur(),n=net(w.w1,w.w2);
+  drawNet(n);
+  if(stage>=2)drawPar(n);
+  if(stage>=4)drawMap(n);
+  if(stage>=5)drawCmp();
+  $('live').textContent=explain(n);
+  $('w1').value=w.w1;$('w2').value=w.w2;$('x').value=S.x;$('t').value=S.t;$('lr').value=S.lr;
+  $('ow1').textContent=f(w.w1);$('ow2').textContent=f(w.w2);$('ox').textContent=f(S.x);
+  $('ot').textContent=f(S.t);$('olr').textContent=S.lr.toFixed(3);$('osp').textContent=speed+'×';
+  $('play').textContent=playing?'Pause':['','Play forward pass','Replay forward pass','Play backward pass','Take one step','Play training'][stage];
+  $('block').textContent=S.block?'Unblock layer 1':'Block layer 1';
+  $('block').className=S.block?'on':'';$('block').setAttribute('aria-pressed',S.block);
+}
+function layout(){
+  document.querySelectorAll('[data-from]').forEach(e=>{e.hidden=stage<+e.dataset.from;});
+  document.querySelectorAll('[data-only]').forEach(e=>{e.hidden=stage!==+e.dataset.only;});
+  $('count').textContent='Step '+stage+' of 5';
+  $('stitle').textContent=STAGES[stage][0];$('cap').textContent=STAGES[stage][1];
+  $('back').disabled=stage===1;$('next').disabled=stage===5;
+}
+
+/* ---------- animation ---------- */
+function run(){if(!raf){last=0;raf=requestAnimationFrame(tick);}}
+function tick(ts){
+  raf=0;if(!playing)return;
+  const dt=last?Math.min(0.05,(ts-last)/1000):0;last=ts;
+  const rate=p<1?0.55:p<2?0.42:0.9;
+  p+=dt*speed*rate*(stage===5?2:1);
+  if(END[stage]===3&&p>=2&&!nxt){
+    nxt=after(S.w1,S.w2,S);
+    if(wild(nxt)){nxt=null;diverged=true;playing=false;once=false;p=2;reveal();}
+  }
+  if(playing&&p>=END[stage]){
+    if(END[stage]===3)commit();else{p=END[stage];playing=false;}
+  }
+  render();
+  if(playing)raf=requestAnimationFrame(tick);
+}
+function commit(){
+  const a=net(S.w1,S.w2).L;
+  path.push({w1:S.w1,w2:S.w2});if(path.length>80)path.shift();
+  S.w1=nxt.w1;S.w2=nxt.w2;nxt=null;steps++;
+  const b=net(S.w1,S.w2).L;lastStep={a,b};
+  if(stage===5&&!once&&b>0.0001&&steps<60)p=0;
+  else{p=2;playing=false;once=false;}
+  reveal();
+}
+function reveal(){
+  if(pending<0)return;
+  const o=Object.assign({},DEF,{lr:0.05}),z=after(o.w1,o.w2,o),n=net(z.w1,z.w2,o);
+  $('fb').textContent=(pending===2?'Correct. ':'Not this time. ')+'The loss jumps from 4 to '+f(n.L)+': the direction was right, but the step was so long that y shot past the target of 4 to '+f(n.y)+'.';
+  $('fb').style.color=pending===2?BLUE:'#b93a15';
+  pending=-1;
+}
+/* stop any motion; keep the weights where they are on screen */
+function halt(){
+  const w=cur();S.w1=w.w1;S.w2=w.w2;
+  playing=false;once=false;nxt=null;nudge=null;diverged=false;reveal();
+}
+function changed(){
+  halt();p=REST[stage];
+}
+function newRun(){start={w1:S.w1,w2:S.w2};path=[];steps=0;lastStep=null;}
+function set(k,v){changed();S[k]=v;newRun();render();}
+function go(s){
+  halt();
+  stage=clamp(s,1,5);newRun();p=REST[stage];layout();
+  if((stage===1||stage===3)&&!calm){p=START[stage];playing=true;run();}
+  render();
+}
+
+/* ---------- controls ---------- */
+$('back').onclick=()=>go(stage-1);
+$('next').onclick=()=>go(stage+1);
+$('play').onclick=()=>{
+  if(playing){playing=false;render();return;}
+  nudge=null;diverged=false;
+  if(!nxt&&p>=REST[stage])p=START[stage];
+  if(stage===5&&steps>=60)newRun();
+  playing=true;run();render();
+};
+$('step').onclick=()=>{
+  if(nxt){commit();}
+  nudge=null;diverged=false;p=2;once=true;playing=true;run();render();
+};
+$('reset').onclick=()=>{changed();Object.assign(S,DEF);newRun();$('fb').textContent='';render();};
+$('block').onclick=()=>set('block',!S.block);
+['w1','w2','x','t','lr'].forEach(k=>$(k).addEventListener('input',e=>set(k,+e.target.value)));
+$('sp').addEventListener('input',e=>{speed=+e.target.value;render();});
+function doNudge(k){
+  changed();
+  const d=0.01,a=net(S.w1,S.w2),b=k===1?net(S.w1+d,S.w2):net(S.w1,S.w2+d);
+  const sg=v=>(v>=0?'+':'')+f(v),grad=k===1?a.d1:a.d2,nm=k===1?'w₁':'w₂';
+  const tags=['','','','',sg(b.y-a.y),sg(b.L-a.L)];
+  tags[k===1?1:3]='+0.01';if(k===1)tags[2]=sg(b.h-a.h);
+  nudge={tags,msg:'Nudge '+nm+' by +0.01: '+(k===1?'h changes by '+sg(b.h-a.h)+', ':'')+'y by '+sg(b.y-a.y)+' and L by '+sg(b.L-a.L)+
+    '. That is '+f((b.L-a.L)/d)+' per unit of '+nm+', close to the gradient '+f(grad)+'. A smaller nudge would match even better.'};
+  render();
+}
+$('n1').onclick=()=>doNudge(1);
+$('n2').onclick=()=>doNudge(2);
+document.querySelectorAll('.q').forEach((b,i)=>{b.onclick=()=>{
+  changed();Object.assign(S,DEF,{lr:0.05});newRun();
+  $('fb').style.color=INK;$('fb').textContent='Taking the step now. Watch the dot on the weight map.';
+  pending=i;p=2;once=true;playing=true;run();render();
+};});
+
+/* ---------- pointer input ---------- */
+function at(e){const r=e.currentTarget.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top};}
+function grab(e){try{e.currentTarget.setPointerCapture(e.pointerId);}catch(_){}}
+const round=v=>Math.round(v*100)/100;
+let dragNet=null,dragPar=false,dragMap=false;
+function hit(a){
+  const half=$('net').clientWidth<640?60:Math.min($('net').clientWidth/12,64);
+  for(const i of [1,3]){const b=boxes[i];if(b&&Math.abs(a.x-b.x)<=half&&Math.abs(a.y-b.y)<=28)return i;}
+  return 0;
+}
+const N=$('net');
+N.addEventListener('pointerdown',e=>{
+  const a=at(e),i=hit(a);if(!i)return;
+  const w=cur();dragNet={k:i===1?'w1':'w2',x:a.x,v:i===1?w.w1:w.w2};grab(e);
+});
+N.addEventListener('pointermove',e=>{
+  const a=at(e);
+  if(!dragNet){N.style.cursor=hit(a)?'ew-resize':'default';return;}
+  set(dragNet.k,round(clamp(dragNet.v+(a.x-dragNet.x)/100,-1,dragNet.k==='w1'?2.5:4)));
+});
+['pointerup','pointercancel'].forEach(t=>N.addEventListener(t,()=>{dragNet=null;}));
+
+const P=$('par');
+function moveT(a){
+  if(!parGeo)return;
+  const v=parGeo.lo+(a.x-parGeo.l)/(parGeo.r-parGeo.l)*(parGeo.hi-parGeo.lo);
+  set('t',Math.round(clamp(v,0,8)*10)/10);
+}
+P.addEventListener('pointerdown',e=>{dragPar=true;grab(e);const a=at(e);hovPar=a.x;moveT(a);});
+P.addEventListener('pointermove',e=>{const a=at(e);hovPar=a.x;if(dragPar)moveT(a);else render();});
+['pointerup','pointercancel'].forEach(t=>P.addEventListener(t,()=>{dragPar=false;}));
+P.addEventListener('pointerleave',()=>{hovPar=null;render();});
+
+const K=$('map');
+function moveW(a){
+  if(!mapGeo)return;
+  const m=mapGeo;changed();
+  S.w1=round(clamp(M.a+(a.x-m.l)/(m.r-m.l)*(M.b-M.a),-1,2.5));
+  S.w2=round(clamp(M.c+(m.bot-a.y)/(m.bot-m.top)*(M.d-M.c),-1,4));
+  newRun();render();
+}
+K.addEventListener('pointerdown',e=>{dragMap=true;grab(e);hovMap=at(e);moveW(hovMap);});
+K.addEventListener('pointermove',e=>{hovMap=at(e);if(dragMap)moveW(hovMap);else render();});
+['pointerup','pointercancel'].forEach(t=>K.addEventListener(t,()=>{dragMap=false;}));
+K.addEventListener('pointerleave',()=>{hovMap=null;render();});
+
+window.addEventListener('resize',render);
+go(1);
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>
