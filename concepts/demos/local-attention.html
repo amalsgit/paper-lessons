@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Attention cost, area attention and FlashAttention</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#141414;font:16px/1.5 system-ui,sans-serif}
+#app{max-width:1000px;margin:0 auto;padding:16px 12px 24px}
+h1{font-size:24px;line-height:1.25;margin:0 0 4px}
+h2{font-size:17px;margin:0 0 4px}
+h3{font-size:15px;margin:0 0 6px}
+p{margin:0}
+.try{color:#444;margin-bottom:14px}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:10px}
+button{font:600 15px system-ui,sans-serif;color:#141414;background:#fff;border:1.5px solid #bbb;border-radius:9px;padding:8px 13px;min-height:40px;cursor:pointer}
+button:hover{border-color:#141414}
+button:focus-visible,canvas:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+button.on{background:#ffe600;border-color:#141414}
+button.main{background:#141414;color:#fff;border-color:#141414}
+.dots{display:flex;gap:6px}
+.dots i{width:22px;height:7px;border-radius:4px;background:#ddd}
+.dots i.on{background:#ffe600;box-shadow:inset 0 0 0 1px #141414}
+.cap{border-left:6px solid #ffe600;padding:2px 0 2px 12px;margin-bottom:14px;max-width:860px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
+.panel{border:1px solid #ddd;border-radius:14px;padding:12px 10px;min-width:0}
+canvas{display:block;width:100%;touch-action:pan-y}
+.read{font-size:14px;color:#444;min-height:42px;margin-top:6px}
+.meter{display:grid;grid-template-columns:230px 1fr 130px;gap:10px;align-items:center;font-size:15px;margin:5px 0}
+.track{height:16px;background:#eee;border-radius:8px;overflow:hidden}
+.fill{height:100%;border-radius:8px}
+.num{font-weight:700;font-variant-numeric:tabular-nums}
+.live{background:#f6f6f6;border-radius:12px;padding:10px 14px;margin:12px 0;min-height:68px}
+.ctl{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:flex-end;margin-bottom:14px}
+.grp>span,.grp label{display:block;font-size:14px;color:#444;margin-bottom:4px}
+.seg{display:flex;gap:6px}
+input[type=range]{width:160px;height:28px;accent-color:#141414}
+.hide{display:none!important}
+.note{font-size:14px;color:#555}
+#ans{margin-top:10px;min-height:24px}
+@media(max-width:599px){
+.two{grid-template-columns:1fr}
+.meter{grid-template-columns:1fr auto;gap:3px 10px}
+.meter .track{grid-column:1/3;grid-row:2}
+h1{font-size:21px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+<h1>Attention gets expensive. Two ways to tame it.</h1>
+<p class="try">Try first: tap a cell in the feature map to see which cells it can look at, then press Next.</p>
+
+<div class="bar">
+<button id="back">Back</button><button id="next" class="main">Next</button>
+<b id="stepNo"></b><span class="dots" id="dots" aria-hidden="true"></span>
+</div>
+<div class="cap"><h2 id="capT"></h2><p id="capB"></p></div>
+
+<div class="ctl">
+<div class="grp"><span>Animation</span><button id="play">Pause</button></div>
+<div class="grp"><label for="speed">Speed: <b id="speedV">1×</b></label><input id="speed" type="range" min="0.25" max="3" step="0.25" value="1"></div>
+<div class="grp" data-s="1,2,4"><span>Map size</span><div class="seg" id="gSide"></div></div>
+<div class="grp" data-s="2,4"><span>Number of strips (areas)</span><div class="seg" id="gL"></div></div>
+<div class="grp" data-s="2,4"><span>Strip direction</span><div class="seg" id="gDir"></div></div>
+<div class="grp" data-s="4"><span>How scores are computed</span><div class="seg" id="gMode"></div></div>
+<div class="grp" data-s="0,2,4"><label for="val">Feature value of chosen cell: <b id="valV"></b></label><input id="val" type="range" min="0" max="1" step="0.01"></div>
+</div>
+
+<div class="two">
+<div class="panel"><h3 id="tA"></h3><canvas id="cA" tabindex="0"></canvas><p class="read" id="rA"></p></div>
+<div class="panel"><h3 id="tB"></h3><canvas id="cB"></canvas><p class="read" id="rB"></p></div>
+</div>
+
+<div id="meters"></div>
+<p class="live" id="live" aria-live="off"></p>
+
+<div class="two" id="lower">
+<div class="panel" id="chartP"><h3>How the work grows with the number of positions</h3><canvas id="cC"></canvas><p class="read" id="rC"></p></div>
+<div class="panel" id="quiz"><h3>Predict, then reveal</h3>
+<p>Keep 4 strips, but double the height and the width of the map: 4×4 becomes 8×8, so positions go from 16 to 64. What happens to the strip score count?</p>
+<div class="bar" style="margin:10px 0 0" id="opts"><button data-a="0">Stays the same</button><button data-a="4">4 times more</button><button data-a="16">16 times more</button></div>
+<p id="ans" aria-live="polite"></p></div>
+</div>
+<p class="note">Behind the numbers: each cell's feature value v (0 to 1) becomes a small arrow (3·cos(90°·v), 3·sin(90°·v)), used as both its query and its key. Score = query · key ÷ √2, softmax turns each row of scores into weights, and the new value is the weighted average of v. Real networks learn these arrows and use many more numbers per position.</p>
+</div>
+<script>
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+const Y='#ffe600',B='#2f5bd3',R='#e4572e',K='#141414';
+const FONT='px system-ui,sans-serif';
+const fmt=n=>Math.round(n).toLocaleString('en-US');
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
+const pct=w=>w<0.005?'<1%':Math.round(w*100)+'%';
+const calm=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- state ---------- */
+const v8=[];
+for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+  const g=(a,b,s)=>Math.exp(-((r-a)*(r-a)+(c-b)*(c-b))/s);
+  v8.push(clamp(0.12+0.8*g(1,1,3)+0.8*g(6,6,4)+0.1*Math.sin(r*2.3+c*1.7),0,1));
+}
+const S={stage:0,side:4,l:1,dir:'v',mode:'std',prog:1,playing:false,speed:1,sel:10,nShow:16,hoverN:null,
+ vals:{4:[.9,.2,.3,.1,.3,.4,.2,.2,.1,.3,.6,.8,.2,.1,.7,.95],8:v8}};
+let D={};
+
+/* ---------- the actual maths ---------- */
+const arrow=v=>[3*Math.cos(v*Math.PI/2),3*Math.sin(v*Math.PI/2)];
+const dot=(a,b)=>(a[0]*b[0]+a[1]*b[1])/Math.SQRT2;
+function makeStrips(side,l,dir){
+  const out=Array.from({length:l},()=>[]),t=side/l;
+  for(let r=0;r<side;r++)for(let c=0;c<side;c++)out[Math.floor((dir==='v'?c:r)/t)].push(r*side+c);
+  return out;
+}
+function attend(vals,strips){
+  const N=vals.length,q=vals.map(arrow),score=new Float64Array(N*N).fill(NaN),w=new Float64Array(N*N),out=new Array(N);
+  strips.forEach(st=>st.forEach(i=>{
+    let m=-Infinity,z=0,o=0;
+    st.forEach(j=>{const s=dot(q[i],q[j]);score[i*N+j]=s;m=Math.max(m,s);});
+    st.forEach(j=>{z+=Math.exp(score[i*N+j]-m);});
+    st.forEach(j=>{const p=Math.exp(score[i*N+j]-m)/z;w[i*N+j]=p;o+=p*vals[j];});
+    out[i]=o;
+  }));
+  return {score,w,out};
+}
+/* chunked attention: running max, running sum, running answer; never keeps the full table */
+function chunked(vals,M){
+  const N=vals.length,q=vals.map(arrow),out=new Array(N),snaps=[];
+  for(let a=0;a<N;a+=M){
+    const m=new Array(M).fill(-Infinity),z=new Array(M).fill(0),o=new Array(M).fill(0);
+    for(let b=0;b<N;b+=M){
+      const tile=[];
+      for(let r=0;r<M;r++){
+        const row=[];for(let c=0;c<M;c++)row.push(dot(q[a+r],q[b+c]));
+        const nm=Math.max(m[r],...row),k=Math.exp(m[r]-nm);
+        z[r]*=k;o[r]*=k;m[r]=nm;
+        row.forEach((s,c)=>{const e=Math.exp(s-nm);z[r]+=e;o[r]+=e*vals[b+c];});
+        tile.push(row);
+      }
+      snaps.push({a,b,tile,run:o.map((x,r)=>x/z[r])});
+    }
+    for(let r=0;r<M;r++)out[a+r]=o[r]/z[r];
+  }
+  return {out,snaps};
+}
+function recompute(){
+  const vals=S.vals[S.side],N=vals.length;
+  const strips=makeStrips(S.side,S.l,S.dir),order=[].concat(...strips),pos=[],stripOf=[];
+  order.forEach((c,i)=>pos[c]=i);
+  strips.forEach((st,k)=>st.forEach(c=>stripOf[c]=k));
+  D={vals,N,strips,order,pos,stripOf,n:N/S.l,local:attend(vals,strips),global:attend(vals,[vals.map((_,i)=>i)])};
+  if(S.stage===3)buildMem();
+}
+/* stage 4: list every transfer between slow and fast memory */
+let MEM;
+function buildMem(){
+  const N=16,M=4,std=[],fl=[];let u=0;
+  const add=(L,e)=>{e.start=u;u+=e.n;e.end=u;L.push(e);};
+  add(std,{ph:0,n:4*N,up:1,row:0,txt:'reads all Q and K'});
+  for(let i=0;i<N;i++)add(std,{ph:1,n:N,up:0,row:i,txt:'writes scores, row '+(i+1)});
+  for(let i=0;i<N;i++)add(std,{ph:2,n:2*N,up:2,row:i,txt:'reads scores, writes weights'});
+  add(std,{ph:3,n:N,up:1,row:0,txt:'reads all V'});
+  for(let i=0;i<N;i++)add(std,{ph:4,n:N+1,up:2,row:i,txt:'reads weights, writes answer'});
+  const stdT=u;u=0;
+  const f=chunked(D.vals,M);let t=0;
+  for(let a=0;a<N;a+=M){
+    add(fl,{ph:0,n:2*M,up:1,a,t,txt:'reads a chunk of Q'});
+    for(let b=0;b<N;b+=M){add(fl,{ph:1,n:3*M,up:1,a,b,t,txt:'reads a chunk of K and V'});t++;}
+    add(fl,{ph:2,n:M,up:0,a,t:t-1,txt:'writes 4 answers'});
+  }
+  let diff=0;f.out.forEach((x,i)=>diff=Math.max(diff,Math.abs(x-D.global.out[i])));
+  MEM={std,fl,stdT,flT:u,snaps:f.snaps,out:f.out,diff,M};
+}
+
+/* ---------- animation progress ---------- */
+function phase(){
+  const cut=S.stage>=2&&S.stage!==3&&S.l>1,p=S.prog;
+  if(p>=1)return {k:'idle',a:1,gap:0};
+  if(!cut)return {k:'attend',a:p,gap:0};
+  if(p<.2)return {k:'cut',a:0,gap:ease(p/.2)};
+  if(p<.85)return {k:'attend',a:(p-.2)/.65,gap:1};
+  return {k:'back',a:1,gap:1-ease((p-.85)/.15)};
+}
+const chunkSize=()=>Math.max(2,D.n/4);
+function tiles(a){const M=chunkSize(),per=D.n/M,tot=per*per,cur=Math.min(tot-1,Math.floor(a*tot));return {M,per,tot,cur,done:a>=1?tot:cur};}
+const rowsNow=a=>Math.min(D.n-1,Math.floor(a*D.n));
+function countNow(){
+  const f=phase();
+  if(S.stage===0)return Math.min(D.N,Math.floor(f.a*D.N+1e-9));
+  if(S.mode==='chunk'&&S.stage===4){const t=tiles(f.a);return t.done*t.M*t.M*S.l;}
+  return Math.floor(f.a*D.n+1e-9)*D.n*S.l;
+}
+
+/* ---------- canvas helpers ---------- */
+function fit(cv,h){
+  const w=Math.max(200,cv.clientWidth),d=window.devicePixelRatio||1;
+  const W=Math.round(w*d),H=Math.round(h*d);
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;cv.style.height=h+'px';}
+  const g=cv.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);
+  g.textBaseline='middle';g.textAlign='left';g.lineWidth=1;
+  return {g,w,h};
+}
+function text(g,s,x,y,o){o=o||{};g.font=(o.b?'700 ':'')+(o.s||14)+FONT;g.fillStyle=o.c||K;g.textAlign=o.a||'left';g.fillText(s,x,y);}
+function vtext(g,s,x,y,o){g.save();g.translate(x,y);g.rotate(-Math.PI/2);text(g,s,0,0,Object.assign({a:'center'},o));g.restore();}
+const grey=v=>{const x=Math.round(245-215*clamp(v,0,1));return 'rgb('+x+','+x+','+x+')';};
+const blue=s=>'rgba(47,91,211,'+(0.12+0.8*clamp(s/6.4,0,1)).toFixed(3)+')';
+const yellow=t=>'rgba(255,230,0,'+(0.1+0.9*clamp(t,0,1)).toFixed(3)+')';
+
+/* ---------- map ---------- */
+let geo=null,tgeo=null,cgeo=null;
+function mapGeo(w,gapT){
+  const size=Math.min(w,350),m=20,l=S.l,cs=(size-m-36)/S.side,gap=l>1?4+8*gapT:0,t=S.side/l;
+  const long=cs*S.side,ext=long+gap*(l-1),v=S.dir==='v';
+  const ox=(w-size)/2+m+(size-m-(v?ext:long))/2,oy=m+(size-m-(v?long:ext))/2;
+  return {cs,gap,size,h:size,rect(i){
+    const r=Math.floor(i/S.side),c=i%S.side;
+    return [ox+c*cs+(v?Math.floor(c/t)*gap:0),oy+r*cs+(v?0:Math.floor(r/t)*gap)];
+  }};
+}
+function drawMap(){
+  const f=phase(),w0=Math.max(200,$('cA').clientWidth);
+  geo=mapGeo(w0,f.gap);
+  const {g}=fit($('cA'),geo.h),cs=geo.cs,N=D.N,big=S.side===4;
+  const askers=new Set(),cellW=new Array(N).fill(null),look=new Set();
+  let label='w',k0=-1;
+  const useRow=i=>{askers.add(i);D.strips[D.stripOf[i]].forEach(j=>cellW[j]=D.local.w[i*N+j]);};
+  if(S.stage===0&&f.k==='attend'){askers.add(S.sel);label='s';k0=Math.min(N-1,Math.floor(f.a*N));}
+  else if(f.k==='attend'){
+    if(S.mode==='chunk'&&S.stage===4){
+      label='';const t=tiles(f.a),a=Math.floor(t.cur/t.per)*t.M,b=(t.cur%t.per)*t.M;
+      D.strips.forEach(st=>{for(let x=0;x<t.M;x++){askers.add(st[a+x]);look.add(st[b+x]);}});
+    }else D.strips.forEach(st=>useRow(st[rowsNow(f.a)]));
+  }else if(f.k==='cut')label='';
+  else useRow(S.sel);
+  let mx=0;cellW.forEach(x=>{if(x)mx=Math.max(mx,x);});
+  for(let i=0;i<N;i++){
+    const [x,y]=geo.rect(i),reach=cellW[i]!==null;
+    let bg='#fff',s='',col=K;
+    if(label==='w'){
+      if(reach){bg=yellow(cellW[i]/mx);s=pct(cellW[i]);}
+      else{bg='#ececec';s='×';col='#777';}
+    }else if(label==='s'){
+      if(i<=k0){bg=blue(D.local.score[S.sel*N+i]*.6);s=D.local.score[S.sel*N+i].toFixed(1);}
+    }else if(look.has(i))bg=yellow(.6);
+    g.fillStyle=bg;g.fillRect(x,y,cs,cs);
+    g.strokeStyle='#bbb';g.lineWidth=1;g.strokeRect(x+.5,y+.5,cs-1,cs-1);
+    const bh=big?7:4;g.fillStyle=grey(D.vals[i]);g.fillRect(x+2,y+cs-bh-2,cs-4,bh);
+    if(big)text(g,D.vals[i].toFixed(2),x+6,y+12,{s:13,c:'#555'});
+    if(s)text(g,s,x+cs/2,y+cs/2+(big?3:-1),{s:big?17:13,b:big,a:'center',c:col});
+  }
+  if(S.l>1){
+    const v=S.dir==='v',t=S.side/S.l;
+    D.strips.forEach((st,k)=>{
+      const [x,y]=geo.rect(st[0]),W=v?t*cs:S.side*cs,H=v?S.side*cs:t*cs;
+      g.strokeStyle=B;g.lineWidth=2;g.strokeRect(x,y,W,H);
+      if(v)text(g,'strip '+(k+1),x+W/2,y-10,{s:13,a:'center',c:B,b:1});
+      else vtext(g,'strip '+(k+1),x-10,y+H/2,{s:13,c:B,b:1});
+    });
+  }
+  askers.forEach(i=>{const [x,y]=geo.rect(i);
+    g.strokeStyle=K;g.lineWidth=5;g.strokeRect(x+2.5,y+2.5,cs-5,cs-5);
+    g.strokeStyle=Y;g.lineWidth=2.5;g.strokeRect(x+2.5,y+2.5,cs-5,cs-5);});
+  if(label==='s'){
+    const a=geo.rect(S.sel),b=geo.rect(k0),q=ease((f.a*N-k0)*1.6);
+    const x1=a[0]+cs/2,y1=a[1]+cs/2,x2=x1+(b[0]-a[0])*q,y2=y1+(b[1]-a[1])*q;
+    g.strokeStyle=B;g.lineWidth=2.5;g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke();
+    g.fillStyle=B;g.beginPath();g.arc(x2,y2,5,0,7);g.fill();
+  }
+}
+
+/* ---------- score table ---------- */
+function drawTable(){
+  const w0=Math.max(200,$('cB').clientWidth),size=Math.min(w0,350),m=22;
+  const {g}=fit($('cB'),size),N=D.N,T=size-m-2,cs=T/N,ox=(w0-size)/2+m,oy=m;
+  tgeo={ox,oy,cs,T};
+  const f=phase(),n=D.n,ch=S.mode==='chunk'&&S.stage===4,t=ch?tiles(f.a):null;
+  text(g,'position being looked at →',ox+T/2,10,{s:13,a:'center',c:'#555'});
+  vtext(g,'← asking position',ox-11,oy+T/2,{s:13,c:'#555'});
+  g.fillStyle='#f0f0f0';g.fillRect(ox,oy,T,T);
+  const line=cs>9?1:.4;
+  for(let k=0;k<S.l;k++){
+    const o=k*n;g.fillStyle='#fff';g.fillRect(ox+o*cs,oy+o*cs,n*cs,n*cs);
+    for(let r=0;r<n;r++)for(let c=0;c<n;c++){
+      const i=D.order[o+r],j=D.order[o+c];let on,al=1;
+      if(S.stage===0)on=i===S.sel&&c<f.a*n;
+      else if(ch){const id=Math.floor(r/t.M)*t.per+Math.floor(c/t.M);on=f.k!=='cut'&&(id<t.done||(f.k==='attend'&&id===t.cur));if(!(f.k==='attend'&&id===t.cur))al=.28;}
+      else on=r<f.a*n;
+      if(on){g.globalAlpha=al;g.fillStyle=blue(D.local.score[i*N+j]);g.fillRect(ox+(o+c)*cs,oy+(o+r)*cs,cs-line,cs-line);g.globalAlpha=1;}
+      else if(cs>9){g.strokeStyle='#e4e4e4';g.lineWidth=1;g.strokeRect(ox+(o+c)*cs+.5,oy+(o+r)*cs+.5,cs-1,cs-1);}
+    }
+    if(ch&&f.k==='attend'){
+      const a=Math.floor(t.cur/t.per)*t.M,b=(t.cur%t.per)*t.M;
+      g.strokeStyle=K;g.lineWidth=2;g.strokeRect(ox+(o+b)*cs,oy+(o+a)*cs,t.M*cs,t.M*cs);
+    }
+    if(S.l>1){g.strokeStyle=B;g.lineWidth=2;g.strokeRect(ox+o*cs,oy+o*cs,n*cs,n*cs);}
+  }
+  g.strokeStyle='#999';g.lineWidth=1;g.strokeRect(ox,oy,T,T);
+  if(S.l>1){text(g,'skipped',ox+T*(1-.5/S.l),oy+T/S.l/2,{s:13,a:'center',c:'#666'});text(g,'skipped',ox+T*.5/S.l,oy+T*(1-.5/S.l),{s:13,a:'center',c:'#666'});}
+  if(f.k==='idle'||S.stage===0){
+    const p=D.pos[S.sel],k=D.stripOf[S.sel];
+    g.strokeStyle=K;g.lineWidth=4;g.strokeRect(ox+k*n*cs,oy+p*cs-1,n*cs,cs+2);
+    g.strokeStyle=Y;g.lineWidth=2;g.strokeRect(ox+k*n*cs,oy+p*cs-1,n*cs,cs+2);
+  }
+}
+
+/* ---------- memory panels (stage 4) ---------- */
+function memState(which){
+  const L=which==='std'?MEM.std:MEM.fl,tot=which==='std'?MEM.stdT:MEM.flT,u=Math.min(tot,S.prog*MEM.stdT);
+  let e=L[L.length-1];
+  for(const x of L)if(u<x.end){e=x;break;}
+  const done=u>=tot;
+  let comps;
+  if(which==='std')comps=done||e.ph>1?256:e.ph===1?e.row*16:0;
+  else comps=done?256:e.t*16;
+  return {e,u,tot,done,comps,f:done?1:(u-e.start)/e.n};
+}
+function drawMem(cv,which){
+  const H=404,{g,w}=fit(cv,H),st=memState(which),e=st.e,std=which==='std',col=std?R:B,N=16;
+  const box=(y,h,bg)=>{g.fillStyle=bg;g.strokeStyle='#bbb';g.lineWidth=1.5;g.beginPath();if(g.roundRect)g.roundRect(1,y,w-2,h,10);else g.rect(1,y,w-2,h);g.fill();g.stroke();};
+  box(1,124,'#fffde0');box(176,226,'#f7f7f7');
+  text(g,'Fast memory (small, on the chip)',12,18,{s:14,b:1});
+  text(g,'Slow memory (large)',12,194,{s:14,b:1});
+  /* fast memory contents */
+  if(st.done)text(g,'Finished. All 16 answers are written.',12,66,{s:14});
+  else if(std){
+    const c=Math.min(22,(w-26)/N);
+    if(e.ph===0||e.ph===3)text(g,e.ph===0?'Loading queries and keys':'Loading values',12,66,{s:14});
+    else{
+      text(g,(e.ph===1?'Scores':'Weights')+' for position '+(e.row+1),12,46,{s:13});
+      for(let j=0;j<N;j++){
+        g.fillStyle=e.ph===1?blue(D.global.score[e.row*N+j]):yellow(D.global.w[e.row*N+j]*5);
+        g.fillRect(12+j*c,60,c-1,c-1);g.strokeStyle='#bbb';g.lineWidth=1;g.strokeRect(12+j*c,60,c-1,c-1);
+      }
+      if(e.ph===4)text(g,'New value: '+D.global.out[e.row].toFixed(2),12,104,{s:13});
+    }
+  }else{
+    const s=MEM.snaps[e.t];
+    if(e.ph===0)text(g,'Loading queries '+(e.a+1)+' to '+(e.a+4),12,66,{s:14});
+    else{
+      for(let r=0;r<4;r++)for(let c=0;c<4;c++){g.fillStyle=blue(s.tile[r][c]);g.fillRect(12+c*19,36+r*19,18,18);}
+      text(g,'Scores: rows '+(s.a+1)+' to '+(s.a+4)+',',100,44,{s:13});
+      text(g,'columns '+(s.b+1)+' to '+(s.b+4),100,62,{s:13});
+      text(g,'Running answers:',100,84,{s:13});
+      text(g,s.run.map(x=>x.toFixed(2)).join('  '),100,103,{s:13,b:1});
+    }
+  }
+  /* traffic */
+  const ax=28;g.strokeStyle='#ccc';g.lineWidth=8;g.beginPath();g.moveTo(ax,127);g.lineTo(ax,174);g.stroke();
+  if(!st.done){
+    let up=e.up===1,q=st.f;if(e.up===2){up=q<.5;q=(q*2)%1;}
+    g.fillStyle=col;
+    for(let k=0;k<3;k++){const z=clamp(q*1.4-k*.2,0,1),y=up?172-42*z:130+42*z;g.beginPath();g.arc(ax,y,4.5,0,7);g.fill();}
+    text(g,(up?'↑ ':'↓ ')+e.n+' numbers:',48,142,{s:13,b:1,c:std?'#b63a16':B});
+    text(g,e.txt,48,160,{s:13});
+  }else text(g,'No more traffic',48,151,{s:13,c:'#555'});
+  /* slow memory contents */
+  const y0=228,c=10,col1=(x,name,on)=>{
+    text(g,name,x+7,y0-11,{s:13,a:'center'});
+    for(let i=0;i<N;i++){g.fillStyle=grey(D.vals[i]);g.fillRect(x,y0+i*c,14,c-1);}
+    g.strokeStyle='#999';g.lineWidth=1;g.strokeRect(x-.5,y0-.5,15,N*c);
+    if(on){g.strokeStyle=K;g.lineWidth=4;g.strokeRect(x-1,y0+on[0]*c-1,16,on[1]*c+1);g.strokeStyle=Y;g.lineWidth=2;g.strokeRect(x-1,y0+on[0]*c-1,16,on[1]*c+1);}
+  };
+  const run=!st.done;
+  col1(14,'Q',run&&(std?e.ph===0&&[0,16]:e.ph===0&&[e.a,4]));
+  col1(36,'K',run&&(std?e.ph===0&&[0,16]:e.ph===1&&[e.b,4]));
+  col1(58,'V',run&&(std?e.ph===3&&[0,16]:e.ph===1&&[e.b,4]));
+  const tx=88,T=N*c;
+  if(std){
+    const ph=st.done?5:e.ph;
+    text(g,ph>=3?'weight table':ph===2?'scores → weights':'score table',tx+T/2,y0-11,{s:13,a:'center'});
+    g.fillStyle='#fff';g.fillRect(tx,y0,T,T);
+    for(let i=0;i<N;i++){
+      const sc=ph>1||(ph===1&&i<=e.row),wt=ph>2||(ph===2&&i<e.row);if(!sc)continue;
+      for(let j=0;j<N;j++){g.fillStyle=wt?yellow(D.global.w[i*N+j]*5):blue(D.global.score[i*N+j]);g.fillRect(tx+j*c,y0+i*c,c-.6,c-.6);}
+    }
+    g.strokeStyle=R;g.lineWidth=2;g.strokeRect(tx,y0,T,T);
+    if(run&&(ph===1||ph===2||ph===4)){g.strokeStyle=K;g.strokeRect(tx,y0+e.row*c,T,c);}
+  }else{
+    text(g,'table space',tx+T/2,y0-11,{s:13,a:'center'});
+    g.setLineDash([5,5]);g.strokeStyle='#999';g.lineWidth=1.5;g.strokeRect(tx,y0,T,T);g.setLineDash([]);
+    text(g,'Not needed:',tx+T/2,y0+T/2-10,{s:14,a:'center',c:'#555'});
+    text(g,'table never stored',tx+T/2,y0+T/2+10,{s:14,a:'center',c:'#555'});
+  }
+  const ox=264,out=std?D.global.out:MEM.out;
+  text(g,'New',ox+7,y0-11,{s:13,a:'center'});
+  for(let i=0;i<N;i++){
+    const on=st.done||(std?e.ph===4&&i<e.row:i<e.a);
+    g.fillStyle=on?grey(out[i]):'#fff';g.fillRect(ox,y0+i*c,14,c-1);
+  }
+  g.strokeStyle='#999';g.lineWidth=1;g.strokeRect(ox-.5,y0-.5,15,T);
+}
+
+/* ---------- growth chart ---------- */
+function drawChart(){
+  const {g,w,h}=fit($('cC'),236),L=50,T=12,Rr=w-14,Bt=h-44,area=S.stage===4&&S.l>1;
+  const X=n=>L+n/64*(Rr-L),Yy=s=>Bt-s/4096*(Bt-T);cgeo={L,Rr};
+  g.lineWidth=1;
+  [0,1024,2048,3072,4096].forEach(s=>{g.strokeStyle='#e6e6e6';g.beginPath();g.moveTo(L,Yy(s));g.lineTo(Rr,Yy(s));g.stroke();text(g,fmt(s),L-6,Yy(s),{s:13,a:'right',c:'#555'});});
+  [0,16,32,48,64].forEach(n=>text(g,n,X(n),Bt+13,{s:13,a:'center',c:'#555'}));
+  text(g,'positions N (left axis: scores)',(L+Rr)/2,h-10,{s:13,a:'center',c:'#555'});
+  const cur=(fn,c)=>{g.strokeStyle=c;g.lineWidth=3;g.beginPath();for(let n=0;n<=64;n++)n?g.lineTo(X(n),Yy(fn(n))):g.moveTo(X(0),Yy(fn(0)));g.stroke();};
+  const G=n=>n*n,A=n=>n*n/S.l,C=n=>9*n,n=S.hoverN===null?S.nShow:S.hoverN;
+  cur(C,'#999');cur(G,R);if(area)cur(A,B);
+  g.strokeStyle=K;g.lineWidth=1;g.setLineDash([4,4]);g.beginPath();g.moveTo(X(n),T);g.lineTo(X(n),Bt);g.stroke();g.setLineDash([]);
+  const pt=(s,c)=>{g.fillStyle=c;g.strokeStyle='#fff';g.lineWidth=2;g.beginPath();g.arc(X(n),Yy(s),6,0,7);g.fill();g.stroke();};
+  pt(C(n),'#999');pt(G(n),R);if(area)pt(A(n),B);
+  const lg=[['Global: N²',R]];if(area)lg.push([S.l+' strips: N²/'+S.l,B]);lg.push(['3×3 convolution: 9N','#888']);
+  g.fillStyle='rgba(255,255,255,.9)';g.fillRect(L+4,T+2,152,lg.length*19+4);
+  lg.forEach((a,i)=>{g.fillStyle=a[1];g.fillRect(L+8,T+10+i*19,12,5);text(g,a[0],L+26,T+13+i*19,{s:13});});
+  const q=Math.round(n);
+  $('rC').textContent='At N = '+q+': global '+fmt(G(q))+(area?', '+S.l+' strips '+fmt(A(q)):'')+', convolution '+fmt(C(q))+' window look-ups. Point at the chart to read other sizes.';
+}
+
+/* ---------- words and meters ---------- */
+function meters(rows){
+  $('meters').innerHTML=rows.map(r=>'<div class="meter"><span>'+r[0]+'</span><div class="track"><div class="fill" style="width:'+clamp(r[1]/r[2]*100,0,100).toFixed(2)+'%;background:'+r[3]+'"></div></div><span class="num">'+(r[4]||fmt(r[1]))+'</span></div>').join('');
+}
+const place=i=>'row '+(Math.floor(i/S.side)+1)+', column '+(i%S.side+1);
+function words(){
+  const N=D.N,f=phase(),c=countNow(),tot=N*N,area=tot/S.l;let s='';
+  if(S.stage===0){
+    meters([['Scores for this one position',c,N,B,c+' of '+N]]);
+    s=f.k==='attend'?'The chosen cell ('+place(S.sel)+') has compared itself with '+c+' of '+N+' cells. Blue numbers are raw scores: higher means a better match.'
+     :'The chosen cell compared itself with all '+N+' cells. Its value goes from '+D.vals[S.sel].toFixed(2)+' to '+D.global.out[S.sel].toFixed(2)+', the average of every cell weighted by the percentages shown.';
+  }else if(S.stage===1){
+    meters([['Global scores so far',c,4096,R,fmt(c)+' of '+fmt(tot)]]);
+    s=f.k==='attend'?'Position '+(rowsNow(f.a)+1)+' of '+N+' is asking. Each asker fills one row of '+N+' scores.'
+     :N+' positions × '+N+' scores each = '+fmt(tot)+' scores. '+(S.side===4?'Now switch the map size to 8×8.':'That is 16 times the 256 scores of the 4×4 map, from only 4 times the positions.');
+  }else if(S.stage===3){
+    const a=memState('std'),b=memState('fl');
+    meters([['Standard: comparisons',a.comps,256,'#e9a08c'],['Chunked: comparisons',b.comps,256,'#9db1e8'],['Standard: numbers moved',a.u,MEM.stdT,R],['Chunked: numbers moved',b.u,MEM.stdT,B]]);
+    const d=MEM.diff;
+    s=S.prog>=1?'Both sides made 256 comparisons, but this toy moved '+fmt(MEM.stdT)+' numbers the standard way and '+fmt(MEM.flT)+' in chunks. The largest gap between the two sets of answers is '+(d===0?'exactly 0':d.toExponential(1)+', which is just rounding')+'.'
+     :b.done?'The chunked version is finished after moving '+fmt(MEM.flT)+' numbers. The standard version is still sending its big table back and forth.'
+     :'Both sides move numbers at the same rate here. The chunked side works on one 4×4 tile, updates its running answers, then throws the tile away.';
+  }else{
+    const ch=S.mode==='chunk'&&S.stage===4;
+    const rows=[['Global attention would need',tot,tot,R],[S.l===1?'One area (same as global)':S.l+' strips, scores so far',c,tot,B,fmt(c)+' of '+fmt(area)]];
+    if(S.stage===4)rows.push(['Scores stored in slow memory',ch?0:c,tot,'#888',ch?'0':fmt(c)]);
+    meters(rows);
+    if(f.k==='cut')s='Cutting: the '+N+' positions are regrouped into '+S.l+' strips of '+D.n+'. No numbers change, only the layout.';
+    else if(f.k==='attend')s=(S.l>1?'All '+S.l+' strips run side by side, as if they were separate examples in a batch. ':'')+(ch?'Each tile of '+chunkSize()+'×'+chunkSize()+' scores is used, then discarded.':'Asker '+(rowsNow(f.a)+1)+' of '+D.n+(S.l>1?' in each strip.':'.'));
+    else if(f.k==='back')s='Putting the strips back: the map has its original shape again, with a new value in every cell.';
+    else if(S.l===1)s='With one area nothing is cut: every cell reaches all '+N+' cells, at the full cost of '+fmt(tot)+' scores.';
+    else s=S.l+' strips × '+D.n+'² = '+fmt(area)+' scores, 1/'+S.l+' of '+fmt(tot)+'. The chosen cell reaches '+D.n+' cells and misses '+(N-D.n)+' in this layer. Its new value is '+D.local.out[S.sel].toFixed(2)+'; global attention would give '+D.global.out[S.sel].toFixed(2)+'.'+(ch?' Chunking changes neither number.':'');
+  }
+  $('live').textContent=s;
+}
+function draw(){
+  if(S.stage===3){drawMem($('cA'),'std');drawMem($('cB'),'fl');}
+  else{drawMap();drawTable();}
+  if(S.stage===1||S.stage===4)drawChart();
+  words();
+  $('play').textContent=S.playing?'Pause':(S.prog>=1?'Play again':'Play');
+}
+
+/* ---------- loop ---------- */
+let raf=0,last=0;
+const DUR=[6,7,9,20,9];
+function frame(t){
+  raf=0;const dt=Math.min(.05,last?(t-last)/1000:.016);last=t;
+  if(S.playing){S.prog=Math.min(1,S.prog+dt*S.speed/DUR[S.stage]);if(S.prog>=1)S.playing=false;}
+  const d=D.N-S.nShow;S.nShow=Math.abs(d)<.2||calm?D.N:S.nShow+d*Math.min(1,dt*3);
+  draw();
+  if(S.playing||S.nShow!==D.N)kick();else last=0;
+}
+function kick(){if(!raf)raf=requestAnimationFrame(frame);}
+function play(){S.prog=calm?1:0;S.playing=!calm;kick();}
+function settle(){S.prog=1;S.playing=false;kick();}
+
+/* ---------- controls ---------- */
+const segs=[];
+function seg(id,opts,get,set){
+  const bs=opts.map(o=>{const b=document.createElement('button');b.textContent=o[1];b.onclick=()=>{set(o[0]);sync();play();};$(id).appendChild(b);return [b,o[0]];});
+  segs.push(()=>bs.forEach(x=>{const on=get()===x[1];x[0].classList.toggle('on',on);x[0].setAttribute('aria-pressed',on);}));
+}
+function setSide(n){
+  if(n===S.side)return;
+  const r=Math.floor(S.sel/S.side),c=S.sel%S.side,k=n/S.side;
+  S.side=n;S.sel=Math.floor(r*k)*n+Math.floor(c*k);
+}
+seg('gSide',[[4,'4×4'],[8,'8×8']],()=>S.side,setSide);
+seg('gL',[[1,'1'],[2,'2'],[4,'4']],()=>S.l,v=>S.l=v);
+seg('gDir',[['v','Vertical'],['h','Horizontal']],()=>S.dir,v=>S.dir=v);
+seg('gMode',[['std','Full table'],['chunk','In chunks']],()=>S.mode,v=>S.mode=v);
+function sync(){
+  recompute();segs.forEach(f=>f());
+  const v=D.vals[S.sel];$('val').value=v;$('valV').textContent=v.toFixed(2);
+  hint();
+}
+function hint(){
+  if(S.stage===3){
+    $('rA').textContent='The full table is written to slow memory, read back for softmax, then read again.';
+    $('rB').textContent='Only small tiles exist, and only in fast memory. Running answers are updated tile by tile.';
+  }else{
+    $('rA').textContent='Yellow ring: asking cell. Yellow fill: attention weight. Grey bar: feature value.'+(S.l>1?' ×: cannot be reached.':'');
+    $('rB').textContent='Darker blue: higher score. Yellow outline: the chosen cell\'s row.'+(S.l>1?' Positions are listed strip by strip.':'');
+  }
+}
+const CAP=[
+['One position looks at everything','A feature map is a grid of features inside the network. The ringed cell scores its match with every cell, and softmax turns those scores into percentages that add up to 100%. That is global attention for just one position.'],
+['Every position does it, so the table explodes','Each position needs its own row of scores, so N positions need N × N scores. Double N and the work becomes four times larger. A convolution looks at a fixed window, so its line on the chart stays straight.'],
+['Area attention: cut the map into strips','Cut the map into equal strips and run ordinary attention inside each one, then put the strips back. Only the blue blocks of the table are computed. The price: cells marked × cannot be reached directly in this layer.'],
+['FlashAttention: same answer, less traffic','This is a different kind of speedup, shown here on global attention. Every comparison still happens, but in small tiles inside fast memory, so the huge table is never written to slow memory. It saves time moving data, not comparisons.'],
+['Put it all together','Strips reduce how many scores are computed. Chunks reduce how much data is moved, and the two can be combined. Change everything below, and watch both the count and the unreachable cells.']];
+const PRE=[{l:1,mode:'std'},{l:1,mode:'std'},{l:4,mode:'std'},{l:1,mode:'std'},{l:4,mode:'chunk'}];
+function go(k){
+  S.stage=clamp(k,0,4);setSide(4);Object.assign(S,PRE[S.stage]);S.dir='v';S.hoverN=null;
+  $('stepNo').textContent='Step '+(S.stage+1)+' of 5';
+  $('dots').innerHTML=CAP.map((_,i)=>'<i class="'+(i<=S.stage?'on':'')+'"></i>').join('');
+  $('capT').textContent=CAP[S.stage][0];$('capB').textContent=CAP[S.stage][1];
+  $('back').disabled=S.stage===0;$('next').disabled=S.stage===4;
+  document.querySelectorAll('[data-s]').forEach(e=>e.classList.toggle('hide',!e.dataset.s.split(',').includes(String(S.stage))));
+  const m=S.stage===3;
+  $('tA').textContent=m?'Standard: store the whole table':'Feature map';
+  $('tB').textContent=m?'FlashAttention: work in chunks':'Score table (one square = one comparison)';
+  $('cA').setAttribute('aria-label',m?'Standard attention memory traffic':'Feature map. Use arrow keys to move the asking cell.');
+  $('cB').setAttribute('aria-label',m?'FlashAttention memory traffic':'Table of attention scores');
+  $('cA').style.cursor=m?'default':'pointer';
+  $('lower').classList.toggle('hide',S.stage!==1&&S.stage!==4);
+  $('quiz').classList.toggle('hide',S.stage!==4);
+  $('lower').style.gridTemplateColumns=S.stage===1?'1fr':'';
+  sync();play();
+}
+$('back').onclick=()=>go(S.stage-1);
+$('next').onclick=()=>go(S.stage+1);
+$('play').onclick=()=>{if(S.playing){S.playing=false;kick();}else if(S.prog>=1)play();else{S.playing=true;kick();}};
+$('speed').oninput=e=>{S.speed=+e.target.value;$('speedV').textContent=S.speed+'×';};
+$('val').oninput=e=>{S.vals[S.side][S.sel]=+e.target.value;sync();settle();};
+$('opts').querySelectorAll('button').forEach(b=>b.onclick=()=>{
+  const a=+b.dataset.a;
+  $('opts').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
+  S.l=4;setSide(8);S.nShow=16;sync();play();
+  $('ans').innerHTML='<b>'+(a===16?'Correct.':'Not quite: it is 16 times more.')+'</b> The count goes from 4 × 4² = 64 to 4 × 16² = 1,024. Strips make the multiplier smaller, but the cost still grows with the square of N.';
+});
+
+/* ---------- pointers ---------- */
+function at(cv,e){const r=cv.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top];}
+function cellAt(e){
+  if(!geo||S.stage===3)return -1;const [x,y]=at($('cA'),e);
+  for(let i=0;i<D.N;i++){const [a,b]=geo.rect(i);if(x>=a&&x<a+geo.cs&&y>=b&&y<b+geo.cs)return i;}
+  return -1;
+}
+function pick(i){if(i<0||i>=D.N)return;S.sel=i;sync();settle();pair('rA',S.sel,i);}
+function pair(id,i,j){
+  const s=D.local.score[i*D.N+j];
+  $(id).textContent=isNaN(s)?'From '+place(i)+' to '+place(j)+': different strips, so no score is computed.'
+   :'From '+place(i)+' to '+place(j)+': score '+s.toFixed(2)+', weight '+(D.local.w[i*D.N+j]*100).toFixed(1)+'%.';
+}
+let drag=false;
+$('cA').addEventListener('pointerdown',e=>{const i=cellAt(e);if(i>=0){drag=true;pick(i);}});
+$('cA').addEventListener('pointermove',e=>{const i=cellAt(e);if(i<0)return;if(drag&&i!==S.sel)pick(i);else pair('rA',S.sel,i);});
+['pointerup','pointercancel'].forEach(n=>window.addEventListener(n,()=>drag=false));
+$('cA').addEventListener('pointerleave',hint);
+$('cA').addEventListener('keydown',e=>{
+  if(S.stage===3)return;
+  const d={ArrowLeft:[0,-1],ArrowRight:[0,1],ArrowUp:[-1,0],ArrowDown:[1,0]}[e.key];if(!d)return;e.preventDefault();
+  const r=clamp(Math.floor(S.sel/S.side)+d[0],0,S.side-1),c=clamp(S.sel%S.side+d[1],0,S.side-1);pick(r*S.side+c);
+});
+function overTable(e){
+  if(S.stage===3||!tgeo)return;const [x,y]=at($('cB'),e),c=Math.floor((x-tgeo.ox)/tgeo.cs),r=Math.floor((y-tgeo.oy)/tgeo.cs);
+  if(r>=0&&c>=0&&r<D.N&&c<D.N)pair('rB',D.order[r],D.order[c]);
+}
+$('cB').addEventListener('pointermove',overTable);
+$('cB').addEventListener('pointerdown',overTable);
+$('cB').addEventListener('pointerleave',hint);
+function overChart(e){if(!cgeo)return;const x=at($('cC'),e)[0];S.hoverN=clamp(Math.round((x-cgeo.L)/(cgeo.Rr-cgeo.L)*64),1,64);kick();}
+$('cC').addEventListener('pointermove',overChart);
+$('cC').addEventListener('pointerdown',overChart);
+$('cC').addEventListener('pointerleave',()=>{S.hoverN=null;kick();});
+window.addEventListener('resize',kick);
+if(window.ResizeObserver){let pw=0;new ResizeObserver(()=>{const w=$('app').clientWidth;if(w!==pw){pw=w;kick();}}).observe($('app'));}
+
+go(0);
+draw();
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

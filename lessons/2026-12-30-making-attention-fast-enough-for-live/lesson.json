@@ -1,0 +1,1087 @@
+{
+ "title": "Making attention fast enough for live detection",
+ "subtitle": "You will understand how to cut attention's cost, keep an attention-based detector trainable, and spend its computing budget wisely.",
+ "minutes": 25,
+ "intro": [
+  "A **real-time object detector** finds and names objects in pictures fast enough to keep up with live use. Most fast detectors in the YOLO family rely on **convolution**, an operation that slides a small window over the image and only looks at nearby pixels.",
+  "**Attention**, an operation that lets each part of a picture gather information from other parts, can connect far-apart things, such as a racket and the player holding it. The catch is that it is usually much slower than convolution, especially when there are many **tokens** (small pieces of the picture, each described by a list of numbers).",
+  "Today's paper, **YOLOv12**, builds a detector centered on attention and tries to keep convolution-like speed. It does this by attending inside strips, redesigning the block (a repeated building unit of the network) around attention, and trimming parts that cost time."
+ ],
+ "tags": [
+  "efficient attention",
+  "network design",
+  "object detection",
+  "real-time vision"
+ ],
+ "ideas": [
+  {
+   "name": "Area Attention",
+   "headline": "Cut the picture into strips and attend inside each one",
+   "body": [
+    "A **feature map** is the grid of feature lists that the network computes from an image. Each grid cell is one token. With ordinary attention, every token compares itself with every token, so doubling the tokens gives about four times the comparisons.",
+    "**Area Attention** splits the grid into equal strips, all horizontal or all vertical, and lets tokens attend only within their own strip. Take a toy 8×8 grid with 64 tokens. Full attention needs $64 \\times 64 = 4096$ comparisons, while 4 strips of 16 tokens need $4 \\times 16 \\times 16 = 1024$, which is a quarter.",
+    "The trade-off is the **receptive field**, meaning how much of the input a token can take information from. In one strip-attention layer a token sees a quarter of the grid, not all of it. That is still a long, wide region compared with a small convolution window.",
+    "YOLOv12 uses 4 areas by default. Making the strips only needs a **reshape**, which means regrouping the same numbers into a new layout, so it avoids the extra bookkeeping of more elaborate ways of splitting the grid into windows."
+   ],
+   "analogy": "At a big party, instead of everyone chatting with everyone, you seat guests at four long tables. There are far fewer conversations, yet each table is still large enough to be interesting.",
+   "check": {
+    "question": "A grid has 100 tokens. You switch from full attention to 4 equal areas of 25 tokens. What happens to the number of query-key comparisons?",
+    "options": [
+     "It stays the same, because every token is still processed",
+     "It drops to one quarter",
+     "It drops to one sixteenth"
+    ],
+    "answer": 1,
+    "why": "Each area needs 25 × 25 = 625 comparisons, and there are 4 areas, giving 2500 instead of 10000. One sixteenth is the saving for a single area only."
+   }
+  },
+  {
+   "name": "R-ELAN",
+   "headline": "Give the whole aggregation block a gently scaled shortcut",
+   "body": [
+    "Very deep attention networks can be hard to train: the loss may refuse to settle, or training may be unstable. A shortcut helps because the input passes straight through, and the block only has to learn a correction.",
+    "**R-ELAN** (residual ELAN) wraps the whole aggregation block in a scaled shortcut: output = input + 0.01 × block result. In a toy case with input 5 and block result 20, the output is $5 + 0.01 \\times 20 = 5.2$.",
+    "It also changes how features are gathered. ELAN first splits the features into parts. R-ELAN instead uses a **1×1 convolution**, which remixes the channels (feature types) at each grid cell, to make one slimmer set of features. That set goes through the processing blocks, and the saved outputs are concatenated. This narrow-then-process shape is called a **bottleneck**, and it saves computation and memory.",
+    "In the paper, the large and extra-large models failed to train properly without the scaled shortcut. The small model did not need it, and a shortcut there lowered accuracy somewhat."
+   ],
+   "analogy": "A new editor suggests changes to a finished manuscript, but at first only a faint pencil mark of each suggestion goes in. The book stays readable while the editor learns.",
+   "check": {
+    "question": "With output = input + 0.01 × block result, what does the whole block do at the start, when the block result is random noise of ordinary size?",
+    "options": [
+     "It passes the input through almost unchanged",
+     "It replaces the input with the noise",
+     "It outputs nearly zero"
+    ],
+    "answer": 0,
+    "why": "The noise is shrunk to a hundredth before being added, so the input dominates. This gives a stable starting point."
+   }
+  },
+  {
+   "name": "A leaner attention module",
+   "headline": "Use fast convolution parts and add position sense cheaply",
+   "body": [
+    "A module's speed depends on more than the number of arithmetic steps. Extra reshaping and extra add-ons each cost a little time, and the small costs pile up.",
+    "Transformers usually compute queries, keys and values with **linear layers** (each output is a weighted sum of one token's features) and use **layer normalization**, which rescales each token's features. YOLOv12 uses convolutions with **batch normalization**, which rescales each channel using statistics gathered over many examples. This pairing runs efficiently on image grids.",
+    "Many transformers also add a **positional encoding**, extra numbers that tell each token where it is. YOLOv12 removes it. Instead it runs a large separable convolution over the values $v$ and adds the result to the attention output. The paper calls this the **position perceiver**: a convolution works on neighbors in the grid, so it carries a sense of where things are.",
+    "It also uses FlashAttention so attention moves less data in and out of slow memory. FlashAttention changes how the computation is carried out, not which tokens attend to each other."
+   ],
+   "analogy": "Instead of stitching a seat number onto every guest's shirt, you let each person notice who is sitting right next to them. That local awareness already says a lot about where they are.",
+   "check": {
+    "question": "Why can a convolution help a model sense position when attention alone struggles?",
+    "options": [
+     "It compares every token with every other token",
+     "It gives each token a random label",
+     "It combines values according to which cells are neighbors in the grid"
+    ],
+    "answer": 2,
+    "why": "A convolution's window depends on the spatial layout. Plain attention scores depend on content, so without extra help they ignore where tokens sit."
+   }
+  },
+  {
+   "name": "Spending the compute budget",
+   "headline": "Put the work where it helps accuracy most",
+   "body": [
+    "A real-time model has a tight budget. **Latency** is the time taken to process one image, and every part of the network competes for it.",
+    "The **MLP ratio** sets how wide the feed-forward network's middle layer is compared with the token's feature size. With 100 features, a ratio of 4 gives a middle layer of 400, while 1.2 gives 120. A smaller ratio frees budget that can go to other parts, such as attention.",
+    "YOLOv12 lowers the ratio from 4 to 1.2, or to 2 for its smaller models. In the paper's test on a large model, with other widths adjusted to keep models comparable, the lower ratio gave better accuracy at very slightly higher latency.",
+    "It also keeps the staged backbone, borrows the first two stages from the earlier YOLOv11, and puts just one R-ELAN block in the last stage instead of a stack of three. Fewer stacked blocks make training easier."
+   ],
+   "analogy": "A restaurant with a fixed payroll may do better with more waiters connecting the tables and a smaller back kitchen. The total spend matters less than where it goes.",
+   "check": {
+    "question": "A token has 200 features and the MLP ratio changes from 4 to 2. What is the new width of the middle layer?",
+    "options": [
+     "400",
+     "100",
+     "800"
+    ],
+    "answer": 0,
+    "why": "The middle width is the ratio times the feature size: 2 × 200 = 400, half of the previous 800."
+   }
+  }
+ ],
+ "together": {
+  "summary": [
+   "YOLOv12 keeps the familiar detector layout of backbone, neck and head. Inside it, **Area Attention** provides wide-reaching context at lower cost, and **R-ELAN** gathers features while its scaled shortcut keeps training stable.",
+   "The **leaner attention module** (convolutions, batch normalization, position perceiver, FlashAttention) keeps each attention step quick. A **smaller MLP ratio** and fewer stacked blocks decide where the remaining budget goes."
+  ],
+  "steps": [
+   {
+    "title": "Prepare images",
+    "role": "data",
+    "short": "Labeled photos are randomly altered to add variety",
+    "detail": "Training images come with boxes and class names. They are augmented, meaning changed on purpose, for example by stitching several pictures into one (called Mosaic)."
+   },
+   {
+    "title": "Early backbone stages",
+    "role": "model",
+    "short": "Convolution-based stages turn pixels into feature maps",
+    "detail": "The first two stages follow YOLOv11. They work on the larger grids and do not use R-ELAN."
+   },
+   {
+    "title": "R-ELAN blocks",
+    "role": "model",
+    "short": "Gather features and add a scaled shortcut",
+    "detail": "Features are slimmed, processed by a chain of blocks and concatenated. The block's result is scaled down and added to its input."
+   },
+   {
+    "title": "Area Attention",
+    "role": "model",
+    "short": "Tokens attend within strips of the feature map",
+    "detail": "The grid is regrouped into equal areas. The position perceiver adds spatial awareness, and FlashAttention reduces memory traffic."
+   },
+   {
+    "title": "Neck and head",
+    "role": "model",
+    "short": "Combine scales and predict boxes and classes",
+    "detail": "The neck mixes fine and coarse feature maps. The head outputs the predicted boxes and class names."
+   },
+   {
+    "title": "Measure errors",
+    "role": "loss",
+    "short": "Penalize wrong boxes and wrong class names",
+    "detail": "A loss compares predictions with the labels. The paper lists box, class and a third box-related term called DFL (distribution focal loss, which helps pin down where box edges fall), without explaining them, and training reduces their weighted total."
+   },
+   {
+    "title": "Detect objects",
+    "role": "output",
+    "short": "Boxes and labels, quickly enough for live use",
+    "detail": "The finished model is scored on accuracy and latency. It comes in five sizes, named N, S, M, L and X from smallest to largest."
+   }
+  ]
+ },
+ "built_from": {
+  "summary": "YOLOv12 reuses design ideas from earlier networks, mainly YOLOv11 and ELAN, plus a few software tools. The paper describes training the detectors from scratch, meaning from random starting weights, with no pretraining on another task.",
+  "parts": [
+   {
+    "name": "YOLOv11",
+    "what_it_is": "An earlier fast detector built mostly from convolutions.",
+    "role": "The baseline (starting point for comparison), supplying the design of the first two stages and the way model sizes are scaled.",
+    "status": "not stated"
+   },
+   {
+    "name": "C3K2 block",
+    "what_it_is": "A feature-gathering block used in YOLOv11.",
+    "role": "Used in parts of the new network.",
+    "status": "trained from scratch"
+   },
+   {
+    "name": "ELAN",
+    "what_it_is": "A block design that keeps and concatenates intermediate features.",
+    "role": "The design that R-ELAN modifies.",
+    "status": "not stated"
+   },
+   {
+    "name": "PSA module",
+    "what_it_is": "A partial self-attention (PSA) module, which applies attention to only part of the features, from the earlier YOLOv10 detector.",
+    "role": "Already used convolution with batch normalization and a position convolution, which YOLOv12 enlarges.",
+    "status": "not stated"
+   },
+   {
+    "name": "FlashAttention",
+    "what_it_is": "A memory-efficient way to compute attention.",
+    "role": "Speeds up the attention layers.",
+    "status": "used as a tool"
+   },
+   {
+    "name": "Albumentations",
+    "what_it_is": "A software library for altering training images.",
+    "role": "Part of the data preparation.",
+    "status": "used as a tool"
+   }
+  ],
+  "training": [
+   {
+    "title": "Start from scratch",
+    "detail": "Each of the five sizes is trained on MSCOCO 2017, a public collection of labeled everyday photos, with no pretraining."
+   },
+   {
+    "title": "Long training run",
+    "detail": "Training lasts 600 epochs, where one epoch is one pass through all training images."
+   },
+   {
+    "title": "Gradual step sizes",
+    "detail": "A short gentle warm-up (an easing-in period at the start) is used, and the learning rate (the size of each update) starts from 0.01 and decreases steadily."
+   },
+   {
+    "title": "Varied images",
+    "detail": "Augmentations such as mixing and pasting parts of pictures show the model more varied scenes."
+   }
+  ]
+ },
+ "insight": {
+  "question": "Many vision transformers use a **plain** layout, keeping one grid resolution from start to finish. YOLOv12 is centered on attention, so what happens if its smallest model uses that plain layout instead of stages?",
+  "options": [
+   "Accuracy rises, because attention works best in a plain transformer",
+   "Accuracy stays about the same, so the stages were unnecessary",
+   "Accuracy drops clearly, so the staged pyramid still matters",
+   "Accuracy rises for small objects and therefore overall"
+  ],
+  "answer": 2,
+  "reveal": [
+   "Accuracy drops clearly. **mAP** is a detection accuracy score that rewards finding the right objects with well-placed boxes, and higher is better. The plain design reached 38.3% mAP, while YOLOv12-N with stages achieves 40.6%.",
+   "This may be surprising because plain vision transformers can give strong detection results in other systems, such as Mask R-CNN. Here, switching to attention did not remove the value of the feature pyramid. This kind of test, changing one part to see its effect, is called an **ablation**."
+  ],
+  "takeaway": "A powerful new operation does not automatically replace a good overall structure.",
+  "evidence": {
+   "caption": "YOLOv12-N detection accuracy (mAP, higher is better) with two backbone layouts",
+   "unit": "% mAP",
+   "bars": [
+    {
+     "label": "Plain layout",
+     "value": 38.3,
+     "highlight": false
+    },
+    {
+     "label": "Staged (YOLOv12-N)",
+     "value": 40.6,
+     "highlight": true
+    }
+   ]
+  }
+ },
+ "results": {
+  "title": "Larger YOLOv12 models detect more accurately",
+  "caption": "Detection accuracy (mAP 50:95, averaged over loose to strict box-overlap requirements) on the COCO photo collection for three model sizes, higher is better",
+  "unit": "% mAP",
+  "bars": [
+   {
+    "label": "YOLOv12-N",
+    "value": 40.6,
+    "highlight": true
+   },
+   {
+    "label": "YOLOv12-S",
+    "value": 48.0,
+    "highlight": false
+   },
+   {
+    "label": "YOLOv12-M",
+    "value": 52.5,
+    "highlight": false
+   }
+  ]
+ },
+ "limits": [
+  {
+   "title": "Hardware dependence",
+   "text": "The paper says YOLOv12 requires FlashAttention, which it lists as supporting only certain generations of graphics chips, or GPUs (Turing, Ampere, Ada Lovelace or Hopper)."
+  },
+  {
+   "title": "Harder to train",
+   "text": "Without the scaled shortcut design, the large models failed to converge or were unstable. Converge means the loss settles to a good level."
+  },
+  {
+   "title": "Long training",
+   "text": "It needs about 600 epochs (passes through the training images) to reach its peak, longer than some other YOLO detectors."
+  },
+  {
+   "title": "Not always fastest",
+   "text": "At several sizes it is slightly slower than the matching YOLOv11 model. Turning Area Attention off in the smallest model also gave slightly higher accuracy, but more latency."
+  }
+ ],
+ "quiz": [
+  {
+   "kind": "concept",
+   "question": "In attention, what does a token do with its query and the other tokens' keys?",
+   "options": [
+    "Adds them to its position and discards the values",
+    "Scores how well they match, turns the scores into weights and averages the values",
+    "Picks one key at random and copies its value"
+   ],
+   "answer": 1,
+   "why": "Query-key scores become weights that add to 1. The output is the weighted average of the values."
+  },
+  {
+   "kind": "apply",
+   "question": "You have a long audio recording split into 1000 tokens, and full attention is too slow. You cut it into 10 equal segments and attend only within each. What is the trade-off?",
+   "options": [
+    "About ten times fewer comparisons, but one layer can no longer link sounds in different segments",
+    "About ten times fewer comparisons, with no change in what each token can see",
+    "The same number of comparisons, but less context"
+   ],
+   "answer": 0,
+   "why": "Full attention needs 1,000,000 comparisons, while 10 segments need 10 × 10,000 = 100,000. The saving comes from giving up direct links across segments."
+  },
+  {
+   "kind": "concept",
+   "question": "Why does a residual connection make a deep network easier to train?",
+   "options": [
+    "It removes the need for a loss",
+    "It halves the number of tokens",
+    "It gives the input and the gradients a direct path past the block"
+   ],
+   "answer": 2,
+   "why": "Signals and gradients, the directions for updating weights, can bypass the block. The block only needs to learn an adjustment."
+  },
+  {
+   "kind": "apply",
+   "question": "You add 30 new experimental blocks to a network and training becomes unstable. Which change borrows the paper's idea?",
+   "options": [
+    "Multiply each block's contribution by a small factor before adding it to the input",
+    "Multiply the input by a small factor and keep the block's result large",
+    "Remove all shortcuts so each block has full control"
+   ],
+   "answer": 0,
+   "why": "A small factor on the block's contribution makes each block start as a slight correction. That keeps the signal stable through many layers."
+  },
+  {
+   "kind": "concept",
+   "question": "In a detector, why keep feature maps at several resolutions?",
+   "options": [
+    "So the model can skip training the head",
+    "Fine maps help with small objects and coarse maps help with large ones",
+    "So every object is detected several times on purpose"
+   ],
+   "answer": 1,
+   "why": "Fine maps keep spatial detail, while each cell of a coarse map summarizes a larger region. The neck combines both."
+  },
+  {
+   "kind": "apply",
+   "question": "You remove positional encoding from a model that reads floor plans, and it starts confusing left and right arrangements. What cheap addition follows the paper's approach?",
+   "options": [
+    "A wider feed-forward network",
+    "More attention heads with no other change",
+    "A separable convolution over the values, added to the attention output"
+   ],
+   "answer": 2,
+   "why": "A convolution works on spatial neighbors, so it brings local position information. Wider layers or more heads do not by themselves tell tokens where they are."
+  },
+  {
+   "kind": "result",
+   "question": "What did the paper find when YOLOv12-N used a plain single-resolution layout instead of a staged one?",
+   "options": [
+    "Detection accuracy fell",
+    "Detection accuracy rose sharply",
+    "Accuracy was unchanged"
+   ],
+   "answer": 0,
+   "why": "The plain design scored lower, showing that the staged structure still helps even in an attention-centric detector."
+  }
+ ],
+ "glossary": [
+  {
+   "term": "Real-time object detection",
+   "meaning": "Finding and naming objects in images quickly enough for live, low-delay use."
+  },
+  {
+   "term": "Convolution",
+   "meaning": "An operation that slides a small window of weights over a grid, combining nearby values."
+  },
+  {
+   "term": "Attention",
+   "meaning": "An operation in which each token gathers a weighted average of information from other tokens, based on how well they match."
+  },
+  {
+   "term": "Token",
+   "meaning": "One small piece of the input, such as a cell of a feature map, described by a list of numbers."
+  },
+  {
+   "term": "Feature map",
+   "meaning": "A grid of feature lists computed from an image, where each cell describes a region."
+  },
+  {
+   "term": "Area Attention",
+   "meaning": "Attention performed separately inside equal horizontal or vertical strips of a feature map."
+  },
+  {
+   "term": "Receptive field",
+   "meaning": "The region of the input that a part of the network can take information from."
+  },
+  {
+   "term": "R-ELAN",
+   "meaning": "The paper's redesigned ELAN block, with a new way of gathering features and a scaled shortcut."
+  },
+  {
+   "term": "Position perceiver",
+   "meaning": "A large separable convolution on the attention values that helps the model sense where things are."
+  },
+  {
+   "term": "MLP ratio",
+   "meaning": "The width of the feed-forward network's middle layer divided by the token's feature size."
+  },
+  {
+   "term": "Latency",
+   "meaning": "The time a model takes to process one input, such as one image."
+  },
+  {
+   "term": "mAP",
+   "meaning": "Mean average precision, a detection accuracy score based on correct labels and box overlap. Higher is better."
+  }
+ ],
+ "foundations": [
+  {
+   "id": "transformer-attention",
+   "name": "Transformer Attention",
+   "known": true,
+   "recap": "Each position (a **token**) is described by a list of numbers called its **features**, and makes three further lists from them: a **query**, a **key** and a **value**. It compares its query with every key, turns the scores into weights that add to 1, and takes the weighted average of the values. **Multi-head** attention runs several of these side by side on different slices of the features, so each head can look for a different relationship.",
+   "in_this_paper": "Attention is the main operation the detector is built around. The paper restricts it to areas of the feature map (the grid of features computed from the image) so it is fast enough for real-time use.",
+   "full": {
+    "id": "transformer-attention",
+    "name": "Transformer Attention",
+    "level": "basic",
+    "one_liner": "A mechanism that lets a neural network dynamically weigh which parts of an input to focus on when processing data.",
+    "prereqs": [],
+    "explain": [
+     "When you read a sentence or look at a video frame, certain words or regions matter more than others depending on context. Traditional neural networks (computer models inspired by biological brains that learn patterns from data) process inputs with fixed weights, but **Transformer Attention** lets the model compute relationships between all elements simultaneously.",
+     "It works by comparing every element (like a patch of an image or a word in a sentence) against every other element using **queries**, **keys**, and **values**. Think of a query as a question, a key as an index tag, and a value as the actual content. By taking the dot product (a mathematical way to measure how aligned two vectors are) of queries and keys, the model calculates a **compatibility score** that determines how much focus or 'attention' one element should place on another."
+    ],
+    "how_it_works": [
+     {
+      "step": "Compute Similarity",
+      "detail": "Multiply the query vector of an element by the key vectors of all elements to get raw matching scores."
+     },
+     {
+      "step": "Apply Softmax",
+      "detail": "Pass the scores through a softmax function to turn them into positive weights that sum to 1."
+     },
+     {
+      "step": "Weighted Sum",
+      "detail": "Multiply these attention weights by the value vectors and sum them up to produce the final contextualized output."
+     }
+    ],
+    "how_trained": [
+     "Attention mechanisms do not learn in isolation; they are embedded inside a larger neural network called a **Transformer**. The network is trained end-to-end using gradient descent (an optimization method that incrementally adjusts model parameters to reduce errors) to minimize a loss function (a mathematical formula measuring the gap between predicted and true answers), such as predicting the next token (a basic chunk of data, like a word piece or image patch) in text or the next frame in video.",
+     "During training, the weights of the query, key, and value projection matrices (grids of learned mathematical weights that transform data) are updated continuously based on how well the computed attention helps the model make accurate predictions."
+    ],
+    "example": {
+     "setup": "Imagine an attention mechanism with a query for the word 'it' and two keys representing 'dog' and 'ball', with key vectors [1, 0] and [0, 1]. The query vector is [1, 0].",
+     "steps": [
+      "Calculate dot products (scores): query dot key_dog = (1*1 + 0*0) = 1. Query dot key_ball = (1*0 + 0*1) = 0.",
+      "Apply exponential and softmax to scores: weight for dog = e^1 / (e^1 + e^0) roughly 0.73; weight for ball = e^0 / (e^1 + e^0) roughly 0.27.",
+      "Assume value vectors are V_dog = [5, 5] and V_ball = [1, 1].",
+      "Compute weighted sum: 0.73 * [5, 5] + 0.27 * [1, 1] = [3.65 + 0.27, 3.65 + 0.27] = [3.92, 3.92]."
+     ],
+     "result": "The output vector [3.92, 3.92] heavily blends the value of 'dog' because 'it' attended more to 'dog' than 'ball'."
+    },
+    "analogy": "Like sitting at a crowded dinner party and instantly tuning your focus to the person speaking across the table while turning down the volume of everyone else.",
+    "check": {
+     "question": "What is the primary purpose of the softmax step in attention?",
+     "options": [
+      "To convert raw matching scores into probability-like weights that sum to 1",
+      "To increase the dimensionality of the key vectors",
+      "To update the model's loss function directly"
+     ],
+     "answer": 0,
+     "why": "Softmax normalizes raw dot-product scores into positive weights summing to 1 so they can be used to compute a proper weighted average of the values."
+    },
+    "demo": "demos/transformer-attention.html",
+    "demo_caption": "Try first: change the last word of the sentence, or drag the yellow query arrow, and watch the focus shift.",
+    "videos": [
+     {
+      "id": "eMlx5fFNoYc",
+      "title": "Attention in transformers, step-by-step | Deep Learning Chapter 6",
+      "channel": "3Blue1Brown",
+      "length": "26:10",
+      "why": "Unsurpassed geometric and visual explanation of query, key, and value vectors and dot-product attention mechanics."
+     },
+     {
+      "id": "RNF0FvRjGZk",
+      "title": "I Visualised Attention in Transformers",
+      "channel": "Gal Lahat",
+      "length": "13:01",
+      "why": "Visualizes the flow of attention weights dynamically to build deep mechanical intuition for how tokens update one another."
+     }
+    ],
+    "videos_checked": "2026-12-21"
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/transformer-attention.html",
+    "caption": "Try first: change the last word of the sentence, or drag the yellow query arrow, and watch the focus shift."
+   },
+   "videos": [
+    {
+     "id": "eMlx5fFNoYc",
+     "title": "Attention in transformers, step-by-step | Deep Learning Chapter 6",
+     "channel": "3Blue1Brown",
+     "length": "26:10",
+     "why": "Unsurpassed geometric and visual explanation of query, key, and value vectors and dot-product attention mechanics."
+    },
+    {
+     "id": "RNF0FvRjGZk",
+     "title": "I Visualised Attention in Transformers",
+     "channel": "Gal Lahat",
+     "length": "13:01",
+     "why": "Visualizes the flow of attention weights dynamically to build deep mechanical intuition for how tokens update one another."
+    }
+   ]
+  },
+  {
+   "id": "transformer-block",
+   "name": "Transformer Block: Feed-Forward Network, Normalization and Shortcuts",
+   "level": "core",
+   "one_liner": "A transformer block is a repeatable unit that mixes information between positions with attention, then processes each position with a small network, helped by normalization and shortcuts.",
+   "prereqs": [
+    "transformer-attention",
+    "convolution",
+    "backpropagation"
+   ],
+   "explain": [
+    "Attention lets positions share information, but it mostly takes averages. A block therefore adds a **feed-forward network** (also called an **MLP**): two layers with a simple nonlinear (not just straight-line) function between them, applied to each position separately. Think of attention as \"talk to others\" and the MLP as \"think on your own\".",
+    "The first MLP layer widens the features and the second narrows them back. The **MLP ratio** is how much wider the middle is: with 10 channels (numbers per position) and ratio 4, the middle has 40. A smaller ratio means less computation spent in the MLP.",
+    "**Normalization** rescales numbers to have a mean near 0 and a similar spread, which keeps training steady. **Layer normalization** uses all the channels of one position. **Batch normalization** takes one channel and uses its values across many positions and images.",
+    "A **residual shortcut** adds a part's input to its output, so each part only has to learn a correction. The layers that make queries, keys and values can be ordinary **linear** layers (a weighted sum per position) or **convolutions**. A $1\\times1$ convolution does the same job while keeping the data in its image-shaped grid."
+   ],
+   "how_it_works": [
+    {
+     "step": "Attend",
+     "detail": "Normalize the features and run attention, so each position gathers information from others."
+    },
+    {
+     "step": "Add shortcut",
+     "detail": "Compute $x' = x + \\text{Attention}(x)$, keeping the original and adding what attention found."
+    },
+    {
+     "step": "Widen",
+     "detail": "At each position, the MLP multiplies by weights to go from $C$ channels to $rC$, where $r$ is the MLP ratio. It then applies a nonlinear function such as keeping positives and zeroing negatives."
+    },
+    {
+     "step": "Narrow and add",
+     "detail": "A second layer goes back to $C$ channels, and the result is added to $x'$."
+    },
+    {
+     "step": "Stack",
+     "detail": "Repeat the block several times so information is mixed and refined again and again."
+    }
+   ],
+   "how_trained": [
+    "An image goes in, passes through the blocks, and the model produces a prediction. A **loss** measures how far it is from the correct answer, and backpropagation (working backward from that error to find how each weight should change) updates the attention weights, MLP weights and normalization scale and shift values.",
+    "Batch normalization also keeps running averages of the mean and spread during training. At use time those stored values stay fixed, so they can be merged into the neighbouring convolution, which saves time."
+   ],
+   "example": {
+    "setup": "Made-up numbers: two positions with two channels each, A = [2, 4] and B = [6, 12].",
+    "steps": [
+     "Layer norm on A: mean is 3 and spread is 1, so A becomes [-1, 1].",
+     "Layer norm on B: mean is 9 and spread is 3, so B also becomes [-1, 1].",
+     "Batch norm on channel 1 (values 2 and 6): mean 4, spread 2, giving -1 and 1.",
+     "Batch norm on channel 2 (values 4 and 12): mean 8, spread 4, giving -1 and 1. So A = [-1, -1] and B = [1, 1].",
+     "Shortcut: if attention outputs [0.5, -1] for A = [2, 4], the result is [2.5, 3].",
+     "MLP size with 10 channels: ratio 4 needs $10\\times40 + 40\\times10 = 800$ weights, while ratio 1.2 needs $10\\times12 + 12\\times10 = 240$."
+    ],
+    "result": "The two normalizations keep different information: layer norm compares channels within a position, batch norm compares positions within a channel. A lower MLP ratio makes the MLP much cheaper."
+   },
+   "analogy": "A team meeting followed by desk work: first everyone shares (attention), then each person works through their own notes (MLP), keeping the original notes and only adding to them (shortcut).",
+   "demo_pitch": "A small table of positions by channels with a toggle between layer norm and batch norm that highlights which cells are averaged together. The learner edits one number and notices that different cells change under each mode, while an MLP-ratio slider shows the weight count growing and shrinking.",
+   "in_this_paper": "The paper shrinks the MLP ratio so more of the computation goes to attention. It uses convolutions with batch normalization in the attention module instead of linear layers with layer normalization.",
+   "check": {
+    "question": "What does lowering the MLP ratio do?",
+    "options": [
+     "Makes the widened middle layer of the feed-forward network smaller, so it costs less",
+     "Makes each position attend to fewer other positions",
+     "Removes the residual shortcut"
+    ],
+    "answer": 0,
+    "why": "The ratio sets only the width of the MLP's middle layer. It does not change who attends to whom."
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/transformer-block.html",
+    "caption": "A small table of positions by channels with a toggle between layer norm and batch norm that highlights which cells are averaged together. The learner edits one number and notices that different cells change under each mode, while an MLP-ratio slider shows the weight count growing and shrinking."
+   },
+   "videos": [
+    {
+     "id": "db4p0IX2RmM",
+     "title": "What Happens After Attention in Transformers? | Feed-Forward Network (FFN) Explained",
+     "channel": "MyTechNotes",
+     "length": "5:02",
+     "why": "Shows what happens after attention: how the small feed-forward network processes each position on its own."
+    },
+    {
+     "id": "FIT7NDMQEds",
+     "title": "Transformer Block : Residuals and Layer Normalization for Beginners, Why Can Transformers Be So Deep",
+     "channel": "AI Engineering",
+     "length": "4:55",
+     "why": "A beginner-level look at shortcuts (residuals) and layer normalization, and why they let transformers be stacked deep."
+    }
+   ]
+  },
+  {
+   "id": "position-separable-conv",
+   "name": "Positional Information and Separable Convolution",
+   "level": "core",
+   "one_liner": "Attention needs help to know where things are, and a cheap convolution that processes each channel separately can supply that local sense of position.",
+   "prereqs": [
+    "convolution",
+    "transformer-attention"
+   ],
+   "explain": [
+    "Plain attention compares content, not location. If you shuffle the positions, each one gets the same answer as before, just in the shuffled order. For images that is a problem, because \"ear above eye\" and \"ear below eye\" mean different things.",
+    "The common fix is **positional encoding**: extra numbers that tell the model where each position is. Another option is to run a **convolution** over the feature grid. It combines each position with its neighbours using a different weight for each direction, so the result depends on the arrangement.",
+    "A standard convolution mixes space and channels at once, which is expensive for large windows (**kernels**). A **separable convolution** (depthwise separable) splits the job. A **depthwise** step slides one small filter over each channel on its own, then a **pointwise** $1\\times1$ step mixes the channels."
+   ],
+   "how_it_works": [
+    {
+     "step": "Start with a grid",
+     "detail": "Take features of height $H$, width $W$ and $C$ channels."
+    },
+    {
+     "step": "Depthwise step",
+     "detail": "Each channel gets its own $k\\times k$ filter, which looks only at neighbours within that channel. This uses $k^2C$ weights."
+    },
+    {
+     "step": "Pointwise step",
+     "detail": "A $1\\times1$ convolution mixes the channels at each position, using $C^2$ weights."
+    },
+    {
+     "step": "Compare costs",
+     "detail": "A standard convolution with $C$ input and $C$ output channels uses $k^2C^2$ weights. The separable version uses $k^2C + C^2$."
+    },
+    {
+     "step": "Add position to attention",
+     "detail": "Add the convolution's output to the attention output, so the block knows about local arrangement."
+    }
+   ],
+   "how_trained": [
+    "The filter numbers are ordinary weights. They start random, and backpropagation from the task loss (for a detector, errors in boxes and classes) adjusts them together with the rest of the network.",
+    "There is no separate \"position loss\". The filters learn whatever neighbourhood patterns help lower the overall loss."
+   ],
+   "example": {
+    "setup": "Made-up numbers: one row of one channel, [1, 5, 2], with a filter [1, 0, -1] meaning left neighbour minus right neighbour. Positions outside the row count as 0.",
+    "steps": [
+     "Position 1: $0 - 5 = -5$.",
+     "Position 2: $1 - 2 = -1$.",
+     "Position 3: $5 - 0 = 5$.",
+     "Swap the first two values to get [5, 1, 2]. The outputs are now $-1$, $3$, $1$, a genuinely new set of values and not just a reordering.",
+     "Cost with $k=7$ and $C=64$: standard is $49\\times64\\times64 = 200{,}704$ weights.",
+     "Separable is $49\\times64 + 64\\times64 = 3{,}136 + 4{,}096 = 7{,}232$ weights."
+    ],
+    "result": "The convolution's output depends on where values sit, and the separable form is about 28 times smaller here."
+   },
+   "analogy": "Attention is like reading name tags in a crowd without caring where people stand. The convolution is each person also glancing at who is to their left and right.",
+   "demo_pitch": "A row of draggable coloured tiles showing attention outputs and a neighbour filter's outputs side by side. The learner drags tiles to reorder them and notices attention outputs merely move with their tiles, while the convolution outputs change.",
+   "in_this_paper": "The paper removes positional encoding and adds a large 7×7 separable convolution, called the position perceiver, to help the attention module with position.",
+   "check": {
+    "question": "Why is a separable convolution cheaper than a standard one?",
+    "options": [
+     "It skips most of the image positions",
+     "It handles spatial filtering per channel and channel mixing in two separate, smaller steps",
+     "It uses no learned weights"
+    ],
+    "answer": 1,
+    "why": "Splitting the work gives $k^2C + C^2$ weights instead of $k^2C^2$. It still visits every position and still learns its weights."
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/position-separable-conv.html",
+    "caption": "A row of draggable coloured tiles showing attention outputs and a neighbour filter's outputs side by side. The learner drags tiles to reorder them and notices attention outputs merely move with their tiles, while the convolution outputs change."
+   },
+   "videos": [
+    {
+     "id": "vVaRhZXovbw",
+     "title": "Groups, Depthwise, and Depthwise-Separable Convolution (Neural Networks)",
+     "channel": "Animated AI",
+     "length": "6:09",
+     "why": "Animations show how depthwise convolution filters each channel separately. It covers the convolution half of this topic, not positional information."
+    },
+    {
+     "id": "T7o3xvJLuHk",
+     "title": "Depthwise Separable Convolution - A FASTER CONVOLUTION!",
+     "channel": "CodeEmporium",
+     "length": "12:43",
+     "why": "Explains why splitting a convolution into depthwise and pointwise steps is cheaper. Try counting the multiplications yourself on a small example."
+    }
+   ]
+  },
+  {
+   "id": "local-attention",
+   "name": "Attention Cost, Local (Area) Attention and FlashAttention",
+   "level": "core",
+   "one_liner": "Attention gets expensive quickly as images grow, so we can limit each position to a region, and also run the computation in a memory-friendly way.",
+   "prereqs": [
+    "transformer-attention",
+    "convolution"
+   ],
+   "explain": [
+    "In full (**global**) attention, every position compares with every position. With $N$ positions that is $N^2$ scores, so doubling $N$ makes the work four times larger. A convolution only looks at a fixed window, so its work grows in step with $N$.",
+    "**Local attention** splits the **feature map** (the grid of features inside the network) into groups and lets positions attend only within their group. **Area attention** is a very simple version: cut the map into equal horizontal or vertical strips. With $l$ strips, the score count drops from $N^2$ to $N^2/l$.",
+    "The **receptive field** is how much of the image one position can draw on. A strip is long and covers a large part of the map, so this stays fairly large. The price is that positions in different strips cannot talk directly within that layer.",
+    "**FlashAttention** is a different kind of speedup. It gives the same attention result (up to tiny rounding) but computes it in small chunks inside the graphics chip's fast memory, without writing the huge score table to slower memory. It saves time moving data, not the number of comparisons."
+   ],
+   "how_it_works": [
+    {
+     "step": "Count positions",
+     "detail": "A map of height $H$ and width $W$ has $N = H\\times W$ positions."
+    },
+    {
+     "step": "Cut into areas",
+     "detail": "Split it into $l$ equal strips, each holding $N/l$ positions. In code this is just a reshape (regrouping the same numbers into a new layout) that moves the strips into the batch dimension (the slot that lists separate examples processed side by side)."
+    },
+    {
+     "step": "Attend inside each strip",
+     "detail": "Run ordinary attention in every strip independently."
+    },
+    {
+     "step": "Put it back",
+     "detail": "Reshape the strips into the original map."
+    },
+    {
+     "step": "Count the work",
+     "detail": "There are $l$ strips of $(N/l)^2$ scores each, for a total of $N^2/l$."
+    }
+   ],
+   "how_trained": [
+    "Splitting into areas adds no weights of its own. The query, key, value and output layers are trained as usual from the task loss, with the same weights shared by every strip.",
+    "FlashAttention is not trained at all. It is a faster way of carrying out the calculation, during both training and use."
+   ],
+   "example": {
+    "setup": "A made-up $4\\times4$ feature map, so $N = 16$ positions, cut into 4 vertical strips.",
+    "steps": [
+     "Global attention: $16\\times16 = 256$ scores.",
+     "Each strip is one column with $16/4 = 4$ positions.",
+     "Scores per strip: $4\\times4 = 16$.",
+     "All strips: $4\\times16 = 64$ scores, which is $256/4$.",
+     "On an $8\\times8$ map: global is $64^2 = 4{,}096$, while 4 areas give $4\\times16^2 = 1{,}024$."
+    ],
+    "result": "Four areas cut the comparisons to a quarter. The cost still grows with the square of $N$, just with a smaller multiplier."
+   },
+   "analogy": "At a big conference, instead of everyone shaking hands with everyone, each row of seats introduces themselves among their own row.",
+   "demo_pitch": "A grid where clicking a cell lights up every cell it can attend to, with a live count of scores. The learner changes the number of areas and flips between vertical and horizontal strips, noticing the count falling and some cells becoming unreachable.",
+   "in_this_paper": "Area attention, with 4 areas by default, is the paper's main way of making attention cheap. FlashAttention is used to reduce the memory-access overhead.",
+   "check": {
+    "question": "A map has 100 positions and is split into 4 equal areas. How many attention scores are computed?",
+    "options": [
+     "10,000",
+     "400",
+     "2,500"
+    ],
+    "answer": 2,
+    "why": "Each area has 25 positions, giving $25^2 = 625$ scores, and $4\\times625 = 2{,}500$."
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/local-attention.html",
+    "caption": "A grid where clicking a cell lights up every cell it can attend to, with a live count of scores. The learner changes the number of areas and flips between vertical and horizontal strips, noticing the count falling and some cells becoming unreachable."
+   },
+   "videos": [
+    {
+     "id": "gBMO1JZav44",
+     "title": "How FlashAttention Accelerates Generative AI Revolution",
+     "channel": "Jia-Bin Huang",
+     "length": "11:54",
+     "why": "A visual explanation of why attention is memory-hungry and how FlashAttention computes it more efficiently. It does not focus on area attention."
+    },
+    {
+     "id": "RcFrRqcV4ZA",
+     "title": "FlashAttention Explained from Scratch",
+     "channel": "ExplainingAI",
+     "length": "55:48",
+     "why": "A longer, from-scratch walkthrough of FlashAttention, useful for building up the memory and computation ideas step by step."
+    }
+   ]
+  },
+  {
+   "id": "layer-aggregation",
+   "name": "Residual Connections and Efficient Layer Aggregation (CSP, ELAN)",
+   "known": true,
+   "recap": "A **residual connection** adds a block's input to its output, giving signals and gradients (the information saying how to adjust each weight) a direct path. **ELAN** (efficient layer aggregation network) splits the features into parts, sends one through a chain of layers, keeps the intermediate outputs, and **concatenates** (stacks along channels) them before a final mixing layer.",
+   "in_this_paper": "The paper's R-ELAN block (its redesigned version of ELAN) reworks ELAN. A transition layer (a layer that converts the incoming features) makes a single feature map that goes through the later blocks in a narrower (bottleneck) layout before concatenation.",
+   "full": {
+    "id": "layer-aggregation",
+    "name": "Residual Connections and Efficient Layer Aggregation (CSP, ELAN)",
+    "level": "core",
+    "one_liner": "These are ways of wiring convolution layers (layers that slide small pattern detectors across an image) with shortcuts and side branches so that deep networks train well and stay cheap.",
+    "prereqs": [
+     "backpropagation",
+     "convolution"
+    ],
+    "explain": [
+     "A **convolutional neural network** stacks convolution layers. Each produces several grids of numbers called **channels**, one per pattern it detects. Stacking many layers adds power, but the gradient has a long way to travel and can fade out.",
+     "A **residual connection** adds a layer's input to its output: $y = x + F(x)$, where $F$ is what the layers compute. The gradient then has a direct route back, because the slope is $1 + F'(x)$, with $F'$ meaning the slope of $F$.",
+     "**CSP** (cross stage partial) splits the channels into two parts, sends only one through the heavy layers, and rejoins them. **ELAN** (efficient layer aggregation network) also keeps the output of intermediate layers and **concatenates** them, meaning it lines the channels up side by side. A $1 \\times 1$ convolution then mixes them.",
+     "A **computational block** is the small group of layers repeated inside this wiring. A more general ELAN lets you choose what that block is, so you can trade accuracy, speed and size for your hardware."
+    ],
+    "how_it_works": [
+     {
+      "step": "Split",
+      "detail": "Divide the incoming channels into two parts, $a$ and $b$."
+     },
+     {
+      "step": "Stack blocks",
+      "detail": "Compute $c_1 = B_1(b)$ and then $c_2 = B_2(c_1)$, where each $B$ is a computational block that may have its own residual shortcut."
+     },
+     {
+      "step": "Concatenate",
+      "detail": "Line up $a$, $b$, $c_1$ and $c_2$, giving the next layer both short and long paths."
+     },
+     {
+      "step": "Mix",
+      "detail": "A $1 \\times 1$ convolution takes a weighted sum of these channels at each pixel and produces the output."
+     }
+    ],
+    "how_trained": [
+     "The wiring itself has nothing to learn. The convolution weights inside the blocks and the mixing weights are all updated by backpropagation from the task loss.",
+     "The short paths matter during training because they give early layers a less distorted gradient."
+    ],
+    "example": {
+     "setup": "Made-up single pixel with two channels, $a=2$ and $b=3$. Block 1 adds 1 and block 2 doubles. The mixing weights are $[0.5, 0, 0.25, 0.125]$.",
+     "steps": [
+      "Block 1: $c_1 = 3 + 1 = 4$.",
+      "Block 2: $c_2 = 2 \\times 4 = 8$.",
+      "Concatenate: $[a, b, c_1, c_2] = [2, 3, 4, 8]$.",
+      "Mix: $0.5(2) + 0(3) + 0.25(4) + 0.125(8) = 3$.",
+      "Cost check: a $3 \\times 3$ convolution from 8 to 8 channels has $9 \\times 8 \\times 8 = 576$ weights.",
+      "On a half split, 4 to 4 channels, it has $9 \\times 4 \\times 4 = 144$ weights."
+     ],
+     "result": "The output draws on shallow and deep features at once, and halving the channels cuts that layer's weights to a quarter."
+    },
+    "analogy": "A report committee where the final editor sees the raw notes, the first draft and the second draft, not only the last version.",
+    "check": {
+     "question": "Why does a CSP-style split save computation?",
+     "options": [
+      "It removes the need for gradients",
+      "It shrinks the input image",
+      "Only part of the channels goes through the expensive layers"
+     ],
+     "answer": 2,
+     "why": "The bypassed channels cost almost nothing and are rejoined afterwards."
+    },
+    "demo_pitch": "A block diagram with channels drawn as colored strips flowing through split, blocks and concatenation. The learner changes the number of blocks and the split ratio and watches the weight count and the shortest and longest gradient paths change.",
+    "demo": "demos/layer-aggregation.html",
+    "demo_caption": "A block diagram with channels drawn as colored strips flowing through split, blocks and concatenation. The learner changes the number of blocks and the split ratio and watches the weight count and the shortest and longest gradient paths change.",
+    "videos": [
+     {
+      "id": "w1UsKanMatM",
+      "title": "Residual Networks (ResNet) [Physics Informed Machine Learning]",
+      "channel": "Steve Brunton",
+      "length": "17:26",
+      "why": "Explains residual networks and why adding a shortcut helps deep models train. It covers the foundation for CSP and ELAN, though the title does not mention either."
+     },
+     {
+      "id": "Gey9CG6R6w8",
+      "title": "Why Residual Connections (ResNet) Work",
+      "channel": "DataMListic",
+      "length": "4:58",
+      "why": "A short, focused look at why skip connections work, which is the key idea behind the more elaborate wiring patterns."
+     }
+    ],
+    "videos_checked": "2026-12-29"
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/layer-aggregation.html",
+    "caption": "A block diagram with channels drawn as colored strips flowing through split, blocks and concatenation. The learner changes the number of blocks and the split ratio and watches the weight count and the shortest and longest gradient paths change."
+   },
+   "videos": [
+    {
+     "id": "w1UsKanMatM",
+     "title": "Residual Networks (ResNet) [Physics Informed Machine Learning]",
+     "channel": "Steve Brunton",
+     "length": "17:26",
+     "why": "Explains residual networks and why adding a shortcut helps deep models train. It covers the foundation for CSP and ELAN, though the title does not mention either."
+    },
+    {
+     "id": "Gey9CG6R6w8",
+     "title": "Why Residual Connections (ResNet) Work",
+     "channel": "DataMListic",
+     "length": "4:58",
+     "why": "A short, focused look at why skip connections work, which is the key idea behind the more elaborate wiring patterns."
+    }
+   ]
+  },
+  {
+   "id": "residual-scaling",
+   "name": "Scaled Residual Connections (Layer Scaling)",
+   "level": "advanced",
+   "one_liner": "A scaled shortcut multiplies a block's contribution by a small factor before adding it to the input, so very deep attention networks start out stable.",
+   "prereqs": [
+    "layer-aggregation",
+    "transformer-block",
+    "backpropagation"
+   ],
+   "explain": [
+    "A shortcut computes $y = x + F(x)$, where $F$ is the block's layers. Early in training $F$ has random weights, so its output is mostly noise. Stack many such blocks and the noise piles up, which can make the numbers grow and training wobble or fail.",
+    "The fix is $y = x + \\gamma F(x)$, where $\\gamma$ (gamma) is a small number such as 0.01. Each block starts close to \"pass the input through unchanged\" and adds only a gentle correction.",
+    "In **layer scaling** as used in many vision transformers (transformer networks for images), $\\gamma$ is a learnable value for each channel that starts small. Training can then raise it wherever the block proves useful."
+   ],
+   "how_it_works": [
+    {
+     "step": "Keep a copy",
+     "detail": "Save the block's input $x$."
+    },
+    {
+     "step": "Run the block",
+     "detail": "Compute $F(x)$ with its attention or convolution layers."
+    },
+    {
+     "step": "Shrink",
+     "detail": "Multiply the result by $\\gamma$."
+    },
+    {
+     "step": "Add",
+     "detail": "Output $y = x + \\gamma F(x)$."
+    },
+    {
+     "step": "Stack",
+     "detail": "Across many blocks, each makes a small change, so the signal stays at a manageable size."
+    }
+   ],
+   "how_trained": [
+    "The block's weights are trained from the task loss as usual. The gradient has a direct route back through the $x$ term, while the gradient reaching $F$ is multiplied by $\\gamma$.",
+    "If $\\gamma$ is learnable, backpropagation updates it too. If it is a fixed setting, it stays as chosen and only the block's weights change."
+   ],
+   "example": {
+    "setup": "Made-up numbers: the input is $x = 10$, and an untrained block outputs $F(x) = 50$.",
+    "steps": [
+     "Unscaled shortcut: $10 + 50 = 60$, so the noise swamps the input.",
+     "Scaled with $\\gamma = 0.01$: $10 + 0.01\\times50 = 10.5$.",
+     "Now suppose 10 blocks each have $F(x) = x$. Unscaled, each doubles the signal: $2^{10} = 1024$ times.",
+     "Scaled, each multiplies by $1.01$: $1.01^{10} \\approx 1.10$ times."
+    ],
+    "result": "A small factor keeps a deep stack close to its input at the start, instead of letting values explode."
+   },
+   "analogy": "Editing a shared document: if each of many new editors may only make light pencil changes, the text stays readable while they learn the job.",
+   "demo_pitch": "A chain of blocks with bars showing signal size after each one. The learner drags $\\gamma$ and the number of blocks, and sees the bars explode near $\\gamma = 1$ and stay level near 0.01.",
+   "in_this_paper": "R-ELAN adds a shortcut from the block's input to its output with a scaling factor (default 0.01). The paper presents this as similar to layer scaling and as important for training the attention-based models stably.",
+   "check": {
+    "question": "With $x = 4$, $F(x) = 20$ and $\\gamma = 0.1$, what is the output of the scaled shortcut?",
+    "options": [
+     "6",
+     "24",
+     "2.4"
+    ],
+    "answer": 0,
+    "why": "$4 + 0.1\\times20 = 6$. Only the block's output is scaled, not the input."
+   }
+  },
+  {
+   "id": "multiscale-detection",
+   "name": "Object Detection and Feature Pyramids (Backbone, Neck, Head)",
+   "known": true,
+   "recap": "A detector predicts boxes and class names for objects. The **backbone** extracts features in stages at lower and lower resolution, the **neck** combines the scales, and the **head** makes the predictions. Fine maps help with small objects and coarse maps with large ones.",
+   "in_this_paper": "The paper keeps YOLO's staged design, takes the first two backbone stages from the earlier YOLOv11 detector, and uses only one R-ELAN block in the last stage. The whole detector is trained from scratch.",
+   "full": {
+    "id": "multiscale-detection",
+    "name": "Object Detection and Feature Pyramids (Backbone, Neck, Head)",
+    "level": "core",
+    "one_liner": "A detector finds objects and their boxes, using feature maps at several resolutions to handle small and large objects.",
+    "prereqs": [
+     "convolution",
+     "layer-aggregation"
+    ],
+    "explain": [
+     "**Object detection** outputs a list of **bounding boxes** (rectangles), each with a class label and a confidence score. The **backbone** is the convolutional network that extracts features, the **neck** mixes them, and the **head** turns them into predictions.",
+     "Deeper layers produce smaller grids called **feature maps**. The **stride** is how many image pixels one grid cell steps over. Fine grids keep location detail for small objects, while coarse grids see wide context for large ones.",
+     "A **feature pyramid network (FPN)** passes information from coarse maps down to fine ones by upsampling (enlarging) and combining them. A **path aggregation network (PAN)** then adds a second pass from fine back up to coarse.",
+     "An **anchor-free** head predicts boxes directly from each cell, without preset template boxes. Overlapping duplicates are often removed afterward by non-maximum suppression, which keeps the highest-scoring box and drops others that overlap it heavily."
+    ],
+    "how_it_works": [
+     {
+      "step": "Extract",
+      "detail": "The backbone produces maps at, say, strides 8, 16 and 32."
+     },
+     {
+      "step": "Fuse",
+      "detail": "FPN sends coarse meaning downward, and PAN sends fine detail upward."
+     },
+     {
+      "step": "Predict",
+      "detail": "At every cell of every level the head outputs class scores and four distances $l, t, r, b$ to the left, top, right and bottom box edges."
+     },
+     {
+      "step": "Decode",
+      "detail": "For a cell centered at $(c_x, c_y)$ the box is $(c_x - l, c_y - t, c_x + r, c_y + b)$."
+     },
+     {
+      "step": "Score overlap",
+      "detail": "**IoU** (intersection over union) is the shared area of two boxes divided by the total area they cover."
+     }
+    ],
+    "how_trained": [
+     "An image goes in and boxes with classes come out. The **detection loss** compares class scores with true labels and predicted boxes with true boxes, typically rewarding higher IoU. Which cells are responsible for which object is decided by label assignment.",
+     "Backbone, neck and head are trained together. Data augmentation (making varied versions of training images), such as **mosaic** (stitching four images into one), is often used and sometimes switched off near the end."
+    ],
+    "example": {
+     "setup": "Made-up: a $640 \\times 640$ image, and one cell centered at $(100,100)$ predicting $l=20$, $t=30$, $r=40$, $b=10$.",
+     "steps": [
+      "Grid sizes: $640/8 = 80$, $640/16 = 40$, $640/32 = 20$.",
+      "Total cells: $6400 + 1600 + 400 = 8400$.",
+      "Predicted box: $(80, 70, 140, 110)$, with area $60 \\times 40 = 2400$.",
+      "True box: $(80, 70, 140, 130)$, with area $60 \\times 60 = 3600$.",
+      "The prediction lies inside the true box, so the intersection is $2400$ and the union is $3600$.",
+      "IoU is $2400 / 3600 \\approx 0.67$."
+     ],
+     "result": "Each cell proposes a box, and IoU says how good it is. Training would push $b$ from 10 toward 30."
+    },
+    "analogy": "Searching a city with a street-level view for keys, a rooftop view for cars and a helicopter view for stadiums, with the observers sharing notes.",
+    "check": {
+     "question": "Which feature map is usually best for locating very small objects?",
+     "options": [
+      "The coarsest, stride 32",
+      "All are identical in this respect",
+      "The finest, stride 8"
+     ],
+     "answer": 2,
+     "why": "A fine grid keeps more spatial detail, so a small object is not blurred into one large cell."
+    },
+    "demo_pitch": "An image with three overlaid grids of different strides. The learner drags an object and resizes it, sees which level's cells fit it best, and drags the four box distances while the IoU updates.",
+    "videos": [
+     {
+      "id": "BRS9bEP8rhA",
+      "title": "Let's Visualize How YOLO Works",
+      "channel": "AGI Lambda",
+      "length": "6:01",
+      "why": "Visualises how a YOLO detector turns an image into boxes and class predictions, giving you the overall picture."
+     },
+     {
+      "id": "FKsgO0U7CUw",
+      "title": "Feature Pyramid Network | Neck | Essentials of Object Detection",
+      "channel": "Kapil Sachdeva",
+      "length": "14:38",
+      "why": "Explains the feature pyramid neck and how mixing resolutions helps detect both small and large objects."
+     }
+    ],
+    "videos_checked": "2026-12-29"
+   },
+   "videos": [
+    {
+     "id": "BRS9bEP8rhA",
+     "title": "Let's Visualize How YOLO Works",
+     "channel": "AGI Lambda",
+     "length": "6:01",
+     "why": "Visualises how a YOLO detector turns an image into boxes and class predictions, giving you the overall picture."
+    },
+    {
+     "id": "FKsgO0U7CUw",
+     "title": "Feature Pyramid Network | Neck | Essentials of Object Detection",
+     "channel": "Kapil Sachdeva",
+     "length": "14:38",
+     "why": "Explains the feature pyramid neck and how mixing resolutions helps detect both small and large objects."
+    }
+   ]
+  }
+ ],
+ "date": "2026-12-30",
+ "slug": "2026-12-30-making-attention-fast-enough-for-live",
+ "model": "Claude (claude-sonnet-5-6)",
+ "paper": {
+  "title": "YOLOv12: Attention-Centric Real-Time Object Detectors",
+  "arxiv_id": "2502.12524",
+  "url": "https://arxiv.org/abs/2502.12524",
+  "upvotes": 0,
+  "venue": "NeurIPS",
+  "citations": 3526,
+  "authors": "Yunjie Tian et al."
+ },
+ "notes": {
+  "removed_numbers": 0,
+  "source": "full text",
+  "why_this_paper": "YOLOv12 gives a beginner a clear, hands-on route into attention, one of the most reusable ideas in vision, by contrasting it with convolutions and showing how its simple \"area attention\" trick (attending within feature-map strips) cuts the cost enough for real-time object detection, which is easy to work through with small numbers."
+ },
+ "demo": {
+  "where": "idea",
+  "index": 0,
+  "file": "demo.html",
+  "caption": "Show an 8×8 token grid where the learner clicks a token and drags a slider for the number of strips, watching the lit-up visible region shrink while a comparison counter falls. The key moment is seeing 4 strips cut the work to a quarter while the token still sees a whole long band of the image."
+ },
+ "videos": [
+  {
+   "id": "TwZ2JxttWzw",
+   "title": "YOLOv12: Attention-Centric Real-Time Object Detectors (February 2025)",
+   "channel": "AI Paper Slop",
+   "length": "15:52",
+   "why": "A walkthrough titled for this exact paper, useful for an overview of its attention-centric design. Check details against the paper itself."
+  },
+  {
+   "id": "VBZnGEM7fD0",
+   "title": "YOLOv12 Explained and How to use it",
+   "channel": "Code With Aarohi",
+   "length": "12:25",
+   "why": "Introduces YOLOv12 and shows how to run it, so you have something hands-on to try after learning the concepts."
+  }
+ ]
+}

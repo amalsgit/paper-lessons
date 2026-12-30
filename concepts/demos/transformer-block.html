@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inside a transformer block</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:12px;background:#ffffff;color:#141414;font:15px/1.5 system-ui,sans-serif}
+main{max-width:1160px;margin:0 auto}
+h1{font-size:22px;line-height:1.25;margin:0 0 4px}
+p{margin:0}
+.try{color:#444;margin-bottom:12px}
+.nav{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:8px}
+.dots{display:flex;gap:6px}
+.dots i{width:22px;height:8px;border-radius:4px;background:#e2e2e2;transition:background .3s}
+.dots i.on{background:#ffe600;box-shadow:0 0 0 1px #141414}
+button{font:inherit;color:#141414;background:#fff;border:1px solid #b5b5b5;border-radius:9px;padding:6px 13px;min-height:38px;cursor:pointer}
+button:hover{border-color:#141414}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+button.key,button[aria-pressed=true]{background:#ffe600;border-color:#141414}
+.caption{background:#f6f6f6;border-radius:12px;padding:10px 14px;margin-bottom:10px}
+.caption b{display:block;font-size:17px}
+.controls{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;margin-bottom:10px}
+.ctl{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.ctl>span{color:#444}
+input[type=range]{width:120px;height:30px;accent-color:#2f5bd3;margin:0}
+.stage{position:relative;border:1px solid #dcdcdc;border-radius:14px;overflow:hidden}
+canvas{display:block;width:100%;touch-action:pan-y}
+#tip{position:absolute;pointer-events:none;background:#141414;color:#fff;border-radius:7px;padding:3px 9px;font-size:14px;max-width:230px}
+.live{border-left:6px solid #ffe600;padding:6px 12px;margin:10px 0;min-height:58px}
+.quiz{border:1px solid #dcdcdc;border-radius:12px;padding:10px 14px;margin-bottom:10px}
+.quiz .ctl{margin-top:8px}
+#fb{margin-top:8px}
+.note{color:#555;font-size:14px}
+[hidden]{display:none!important}
+@media(max-width:599px){h1{font-size:20px}.controls{gap:8px 14px}.quiz button{width:100%}}
+</style>
+</head>
+<body>
+<main>
+<h1>Inside a transformer block: talk, then think, and keep your notes</h1>
+<p class="try">Try first: drag any number in the grid <b>x</b> left or right, and see which outputs change.</p>
+
+<div class="nav">
+  <button id="back">Back</button>
+  <button id="next" class="key">Next</button>
+  <b id="ind">Step 1 of 5</b>
+  <div class="dots" id="dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+</div>
+<div class="caption"><b id="capT"></b><p id="capB"></p></div>
+
+<div class="controls">
+  <div class="ctl"><button id="play">Play</button>
+    <label class="ctl"><span>Progress</span><input id="prog" type="range" min="0" max="1" step="0.01" value="1"></label>
+    <label class="ctl"><span>Speed <b id="spV">1×</b></span><input id="speed" type="range" min="0.5" max="3" step="0.5" value="1"></label></div>
+  <div class="ctl" data-s="0 1 4"><span>Normalize with</span><button id="mL">Layer norm</button><button id="mB">Batch norm</button></div>
+  <div class="ctl" data-s="1 3"><span>Position</span><button id="pA">A</button><button id="pB">B</button><button id="pC">C</button></div>
+  <label class="ctl" data-s="3 4"><span>MLP ratio <b id="rV"></b></span><input id="ratio" type="range" min="1" max="4" step="0.1" value="4"></label>
+  <label class="ctl" data-s="4"><span>Blocks <b id="lV"></b></span><input id="blocks" type="range" min="1" max="8" step="1" value="6"></label>
+  <div class="ctl" data-s="4"><span>Shortcuts</span><button id="sOn">With</button><button id="sOff">Without</button></div>
+  <div class="ctl"><span id="selV"></span><button id="minus" aria-label="Decrease selected number by 1">−1</button><button id="plus" aria-label="Increase selected number by 1">+1</button></div>
+  <div class="ctl" data-s="0 4"><span>Numbers</span><button id="big">3 × 4 example</button><button id="small">Lesson’s 2 × 2</button></div>
+</div>
+
+<div class="stage" id="wrap"><canvas id="cv" role="img" aria-label="Interactive drawing of a transformer block. The text below the drawing describes its current state."></canvas><div id="tip" hidden></div></div>
+<p class="live" id="live"></p>
+
+<div class="quiz" data-s="0">
+  <b>Predict:</b> with <b>layer norm</b>, the 12 at position B, channel 2 drops to 2. Which layer-norm outputs change?
+  <div class="ctl"><button id="q0">Only that one number</button><button id="q1">All of row B</button><button id="q2">All of column ch 2</button></div>
+  <p id="fb" hidden></p>
+</div>
+<p class="note" id="note"></p>
+</main>
+
+<script>
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+const cv=$('cv'),ctx=cv.getContext('2d'),wrap=$('wrap'),tip=$('tip');
+const INK='#141414',YEL='#ffe600',BLUE='#2f5bd3',RED='#e4572e',GREY='#666';
+const NAMES=['A','B','C'];
+const BIG=[[2,4,1,5],[6,12,3,3],[9,2,7,6]], SMALL=[[2,4],[6,12]];
+const copy=M=>M.map(r=>r.slice());
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+
+/* ---------- state ---------- */
+let X=copy(BIG),base=null,mode='layer',stage=0,p=1,playing=false,speed=1;
+let sel=[1,1],ratio=4,L=6,skip=true,tween=null,drag=null,hits=[];
+let W=0,H=0,dpr=1,last=0,queued=false;
+
+/* ---------- made-up fixed weights (seeded, one set per block) ---------- */
+let seed=11;
+function rnd(){seed=(seed+0x6D2B79F5)|0;let t=Math.imul(seed^(seed>>>15),1|seed);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296;}
+function gauss(){return Math.sqrt(-2*Math.log(1-rnd()))*Math.cos(2*Math.PI*rnd());}
+function mat(r,c,s,diag){return Array.from({length:r},(_,i)=>Array.from({length:c},(_,j)=>gauss()*s+(i===j?diag:0)));}
+const WT=Array.from({length:8},()=>({q:mat(4,4,.3,.9),k:mat(4,4,.3,.9),v:mat(4,4,.6,.3),w1:mat(16,4,.8,0),w2:mat(4,16,.8,0)}));
+
+/* ---------- the real math ---------- */
+function stats(a){const m=a.reduce((s,v)=>s+v,0)/a.length;return[m,Math.sqrt(a.reduce((s,v)=>s+(v-m)*(v-m),0)/a.length)];}
+function norm(M,md){
+  const groups=md==='layer'?M:M[0].map((_,j)=>M.map(r=>r[j]));
+  const st=groups.map(stats);
+  return{st,Z:M.map((r,i)=>r.map((v,j)=>{const s=st[md==='layer'?i:j];return s[1]<1e-6?0:(v-s[0])/s[1];}))};
+}
+function proj(M,w){const C=M[0].length;return M.map(r=>Array.from({length:C},(_,o)=>r.reduce((s,v,i)=>s+v*w[o][i],0)));}
+const hid=()=>Math.max(1,Math.round(ratio*X[0].length));
+function block(M,l,sk){
+  const C=M[0].length,h=hid(),w=WT[l],n1=norm(M,mode);
+  const Q=proj(n1.Z,w.q),K=proj(n1.Z,w.k),V=proj(n1.Z,w.v);
+  const A=Q.map(q=>{const s=K.map(k=>k.reduce((t,v,i)=>t+v*q[i],0)/Math.sqrt(C)),mx=Math.max(...s),e=s.map(v=>Math.exp(v-mx)),z=e.reduce((a,b)=>a+b,0);return e.map(v=>v/z);});
+  const att=A.map(a=>V[0].map((_,j)=>a.reduce((s,v,i)=>s+v*V[i][j],0)));
+  const X1=M.map((r,i)=>r.map((v,j)=>(sk?v:0)+att[i][j]));
+  const n2=norm(X1,mode),f=1/Math.sqrt(h);
+  const raw=n2.Z.map(r=>Array.from({length:h},(_,o)=>r.reduce((s,v,i)=>s+v*w.w1[o][i],0)));
+  const act=raw.map(r=>r.map(v=>Math.max(0,v)));
+  const mlp=act.map(r=>Array.from({length:C},(_,o)=>r.reduce((s,v,i)=>s+v*w.w2[o][i]*f,0)));
+  const Y=X1.map((r,i)=>r.map((v,j)=>(sk?v:0)+mlp[i][j]));
+  return{n1,V,A,att,X1,n2,raw,act,mlp,Y};
+}
+function run(sk){const out=[copy(X)];for(let l=0;l<L;l++)out.push(block(out[l],l,sk).Y);return out;}
+function corr(P,Q){const a=P.flat(),b=Q.flat(),s=stats(a),t=stats(b);if(s[1]<1e-6||t[1]<1e-6)return 0;return a.reduce((u,v,i)=>u+(v-s[0])*(b[i]-t[0]),0)/a.length/s[1]/t[1];}
+
+/* ---------- drawing helpers ---------- */
+function fmt(v,d){if(d===undefined)d=Math.abs(v)>=9.995?1:2;let s=Math.abs(v).toFixed(d);return(v<0&&+s!==0?'−':'')+s;}
+function T(s,x,y,o){o=o||{};ctx.font=(o.b?'600 ':'')+(o.s||13)+'px system-ui,sans-serif';ctx.fillStyle=o.c||INK;ctx.textAlign=o.a||'left';ctx.textBaseline='middle';ctx.fillText(s,x,y);}
+function RR(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
+function line(x1,y1,x2,y2,c,w){ctx.strokeStyle=c;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();}
+function tint(v,sc){const a=clamp(Math.abs(v)/sc,0,1)*.42;return v>=0?'rgba(47,91,211,'+a+')':'rgba(60,60,60,'+a+')';}
+function band(x,y,w,h,c){RR(x,y,w,h,6);ctx.strokeStyle=INK;ctx.lineWidth=6;ctx.stroke();ctx.strokeStyle=c||YEL;ctx.lineWidth=4;ctx.stroke();}
+function cell(x,y,w,h,v,o){
+  o=o||{};
+  ctx.fillStyle=o.vis===false?'#f4f4f4':o.hi?YEL:o.bg||tint(v,o.sc||2);
+  RR(x+1.5,y+1.5,w-3,h-3,5);ctx.fill();ctx.strokeStyle='#cfcfcf';ctx.lineWidth=1;ctx.stroke();
+  if(o.vis!==false){T(fmt(v,o.d),x+w/2,y+h/2+.5,{a:'center'});if(o.tip)hits.push({x,y,w,h,text:o.tip+': '+fmt(v,2),edit:o.edit});}
+}
+const RH=34,TOP=60;
+function grid(x,y,c,M,o){
+  const N=M.length,C=M[0].length;
+  T(o.title,x,y+12,{b:1,s:14});T(o.sub||'',x,y+31,{c:GREY});
+  if(o.op)T(o.op,x-40,y+TOP+N*RH/2,{s:o.op.length>1?14:20,b:1,a:'center'});
+  for(let j=0;j<C;j++)T('ch '+(j+1),x+j*c+c/2,y+50,{a:'center',c:GREY});
+  for(let i=0;i<N;i++){
+    T(NAMES[i],x-12,y+TOP+i*RH+RH/2,{a:'center',b:1});
+    for(let j=0;j<C;j++)cell(x+j*c,y+TOP+i*RH,c,RH,M[i][j],{sc:o.sc,d:o.d,vis:!o.vis||o.vis(i,j),hi:o.hi&&o.hi(i,j),tip:o.name+', '+NAMES[i]+' channel '+(j+1),edit:o.edit?[i,j]:null});
+  }
+  if(o.edit){RR(x+sel[1]*c+1,y+TOP+sel[0]*RH+1,c-2,RH-2,5);ctx.strokeStyle=INK;ctx.lineWidth=2;ctx.stroke();}
+  if(o.frame)band(x-2,y+TOP-2,C*c+4,N*RH+4,o.frame);
+}
+/* lay panels in as few rows as keep cells readable */
+function flow(ps,x0,y0,w){
+  const k=ps.length;let c=0,rows=[];
+  for(const per of [k,Math.ceil(k/2),1]){
+    rows=[];for(let i=0;i<k;i+=per)rows.push(ps.slice(i,i+per));
+    c=Math.min(...rows.map(r=>(w-56*r.length-10*(r.length-1))/r.reduce((s,q)=>s+q.cols,0)));
+    if(c>=41)break;
+  }
+  c=Math.min(c,58);let y=y0;
+  for(const r of rows){
+    const used=r.reduce((s,q)=>s+56+q.cols*c,0),gap=r.length>1?Math.min(40,(w-used)/(r.length-1)):0;
+    let x=x0,mh=0;
+    for(const q of r){q.draw(x+56,y,c);x+=56+q.cols*c+gap;mh=Math.max(mh,q.rows);}
+    y+=TOP+mh*RH+20;
+  }
+  return y;
+}
+const xPanel=(sub)=>({cols:4,rows:X.length,draw:(x,y,c)=>grid(x,y,c,X,{title:'Input x',sub:sub||'drag a number ↔',name:'x',edit:true,sc:14,d:1})});
+const PAD=10;
+
+/* ---------- stage 1: normalize ---------- */
+function s0(){
+  const N=X.length,C=X[0].length,lay=mode==='layer',G=lay?N:C;
+  const g=p<1?Math.min(G-1,Math.floor(p*G)):(lay?sel[0]:sel[1]);
+  const st=norm(X,mode).st;
+  const outs=['layer','batch'].map(md=>{
+    const Z=norm(X,md).Z,B=base&&base.length===N?norm(base,md).Z:null,n=md==='layer'?N:C,on=md===mode;
+    return{cols:4,rows:N,draw:(x,y,c)=>grid(x,y,c,Z,{title:md==='layer'?'Layer norm output':'Batch norm output',sub:B?'yellow = changed by edit':(on?'chosen: outlined':'for comparison'),
+      op:md==='layer'?'→':'or',name:md+' norm',vis:(i,j)=>p*n>=(md==='layer'?i:j)+.6,hi:(i,j)=>B&&Math.abs(B[i][j]-Z[i][j])>.005,frame:on?YEL:null})};
+  });
+  const inp={cols:lay?C+2:C,rows:lay?N:N+2,draw:(x,y,c)=>{
+    grid(x,y,c,X,{title:'Input x (drag a number ↔)',sub:'outlined cells share a mean',name:'x',edit:true,sc:14,d:1});
+    ['mean','spread'].forEach((nm,q)=>{
+      if(lay){T(nm,x+(C+q)*c+c/2,y+50,{a:'center',c:GREY});st.forEach((s,i)=>cell(x+(C+q)*c,y+TOP+i*RH,c,RH,s[q],{bg:i===g?'#fff7a8':'#fff',tip:nm+' of row '+NAMES[i]}));}
+      else{T(nm,x-6,y+TOP+(N+q)*RH+RH/2,{a:'right',c:GREY});st.forEach((s,j)=>cell(x+j*c,y+TOP+(N+q)*RH,c,RH,s[q],{bg:j===g?'#fff7a8':'#fff',tip:nm+' of channel '+(j+1)}));}
+    });
+    if(lay)band(x,y+TOP+g*RH,C*c,RH);else band(x+g*c,y+TOP,c,N*RH);
+  }};
+  return flow([inp,...outs],PAD,PAD,W-2*PAD);
+}
+/* ---------- stage 2: attend ---------- */
+function s1(){
+  const B=block(X,0,true),N=X.length;
+  const r=p<1?Math.min(N-1,Math.floor(p*N)):sel[0],f=p<1?p*N-r:1;
+  const links={cols:4,rows:N,draw:(x,y,c)=>{
+    const w=4*c,xa=x+4,xb=x+w-14,Y=i=>y+TOP+i*RH+RH/2;
+    T('Who listens to whom',x,y+12,{b:1,s:14});T('% = share '+NAMES[r]+' takes',x,y+31,{c:GREY});
+    T('from',xa,y+50,{c:GREY,a:'center'});T('to',xb,y+50,{c:GREY,a:'center'});
+    T('→',x-40,Y((N-1)/2),{s:20,b:1,a:'center'});
+    for(let pass=0;pass<2;pass++)for(let t=0;t<N;t++)for(let s=0;s<N;s++){
+      if((t===r)!==(pass===1))continue;
+      const a=B.A[t][s],x1=xa+50,x2=xb-13;
+      if(pass){line(x1,Y(s),x2,Y(t),INK,a*12+3);line(x1,Y(s),x2,Y(t),YEL,a*12+1);
+        if(p<1){const e=clamp(f/.85,0,1);ctx.fillStyle=BLUE;ctx.beginPath();ctx.arc(x1+(x2-x1)*e,Y(s)+(Y(t)-Y(s))*e,3+a*6,0,7);ctx.fill();}
+      }else line(x1,Y(s),x2,Y(t),'#dddddd',a*8+1);
+    }
+    for(let i=0;i<N;i++){
+      for(const q of [xa,xb]){ctx.beginPath();ctx.arc(q,Y(i),12,0,7);ctx.fillStyle=q===xb&&i===r?YEL:'#ececec';ctx.fill();T(NAMES[i],q,Y(i),{a:'center',b:1});}
+      T(Math.round(B.A[r][i]*100)+'%',xa+47,Y(i),{a:'right'});
+      hits.push({x:xa-14,y:Y(i)-RH/2,w:62,h:RH,text:NAMES[r]+' takes '+(B.A[r][i]*100).toFixed(1)+'% from '+NAMES[i]});
+    }
+  }};
+  return flow([xPanel(),
+    {cols:4,rows:N,draw:(x,y,c)=>grid(x,y,c,B.n1.Z,{title:'Normalized x',sub:mode+' norm',op:'→',name:'normalized x'})},
+    links,
+    {cols:4,rows:N,draw:(x,y,c)=>{grid(x,y,c,B.att,{title:'Attention output',sub:'weighted averages',op:'→',name:'attention output',vis:i=>p*N>=i+.9});band(x,y+TOP+r*RH,X[0].length*c,RH);}}
+  ],PAD,PAD,W-2*PAD);
+}
+/* ---------- stage 3: shortcut ---------- */
+function s2(){
+  const B=block(X,0,true),N=X.length,part=X.map((r,i)=>r.map((v,j)=>v+p*B.att[i][j]));
+  return flow([xPanel(),
+    {cols:4,rows:N,draw:(x,y,c)=>grid(x,y,c,B.att,{title:'Attention output',sub:'the correction',op:'+',name:'attention output'})},
+    {cols:4,rows:N,draw:(x,y,c)=>grid(x,y,c,part,{title:'x′ with shortcut',sub:p<1?'adding: '+Math.round(p*100)+'% so far':'original + correction',op:'=',name:'x′',sc:14,frame:YEL})},
+    {cols:4,rows:N,draw:(x,y,c)=>grid(x,y,c,B.att,{title:'Without shortcut',sub:'original x is gone',op:'vs',name:'without shortcut',sc:14,frame:RED})}
+  ],PAD,PAD,W-2*PAD);
+}
+/* ---------- stage 4: MLP ---------- */
+function s3(){
+  const B=block(X,0,true),i=sel[0],C=X[0].length,h=hid(),wide=W>=760;
+  const w=W-2*PAD,dw=wide?w-330:w,lx=PAD+4,ax=PAD+104,aw=dw-104,c=Math.min(aw/C,64),cx=ax+(aw-C*c)/2;
+  const seg=(a,b)=>clamp((p-a)/(b-a),0,1),wd=seg(.12,.35),re=seg(.4,.55),nr=seg(.6,.8);
+  const y1=44,hy=y1+30+48,hh=104,y2=hy+hh+48,ch=30;
+  T('The MLP at position '+NAMES[i]+' (no other position involved)',lx,PAD+14,{b:1,s:14});
+  const lab=(a,b,y)=>{T(a,lx,y-8,{b:1});T(b,lx,y+9,{c:GREY});};
+  const row=(vals,y,vis,nm,o)=>vals.forEach((v,j)=>cell(cx+j*c,y,c,ch,v,Object.assign({vis,tip:nm+', channel '+(j+1)},o||{})));
+  const bw=aw/h,hx=k=>ax+bw*(k+.5),raw=B.raw[i];
+  for(let k=0;k<h;k++)for(let j=0;j<C;j++){
+    const a=WT[0].w1[k][j],b=WT[0].w2[j][k],x1=cx+j*c+c/2;
+    const col=v=>(v>=0?'rgba(47,91,211,':'rgba(90,90,90,')+clamp(Math.abs(v)*.4,.08,.55)+')';
+    if(wd>0)line(x1,y1+ch,x1+(hx(k)-x1)*wd,y1+ch+(hy-y1-ch)*wd,col(a),1.2);
+    if(nr>0&&raw[k]>0)line(hx(k),hy+hh,hx(k)+(x1-hx(k))*nr,hy+hh+(y2-hy-hh)*nr,col(b),1.2);
+  }
+  RR(ax-3,hy,aw+6,hh,8);ctx.fillStyle='#fffbd0';ctx.fill();ctx.strokeStyle=YEL;ctx.lineWidth=2;ctx.stroke();
+  const by=hy+62,sc=Math.min(54/Math.max(.1,...raw),36/Math.max(.1,...raw.map(v=>-v)));
+  line(ax,by,ax+aw,by,'#777',1);
+  raw.forEach((v,k)=>{
+    const q=Math.min(bw*.7,26),x=hx(k)-q/2,len=Math.abs(v)*sc*wd;
+    if(v>=0){ctx.fillStyle=BLUE;ctx.fillRect(x,by-len,q,len);}
+    else{ctx.fillStyle='#8a8a8a';ctx.fillRect(x,by,q,len*(1-re));ctx.setLineDash([3,3]);ctx.strokeStyle='#8a8a8a';ctx.lineWidth=1;ctx.strokeRect(x,by,q,len);ctx.setLineDash([]);}
+    hits.push({x:hx(k)-bw/2,y:hy,w:bw,h:hh,text:'middle '+(k+1)+': '+fmt(v,2)+' → '+fmt(Math.max(0,v),2)});
+  });
+  lab('Normalized x′',C+' numbers',y1+ch/2);
+  lab('Widened',h+' numbers',hy+30);T('blue: kept',lx,hy+62,{c:BLUE});T('dashed: → 0',lx,hy+82,{c:GREY});
+  lab('MLP output','back to '+C,y2+ch/2);row(B.n2.Z[i],y1,true,'normalized x′');row(B.mlp[i],y2,p>=.8,'MLP output');
+  const y3=y2+42,y4=y3+42;
+  lab('+ x′','shortcut',y3+ch/2);row(B.X1[i],y3,p>=.88,'x′',{sc:14});
+  lab('= Output','of the block',y4+ch/2);row(B.Y[i],y4,p>=.95,'block output',{sc:14});
+  if(p>=.95)band(cx,y4,C*c,ch);
+  let end=y4+ch+18;
+  const sx=wide?PAD+dw+34:PAD,sw=wide?296:w;let sy=wide?PAD:end;
+  xPanel('drag to edit; tap a row to pick').draw(sx+(wide?30:40),sy,Math.min((sw-60)/4,58));
+  sy+=TOP+X.length*RH+34;
+  T('Weights in an MLP with 10 channels',sx+4,sy,{b:1,s:14});
+  const m=Math.round(10*ratio),full=sw-10;
+  [[m,ratio.toFixed(1),YEL],[40,'4.0','#d5d5d5']].forEach((d,k)=>{
+    const y=sy+26+k*54;
+    T((k?'Compare':'Yours')+', ratio '+d[1]+': 10×'+d[0]+' + '+d[0]+'×10 = '+20*d[0],sx+4,y);
+    ctx.fillStyle=d[2];ctx.strokeStyle=INK;ctx.lineWidth=1;const l=full*d[0]/40;ctx.fillRect(sx+4,y+12,l,18);ctx.strokeRect(sx+4,y+12,l,18);
+  });
+  return Math.max(end,sy+130);
+}
+/* ---------- stage 5: whole block, stacked ---------- */
+function s4(){
+  const w=W-2*PAD,k=Math.min(L,Math.floor(p*L+1e-6)),f=k>=L?1:p*L-k;
+  const nm=['Norm','Attention','+','Norm','MLP','+'],ws=w<420?[44,66,22,44,40,22]:[64,90,28,64,64,28];
+  const sum=ws.reduce((a,b)=>a+b,0),gap=Math.min(48,(w-sum)/7),x0=PAD+(w-sum-gap*7)/2,cy=112;
+  T(k<L?'Now inside block '+(k+1)+' of '+L:'All '+L+' block'+(L>1?'s':'')+' done',PAD+4,PAD+12,{b:1,s:14});
+  T('attention: talk to others; MLP: think alone',PAD+4,PAD+32,{c:GREY});
+  line(x0,cy,x0+sum+gap*7,cy,'#999',2);
+  const xs=[];let x=x0+gap;ws.forEach(q=>{xs.push(x);x+=q+gap;});
+  const arcs=[[x0+gap*.4,xs[2]+ws[2]/2],[xs[2]+ws[2]+gap*.4,xs[5]+ws[5]/2]],top=cy-44;
+  arcs.forEach(a=>{
+    ctx.setLineDash(skip?[]:[4,5]);ctx.strokeStyle=skip?INK:RED;ctx.lineWidth=skip?4:2;
+    const path=()=>{ctx.beginPath();ctx.moveTo(a[0],cy);ctx.lineTo(a[0],top);ctx.lineTo(a[1],top);ctx.lineTo(a[1],cy-12);ctx.stroke();};
+    path();if(skip){ctx.strokeStyle=YEL;ctx.lineWidth=2.5;path();}ctx.setLineDash([]);
+    T(skip?'shortcut':'removed',(a[0]+a[1])/2,top+13,{a:'center',c:skip?INK:RED});
+  });
+  nm.forEach((s,q)=>{
+    const on=k<L&&Math.floor(f*6)===q,hh=q%3===2?ws[q]:36;
+    RR(xs[q],cy-hh/2,ws[q],hh,q%3===2?hh/2:7);ctx.fillStyle=on?YEL:!skip&&q%3===2?'#f3f3f3':'#fff';ctx.fill();ctx.strokeStyle=INK;ctx.lineWidth=1.3;ctx.stroke();
+    T(!skip&&q%3===2?'·':s,xs[q]+ws[q]/2,cy,{a:'center'});
+  });
+  if(p<1){
+    const a=arcs[f<.5?0:1],e=(f%.5)*2;ctx.fillStyle=BLUE;
+    const dot=(u,v)=>{ctx.beginPath();ctx.arc(u,v,6,0,7);ctx.fill();};
+    dot(a[0]+(a[1]-a[0])*e,cy+25);
+    if(skip)dot(a[0]+(a[1]-a[0])*e,top);
+  }
+  const yes=run(true),no=run(false),cur=(skip?yes:no)[k],wide=w>=820,gw=wide?w*.62:w,y0=158;
+  let y=flow([xPanel(),{cols:4,rows:X.length,draw:(a,b,c)=>grid(a,b,c,cur,{title:'After '+k+' block'+(k===1?'':'s'),sub:skip?'with shortcuts':'without shortcuts',op:'→',name:'after block '+k,sc:14,frame:skip?YEL:RED})}],PAD,y0,gw);
+  /* chart */
+  const qx=wide?PAD+gw+24:PAD,qy=wide?y0:y+4,qw=wide?w-gw-24:w;
+  T('Match with the original x',qx+4,qy+12,{b:1,s:14});T('correlation: 1 = same pattern, 0 = none',qx+4,qy+31,{c:GREY});
+  const gx=qx+34,gy=qy+48,gW=qw-50,gH=110,PX=i=>gx+gW*i/L,PY=v=>gy+gH*(1-v)/2;
+  [1,0,-1].forEach(v=>{line(gx,PY(v),gx+gW,PY(v),v?'#e4e4e4':'#aaa',1);T(fmt(v,0),gx-8,PY(v),{a:'right',c:GREY});});
+  [[no,RED,'without'],[yes,BLUE,'with']].forEach(d=>{
+    ctx.strokeStyle=d[1];ctx.lineWidth=2.5;ctx.beginPath();
+    for(let i=0;i<=k;i++){const v=corr(X,d[0][i]);i?ctx.lineTo(PX(i),PY(v)):ctx.moveTo(PX(i),PY(v));}ctx.stroke();
+    for(let i=0;i<=k;i++){const v=corr(X,d[0][i]);ctx.fillStyle=d[1];ctx.beginPath();ctx.arc(PX(i),PY(v),4,0,7);ctx.fill();hits.push({x:PX(i)-10,y:PY(v)-10,w:20,h:20,text:d[2]+' shortcuts, after '+i+': '+fmt(v,2)});}
+  });
+  for(let i=0;i<=L;i++)T(''+i,PX(i),gy+gH+14,{a:'center',c:GREY});
+  T('blocks passed',gx+gW/2,gy+gH+32,{a:'center',c:GREY});
+  T('● with shortcuts',gx,gy+gH+53,{c:BLUE});T('● without',gx+gW,gy+gH+53,{c:RED,a:'right'});
+  return Math.max(y,gy+gH+72);
+}
+
+/* ---------- words ---------- */
+const CAPS=[
+ ['Normalize: put numbers on a common scale','Subtract a mean, then divide by the spread, so the numbers centre on 0 and training stays steady. The two methods differ only in which cells share a mean: layer norm uses one position’s row, batch norm uses one channel’s column. Switch between them, then edit a number.'],
+ ['Attend: talk to others','Each position gathers information from every position, including itself. The percentages add to 100%, so the output is a weighted average of value vectors made from the normalized numbers. This is the only step designed to mix positions.'],
+ ['Add the shortcut: keep your notes','The block adds the original x back to what attention found: x′ = x + Attention(x). Attention therefore only has to supply a correction. Compare the yellow result with the red one, where the original was thrown away.'],
+ ['Widen, narrow, add: think on your own','The MLP takes one position alone, widens its numbers, zeroes the negatives, and narrows back. That zeroing is the nonlinear step that averaging lacks. Another shortcut adds the result to x′; the ratio slider sets the middle width and the cost.'],
+ ['Stack: repeat the whole block','Here is the full block, repeated with different weights each time. Press Play to follow the numbers through it, and compare runs with and without shortcuts. Every control is live.']];
+const NOTES=[
+ 'Blue cells are above zero and grey cells below; deeper means further from zero. Spread means standard deviation. Real batch norm averages one channel over positions from many images; this example has only one tiny grid.',
+ 'Attention really compares queries with keys, and averages values. All three come from the normalized numbers through linear layers. A 1×1 convolution would do the same weighted sum at each position while keeping the data in its image-shaped grid. The weights here are made up, not trained.',
+ 'The numbers are recomputed from your input. The attention weights are made up, not trained.',
+ 'Blue connecting lines are positive weights and grey ones negative. Weight counts leave out the small bias terms. The MLP also receives normalized numbers, so there is a second normalization before it.',
+ 'Weights are made up, not trained, so the chart shows how well the original pattern survives, not how good a model is.'];
+function words(){
+  const [i,j]=sel,P=NAMES[i],ch='channel '+(j+1),C=X[0].length;
+  if(stage===0){
+    const n=norm(X,mode),s=n.st[mode==='layer'?i:j];
+    let t=(mode==='layer'?'Layer norm uses row '+P:'Batch norm uses column ch '+(j+1))+': mean '+fmt(s[0],2)+', spread '+fmt(s[1],2)+'. ';
+    t+=s[1]<1e-6?'All its numbers are equal, so the outputs are 0.':'So '+P+' '+ch+' becomes ('+fmt(X[i][j],1)+' − '+fmt(s[0],2)+') ÷ '+fmt(s[1],2)+' = '+fmt(n.Z[i][j],2)+'.';
+    if(C===2)t+=' With only two numbers in a group, unequal values always become −1 and 1, so small edits may change nothing.';
+    return t;
+  }
+  const B=block(X,0,true);
+  if(stage===1){
+    const r=p<1?Math.min(X.length-1,Math.floor(p*X.length)):i;
+    return NAMES[r]+' takes '+B.A[r].map((a,k)=>Math.round(a*100)+'% from '+NAMES[k]).join(', ')+'. Its '+ch+' output is '+B.A[r].map((a,k)=>a.toFixed(2)+' × '+(B.V[k][j]<0?'('+fmt(B.V[k][j],2)+')':fmt(B.V[k][j],2))).join(' + ')+' ≈ '+fmt(B.att[r][j],2)+'.';
+  }
+  if(stage===2)return P+' '+ch+': original '+fmt(X[i][j],2)+', attention adds '+fmt(B.att[i][j],2)+', giving x′ = '+fmt(B.X1[i][j],2)+'. Without the shortcut, only '+fmt(B.att[i][j],2)+' would be left.';
+  if(stage===3){
+    const h=hid(),k=B.raw[i].filter(v=>v>0).length;
+    return 'At '+P+', '+C+' numbers widen to '+h+'; '+k+' stay positive and '+(h-k)+' become zero. After narrowing, '+ch+' gets '+fmt(B.X1[i][j],2)+' + ('+fmt(B.mlp[i][j],2)+') = '+fmt(B.Y[i][j],2)+'. This small MLP has '+C+'×'+h+' + '+h+'×'+C+' = '+2*C*h+' weights.';
+  }
+  const k=Math.min(L,Math.floor(p*L+1e-6)),a=corr(X,run(true)[k]),b=corr(X,run(false)[k]);
+  return 'After '+k+' of '+L+' blocks, the match with the original is '+fmt(a,2)+' with shortcuts and '+fmt(b,2)+' without. '+(k===0?'Nothing has been processed yet.':a>b+.1?'Adding to the original preserves its pattern better than replacing it each time.':'For these numbers the two are close or reversed; try another input or number of blocks.')+' Each block’s MLP has '+2*C*hid()+' weights.';
+}
+
+/* ---------- render ---------- */
+const DRAW=[s0,s1,s2,s3,s4];
+function paint(){ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);hits=[];return Math.ceil(DRAW[stage]());}
+function render(){
+  const w=wrap.clientWidth,d=Math.max(1,window.devicePixelRatio||1);if(!w)return;
+  if(w!==W||d!==dpr){W=w;dpr=d;cv.width=Math.round(W*dpr);}
+  const h=paint();
+  if(h!==H||cv.height!==Math.round(h*dpr)){H=h;cv.style.height=H+'px';cv.height=Math.round(H*dpr);paint();}
+  const t=words();if($('live').textContent!==t)$('live').textContent=t;
+  ui();
+}
+function ui(){
+  const press=(id,on)=>$(id).setAttribute('aria-pressed',on?'true':'false');
+  press('mL',mode==='layer');press('mB',mode==='batch');press('sOn',skip);press('sOff',!skip);
+  press('big',X.length===3);press('small',X.length===2);
+  ['pA','pB','pC'].forEach((id,i)=>{press(id,sel[0]===i);$(id).hidden=i>=X.length;});
+  $('play').textContent=playing?'Pause':'Play';$('prog').value=p;
+  $('spV').textContent=speed+'×';$('rV').textContent=ratio.toFixed(1);$('lV').textContent=L;
+  $('selV').textContent='x at '+NAMES[sel[0]]+', ch '+(sel[1]+1)+' = '+fmt(X[sel[0]][sel[1]],1);
+}
+function ask(){if(!queued){queued=true;requestAnimationFrame(tick);}}
+function tick(now){
+  queued=false;const dt=last?Math.min(.05,(now-last)/1000):0;last=now;
+  if(playing){p=Math.min(1,p+dt*speed/[4,6,3.5,7,1.6*L][stage]);if(p>=1)playing=false;}
+  if(tween){
+    tween.t=Math.min(1,tween.t+dt/1.1);const e=tween.t*tween.t*(3-2*tween.t);
+    X[1][1]=12-10*e;if(tween.t>=1){X[1][1]=2;tween=null;}
+  }
+  render();
+  if(playing||tween)ask();else last=0;
+}
+function go(s){
+  stage=clamp(s,0,4);tween=null;tip.hidden=true;
+  $('ind').textContent='Step '+(stage+1)+' of 5';$('back').disabled=stage===0;$('next').disabled=stage===4;
+  [...$('dots').children].forEach((d,i)=>d.classList.toggle('on',i<=stage));
+  $('capT').textContent=CAPS[stage][0];$('capB').textContent=CAPS[stage][1];$('note').textContent=NOTES[stage];
+  document.querySelectorAll('[data-s]').forEach(e=>{e.hidden=!e.dataset.s.split(' ').includes(String(stage));});
+}
+const calm=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+function move(d){
+  const s=clamp(stage+d,0,4);if(s===stage)return;
+  go(s);p=calm?1:0;playing=!calm;
+  if(cv.animate&&!calm)cv.animate([{opacity:.1},{opacity:1}],{duration:400,easing:'ease-out'});
+  ask();
+}
+function load(M){X=copy(M);base=null;tween=null;sel=[Math.min(sel[0],X.length-1),Math.min(sel[1],X[0].length-1)];p=1;playing=false;}
+function edit(d){tween=null;base=copy(X);X[sel[0]][sel[1]]=clamp(X[sel[0]][sel[1]]+d,-10,20);p=1;playing=false;ask();}
+const on=(id,f)=>$(id).addEventListener('click',()=>{f();ask();});
+on('back',()=>move(-1));on('next',()=>move(1));
+on('play',()=>{if(playing)playing=false;else{if(p>=1)p=0;playing=true;}});
+on('mL',()=>{mode='layer';});on('mB',()=>{mode='batch';});
+on('sOn',()=>{skip=true;});on('sOff',()=>{skip=false;});
+on('big',()=>load(BIG));on('small',()=>load(SMALL));
+on('minus',()=>edit(-1));on('plus',()=>edit(1));
+['pA','pB','pC'].forEach((id,i)=>on(id,()=>{if(i<X.length){sel[0]=i;p=1;playing=false;}}));
+$('prog').addEventListener('input',e=>{p=+e.target.value;playing=false;ask();});
+$('speed').addEventListener('input',e=>{speed=+e.target.value;ask();});
+$('ratio').addEventListener('input',e=>{ratio=+e.target.value;ask();});
+$('blocks').addEventListener('input',e=>{L=+e.target.value;ask();});
+[0,1,2].forEach(q=>on('q'+q,()=>{
+  load(BIG);mode='layer';sel=[1,1];base=copy(X);tween={t:0};
+  $('fb').hidden=false;
+  $('fb').textContent=(q===1?'Yes. ':'Not quite: it is all of row B. ')+'Changing one number moves row B’s mean and spread, and every output in that row uses them. In the batch norm grid, column ch 2 changes instead.';
+}));
+
+/* ---------- pointer: drag cells sideways, read any value ---------- */
+function at(e){const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;let h=null;for(const q of hits)if(x>=q.x&&x<=q.x+q.w&&y>=q.y&&y<=q.y+q.h)h=q;return{x,y,h};}
+function showTip(a,text){
+  if(!text){tip.hidden=true;return;}
+  tip.textContent=text;tip.hidden=false;
+  tip.style.left=clamp(a.x+12,4,Math.max(4,W-tip.offsetWidth-4))+'px';
+  tip.style.top=(a.y>46?a.y-42:a.y+22)+'px';
+}
+cv.addEventListener('pointerdown',e=>{
+  const a=at(e);
+  if(a.h&&a.h.edit){
+    tween=null;sel=a.h.edit.slice();drag={x:e.clientX,v:X[sel[0]][sel[1]],from:copy(X)};p=1;playing=false;
+    try{cv.setPointerCapture(e.pointerId);}catch(_){}
+    ask();
+  }
+  showTip(a,a.h&&a.h.text);
+});
+cv.addEventListener('pointermove',e=>{
+  const a=at(e);
+  if(drag){
+    const v=clamp(Math.round((drag.v+(e.clientX-drag.x)/12)*2)/2,-10,20);
+    if(Math.abs(e.clientX-drag.x)>5){base=drag.from;X[sel[0]][sel[1]]=v;ask();}
+    showTip(a,'x, '+NAMES[sel[0]]+' channel '+(sel[1]+1)+': '+fmt(X[sel[0]][sel[1]],1));
+  }else{cv.style.cursor=a.h&&a.h.edit?'ew-resize':'default';showTip(a,a.h&&a.h.text);}
+});
+const stop=()=>{drag=null;};
+cv.addEventListener('pointerup',stop);cv.addEventListener('pointercancel',()=>{stop();tip.hidden=true;});
+cv.addEventListener('pointerleave',()=>{if(!drag)tip.hidden=true;});
+window.addEventListener('resize',ask);
+if(window.ResizeObserver)new ResizeObserver(()=>{if(wrap.clientWidth!==W)ask();}).observe(wrap);
+go(0);render();
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

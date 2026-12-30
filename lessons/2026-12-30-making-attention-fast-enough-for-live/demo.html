@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Area Attention</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;background:#ffffff;color:#141414;font-family:system-ui,sans-serif;font-size:15px;line-height:1.45}
+#root{max-width:1120px;margin:0 auto;padding:14px 12px 18px;overflow-x:hidden}
+h1{font-size:17px;margin:0 0 2px}
+p{margin:0}
+.sub{color:#50535c}
+.stage{background:#fffbd1;border-left:6px solid #ffe600;border-radius:12px;padding:10px 14px;margin:10px 0}
+.top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px}
+.top b{flex:1 1 200px;font-size:16px}
+.ind{font-size:14px;color:#50535c}
+button,select{font:inherit;font-size:14px;min-height:38px;padding:6px 13px;border:1px solid #c4c7cf;border-radius:10px;background:#fff;color:#141414;cursor:pointer}
+button:hover{background:#f3f4f7}
+button:disabled{opacity:.4;cursor:default}
+button.on{background:#ffe600;border-color:#b9a700;font-weight:600}
+button.main{background:#ffe600;border-color:#b9a700;font-weight:600}
+button.right{background:#dfe6f8;border-color:#2f5bd3;font-weight:600}
+button.wrong{background:#fbe3dc;border-color:#e4572e}
+button:focus-visible,select:focus-visible,canvas:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+.cols{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:14px;align-items:start}
+.panel{border:1px solid #e0e2e8;border-radius:14px;padding:12px;min-width:0}
+.panel h2{font-size:15px;margin:0 0 4px}
+.small{font-size:14px;color:#50535c}
+canvas{display:block;margin:6px auto;max-width:100%}
+.controls{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;margin-top:10px}
+.controls label,.grp{display:flex;align-items:center;gap:8px;font-size:14px;flex-wrap:wrap}
+input[type=range]{accent-color:#2f5bd3;width:140px;height:28px}
+input[type=checkbox]{width:20px;height:20px;accent-color:#2f5bd3}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.pair.solo{grid-template-columns:minmax(0,320px);justify-content:center}
+.pair>div{min-width:0}
+.cnt{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums}
+.bar{height:14px;background:#ececf0;border-radius:7px;overflow:hidden;margin:4px 0}
+.bar i{display:block;height:100%;width:0}
+.live{background:#f3f4f7;border-radius:12px;padding:10px 14px;margin-top:12px}
+.key{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;margin-top:4px}
+.key span{display:inline-flex;align-items:center;gap:6px}
+.key i{width:16px;height:16px;border-radius:4px;display:inline-block;flex:none}
+.math{font-size:14px;background:#f3f4f7;border-radius:10px;padding:8px 10px;margin:6px 0;font-variant-numeric:tabular-nums}
+.read{min-height:63px;font-variant-numeric:tabular-nums}
+.quiz{border:2px solid #ffe600;border-radius:12px;padding:10px 14px;margin:10px 0}
+.quiz .grp{margin-top:6px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+[hidden]{display:none!important}
+@media(max-width:700px){.cols{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<div id="root">
+<h1>Area Attention: cut the picture into strips and attend inside each one</h1>
+<p class="sub">Try first: tap any square in the picture to choose a token, then press Next.</p>
+
+<div class="stage">
+  <div class="top"><b id="sTitle"></b><span class="ind" id="sInd"></span>
+    <button id="back">Back</button><button id="next" class="main">Next</button></div>
+  <p id="sCap"></p>
+</div>
+
+<div class="quiz" id="quiz" hidden>
+  <b>Predict:</b> 4 strips need 1024 comparisons. If you cut the same grid into 8 strips, how many will it need?
+  <div class="grp" id="opts">
+    <button data-g="1024">1024, no change</button>
+    <button data-g="512">512, half</button>
+    <button data-g="256">256, a quarter</button>
+  </div>
+  <p id="quizOut" style="margin-top:6px" hidden></p>
+</div>
+
+<div class="cols">
+  <div class="panel">
+    <h2>The picture: 8 × 8 = 64 tokens</h2>
+    <p class="small" id="gridNote"></p>
+    <canvas id="grid" tabindex="0" role="img" aria-label="8 by 8 token grid. Use arrow keys to move the chosen token."></canvas>
+    <div class="key">
+      <span><i style="border:3px solid #141414"></i>chosen token</span>
+      <span id="kVis"><i style="background:#ffe600"></i>what it can see</span>
+      <span id="kHid"><i style="background:#d5d8de"></i>out of reach</span>
+      <span id="kConv"><i style="border:2px dashed #2f5bd3"></i>3 × 3 convolution window</span>
+    </div>
+    <div class="controls">
+      <span class="grp">Tap to: <button id="mPick">Choose token</button><button id="mPaint">Paint light/dark</button></span>
+      <button id="reset">Reset picture</button>
+      <label id="numL">Numbers shown
+        <select id="num"><option value="id">token number</option><option value="b">brightness</option><option value="w">attention %</option></select></label>
+      <label id="convL"><input type="checkbox" id="conv"> Show 3 × 3 window</label>
+    </div>
+    <p class="small read" id="read" style="margin-top:8px"></p>
+  </div>
+
+  <div class="panel">
+    <div class="tabs" id="tabs">
+      <button data-t="match">Comparisons</button><button data-t="shape">Reshape</button><button data-t="math">Attention maths</button>
+    </div>
+
+    <div id="tMatch">
+      <h2>Who compares with whom</h2>
+      <p class="small">Each row is a token asking. Each column is a token it looks at. A coloured dot is one comparison. The yellow row belongs to your chosen token.</p>
+      <div class="pair" id="pair">
+        <div><div class="small"><b style="color:#b53a16">Full attention</b></div>
+          <canvas id="mFull"></canvas>
+          <div class="cnt" id="cFull"></div><div class="bar"><i id="bFull" style="background:#e4572e"></i></div>
+          <div class="small" id="eFull"></div></div>
+        <div id="areaFig"><div class="small"><b style="color:#2f5bd3" id="aName"></b></div>
+          <canvas id="mArea"></canvas>
+          <div class="cnt" id="cArea"></div><div class="bar"><i id="bArea" style="background:#2f5bd3"></i></div>
+          <div class="small" id="eArea"></div></div>
+      </div>
+    </div>
+
+    <div id="tShape">
+      <h2>Same numbers, new layout</h2>
+      <p class="small" id="shapeTxt"></p>
+      <canvas id="shape"></canvas>
+      <label class="grp">Regroup by hand <input type="range" id="unfold" min="0" max="100" value="0"></label>
+    </div>
+
+    <div id="tMath">
+      <h2 id="mathH"></h2>
+      <div class="math" id="featTxt"></div>
+      <div id="attBox">
+        <p class="small">Attention weights of the chosen token. Taller bar = takes more from that token. Each chart adds up to 100%.</p>
+        <canvas id="bars"></canvas>
+        <div class="math" id="outTxt"></div>
+      </div>
+      <p class="small" id="toyNote"></p>
+    </div>
+
+    <div class="controls">
+      <button id="play" class="main"></button>
+      <label>Speed <input type="range" id="speed" min="0.5" max="3" step="0.5" value="1" style="width:90px"><span id="speedV">1×</span></label>
+    </div>
+    <div class="controls">
+      <label id="nL">Tokens taking part <input type="range" id="nTok" min="8" max="64" step="8" value="64"><b id="nV">64</b></label>
+      <label id="lL">Number of strips <input type="range" id="strips" min="0" max="3" step="1" value="2"><b id="lV">4</b></label>
+      <span class="grp" id="dL">Direction <button id="dH">Horizontal</button><button id="dV">Vertical</button></span>
+    </div>
+  </div>
+</div>
+<div class="live"><b>Right now:</b> <span id="live" aria-live="polite"></span></div>
+</div>
+
+<script>
+(function(){
+'use strict';
+const $=id=>document.getElementById(id), N=64;
+const IMG=[
+ .1,.1,.1,.2,.1,.1,.1,.1,
+ .1,.7,.9,.6,.1,.1,.1,.2,
+ .2,.9, 1,.8,.2,.1,.1,.1,
+ .1,.6,.8,.5,.1,.1,.2,.1,
+ .1,.1,.2,.1,.1,.5,.6,.2,
+ .1,.1,.1,.2,.6,.9, 1,.7,
+ .2,.1,.1,.1,.7, 1,.9,.6,
+ .1,.1,.2,.1,.2,.6,.5,.1];
+const STAGES=[
+ ['One square, one token','The network turns the picture into a grid of feature lists, called a feature map. Each square is one token, and here its list holds just two numbers: how bright it is, and how brightness changes from left to right. Tap squares or paint them, and watch the list change.'],
+ ['Full attention: everyone compares with everyone','Each of the 64 tokens compares itself with all 64, so the work fills a whole square: 64 × 64 = 4096. Drag "Tokens taking part" from 32 to 64: twice the tokens, but four times the comparisons. That is why full attention gets expensive on big images.'],
+ ['Cut the grid into 4 strips','Now a token compares only with tokens in its own strip, like guests chatting only at their own long table. Most of the big square is never computed. What remains is 4 small blocks of 16 × 16, or 1024 comparisons, which is a quarter of the work.'],
+ ['Making strips is only a reshape','No numbers are changed to make the strips. The 64 tokens are simply regrouped into 4 lists of 16, and ordinary attention runs on each list. This avoids the extra bookkeeping of more elaborate ways of splitting a grid into windows.'],
+ ['The trade-off: what can one token see?','The region a token can take information from is its receptive field. With 4 strips it is a quarter of the grid in one layer, so matching bright squares in other strips are out of reach. It is still a long, wide band, bigger than the dashed 3 × 3 convolution window.'],
+ ['Put it all together','Make your prediction above, then explore with every control live. More strips mean less work but a narrower view. YOLOv12 uses 4 areas by default.']
+];
+const s={stage:0,l:1,dir:'h',sel:18,paint:false,tab:'math',num:'b',conv:false,n:64,prog:4096,un:0,playing:false,speed:1,hover:-1,cell:null,guess:null};
+let B=IMG.slice(), F=[], lit=new Array(N).fill(0), gh=new Array(8).fill(0), gv=new Array(8).fill(0);
+let raf=0,last=0,walkT=0,walkN=0,geo=null,brush=0,down=false;
+const calm=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)), ease=t=>t*t*(3-2*t), f2=x=>(Math.abs(x)<.005?0:x).toFixed(2), pc=x=>(100*x).toFixed(1)+'%';
+const row=i=>i>>3, col=i=>i&7;
+
+/* ---------- the real maths ---------- */
+function features(){
+  F=B.map((b,i)=>{const c=col(i),L=B[c>0?i-1:i],R=B[c<7?i+1:i];return [4*b-2,2*(R-L)];});
+}
+const stripOf=i=>Math.floor((s.dir==='h'?row(i):col(i))*s.l/8);
+function order(){const o=[];for(let k=0;k<N;k++)o.push(s.dir==='h'?k:(k&7)*8+(k>>3));return o;}
+const score=(i,j)=>(F[i][0]*F[j][0]+F[i][1]*F[j][1])/Math.SQRT2;
+function attend(i,can){
+  const w=new Array(N).fill(0);let z=0;
+  for(let j=0;j<N;j++)if(can(j)){w[j]=Math.exp(score(i,j));z+=w[j];}
+  const out=[0,0];
+  for(let j=0;j<N;j++){w[j]/=z;out[0]+=w[j]*F[j][0];out[1]+=w[j]*F[j][1];}
+  return {w,out};
+}
+function sees(j){
+  if(s.stage===0)return j===s.sel;
+  if(s.stage===1)return j<s.n;
+  return stripOf(j)===stripOf(s.sel);
+}
+
+/* ---------- drawing helpers ---------- */
+function fit(cv,w,h){
+  const d=window.devicePixelRatio||1,W=Math.round(w*d),H=Math.round(h*d);
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;cv.style.width=w+'px';cv.style.height=h+'px';}
+  const g=cv.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);return g;
+}
+const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t), rgb=a=>'rgb('+a.map(Math.round).join(',')+')';
+function avail(cv){return Math.max(200,Math.floor(cv.parentElement.clientWidth-(cv.parentElement.classList.contains('panel')?24:0)));}
+const FONT='system-ui,sans-serif';
+
+function drawGrid(att){
+  const cv=$('grid'),W=Math.min(avail(cv),390),cell=Math.floor((W-46)/8),H=cell*8+46,g=fit(cv,W,H);
+  const px=[],py=[];let ax=0,ay=0;
+  for(let k=0;k<8;k++){ax+=gv[k];ay+=gh[k];px.push(ax+k*cell);py.push(ay+k*cell);}
+  const ox=(W-8*cell-ax)/2, oy=(H-8*cell-ay)/2;
+  geo={px:px.map(v=>v+ox),py:py.map(v=>v+oy),cell};
+  g.textAlign='center';g.textBaseline='middle';g.font='13px '+FONT;
+  for(let i=0;i<N;i++){
+    const x=geo.px[col(i)],y=geo.py[row(i)],b=B[i];
+    const on=mix([107,94,0],[255,230,0],b),off=mix([176,180,189],[238,240,243],b);
+    g.fillStyle=rgb(mix(off,on,lit[i]));g.fillRect(x+1,y+1,cell-2,cell-2);
+    let t=s.num==='id'?String(i+1):s.num==='b'?b.toFixed(1):(sees(i)?Math.round(att.w[i]*100)+'%':'');
+    g.fillStyle=(lit[i]>.5&&b<.2)?'#fff':'#141414';
+    g.fillText(t,x+cell/2,y+cell/2+1);
+    if(i===s.hover){g.strokeStyle='#2f5bd3';g.lineWidth=2;g.strokeRect(x+2,y+2,cell-4,cell-4);}
+  }
+  if(s.conv){
+    const r=row(s.sel),c=col(s.sel),x0=geo.px[Math.max(0,c-1)],y0=geo.py[Math.max(0,r-1)],x1=geo.px[Math.min(7,c+1)]+cell,y1=geo.py[Math.min(7,r+1)]+cell;
+    g.setLineDash([6,4]);g.strokeStyle='#2f5bd3';g.lineWidth=3;g.strokeRect(x0,y0,x1-x0,y1-y0);g.setLineDash([]);
+  }
+  g.strokeStyle='#141414';g.lineWidth=4;g.strokeRect(geo.px[col(s.sel)]+1,geo.py[row(s.sel)]+1,cell-2,cell-2);
+}
+
+function drawMatrix(cv,L,color,n,rowSel){
+  const W=Math.min(avail(cv),320),u=W/N,g=fit(cv,W,W);
+  g.fillStyle='#ececf0';g.fillRect(0,0,W,W);
+  for(let r=0;r<n;r++){
+    const len=Math.min(L,n),done=clamp(s.prog-r*len,0,len);if(done<=0)break;
+    const st=Math.floor(r/L)*L;
+    g.fillStyle=r===rowSel?'#ffe600':color;
+    g.fillRect(st*u,r*u,done*u,u+.3);
+  }
+  if(rowSel<n){const st=Math.floor(rowSel/L)*L,len=Math.min(L,n);
+    if(s.prog>=(rowSel+1)*len){g.fillStyle='#ffe600';g.fillRect(st*u,rowSel*u-1,len*u,Math.max(u,3)+1);}}
+  g.strokeStyle='rgba(255,255,255,.35)';g.lineWidth=1;g.beginPath();
+  for(let k=8;k<N;k+=8){g.moveTo(k*u,0);g.lineTo(k*u,W);g.moveTo(0,k*u);g.lineTo(W,k*u);}
+  g.stroke();
+}
+
+function drawShape(){
+  const cv=$('shape'),W=avail(cv),cell=Math.min(34,Math.floor(W/16)),L=N/s.l,rows=Math.ceil(L/16),per=Math.min(16,L);
+  const gH=rows*cell+24,H=Math.max(24+8*cell,s.l*gH)+4,g=fit(cv,W,H),o=order(),mine=stripOf(s.sel);
+  const x0=(W-8*cell)/2,x1=(W-per*cell)/2;
+  g.font='13px '+FONT;g.textBaseline='middle';
+  g.textAlign='left';g.globalAlpha=clamp(1-s.un*4,0,1);g.fillStyle='#50535c';g.fillText('Grid layout, 8 × 8',x0,11);
+  g.globalAlpha=clamp(s.un*4-3,0,1);
+  for(let k=0;k<s.l;k++)g.fillText('Strip '+(k+1)+': '+L+' tokens',x1,k*gH+11);
+  g.globalAlpha=1;g.textAlign='center';
+  for(let k=0;k<N;k++){
+    const i=o[k],q=Math.floor(k/L),p=k%L,t=ease(clamp(s.un*1.6-k/N*.6,0,1));
+    const ax=x0+col(i)*cell,ay=22+row(i)*cell,bx=x1+(p%16)*cell,by=q*gH+22+Math.floor(p/16)*cell;
+    const x=ax+(bx-ax)*t,y=ay+(by-ay)*t;
+    g.fillStyle=q===mine?'#ffe600':q%2?'#dfe6f8':'#e6e7eb';g.fillRect(x+.5,y+.5,cell-1,cell-1);
+    if(i===s.sel){g.strokeStyle='#141414';g.lineWidth=2.5;g.strokeRect(x+1.5,y+1.5,cell-3,cell-3);}
+    g.fillStyle='#141414';g.fillText(i+1,x+cell/2,y+cell/2+1);
+  }
+}
+
+function drawBars(full,area){
+  const cv=$('bars'),W=avail(cv),h=74,H=2*(h+24)+20,g=fit(cv,W,H),u=W/N;
+  const top=Math.max(...full.w,...area.w);
+  [[full,'#e4572e','Full attention: sees 64 tokens',()=>true],[area,'#2f5bd3','With '+s.l+(s.l>1?' strips':' strip')+': sees '+N/s.l+' tokens',sees]].forEach((d,k)=>{
+    const y=k*(h+24)+22;
+    g.font='13px '+FONT;g.textBaseline='middle';g.fillStyle='#141414';g.textAlign='left';g.fillText(d[2],0,y-11);
+    for(let j=0;j<N;j++){
+      g.fillStyle=d[3](j)?'#fff8b0':'#ececf0';g.fillRect(j*u,y,u+.3,h);
+      const v=d[0].w[j]/top*(h-4);g.fillStyle=d[1];g.fillRect(j*u+.5,y+h-v,u-1,v);
+      if(j===s.hover){g.strokeStyle='#141414';g.lineWidth=1.5;g.strokeRect(j*u,y,u,h);}
+    }
+  });
+  g.fillStyle='#50535c';g.textAlign='left';g.fillText('token 1',0,H-9);g.textAlign='right';g.fillText('token 64',W,H-9);
+  g.textAlign='center';g.fillText('reading order →',W/2,H-9);
+}
+
+/* ---------- text ---------- */
+function set(id,t){const e=$(id);if(e.textContent!==t)e.textContent=t;}
+const show=(id,v)=>{$(id).hidden=!v;};
+const share={1:'all',2:'half',4:'a quarter',8:'an eighth'};
+function stripWord(){return s.l===1?'1 strip (no cuts)':s.l+' strips';}
+
+function render(){
+  features();
+  const st=s.stage,L=N/s.l,full=attend(s.sel,()=>true),area=st<2?full:attend(s.sel,sees);
+  const n=st===1?s.n:N,totF=n*n,totA=s.l*L*L;
+  // visibility
+  show('quiz',st===5);show('tabs',st===5);show('numL',st===5);show('convL',st>=4);
+  show('nL',st===1);show('lL',st>=2);show('dL',st>=2);
+  show('tMatch',s.tab==='match');show('tShape',s.tab==='shape');show('tMath',s.tab==='math');
+  show('areaFig',st>=2);$('pair').classList.toggle('solo',st<2);
+  show('kVis',st>0);show('kHid',st>1&&s.l>1);show('kConv',s.conv);show('attBox',st>0);
+  // header
+  set('sTitle',STAGES[st][0]);set('sInd','Step '+(st+1)+' of '+STAGES.length);set('sCap',STAGES[st][1]);
+  $('back').disabled=st===0;$('next').disabled=st===STAGES.length-1;
+  $('mPick').classList.toggle('on',!s.paint);$('mPaint').classList.toggle('on',s.paint);
+  $('dH').classList.toggle('on',s.dir==='h');$('dV').classList.toggle('on',s.dir==='v');
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===s.tab));
+  $('strips').value=Math.log2(s.l);set('lV',String(s.l));$('nTok').value=s.n;set('nV',String(s.n));
+  $('num').value=s.num;$('conv').checked=s.conv;set('speedV',s.speed+'×');
+  $('grid').style.touchAction=s.paint?'none':'pan-y';
+  const what=s.tab==='match'?'fill in the comparisons':s.tab==='shape'?'regroup the tokens':'move the chosen token';
+  set('play',s.playing?'Pause':'Play: '+what);
+  set('gridNote','Numbers in the squares: '+(s.num==='id'?'token number, 1 to 64.':s.num==='b'?'brightness, from 0 (dark) to 1 (light).':'rounded share of the chosen token\'s attention.'));
+  drawGrid(area);
+  // readout
+  const j=s.hover>=0?s.hover:s.sel;
+  let r='Token '+(j+1)+' (row '+(row(j)+1)+', column '+(col(j)+1)+'): feature list ['+f2(F[j][0])+', '+f2(F[j][1])+'].';
+  if(st>=2){
+    r+=sees(j)?' Match score with token '+(s.sel+1)+': '+f2(score(s.sel,j))+', attention weight '+pc(area.w[j])+'.':' It is in another strip, so token '+(s.sel+1)+' never compares with it.';
+  }else if(st===1)r+=j<s.n?' Token '+(s.sel+1)+' compares with it.':' It is not taking part.';
+  set('read',r);
+  const o=order(),rs=o.indexOf(s.sel);
+  if(s.tab==='match'){
+    drawMatrix($('mFull'),N,'#e4572e',n,s.sel);
+    const dF=Math.min(s.prog,totF);
+    set('cFull',Math.floor(dF)+(dF<totF?' so far':' comparisons'));$('bFull').style.width=dF/4096*100+'%';
+    set('eFull',n+' × '+n+' = '+totF);
+    if(st>=2){
+      drawMatrix($('mArea'),L,'#2f5bd3',N,rs);
+      const dA=Math.min(s.prog,totA);
+      set('aName',stripWord());set('cArea',Math.floor(dA)+(dA<totA?' so far':' comparisons'));$('bArea').style.width=dA/4096*100+'%';
+      set('eArea',s.l+' × '+L+' × '+L+' = '+totA+(s.dir==='v'?' (tokens listed column by column)':''));
+    }
+  }
+  if(s.tab==='shape'){
+    $('unfold').value=Math.round(s.un*100);
+    set('shapeTxt','64 tokens → '+s.l+(s.l>1?' lists':' list')+' of '+L+'. '+(s.dir==='h'?'Reading row by row, tokens already sit in strip order, so we only cut the list.':'For vertical strips we read column by column, then cut in the same way.')+(L>16?' Long lists wrap onto extra lines here.':''));
+    drawShape();
+  }
+  if(s.tab==='math'){
+    const i=s.sel,c=col(i),Lb=B[c>0?i-1:i],Rb=B[c<7?i+1:i];
+    set('mathH',st===0?'Feature list of token '+(i+1):'What token '+(i+1)+' takes in');
+    $('featTxt').innerHTML='Brightness feature: 4 × '+B[i].toFixed(1)+' − 2 = <b>'+f2(F[i][0])+'</b><br>Left-to-right change: 2 × ('+Rb.toFixed(1)+' − '+Lb.toFixed(1)+') = <b>'+f2(F[i][1])+'</b><br>Token '+(i+1)+' = <b>['+f2(F[i][0])+', '+f2(F[i][1])+']</b>';
+    if(st>0){
+      drawBars(full,area);
+      $('outTxt').innerHTML='New feature list = weighted average of the tokens it sees<br><b style="color:#b53a16">Full:</b> ['+f2(full.out[0])+', '+f2(full.out[1])+'] &nbsp; <b style="color:#2f5bd3">Strips:</b> ['+f2(area.out[0])+', '+f2(area.out[1])+']';
+    }
+    set('toyNote',st===0?'This toy uses two hand-made features. A real network learns many more. At the picture\'s edge, the token\'s own brightness stands in for the missing neighbour.':'Toy setup: score = dot product of two feature lists ÷ √2, then softmax turns scores into weights. A real network also learns query, key and value transforms.');
+  }
+  // live line
+  const kept=full.w.reduce((a,w,k)=>a+(sees(k)?w:0),0);
+  let t;
+  if(st===0)t='token '+(s.sel+1)+' has brightness '+B[s.sel].toFixed(1)+', so its feature list is ['+f2(F[s.sel][0])+', '+f2(F[s.sel][1])+']. The grid holds 64 such lists.';
+  else if(st===1)t=s.prog<totF?Math.floor(s.prog)+' of '+totF+' comparisons are done.':n+' tokens each compare with '+n+' tokens, giving '+totF+' comparisons.'+(n>=16&&n%16===0?' Half as many tokens would need only '+(n/2)*(n/2)+', a quarter of that.':'');
+  else if(s.tab==='shape')t=s.un<.02?'the tokens are in their grid layout. Press Play or drag the slider to regroup them.':s.un<.98?'the tokens are sliding into their strips. Their values are not changing.':'the same 64 tokens now form '+s.l+(s.l>1?' lists':' list')+' of '+L+'. Token '+(s.sel+1)+' is in strip '+(stripOf(s.sel)+1)+'.';
+  else if(s.tab==='math'){
+    t='token '+(s.sel+1)+' sees '+L+' of 64 tokens. ';
+    t+=s.l===1?'Nothing is out of reach.':'Under full attention, '+pc(kept)+' of its attention would land inside this strip. The other '+pc(1-kept)+' would go to tokens it cannot reach here.';
+    if(s.conv){const a=(Math.min(7,row(s.sel)+1)-Math.max(0,row(s.sel)-1)+1)*(Math.min(7,col(s.sel)+1)-Math.max(0,col(s.sel)-1)+1);t+=' The 3 × 3 window covers '+a+' tokens here.';}
+  }
+  else if(s.prog<4096)t=s.prog<totA?'both methods have done '+Math.floor(s.prog)+' comparisons. The strips need '+totA+' in total.':'the '+stripWord()+' finished at '+totA+'. Full attention is still working, at '+Math.floor(s.prog)+' of 4096.';
+  else t='with '+stripWord()+', the grid needs '+totA+' comparisons'+(s.l===1?', the same as full attention, and token '+(s.sel+1)+' sees everything.':' instead of 4096, '+share[s.l]+' of the work. Token '+(s.sel+1)+' still sees a band of '+L+' tokens.');
+  $('live').setAttribute('aria-live',s.playing?'off':'polite');set('live',t);
+  // quiz
+  document.querySelectorAll('#opts button').forEach(b=>{
+    b.classList.toggle('right',s.guess!==null&&b.dataset.g==='512');
+    b.classList.toggle('wrong',s.guess===b.dataset.g&&s.guess!=='512');});
+  show('quizOut',s.guess!==null);
+  if(s.guess!==null)set('quizOut',(s.guess==='512'?'Correct. ':'It is 512. ')+'Each strip now has 8 tokens and costs 8 × 8 = 64, a quarter of before, but there are twice as many strips, so the total halves: 8 × 64 = 512.');
+}
+
+/* ---------- animation ---------- */
+function kick(){if(!raf){last=0;raf=requestAnimationFrame(tick);}}
+function tick(now){
+  raf=0;const dt=last?Math.min(60,now-last):16;last=now;
+  let busy=false;const k=calm?1:1-Math.exp(-dt/110);
+  const go=(a,i,t)=>{const d=t-a[i];if(Math.abs(d)<.01)a[i]=t;else{a[i]+=d*k;busy=true;}};
+  for(let i=0;i<N;i++)go(lit,i,sees(i)?1:0);
+  const cut=s.stage>=2?8/s.l:8;
+  for(let q=1;q<8;q++){const on=q%cut===0?6:0;go(gh,q,s.dir==='h'?on:0);go(gv,q,s.dir==='v'?on:0);}
+  if(s.playing){
+    busy=true;
+    if(s.tab==='match'){
+      const end=s.stage===1?s.n*s.n:4096;
+      s.prog+=dt*s.speed*4096/7000;if(s.prog>=end){s.prog=4096;s.playing=false;}
+    }else if(s.tab==='shape'){
+      s.un+=dt*s.speed/2800;if(s.un>=1){s.un=1;s.playing=false;}
+    }else{
+      walkT+=dt*s.speed;if(walkT>450){walkT=0;s.sel=(s.sel+1)%N;if(++walkN>=N)s.playing=false;}
+    }
+  }
+  render();
+  if(busy){raf=requestAnimationFrame(tick);}
+}
+function stop(){s.playing=false;s.prog=4096;}
+function start(){
+  if(s.tab==='match'){if(s.prog>=4096)s.prog=0;}
+  else if(s.tab==='shape'){if(s.un>=1)s.un=0;}
+  else{walkT=0;walkN=0;}
+  s.playing=true;kick();
+}
+function goStage(n){
+  stop();s.stage=clamp(n,0,STAGES.length-1);s.hover=-1;s.n=64;s.un=0;
+  s.l=s.stage<2?1:4;s.conv=s.stage===4;s.guess=null;
+  s.tab=['math','match','match','shape','math','match'][s.stage];
+  s.num=['b','id','id','id','w','id'][s.stage];
+  if(!calm&&(s.stage>=1&&s.stage<=3))start();
+  kick();
+}
+
+/* ---------- events ---------- */
+$('back').onclick=()=>goStage(s.stage-1);
+$('next').onclick=()=>goStage(s.stage+1);
+$('play').onclick=()=>{if(s.playing){s.playing=false;kick();}else start();};
+$('speed').oninput=e=>{s.speed=+e.target.value;kick();};
+$('strips').oninput=e=>{stop();s.l=Math.pow(2,+e.target.value);kick();};
+$('nTok').oninput=e=>{stop();s.n=+e.target.value;if(s.sel>=s.n)s.sel=s.n-1;kick();};
+$('unfold').oninput=e=>{s.playing=false;s.un=+e.target.value/100;kick();};
+$('dH').onclick=()=>{stop();s.dir='h';kick();};
+$('dV').onclick=()=>{stop();s.dir='v';kick();};
+$('mPick').onclick=()=>{s.paint=false;kick();};
+$('mPaint').onclick=()=>{s.paint=true;kick();};
+$('reset').onclick=()=>{B=IMG.slice();kick();};
+$('num').onchange=e=>{s.num=e.target.value;kick();};
+$('conv').onchange=e=>{s.conv=e.target.checked;kick();};
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{stop();s.tab=b.dataset.t;kick();});
+document.querySelectorAll('#opts button').forEach(b=>b.onclick=()=>{
+  stop();s.guess=b.dataset.g;s.l=8;s.tab='match';if(!calm)start();kick();});
+
+const gc=$('grid');
+function hit(e){
+  if(!geo)return -1;const r=gc.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+  const c=geo.px.findIndex(v=>x>=v&&x<v+geo.cell),q=geo.py.findIndex(v=>y>=v&&y<v+geo.cell);
+  return c<0||q<0?-1:q*8+c;
+}
+function choose(i){s.sel=s.stage===1?Math.min(i,s.n-1):i;}
+gc.addEventListener('pointerdown',e=>{
+  const i=hit(e);if(i<0)return;down=true;
+  try{gc.setPointerCapture(e.pointerId);}catch(_){}
+  if(s.paint){brush=B[i]>.5?.1:1;B[i]=brush;}else choose(i);
+  s.hover=i;kick();
+});
+gc.addEventListener('pointermove',e=>{
+  const i=hit(e);if(down&&i>=0){if(s.paint)B[i]=brush;else choose(i);}
+  if(i!==s.hover||down){s.hover=i;kick();}
+});
+['pointerup','pointercancel'].forEach(t=>gc.addEventListener(t,()=>{down=false;}));
+gc.addEventListener('pointerleave',()=>{s.hover=-1;kick();});
+gc.addEventListener('keydown',e=>{
+  const c=col(s.sel),r=row(s.sel);let i=-1;
+  if(e.key==='ArrowLeft')i=r*8+Math.max(0,c-1);
+  else if(e.key==='ArrowRight')i=r*8+Math.min(7,c+1);
+  else if(e.key==='ArrowUp')i=Math.max(0,r-1)*8+c;
+  else if(e.key==='ArrowDown')i=Math.min(7,r+1)*8+c;
+  if(i>=0){e.preventDefault();choose(i);kick();}
+});
+function barHover(e){
+  const r=$('bars').getBoundingClientRect();s.hover=clamp(Math.floor((e.clientX-r.left)/r.width*N),0,N-1);kick();
+}
+$('bars').addEventListener('pointermove',barHover);
+$('bars').addEventListener('pointerdown',barHover);
+$('bars').addEventListener('pointerleave',()=>{s.hover=-1;kick();});
+window.addEventListener('resize',kick);
+goStage(0);render();
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

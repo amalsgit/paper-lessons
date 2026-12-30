@@ -1000,5 +1000,81 @@
       "label-assignment",
       "deep-supervision"
     ]
+  },
+  {
+    "slug": "2026-12-30-making-attention-fast-enough-for-live",
+    "date": "2026-12-30",
+    "path": "lessons/2026-12-30-making-attention-fast-enough-for-live/",
+    "title": "Making attention fast enough for live detection",
+    "subtitle": "You will understand how to cut attention's cost, keep an attention-based detector trainable, and spend its computing budget wisely.",
+    "paper_title": "YOLOv12: Attention-Centric Real-Time Object Detectors",
+    "arxiv_id": "2502.12524",
+    "minutes": 25,
+    "tags": [
+      "efficient attention",
+      "network design",
+      "object detection",
+      "real-time vision"
+    ],
+    "model": "Claude (claude-sonnet-5-6)",
+    "glossary": [
+      {
+        "term": "Real-time object detection",
+        "meaning": "Finding and naming objects in images quickly enough for live, low-delay use."
+      },
+      {
+        "term": "Convolution",
+        "meaning": "An operation that slides a small window of weights over a grid, combining nearby values."
+      },
+      {
+        "term": "Attention",
+        "meaning": "An operation in which each token gathers a weighted average of information from other tokens, based on how well they match."
+      },
+      {
+        "term": "Token",
+        "meaning": "One small piece of the input, such as a cell of a feature map, described by a list of numbers."
+      },
+      {
+        "term": "Feature map",
+        "meaning": "A grid of feature lists computed from an image, where each cell describes a region."
+      },
+      {
+        "term": "Area Attention",
+        "meaning": "Attention performed separately inside equal horizontal or vertical strips of a feature map."
+      },
+      {
+        "term": "Receptive field",
+        "meaning": "The region of the input that a part of the network can take information from."
+      },
+      {
+        "term": "R-ELAN",
+        "meaning": "The paper's redesigned ELAN block, with a new way of gathering features and a scaled shortcut."
+      },
+      {
+        "term": "Position perceiver",
+        "meaning": "A large separable convolution on the attention values that helps the model sense where things are."
+      },
+      {
+        "term": "MLP ratio",
+        "meaning": "The width of the feed-forward network's middle layer divided by the token's feature size."
+      },
+      {
+        "term": "Latency",
+        "meaning": "The time a model takes to process one input, such as one image."
+      },
+      {
+        "term": "mAP",
+        "meaning": "Mean average precision, a detection accuracy score based on correct labels and box overlap. Higher is better."
+      }
+    ],
+    "concepts": [
+      "transformer-attention",
+      "transformer-block",
+      "position-separable-conv",
+      "local-attention",
+      "layer-aggregation",
+      "residual-scaling",
+      "multiscale-detection"
+    ]
   }
 ]

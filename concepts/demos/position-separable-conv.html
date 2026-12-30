@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Who is next to whom? Position and separable convolution</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#ffffff;color:#141414;font:15px/1.5 system-ui,sans-serif}
+main{max-width:1080px;margin:0 auto;padding:14px 12px}
+h1{font-size:17px;margin:0 0 2px}
+h2{font-size:16px;margin:0 0 4px}
+p{margin:0}
+.try{color:#555;margin-bottom:12px}
+.panel{border:1px solid #e2e2e2;border-radius:14px;padding:12px;margin-bottom:10px;background:#fff}
+.guide{background:#f7f7f7}
+.nav{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.nav span{font-weight:600;font-size:14px}
+.dots{display:flex;gap:5px;flex:1;min-width:80px}
+.dots i{height:7px;flex:1;max-width:44px;border-radius:4px;background:#d9d9d9;transition:background .3s}
+.dots i.on{background:#ffe600;box-shadow:0 0 0 1px #141414}
+button{font:inherit;font-size:14px;min-height:38px;padding:6px 13px;border:1px solid #bbb;border-radius:10px;background:#fff;color:#141414;cursor:pointer}
+button:hover{background:#f3f3f3}
+button:disabled{opacity:.4;cursor:default}
+button.key{background:#ffe600;border-color:#141414;font-weight:600}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+#box{padding:10px;overflow:hidden}
+#svg{display:block;width:100%;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+#svg.fade{animation:f .5s ease}
+@keyframes f{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+svg text{font-family:system-ui,sans-serif;font-size:14px;fill:#141414}
+svg text.s{font-size:13px;fill:#555}
+svg text.b{font-weight:650}
+svg text.h{paint-order:stroke;stroke:#fff;stroke-width:5px;stroke-linejoin:round}
+.live{border-left:5px solid #ffe600;background:#fffdea;min-height:62px}
+.row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.row+.row{margin-top:10px}
+label{font-size:14px;display:flex;flex-direction:column;flex:1 1 150px;max-width:260px}
+label.ck{flex-direction:row;gap:8px;align-items:center;max-width:none;min-height:38px}
+label.ck input{width:20px;height:20px}
+input[type=range]{width:100%;height:28px;margin:0;accent-color:#2f5bd3}
+[hidden]{display:none!important}
+#quiz{margin-top:10px;border-top:1px solid #ddd;padding-top:10px}
+#quiz p{margin-bottom:8px}
+</style>
+</head>
+<body>
+<main>
+<h1>Who is next to whom? Giving attention a sense of position</h1>
+<p class="try">Try this first: drag tile B to a new spot, and watch what its output does.</p>
+
+<section class="panel guide">
+  <div class="nav">
+    <button id="back">Back</button>
+    <button id="next" class="key">Next</button>
+    <span id="stepNo"></span>
+    <div class="dots" id="dots" aria-hidden="true"></div>
+  </div>
+  <h2 id="title"></h2>
+  <p id="cap"></p>
+  <div id="quiz">
+    <p><b>Predict:</b> tile B is about to jump to the far right end. Which outputs will give some tiles a new number?</p>
+    <div class="row">
+      <button data-a="0">Attention only</button>
+      <button data-a="1">Filter only</button>
+      <button data-a="2">Both</button>
+    </div>
+    <p id="verdict" style="margin:8px 0 0"></p>
+  </div>
+</section>
+
+<section class="panel" id="box"><svg id="svg" role="img" aria-label="Interactive diagram, described by the text below"></svg></section>
+<section class="panel live"><p id="live" aria-live="polite"></p></section>
+
+<section class="panel">
+  <div class="row">
+    <button id="play" class="key">Play</button>
+    <button id="step">Step</button>
+    <label><span>Play speed: <b id="spV"></b></span><input id="sp" type="range" min="0.5" max="3" step="0.5" value="1"></label>
+    <button id="reset">Reset all</button>
+  </div>
+  <div class="row" data-s="0 1 2 5">
+    <button id="shuf">Shuffle tiles</button>
+    <button id="swap">Swap first two</button>
+    <button id="ml">◀ Move selected</button>
+    <button id="mr">Move selected ▶</button>
+  </div>
+  <div class="row" data-s="0 1 5">
+    <label><span>Value of selected tile <b id="valV"></b></span><input id="val" type="range" min="0" max="9" step="1"></label>
+  </div>
+  <div class="row" data-s="1 5">
+    <label><span>Filter weight, left: <b id="w0V"></b></span><input id="w0" type="range" min="-2" max="2" step="1"></label>
+    <label><span>Filter weight, self: <b id="w1V"></b></span><input id="w1" type="range" min="-2" max="2" step="1"></label>
+    <label><span>Filter weight, right: <b id="w2V"></b></span><input id="w2" type="range" min="-2" max="2" step="1"></label>
+  </div>
+  <div class="row" data-s="5">
+    <label class="ck"><input id="branch" type="checkbox" checked> Add the filter branch</label>
+    <label><span>Pointwise weight (1 channel, so 1 number): <b id="pwV"></b></span><input id="pw" type="range" min="-2" max="2" step="0.5"></label>
+  </div>
+  <div class="row" data-s="3">
+    <button id="sc0">Ears above eyes</button>
+    <button id="sc1">Eyes above ears</button>
+    <button id="sc2">Clear grid</button>
+  </div>
+  <div class="row" data-s="4">
+    <label><span>Kernel size k: <b id="kV"></b></span><input id="k" type="range" min="3" max="11" step="2"></label>
+    <label><span>Channels C: <b id="cV"></b></span><input id="c" type="range" min="1" max="8" step="1"></label>
+  </div>
+</section>
+</main>
+
+<script>
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+const NAMES=['A','B','C','D','E'], HOME=[0,1,2,3,4], DEF=[1,5,2,0,3];
+const TINT=['#dfe8fb','#fbe6c8','#dcf0dc','#eee0f7','#e6e6e6'];
+const BLUE='#2f5bd3', YEL='#ffe600', RED='#e4572e', INK='#141414';
+const STAGES=[
+ ['Attention reads name tags, not places','Each tile compares its value with every tile and takes a weighted average: thicker line, bigger share. Position is never used in the calculation. So when you reorder the tiles, each answer simply travels along with its tile.'],
+ ['A small filter glances left and right','The filter gives the left neighbour, the tile itself and the right neighbour different weights, then adds up the results. Beyond the ends it reads 0. Because left and right are treated differently, the answer depends on who stands where.'],
+ ['The shuffle test','Here both methods read the same row. The note under each output compares it with the same tile in the starting order A B C D E, and yellow marks a changed number. A common fix for attention is positional encoding (adding numbers that say where each tile is), but a neighbour filter can also supply local position.'],
+ ['On an image: split the job in two','First, the depthwise step slides one filter over each channel on its own, so the ear and eye maps do not mix. Then the pointwise step mixes channels at each single cell. Together they can tell “ear above eye” from “eye above ear”, although both scenes contain the same parts.'],
+ ['Why split it? Far fewer weights','Each square below links one input channel to one output channel. A standard convolution stores a full k×k filter for every pair. The separable version keeps k×k filters only on the diagonal, then uses one number per pair to mix channels.'],
+ ['The whole block: attention + filter','Attention supplies “what is related to me”, the separable convolution supplies “what is beside me”, and the block adds them. Drag tiles, edit the weights, and switch the filter branch off to see the sense of order disappear.']
+];
+const S={};
+function defaults(){
+  S.vals=DEF.slice();S.order=HOME.slice();S.w=[1,0,-1];S.pw=1;S.branch=true;S.sel=1;
+  S.k=7;S.ci=6;S.scan=11;S.filt=[[0,1,0,0,0,0,0,0,0],[0,0,0,0,1,0,0,0,0]];S.mix=[[1,1],[-1,1]];
+  scene(0);
+}
+function scene(n){
+  S.grid=[Array(25).fill(0),Array(25).fill(0)];
+  if(n<2)[1,3].forEach(c=>{S.grid[n][5+c]=1;S.grid[1-n][10+c]=1;});
+}
+let stage=0,playing=false,phase=0,speed=1,hover=null,drag=null,disp=HOME.slice(),raf=0,last=0,geo={},hits=[];
+defaults();
+const calm=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- the maths ---------- */
+function calc(order){
+  const v=S.vals,A=[],attn=[],conv=[],sum=[];
+  HOME.forEach(i=>{
+    const e=HOME.map(j=>Math.exp(v[i]*v[j]/10)),z=e.reduce((a,b)=>a+b,0);
+    A[i]=e.map(x=>x/z);
+    attn[i]=A[i].reduce((a,p,j)=>a+p*v[j],0);
+  });
+  order.forEach((id,p)=>{
+    const l=p>0?v[order[p-1]]:0,r=p<4?v[order[p+1]]:0;
+    conv[id]=S.w[0]*l+S.w[1]*v[id]+S.w[2]*r;
+    sum[id]=attn[id]+(S.branch?S.pw*conv[id]:0);
+  });
+  return {A,attn,conv,sum};
+}
+const diff=(a,b)=>Math.abs(a-b)>1e-9;
+const count=(a,b)=>HOME.filter(i=>diff(a[i],b[i])).length;
+function depth(c,i){
+  const r=Math.floor(i/5),q=i%5;let s=0;
+  for(let a=0;a<3;a++)for(let b=0;b<3;b++){
+    const y=r+a-1,x=q+b-1;
+    if(y>=0&&y<5&&x>=0&&x<5)s+=S.filt[c][a*3+b]*S.grid[c][y*5+x];
+  }
+  return s;
+}
+const mixed=(o,i)=>S.mix[o][0]*depth(0,i)+S.mix[o][1]*depth(1,i);
+const chan=()=>Math.pow(2,S.ci);
+
+/* ---------- helpers ---------- */
+const num=n=>{const r=Math.round(n*100)/100;return String(r===0?0:r).replace('-','−');};
+const f2=n=>{const s=n.toFixed(2);return (s==='-0.00'?'0.00':s).replace('-','−');};
+const par=n=>n<0?'('+num(n)+')':num(n);
+const big=n=>n.toLocaleString('en-US');
+const T=(x,y,t,cls,anchor,extra)=>`<text x="${x}" y="${y}" class="${cls||''}" text-anchor="${anchor||'middle'}" ${extra||''}>${t}</text>`;
+const R=(x,y,w,h,fill,extra)=>`<rect x="${x}" y="${y}" width="${Math.max(0,w)}" height="${h}" fill="${fill}" ${extra||''}/>`;
+const L=(x1,y1,x2,y2,c,w,extra)=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="${w}" ${extra||''}/>`;
+const ring=(x,y,w,h,r)=>R(x,y,w,h,'none',`rx="${r}" stroke="${INK}" stroke-width="5"`)+R(x,y,w,h,'none',`rx="${r}" stroke="${YEL}" stroke-width="3"`);
+const dot=(x,y)=>`<circle cx="${x}" cy="${y}" r="6" fill="${YEL}" stroke="${INK}" stroke-width="1.5"/>`;
+const focus=()=>drag?drag.id:(hover!==null?hover:S.sel);
+const isRow=()=>stage!==3&&stage!==4;
+
+/* ---------- row of tiles ---------- */
+function drawRow(W){
+  const wide=W>=700,lab=wide?210:0,step=Math.min(96,(W-lab)/7),t=Math.min(58,step-5);
+  const x0=lab+((W-lab)-7*step)/2,cx=c=>x0+step*(c+1.5);
+  const now=calc(S.order),ref=calc(HOME),f=focus(),fx=cx(disp[f]);
+  let o='',y=4;
+  const label=(yy,a,b)=>wide?T(4,yy+t/2-3,a,'b','start')+T(4,yy+t/2+15,b,'s','start'):T(2,yy,a,'b h','start');
+  const cell=(id,yy,txt,fill,stroke,extra)=>R(cx(disp[id])-t/2,yy,t,t,fill,`rx="9" stroke="${stroke}" ${extra||''}`)+T(cx(disp[id]),yy+t/2+5,txt,'b');
+  const notes=(yy,a,b)=>HOME.map(i=>{
+    const d=diff(a[i],b[i]);
+    return T(cx(disp[i]),yy+15,d?'was':'same','s')+(d?T(cx(disp[i]),yy+31,Math.abs(b[i]%1)>1e-9?f2(b[i]):num(b[i]),'s'):'');
+  }).join('');
+  if(!wide){o+=label(y+13,'Input tiles (drag to reorder)');y+=22;}
+  for(let p=0;p<5;p++)o+=T(cx(p),y+13,wide?'position '+(p+1):'pos '+(p+1),'s');
+  y+=20;
+  const yIn=y;
+  if(wide)o+=label(yIn,'Input tiles','letter and value; drag them');
+  let back='',tiles='';
+  if(stage===1||stage===2||stage===5)[-1,5].forEach(c=>{
+    back+=R(cx(c)-t/2,yIn,t,t,'#fff','rx="9" stroke="#aaa" stroke-dasharray="4 4"')+T(cx(c),yIn+t/2+5,'0','s');
+  });
+  const ids=HOME.filter(i=>i!==f).concat(f);
+  ids.forEach(i=>{
+    const x=cx(disp[i])-t/2;
+    tiles+=R(x,yIn,t,t,TINT[i],'rx="9" stroke="#888" style="cursor:grab"')+T(x+5,yIn+14,NAMES[i],'s','start')+T(x+t/2+3,yIn+t/2+10,S.vals[i],'b','middle','style="font-size:17px"');
+  });
+  tiles+=ring(fx-t/2,yIn,t,t,9);
+  y=yIn+t;
+  if(stage===0){
+    const yo=y+112,m=(y+yo)/2;let labs='',dots='';
+    HOME.forEach(j=>{
+      const a=cx(disp[j]),p=now.A[f][j];
+      back+=`<path d="M${a} ${y}C${a} ${m} ${fx} ${m} ${fx} ${yo}" fill="none" stroke="${BLUE}" stroke-opacity=".5" stroke-width="${1+16*p}"/>`;
+      labs+=T(a,y+21,Math.round(p*100)+'%','h');
+      if(playing){const u=phase,q=1-u;
+        dots+=dot((q*q*q+3*q*q*u)*a+(3*q*u*u+u*u*u)*fx,q*q*q*y+3*q*u*m+u*u*u*yo);}
+    });
+    o+=back+labs+dots+tiles;
+    if(wide)o+=T(4,y+52,'Attention weights','b','start')+T(4,y+70,'share taken from each tile','s','start');
+    HOME.forEach(i=>o+=cell(i,yo,f2(now.attn[i]),TINT[i],BLUE));
+    o+=ring(fx-t/2,yo,t,t,9);
+    y=yo+t;
+    if(wide)o+=label(yo,'Attention output','weighted average of values');
+    else{o+=T(2,y+20,'Attention output (weighted average)','b','start');y+=24;}
+  }else if(stage===1){
+    const yf=y+34,h=34,yo=yf+h+40,p=disp[f];
+    [-1,0,1].forEach((d,i)=>{
+      const a=cx(p+d);
+      back+=L(a,y,a,yf,'#888',2)+L(a,yf+h,fx,yo,'#888',2);
+      back+=R(a-t/2,yf,t,h,YEL,`rx="7" stroke="${INK}"`)+T(a,yf+22,'×'+num(S.w[i]),'b');
+      if(playing)back+=phase<.4?dot(a,y+(yf-y)*phase/.4):dot(a+(fx-a)*(phase-.4)/.6,yf+h+(yo-yf-h)*(phase-.4)/.6);
+    });
+    o+=back+tiles;
+    if(wide)o+=T(4,yf+15,'Filter','b','start')+T(4,yf+33,'left, self, right weights','s','start');
+    HOME.forEach(i=>o+=cell(i,yo,num(now.conv[i]),TINT[i],'#888'));
+    o+=ring(fx-t/2,yo,t,t,9);
+    y=yo+t;
+    if(wide)o+=label(yo,'Filter output','the three products, added');
+    else{o+=T(2,y+20,'Filter output (yellow = filter weights)','b','start');y+=24;}
+  }else{
+    const endH=stage===2?(wide?18:42)+2*(t+40)+(wide?14:24):0;
+    o+=back;
+    const bandAt=o.length;
+    const rows=stage===2?
+      [['Attention output','compares content only',now.attn,ref.attn,f2,BLUE,true],['Filter output','left/right neighbours',now.conv,ref.conv,num,'#888',true]]:
+      [['Attention output','compares content only',now.attn,ref.attn,f2,BLUE,false],
+       ['+ Filter output × pointwise',S.branch?'reads the neighbours':'switched off',now.conv.map(v=>v*S.pw),ref.conv.map(v=>v*S.pw),num,'#888',false],
+       ['= Block output',S.branch?'attention plus filter':'attention alone',now.sum,ref.sum,f2,S.branch?INK:RED,true]];
+    let body='';
+    rows.forEach((r,n)=>{
+      y+=wide?20:14;
+      if(!wide){body+=label(y+14,r[0]+(n===1&&stage===5&&!S.branch?' (off)':''));y+=22;}
+      else body+=label(y,r[0],r[1]);
+      const off=stage===5&&n===1&&!S.branch;
+      HOME.forEach(i=>{
+        const ch=r[6]&&diff(r[2][i],r[3][i]);
+        body+=`<g opacity="${off?.3:1}">`+cell(i,y,r[4](r[2][i]),ch?YEL:TINT[i],r[5],n===2?'stroke-width="2.5"':'')+'</g>';
+      });
+      y+=t;
+      if(r[6]){body+=notes(y,r[2],r[3]);y+=36;}
+    });
+    const yEnd=y;
+    o=o.slice(0,bandAt)+R(fx-step/2+1,yIn-3,step-2,yEnd-yIn+3,'#f1f1f1','rx="11"')+tiles+body;
+    if(playing&&stage===5)o+=dot(fx-t/2,yIn+t+(yEnd-36-t-yIn-t)*phase);
+  }
+  geo={x0,step,yIn,t};
+  return [o,y+8];
+}
+
+/* ---------- image grid ---------- */
+function drawGrid(W){
+  const wide=W>=640,rows=[5,3,5,1,5],cols=[5,3,5,2,5],gap=W>880?56:34;
+  const s=wide?Math.min(32,(W-4*gap-6)/20):Math.min(28,(W-20)/10);
+  const pos=[];let H;
+  if(wide){
+    let x=(W-(20*s+4*gap))/2;
+    for(let k=0;k<5;k++){pos.push([0,1].map(c=>({x,y:50+c*(5*s+40)+(5-rows[k])*s/2})));x+=cols[k]*s+gap;}
+    H=50+2*5*s+40+10;
+  }else{
+    let y=20;
+    for(let k=0;k<5;k++){
+      if(k===1||k===3)y+=24;
+      pos.push([0,1].map(c=>({x:W*(c?.75:.25)-cols[k]*s/2,y})));
+      y+=rows[k]*s+42;
+    }
+    H=y-32;
+  }
+  let o='',top='';hits=[];
+  const CC=[BLUE,'#777'];
+  const link=(k,a,b)=>{
+    const p=pos[k][a],q=pos[k+1][b];
+    return wide?L(p.x+cols[k]*s+3,p.y+rows[k]*s/2,q.x-4,q.y+rows[k+1]*s/2,CC[a],2.5):
+      L(p.x+cols[k]*s/2,p.y+rows[k]*s+2,q.x+cols[k+1]*s/2,q.y-3,CC[a],2.5);
+  };
+  for(let c=0;c<2;c++){
+    o+=link(0,c,c)+link(1,c,c)+link(2,c,0)+link(2,c,1)+link(3,c,c).replace(/stroke="[^"]*"/,'stroke="#141414"');
+  }
+  const names=[['Ear channel','Eye channel'],['3×3 filter','3×3 filter'],['Ear, filtered','Eye, filtered'],['ear, eye mix','ear, eye mix'],['Output 1','Output 2']];
+  const get=[(c,i)=>S.grid[c][i],(c,i)=>S.filt[c][i],depth,(c,i)=>S.mix[c][i],mixed],mx=[1.6,1.6,2,1.6,3];
+  for(let k=0;k<5;k++)for(let c=0;c<2;c++){
+    const p=pos[k][c];
+    top+=T(p.x+cols[k]*s/2,p.y-7,names[k][c],'s h');
+    for(let i=0;i<rows[k]*cols[k];i++){
+      const v=get[k](c,i),x=p.x+(i%cols[k])*s,y=p.y+Math.floor(i/cols[k])*s,al=v?Math.min(.9,.2+.6*Math.abs(v)/mx[k]):0;
+      top+=R(x,y,s,s,'#fff')+R(x,y,s,s,v>0?BLUE:RED,`fill-opacity="${al}" stroke="#bbb"${k===0||k===1||k===3?' style="cursor:pointer"':''}`)+T(x+s/2,y+s/2+5,num(v),'s','middle',`style="fill:${al>.52?'#fff':'#333'}"`);
+    }
+    hits.push({k,c,x:p.x,y:p.y,w:cols[k],h:rows[k],s});
+  }
+  const r=Math.floor(S.scan/5),q=S.scan%5;
+  for(let c=0;c<2;c++){
+    const a=pos[0][c],x1=Math.max(0,q-1),x2=Math.min(5,q+2),y1=Math.max(0,r-1),y2=Math.min(5,r+2);
+    top+=ring(a.x+x1*s,a.y+y1*s,(x2-x1)*s,(y2-y1)*s,3);
+    [2,4].forEach(k=>top+=ring(pos[k][c].x+q*s,pos[k][c].y+r*s,s,s,3));
+  }
+  if(wide){
+    top+=T((pos[1][0].x+pos[2][0].x+5*s)/2,16,'1. Depthwise: channels stay apart','b');
+    top+=T((pos[3][0].x+pos[4][0].x+5*s)/2,16,'2. Pointwise: mix','b');
+    top+=T(pos[0][0].x+2.5*s,16,'Tap cells to edit','s');
+  }else{
+    top+=T(W/2,pos[1][0].y-30,'1. Depthwise: channels stay apart','b h');
+    top+=T(W/2,pos[3][0].y-30,'2. Pointwise: mix channels','b h');
+  }
+  top+=T(W/2,H+14,'Blue = positive, orange = negative','s');
+  return [o+top,H+22];
+}
+
+/* ---------- cost ---------- */
+function drawCost(W){
+  const k=S.k,C=chan(),n=Math.min(C,6),wide=W>=640;
+  const s=wide?Math.min(30,(W-120)/18):Math.min(24,(W/2-16)/6),P=6*s;
+  const std=k*k*C*C,dw=k*k*C,pt=C*C;
+  let o='',y;
+  const matrix=(mx,yy,kind,title)=>{
+    const g=n*s,x=mx-g/2,y0=yy+(P-g)/2;let d='';
+    o+=T(mx,yy-9,title,'b');
+    for(let a=0;a<n;a++)for(let b=0;b<n;b++){
+      const X=x+b*s,Y=y0+a*s,m=s-4;
+      o+=R(X,Y,s,s,'#fafafa','stroke="#ddd"');
+      if(kind===0||(kind===1&&a===b)){
+        o+=R(X+2,Y+2,m,m,kind?BLUE:RED);
+        for(let i=1;i<k;i++){const z=2+m*i/k;d+=`M${X+z} ${Y+2}v${m}M${X+2} ${Y+z}h${m}`;}
+      }else if(kind===2)o+=R(X+s/2-3.5,Y+s/2-3.5,7,7,YEL,`stroke="${INK}"`);
+    }
+    o+=`<path d="${d}" stroke="#fff" stroke-width=".7" stroke-opacity=".8" fill="none"/>`;
+  };
+  const kk=k+'×'+k;
+  if(wide){
+    y=30;
+    const u=W/6;
+    matrix(u,y,0,'Standard: '+kk+' for every pair');matrix(3*u,y,1,'Depthwise: '+kk+', diagonal');matrix(5*u,y,2,'Pointwise: 1 per pair');
+    o+=T(2*u,y+P/2+5,'vs','b')+T(4*u,y+P/2+6,'+','b','middle','style="font-size:17px"');
+    y+=P+22;
+  }else{
+    y=28;matrix(W/2,y,0,'Standard: '+kk+' for every pair');
+    y+=P+32;matrix(W/4,y,1,'Depthwise: '+kk);matrix(W*3/4,y,2,'Pointwise: 1×1');
+    o+=T(W/2,y+P/2+6,'+','b h','middle','style="font-size:17px"');
+    y+=P+22;
+  }
+  o+=T(W/2,y,'Rows: input channels. Columns: output.','s');
+  o+=T(W/2,y+19,C>6?'Showing the first 6 of '+C+' channels':'Showing all '+C+' channels','s');
+  y+=50;
+  const B=W-8;
+  o+=T(4,y,'Standard: '+big(std)+' weights','b','start')+R(4,y+8,B,24,RED,'rx="3"');
+  y+=58;
+  o+=T(4,y,'Separable: '+big(dw+pt)+' weights','b','start')+R(4,y+8,B,24,'#f1f1f1','rx="3"');
+  o+=R(4,y+8,B*dw/std,24,BLUE)+R(4+B*dw/std,y+8,B*pt/std,24,YEL,`stroke="${INK}" stroke-width=".8"`);
+  y+=52;
+  o+=R(4,y-11,13,13,BLUE)+T(22,y,'depthwise '+big(dw),'s','start');
+  if(W<420)y+=20;
+  const lx=W<420?4:190;
+  o+=R(lx,y-11,13,13,YEL,`stroke="${INK}"`)+T(lx+18,y,'pointwise '+big(pt)+' (same scale)','s','start');
+  return [o,y+12];
+}
+
+/* ---------- words ---------- */
+function words(){
+  const f=focus(),n=calc(S.order),ref=calc(HOME),p=S.order.indexOf(f),moved=S.order.some((v,i)=>v!==i);
+  const who=`Tile <b>${NAMES[f]}</b> (value ${S.vals[f]}, position ${p+1})`;
+  if(stage===0){
+    const best=n.A[f].indexOf(Math.max(...n.A[f]));
+    return `${who} takes its biggest share, ${Math.round(n.A[f][best]*100)}%, from ${best===f?'itself':'tile '+NAMES[best]}${n.A[f].every(a=>!diff(a,.2))?' (tied: all shares are equal)':''}. Its output is <b>${f2(n.attn[f])}</b>. `+
+      (moved?`The order changed, yet ${count(n.attn,ref.attn)} of 5 tiles got a new answer.`:'Now drag it elsewhere and see whether that number changes.')+
+      ' (Score = value × value ÷ 10, then softmax turns scores into shares.)';
+  }
+  if(stage===1){
+    const l=p?S.vals[S.order[p-1]]:0,r=p<4?S.vals[S.order[p+1]]:0;
+    return `${who}: left ${par(S.w[0])} × ${l} + self ${par(S.w[1])} × ${S.vals[f]} + right ${par(S.w[2])} × ${r} = <b>${num(n.conv[f])}</b>. `+
+      (p===0?'There is no left neighbour, so it reads 0.':p===4?'There is no right neighbour, so it reads 0.':`Its neighbours are ${NAMES[S.order[p-1]]} and ${NAMES[S.order[p+1]]}; change them and the answer can change.`);
+  }
+  if(stage===2){
+    if(!moved)return 'The tiles are in their starting order, so nothing has changed yet. Make your prediction above, or drag a tile.';
+    const c=count(n.conv,ref.conv);
+    return `Order is now ${S.order.map(i=>NAMES[i]).join(' ')}. Tiles with a new attention output: <b>${count(n.attn,ref.attn)} of 5</b>. Tiles with a new filter output: <b>${c} of 5</b>. `+
+      (c<5&&c>0?'A tile can keep its filter number if its new neighbours happen to give the same result.':'');
+  }
+  if(stage===3){
+    const i=S.scan,a=depth(0,i),b=depth(1,i),m=Math.max(...HOME.concat(Array.from({length:25},(_,j)=>j)).map(j=>mixed(0,j)));
+    const std=S.filt[0].join()==='0,1,0,0,0,0,0,0,0'&&S.filt[1].join()==='0,0,0,0,1,0,0,0,0'&&S.mix[0].join()==='1,1';
+    return `At row ${Math.floor(i/5)+1}, column ${i%5+1}: filtered ear ${num(a)}, filtered eye ${num(b)}. Output 1 = ${par(S.mix[0][0])} × ${par(a)} + ${par(S.mix[0][1])} × ${par(b)} = <b>${num(mixed(0,i))}</b>. The highest value in Output 1 is ${num(m)}`+
+      (std?(m===2?', and a 2 means “an ear directly above an eye”.':': no 2 anywhere, so no ear sits directly above an eye.'):' with your edited weights.');
+  }
+  if(stage===4){
+    const k=S.k,C=chan(),a=k*k*C*C,b=k*k*C+C*C;
+    return `With k = ${k} and C = ${C}: standard needs ${k*k} × ${C} × ${C} = ${big(a)} weights. Separable needs ${k*k} × ${C} + ${C} × ${C} = ${big(b)}. That is about <b>${(a/b).toFixed(1)} times fewer</b>.`;
+  }
+  const c=count(n.sum,ref.sum);
+  return `${who}: attention ${f2(n.attn[f])}`+(S.branch?` + pointwise ${par(S.pw)} × filter ${par(n.conv[f])}`:', with no filter added,')+` = <b>${f2(n.sum[f])}</b>. `+
+    (!moved?'Drag a tile to test whether the block notices order.':c?`Reordering gave ${c} of 5 tiles a new block output, so the block can sense arrangement.`:'Reordering gave no tile a new block output'+(!S.branch?': without the filter, the block is blind to order.':', so these settings do not detect this change.'));
+}
+
+/* ---------- render + loop ---------- */
+let lastWords='';
+function draw(){
+  const W=Math.floor($('svg').getBoundingClientRect().width)||300;
+  const r=stage===3?drawGrid(W):stage===4?drawCost(W):drawRow(W);
+  const g=$('svg');
+  g.setAttribute('viewBox',`0 0 ${W} ${r[1]}`);g.style.height=r[1]+'px';g.innerHTML=r[0];
+  const w=words();
+  if(w!==lastWords){$('live').innerHTML=w;lastWords=w;}
+}
+function sync(){
+  $('stepNo').textContent=`Step ${stage+1} of ${STAGES.length}`;
+  $('title').textContent=STAGES[stage][0];$('cap').textContent=STAGES[stage][1];
+  $('back').disabled=stage===0;$('next').disabled=stage===STAGES.length-1;
+  $('quiz').hidden=stage!==2;
+  document.querySelectorAll('[data-s]').forEach(e=>e.hidden=!e.dataset.s.split(' ').includes(String(stage)));
+  [...$('dots').children].forEach((d,i)=>d.className=i<=stage?'on':'');
+  $('play').textContent=playing?'Pause':'Play';
+  $('live').setAttribute('aria-live',playing?'off':'polite');
+  $('spV').textContent=speed+'×';
+  $('val').value=S.vals[S.sel];$('valV').textContent=`${NAMES[S.sel]}: ${S.vals[S.sel]}`;
+  S.w.forEach((v,i)=>{$('w'+i).value=v;$('w'+i+'V').textContent=num(v);});
+  $('pw').value=S.pw;$('pwV').textContent=num(S.pw);$('branch').checked=S.branch;
+  $('k').value=S.k;$('kV').textContent=S.k;$('c').value=S.ci;$('cV').textContent=chan();
+  $('ml').disabled=S.order[0]===S.sel;$('mr').disabled=S.order[4]===S.sel;
+  kick();
+}
+function kick(){if(!raf){last=0;raf=requestAnimationFrame(tick);}}
+function tick(t){
+  raf=0;
+  const dt=last?Math.min(.05,(t-last)/1000):.016;last=t;
+  let busy=playing;
+  HOME.forEach(i=>{
+    if(drag&&drag.id===i&&drag.col!==null){disp[i]=drag.col;return;}
+    const d=S.order.indexOf(i)-disp[i];
+    if(calm||Math.abs(d)<.004)disp[i]+=d;else{disp[i]+=d*(1-Math.exp(-dt*6));busy=true;}
+  });
+  if(playing){
+    phase+=dt*speed*(stage===3?1.6:.65);
+    if(phase>=1){phase=0;advance();}
+  }
+  draw();
+  if(busy&&!raf)raf=requestAnimationFrame(tick);
+}
+function shuffle(){
+  const old=S.order.join();
+  do{
+    for(let i=4;i>0;i--){const j=Math.floor(Math.random()*(i+1));[S.order[i],S.order[j]]=[S.order[j],S.order[i]];}
+  }while(S.order.join()===old);
+}
+function advance(){
+  if(stage===2)shuffle();
+  else if(stage===3)S.scan=(S.scan+1)%25;
+  else if(stage===4)S.ci=S.ci%8+1;
+  else S.sel=S.order[(S.order.indexOf(S.sel)+1)%5];
+  sync();
+}
+function go(n){
+  stage=Math.max(0,Math.min(STAGES.length-1,n));playing=false;phase=0;hover=null;drag=null;
+  if(stage===2){S.order=HOME.slice();$('verdict').textContent='';}
+  const g=$('svg');g.classList.remove('fade');void g.getBoundingClientRect();g.classList.add('fade');
+  sync();
+}
+function move(d){
+  const p=S.order.indexOf(S.sel),q=p+d;
+  if(q<0||q>4)return;
+  S.order.splice(p,1);S.order.splice(q,0,S.sel);sync();
+}
+
+/* ---------- controls ---------- */
+STAGES.forEach(()=>$('dots').appendChild(document.createElement('i')));
+const on=(id,fn)=>$(id).addEventListener('click',fn);
+on('back',()=>go(stage-1));on('next',()=>go(stage+1));
+on('play',()=>{playing=!playing;phase=0;sync();});
+on('step',()=>{playing=false;phase=0;advance();});
+on('reset',()=>{defaults();playing=false;phase=0;$('verdict').textContent='';sync();});
+on('shuf',()=>{shuffle();sync();});
+on('swap',()=>{[S.order[0],S.order[1]]=[S.order[1],S.order[0]];sync();});
+on('ml',()=>move(-1));on('mr',()=>move(1));
+on('sc0',()=>{scene(0);S.scan=11;sync();});on('sc1',()=>{scene(1);S.scan=11;sync();});on('sc2',()=>{scene(2);sync();});
+const inp=(id,fn)=>$(id).addEventListener('input',e=>{fn(+e.target.value);sync();});
+inp('sp',v=>speed=v);inp('val',v=>S.vals[S.sel]=v);inp('pw',v=>S.pw=v);inp('k',v=>S.k=v);inp('c',v=>S.ci=v);
+[0,1,2].forEach(i=>inp('w'+i,v=>S.w[i]=v));
+$('branch').addEventListener('change',e=>{S.branch=e.target.checked;sync();});
+document.querySelectorAll('[data-a]').forEach(b=>b.addEventListener('click',()=>{
+  S.vals=DEF.slice();S.w=[1,0,-1];S.order=[0,2,3,4,1];S.sel=1;disp=HOME.slice();playing=false;
+  const n=calc(S.order),r=calc(HOME);
+  $('verdict').innerHTML=(b.dataset.a==='1'?'<b>Correct.</b> ':'<b>Not quite: it is the filter only.</b> ')+
+    `The filter changed for ${count(n.conv,r.conv)} of 5 tiles because their neighbours changed, while attention changed for ${count(n.attn,r.attn)} because it still sees the same set of values.`;
+  sync();
+}));
+
+/* ---------- pointer ---------- */
+const svg=$('svg');
+const at=e=>{const b=svg.getBoundingClientRect();return [e.clientX-b.left,e.clientY-b.top];};
+const colOf=x=>(x-geo.x0)/geo.step-1.5;
+function tileAt(x){
+  const c=colOf(x);let best=null,d=.55;
+  HOME.forEach(i=>{const q=Math.abs(disp[i]-c);if(q<d){d=q;best=i;}});
+  return best;
+}
+function cellAt(x,y){
+  for(const h of hits){
+    const c=Math.floor((x-h.x)/h.s),r=Math.floor((y-h.y)/h.s);
+    if(c>=0&&c<h.w&&r>=0&&r<h.h)return {k:h.k,c:h.c,i:r*h.w+c};
+  }
+  return null;
+}
+svg.addEventListener('pointerdown',e=>{
+  const [x,y]=at(e);
+  if(stage===3){
+    const h=cellAt(x,y);if(!h)return;
+    playing=false;
+    const cyc=v=>v>=1?-1:v+1;
+    if(h.k===0)S.grid[h.c][h.i]^=1;
+    if(h.k===1)S.filt[h.c][h.i]=cyc(S.filt[h.c][h.i]);
+    if(h.k===3)S.mix[h.c][h.i]=cyc(S.mix[h.c][h.i]);
+    if(h.w!==3&&(h.k===0||h.k===2||h.k===4))S.scan=h.i;
+    sync();return;
+  }
+  if(!isRow())return;
+  const id=tileAt(x);if(id===null)return;
+  playing=false;S.sel=id;hover=null;
+  if(y>=geo.yIn-8&&y<=geo.yIn+geo.t+8){
+    drag={id,off:colOf(x)-disp[id],col:null,pid:e.pointerId};
+    try{svg.setPointerCapture(e.pointerId);}catch(_){}
+  }
+  sync();
+});
+svg.addEventListener('pointermove',e=>{
+  const [x,y]=at(e);
+  if(drag){
+    if(e.pointerId!==drag.pid)return;
+    drag.col=Math.max(-.3,Math.min(4.3,colOf(x)-drag.off));
+    const q=Math.max(0,Math.min(4,Math.round(drag.col))),p=S.order.indexOf(drag.id);
+    if(p!==q){S.order.splice(p,1);S.order.splice(q,0,drag.id);}
+    sync();return;
+  }
+  if(e.pointerType!=='mouse'||playing)return;
+  if(stage===3){
+    const h=cellAt(x,y);
+    if(h&&h.k!==1&&h.k!==3&&S.scan!==h.i){S.scan=h.i;kick();}
+  }else if(isRow()){
+    const id=tileAt(x);
+    if(id!==hover){hover=id;kick();}
+  }
+});
+const drop=()=>{if(drag){drag=null;sync();}};
+svg.addEventListener('pointerup',drop);
+svg.addEventListener('pointercancel',drop);
+svg.addEventListener('pointerleave',()=>{if(!drag&&hover!==null){hover=null;kick();}});
+
+let lastW=0;
+const resized=()=>{const w=$('box').clientWidth;if(w!==lastW){lastW=w;kick();}};
+if(window.ResizeObserver)new ResizeObserver(resized).observe($('box'));
+window.addEventListener('resize',resized);
+sync();
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>
