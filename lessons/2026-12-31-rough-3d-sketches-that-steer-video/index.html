@@ -1,0 +1,1325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rough 3D sketches that steer video generation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/site.css">
+<link rel="stylesheet" href="../../assets/katex/katex.min.css">
+<script src="../../assets/katex/katex.min.js"></script>
+</head>
+<body>
+<nav class="top" aria-label="Lesson sections"><div class="scroll" id="nav"></div></nav>
+<main id="main"><p class="band">Loading lesson…</p></main>
+<script id="data" type="application/json">{
+ "title": "Rough 3D sketches that steer video generation",
+ "subtitle": "You will understand how a rough 3D point cloud tells a video diffusion model where the camera is, and how the model turns that sketch into clean new views.",
+ "minutes": 25,
+ "intro": [
+  "Suppose you have one photo of a room and want to see it from two steps to the left. This is **novel view synthesis**: making pictures from viewpoints nobody photographed. It is hard because you must keep what you saw in the right place and also invent what was hidden.",
+  "Two tools each solve half of this. A **point cloud** (a set of dots placed in 3D space to mark where surfaces are) knows **where things are**, but redrawing it from a new spot leaves gaps. A **video diffusion model** (a network that creates video by starting from random noise and cleaning it up step by step) is good at **making believable pictures**, but telling it exactly where to put the camera is difficult.",
+  "Today's paper, **ViewCrafter**, joins them: render (draw) a rough view from 3D points, then let a video model repair it. Along the way you will learn attention (a way for one part of a network to look things up in another), how an existing model is adapted to a new job, and how a system can decide where to look next."
+ ],
+ "tags": [
+  "attention",
+  "camera control",
+  "novel view synthesis",
+  "point clouds",
+  "video diffusion"
+ ],
+ "ideas": [
+  {
+   "name": "Renders as camera instructions",
+   "headline": "Draw the model a rough picture of the view you want",
+   "body": [
+    "There are two broad ways to tell a generator where the camera should be. You can **describe** it with numbers, such as \"turned this far, moved that far\". Or you can **show** it, with a rough picture of what should appear where.",
+    "To show it, you need 3D points. **DUSt3R** is a **pretrained** network, meaning it was already trained earlier on lots of data. It takes two photos and predicts a point map for each, both in the same reference frame, plus a confidence score per pixel; camera settings such as focal length are then worked out from these.",
+    "Here is a toy example with made-up numbers, using $f = 100$ and measuring from the image centre. A cup point at $X=1, Z=5$ lands at $u = 20$, and a wall point at $X=1, Z=20$ lands at $u = 5$. Move the camera right by $0.5$, so both now have $X=0.5$: the cup lands at $10$ and the wall at $2.5$. The near cup slid much further, uncovering wall the photo never saw. That is an **occlusion** (something hidden behind something else), and it shows up as a hole.",
+    "**In the paper:** DUSt3R builds the point cloud (with one photo, the photo is simply used twice as the pair). The cloud is redrawn along the chosen camera path, one picture per video **frame**. These renders have holes and distortions, but their layout says where the camera is."
+   ],
+   "analogy": "Telling a painter \"stand a bit left and turn slightly\" leaves room for guessing. Handing over a rough pencil sketch with blank patches shows exactly where everything goes.",
+   "check": {
+    "question": "You move the virtual camera much further sideways from the original photo. What should you expect in the point cloud render?",
+    "options": [
+     "Fewer holes, because the camera sees more of the scene",
+     "Larger holes, because more never-photographed surfaces come into view",
+     "No change, because the 3D points stay where they are"
+    ],
+    "answer": 1,
+    "why": "The points do stay put, but a new viewpoint looks behind foreground objects and past the photo's edges. No points were ever recorded there."
+   }
+  },
+  {
+   "name": "Attention and conditioning",
+   "headline": "The generator gets the sketch in place and consults the original photo",
+   "body": [
+    "**Attention** lets one part of a network look things up in another. Each asker makes a **query** (what am I looking for?). Each source offers a **key** (what do I contain?) and a **value** (the information itself). Better query–key matches get bigger weights, and the answer is the weighted mix of values.",
+    "Toy example with made-up numbers: a blurry chair patch matches a \"chair fabric\" source with weight $0.8$ and a \"floor\" source with weight $0.2$. If their values are $10$ and $5$, the result is $0.8 \\times 10 + 0.2 \\times 5 = 9$, mostly fabric. A **transformer** is a network built mainly from repeated attention layers. **Cross-attention** means the queries come from one input and the keys and values from another.",
+    "The video model works on **latents**, the small compressed versions of frames. A **VAE** (variational autoencoder) is the pair of networks that compresses a picture (encoder) and expands it again (decoder). A latent is a grid with several **channels**, meaning several numbers at each grid position. The denoiser (the network that removes noise) is a U-Net with **spatial layers** (working within one frame) and **temporal layers** (linking frames over time).",
+    "**In the paper:** each render's latent is stacked with the noise, channel on channel, so the sketch lines up position by position with the frame being made. The original photo (the **reference image**) also goes through **CLIP**, a pretrained model whose image part turns a picture into a list of features describing it. The U-Net consults those features by cross-attention, and where the camera path passes the original viewpoint, the rough render is replaced by the real photo."
+   ],
+   "analogy": "You restore a mural with a tracing taped directly over the wall (stacked channels) while glancing at a photo pinned beside you whenever you need a detail (cross-attention).",
+   "check": {
+    "question": "Why stack the render's latent on top of the noise, position by position, instead of summarising the render as a few numbers?",
+    "options": [
+     "It keeps the information about where each thing belongs in the frame",
+     "It removes the need for any denoising steps",
+     "It guarantees that the render has no holes"
+    ],
+    "answer": 0,
+    "why": "Stacking preserves the spatial layout, which is exactly what carries the camera instruction. A short summary would lose much of the \"what goes where\"."
+   }
+  },
+  {
+   "name": "Teaching a model to repair",
+   "headline": "Ordinary videos supply both the rough sketch and the right answer",
+   "body": [
+    "Training a huge video model from nothing is very costly. **Fine-tuning** means starting from a pretrained model and continuing to train it on a new task. A **frozen** part is one whose weights are not allowed to change.",
+    "To learn repair, a model needs pairs: a flawed input and the correct output. A real video gives both. Its frames are the correct answers. Build a point cloud from one frame, redraw it along the video's own camera path, and you get matching flawed inputs.",
+    "The training step is the diffusion recipe with extra inputs. Noise is added to the real frames' latents, and the U-Net guesses that noise while seeing the render latents and reference image. With made-up numbers, if the true noise is $(0.5, -1.0)$ and the guess is $(0.3, -0.8)$, the loss is $0.2^2 + 0.2^2 = 0.08$.",
+    "**In the paper:** the starting point is **DynamiCrafter**, a model that turns one image into a video. The VAE stays frozen. The whole U-Net is first trained at low resolution (small images) on clips of 25 frames for 50,000 iterations (weight updates). Then only the spatial layers get 5,000 more at high resolution, to sharpen detail within frames."
+   ],
+   "analogy": "To train a photo restorer, take good photos, damage them in a realistic way, and ask for the originals back. You always have the answer key.",
+   "check": {
+    "question": "Why is it useful that the training inputs are flawed point cloud renders, not perfect pictures of the target views?",
+    "options": [
+     "Flawed pictures take less memory",
+     "Perfect pictures would make the VAE start changing",
+     "The model must practise the same repair job it will face when used"
+    ],
+    "answer": 2,
+    "why": "At use time only imperfect renders are available. Training on them teaches the model to fill holes and fix distortions, not merely to copy its input."
+   }
+  },
+  {
+   "name": "Move, generate, add back",
+   "headline": "Grow the 3D sketch in short hops, choosing each hop wisely",
+   "body": [
+    "A video model handles only a limited number of frames at once. Very long clips cost much more and become less stable. So a large area is covered in several short runs.",
+    "Separate runs can disagree: each might invent a different sofa behind the same wall. The cure is memory. **Back-projection** places generated pixels back into 3D as new points, so later renders already contain what was invented earlier.",
+    "Where next? This is next-best-view planning. For each candidate camera, render the current cloud and measure the share of the picture that is missing. A tiny share teaches little, but a huge share gives the model too little to go on, so a threshold $\\Theta$ marks how much is too much.",
+    "**In the paper:** toy shares of $0.1$, $0.5$ and $0.9$ with $\\Theta = 0.6$ (the value used in one of the paper's tests) would favour $0.5$. The camera glides there, ViewCrafter generates the frames, the new view is added to the cloud, and the loop repeats up to a set number of moves."
+   ],
+   "analogy": "Exploring a dark house with a torch and a notebook: step to where you will see a good chunk of new room while still keeping your bearings, sketch it into your map, then step again.",
+   "check": {
+    "question": "What would most likely happen if the planner always picked the candidate with the largest missing share?",
+    "options": [
+     "The model would face views with very little to anchor them, so results would get less reliable",
+     "The point cloud would stop growing",
+     "The camera would never leave its starting point"
+    ],
+    "answer": 0,
+    "why": "Mostly empty renders give weak guidance about layout and content. The threshold keeps each hop within what the model can fill."
+   }
+  }
+ ],
+ "together": {
+  "summary": [
+   "ViewCrafter splits the work. **Renders as camera instructions** fixes where the camera is, using DUSt3R and ordinary projection. **Attention and conditioning** lets a video diffusion model follow that sketch while borrowing detail from the real photo.",
+   "**Teaching a model to repair** explains how it learns this from ordinary videos. **Move, generate, add back** stretches it to larger areas. Optionally, the results are then used to build a **3D-GS** (3D Gaussian Splatting) scene: many soft, coloured 3D blobs that can be redrawn fast enough for real-time viewing."
+  ],
+  "steps": [
+   {
+    "title": "Take photos",
+    "role": "data",
+    "short": "Start with one or a few pictures of a scene",
+    "detail": "These are the reference images. A single photo is duplicated so DUSt3R has the pair it expects."
+   },
+   {
+    "title": "Build the cloud",
+    "role": "model",
+    "short": "DUSt3R estimates 3D points and the camera",
+    "detail": "Each pixel gets a 3D position in a shared reference frame. Adding the pixel colours gives a coloured point cloud."
+   },
+   {
+    "title": "Render the path",
+    "role": "data",
+    "short": "Redraw the points along the chosen camera path",
+    "detail": "Each camera pose gives one rough frame with holes and distortions. Frames at the original viewpoint are swapped for the real photo."
+   },
+   {
+    "title": "Condition the model",
+    "role": "model",
+    "short": "Stack render latents with noise; consult the photo",
+    "detail": "The frozen VAE encoder compresses the renders, which are stacked channel-wise with noise. CLIP features of the photo enter through cross-attention."
+   },
+   {
+    "title": "Learn to repair",
+    "role": "loss",
+    "short": "During training, penalise wrong noise guesses",
+    "detail": "The loss is the squared difference between the added noise and the U-Net's guess. This step happens only in training, using real video frames as answers."
+   },
+   {
+    "title": "Generate frames",
+    "role": "output",
+    "short": "Denoise step by step, then decode",
+    "detail": "DDIM sampling with classifier-free guidance turns noise into clean latents. The VAE decoder turns them into a consistent set of new views."
+   },
+   {
+    "title": "Expand and repeat",
+    "role": "output",
+    "short": "Pick the next view and grow the cloud",
+    "detail": "The planner chooses a camera that reveals a suitable amount of missing area. Generated views are back-projected into the cloud, and the loop runs again."
+   }
+  ]
+ },
+ "built_from": {
+  "summary": "The system reuses existing models for 3D estimation, compression, image understanding and video generation. The main training adapts the video denoising U-Net to take point cloud renders as guidance.",
+  "parts": [
+   {
+    "name": "DUSt3R",
+    "what_it_is": "A pretrained network that estimates 3D point maps and camera information from photos.",
+    "role": "Builds the point cloud, both for training data and at use time.",
+    "status": "used as a tool"
+   },
+   {
+    "name": "DynamiCrafter",
+    "what_it_is": "An open-source diffusion model that turns an image into a video.",
+    "role": "The base that ViewCrafter is built on (that its weights are fine-tuned is inferred, not stated outright).",
+    "status": "fine-tuned"
+   },
+   {
+    "name": "Video denoising U-Net",
+    "what_it_is": "The network that removes noise from video latents.",
+    "role": "Generates consistent new views from the renders and reference image.",
+    "status": "fine-tuned"
+   },
+   {
+    "name": "VAE encoder and decoder",
+    "what_it_is": "A pair of networks that compress images and expand them again.",
+    "role": "Moves frames into and out of latent space.",
+    "status": "frozen"
+   },
+   {
+    "name": "CLIP image encoder",
+    "what_it_is": "A pretrained network that turns an image into descriptive features.",
+    "role": "Lets the U-Net consult the reference image through cross-attention.",
+    "status": "not stated"
+   },
+   {
+    "name": "PyTorch3D",
+    "what_it_is": "A software library for 3D graphics.",
+    "role": "Draws the point cloud renders used to train the model.",
+    "status": "used as a tool"
+   },
+   {
+    "name": "3D-GS",
+    "what_it_is": "A scene made of many soft 3D blobs that can be drawn quickly.",
+    "role": "Optionally built for each scene from the results, for real-time viewing.",
+    "status": "trained from scratch"
+   },
+   {
+    "name": "Text-to-image diffusion model",
+    "what_it_is": "A model that makes a picture from a written description.",
+    "role": "Supplies the starting image when the input is text.",
+    "status": "used as a tool"
+   }
+  ],
+  "training": [
+   {
+    "title": "Make training pairs",
+    "detail": "Videos are cut into 25-frame clips, and DUSt3R plus rendering produces 632,152 pairs of rough renders and real frames."
+   },
+   {
+    "title": "Train the whole U-Net",
+    "detail": "At low resolution, the entire denoising U-Net is trained for 50,000 iterations to predict noise, while the VAE stays frozen."
+   },
+   {
+    "title": "Sharpen at high resolution",
+    "detail": "Only the spatial layers are fine-tuned for 5,000 more iterations on larger images."
+   },
+   {
+    "title": "Optional per-scene 3D-GS",
+    "detail": "For a particular scene, the blobs start from the completed point cloud and are adjusted for 2,000 iterations to match the generated views."
+   }
+  ]
+ },
+ "insight": {
+  "question": "The authors compared their render guidance with an alternative that gives the model camera numbers at every pixel (called Plücker coordinates), which describe the viewing ray with no holes or distortions. The rest of the design and training strategy was the same. Which followed the requested camera more accurately?",
+  "options": [
+   "The per-pixel numbers, clearly, because they are complete and exact",
+   "The rough renders, clearly, despite their holes and distortions",
+   "About the same, since both contain the camera information",
+   "The numbers for small moves only, with the renders failing everywhere else"
+  ],
+  "answer": 1,
+  "reveal": [
+   "The **rough renders** won by a wide margin. Rotation distance measures how far the camera turns in the generated video are from the requested ones, so lower is better. It was 0.552 with renders and 2.688 with Plücker numbers.",
+   "This is surprising because the numbers are the cleaner input. But the model must learn how those numbers translate into moving pixels. A render has already done that geometry, so the model only has to follow the layout and repair it. The authors also observed that the Plücker model tended to ignore fine, rapid camera movements."
+  ],
+  "takeaway": "An input that is imperfect but already in the form of the output can guide a model better than an exact one it has to interpret.",
+  "evidence": {
+   "caption": "Rotation distance from the requested camera (lower is better), comparing the two kinds of camera instruction at low resolution",
+   "unit": "",
+   "bars": [
+    {
+     "label": "Point cloud renders",
+     "value": 0.552,
+     "highlight": true
+    },
+    {
+     "label": "Plücker coordinates",
+     "value": 2.688,
+     "highlight": false
+    }
+   ]
+  }
+ },
+ "results": null,
+ "limits": [
+  {
+   "title": "Very large view changes",
+   "text": "With few 3D clues it may struggle, for example to create a front view from only a back view."
+  },
+  {
+   "title": "Bad point clouds",
+   "text": "It can repair rough renders, but a seriously wrong point cloud can still mislead it."
+  },
+  {
+   "title": "Slow generation",
+   "text": "Many denoising steps make it costly. Real-time viewing needs the separate 3D-GS stage."
+  },
+  {
+   "title": "Reading the comparisons",
+   "text": "This is our caution, not the authors': camera accuracy was measured with DUSt3R, which is also part of the method. Some comparisons also used images trimmed to squares."
+  }
+ ],
+ "quiz": [
+  {
+   "kind": "concept",
+   "question": "Why must point maps from different photos be expressed in the same reference frame before merging them?",
+   "options": [
+    "So that all the photos have the same colours",
+    "Otherwise the same object could be placed at different locations, because positions are measured from different cameras",
+    "So that the diffusion model can skip adding noise"
+   ],
+   "answer": 1,
+   "why": "Coordinates only make sense relative to where they are measured from. A shared frame lets points from different views line up."
+  },
+  {
+   "kind": "apply",
+   "question": "A camera with focal length $f = 100$ looks straight ahead. A point has $X = 2$ and depth $Z = 10$. The camera moves forward so the depth becomes $5$. What happens to its horizontal offset from the image centre?",
+   "options": [
+    "It goes from 20 to 40",
+    "It goes from 20 to 10",
+    "It stays at 20"
+   ],
+   "answer": 0,
+   "why": "The offset is $fX/Z$: $100 \\times 2 / 10 = 20$, then $100 \\times 2 / 5 = 40$. Closer points appear further from the centre."
+  },
+  {
+   "kind": "concept",
+   "question": "During diffusion training, why is it possible to check the network's noise guess?",
+   "options": [
+    "A person labels the noise in every image",
+    "The VAE remembers which pictures are correct",
+    "We added the noise ourselves, so we know exactly what it was"
+   ],
+   "answer": 2,
+   "why": "The training recipe creates its own answer: the known noise is the target for the loss."
+  },
+  {
+   "kind": "apply",
+   "question": "You want a model that colourises old black-and-white video. Which training setup follows the paper's way of getting data?",
+   "options": [
+    "Turn colour videos grey, give the grey frames as input, and use the original colours as answers",
+    "Collect only old black-and-white films and hope colours emerge",
+    "Freeze every part of a pretrained video model and do no training"
+   ],
+   "answer": 0,
+   "why": "Creating the flawed input from good data gives matched pairs for free, just as rendering from video frames does."
+  },
+  {
+   "kind": "apply",
+   "question": "A robot is scanning a statue and can move to one of three spots. One shows almost nothing new, one shows a moderate new area overlapping what is known, and one shows almost entirely unknown territory. Its reconstruction needs some overlap to work. Which should it choose?",
+   "options": [
+    "The one with almost nothing new",
+    "The moderate one",
+    "The almost entirely unknown one"
+   ],
+   "answer": 1,
+   "why": "It makes real progress while keeping enough known content to anchor the new data. This is the idea behind the threshold."
+  },
+  {
+   "kind": "concept",
+   "question": "In cross-attention from the video frames to the reference image, what do the attention weights decide?",
+   "options": [
+    "How much noise to add to the training data",
+    "Which camera pose to visit next",
+    "How much each piece of reference information contributes at a given spot in the frame"
+   ],
+   "answer": 2,
+   "why": "The query from the frame is matched against keys from the reference, and the weights mix the matching values."
+  },
+  {
+   "kind": "result",
+   "question": "In the paper's test of guidance types, what did the point cloud renders improve compared with per-pixel camera numbers?",
+   "options": [
+    "How accurately the generated views followed the requested camera",
+    "Only the speed of generation",
+    "Nothing measurable"
+   ],
+   "answer": 0,
+   "why": "Rotation distance was 0.552 with renders against 2.688 with Plücker coordinates, where lower is better."
+  }
+ ],
+ "glossary": [
+  {
+   "term": "Novel view synthesis",
+   "meaning": "Making images of a scene from viewpoints that were never photographed."
+  },
+  {
+   "term": "Point cloud",
+   "meaning": "A set of dots in 3D space, each marking a spot on a surface, often with a colour."
+  },
+  {
+   "term": "Video diffusion model",
+   "meaning": "A network that creates video by starting from random noise and removing it step by step."
+  },
+  {
+   "term": "Occlusion",
+   "meaning": "Part of a scene hidden behind something else from a particular viewpoint."
+  },
+  {
+   "term": "Pretrained model",
+   "meaning": "A network that was already trained on a large amount of data before being used here."
+  },
+  {
+   "term": "Fine-tuning and frozen",
+   "meaning": "Fine-tuning continues training a pretrained network on a new task. Frozen parts keep their weights unchanged."
+  },
+  {
+   "term": "Attention",
+   "meaning": "A way for one part of a network to look things up in another, giving more weight to better matches."
+  },
+  {
+   "term": "Cross-attention",
+   "meaning": "A lookup where queries from one input gather information from another, weighted by how well they match."
+  },
+  {
+   "term": "VAE and latent",
+   "meaning": "A VAE compresses an image into a smaller grid of numbers, the latent, and can expand it back."
+  },
+  {
+   "term": "CLIP image encoder",
+   "meaning": "A pretrained network that turns a picture into features describing its content."
+  },
+  {
+   "term": "Back-projection",
+   "meaning": "Placing pixels of a 2D image back into 3D space as points."
+  },
+  {
+   "term": "3D-GS",
+   "meaning": "3D Gaussian Splatting: a scene stored as many soft coloured 3D blobs that can be drawn quickly."
+  },
+  {
+   "term": "Rotation distance",
+   "meaning": "A measure of how much the camera turning in generated views differs from the true or requested turning. Lower is better."
+  }
+ ],
+ "foundations": [
+  {
+   "id": "camera-model-projection",
+   "name": "Camera Model and Projection",
+   "known": true,
+   "recap": "A camera model turns a 3D point into a pixel (a dot in the image). With focal length $f$ (zoom strength) and image centre $(c_x, c_y)$, a point $(X, Y, Z)$ in front of the camera lands at $u = f X / Z + c_x$, $v = f Y / Z + c_y$. The **camera pose** (where it is and which way it faces) first converts world coordinates (positions measured from a fixed spot in the scene) into camera coordinates (positions measured from the camera): $p_{cam} = R\\,p_{world} + t$.",
+   "in_this_paper": "The method moves a virtual camera along a chosen path, controlling both its position and orientation (6 degrees of freedom, meaning it can shift and turn in any direction), to decide which views get generated.",
+   "full": {
+    "id": "camera-model-projection",
+    "name": "Camera Model and Projection",
+    "level": "basic",
+    "one_liner": "A camera model is a small set of numbers and formulas that says where a 3D point lands as a pixel in a photo.",
+    "prereqs": [],
+    "explain": [
+     "A photo is flat, but the world has depth. To connect them we need a rule that says which **pixel** (a dot in the image, with column $u$ and row $v$) a 3D point $(X, Y, Z)$ shows up at. Turning a 3D point into a pixel is called **projection**.",
+     "The simplest rule is the **pinhole camera**: light travels in straight lines through one tiny hole. Far things look smaller because we divide by the distance $Z$ in front of the camera.",
+     "**Intrinsics** describe the inside of the camera. They are the **focal length** $f$ (zoom strength, in pixels) and the **principal point** $(c_x, c_y)$ (the pixel straight ahead of the lens). The **field of view** (the angle the camera can see) carries the same information as $f$: $f = \\frac{W/2}{\\tan(\\text{fov}/2)}$ for image width $W$.",
+     "**Extrinsics** describe where the camera is and which way it faces. They are a **rotation** $R$ (turning) and a **translation** $t$ (shifting). A rotation can be stored as 4 numbers called a **quaternion**, a compact code for \"turn by this angle around this axis\"."
+    ],
+    "how_it_works": [
+     {
+      "step": "Move the point into camera coordinates",
+      "detail": "Compute $X_{cam} = R X + t$. Now the point is described as seen from the camera, with $Z$ pointing forward."
+     },
+     {
+      "step": "Divide by depth",
+      "detail": "Compute $X_{cam}/Z_{cam}$ and $Y_{cam}/Z_{cam}$. This creates the effect that distant things look small."
+     },
+     {
+      "step": "Scale and shift to pixels",
+      "detail": "$u = f \\cdot X_{cam}/Z_{cam} + c_x$ and $v = f \\cdot Y_{cam}/Z_{cam} + c_y$."
+     },
+     {
+      "step": "Reverse it if you know the depth",
+      "detail": "$X_{cam} = (u - c_x) Z / f$ and $Y_{cam} = (v - c_y) Z / f$. Without $Z$, a pixel only tells you a ray (a line of possible points)."
+     }
+    ],
+    "how_trained": [
+     "The projection formulas have nothing to learn. They are fixed geometry.",
+     "A network can be trained to **predict** the camera numbers. A photo goes in, and predicted rotation, translation and field of view come out. A **loss** (a number measuring how wrong the answer is) compares them with the true values, and only the network's **weights** (its adjustable numbers) are updated."
+    ],
+    "example": {
+     "setup": "Made-up camera: $f = 500$, principal point $(320, 240)$, no rotation, translation $t = (0, 0, 1)$. The world point is $(1, 0.5, 4)$.",
+     "steps": [
+      "Camera coordinates: $(1, 0.5, 4) + (0, 0, 1) = (1, 0.5, 5)$",
+      "Divide by depth: $1/5 = 0.2$ and $0.5/5 = 0.1$",
+      "Column: $u = 500 \\times 0.2 + 320 = 420$",
+      "Row: $v = 500 \\times 0.1 + 240 = 290$",
+      "Reverse with depth 5: $X = (420 - 320) \\times 5 / 500 = 1$"
+     ],
+     "result": "The point appears at pixel $(420, 290)$, and knowing its depth lets us recover its 3D position."
+    },
+    "analogy": "Looking through a window and tracing what you see onto the glass with a marker: where you stand is the extrinsics, and the size and distance of the glass are the intrinsics.",
+    "check": {
+     "question": "A point moves to twice the distance along the camera's forward axis, with $X$ and $Y$ unchanged. What happens to its pixel?",
+     "options": [
+      "It moves twice as far from the principal point",
+      "It moves halfway toward the principal point",
+      "It stays exactly where it was"
+     ],
+     "answer": 1,
+     "why": "The offset from the principal point is $fX/Z$, so doubling $Z$ halves it."
+    },
+    "demo_pitch": "A top-down view of a camera and one draggable 3D point, next to the resulting image. The learner drags the point farther away or changes the focal length and watches the pixel move toward the centre or spread out. Sliding the point along one ray shows that the pixel does not change at all.",
+    "demo": "demos/camera-model-projection.html",
+    "demo_caption": "A top-down view of a camera and one draggable 3D point, next to the resulting image. The learner drags the point farther away or changes the focal length and watches the pixel move toward the centre or spread out. Sliding the point along one ray shows that the pixel does not change at all.",
+    "videos": [
+     {
+      "id": "_EhY31MSbNM",
+      "title": "Pinhole and Perspective Projection | Image Formation",
+      "channel": "First Principles of Computer Vision",
+      "length": "20:43",
+      "why": "Builds pinhole projection from first principles, showing with geometry how a 3D point lands on a 2D pixel."
+     },
+     {
+      "id": "ND2fa08vxkY",
+      "title": "Camera Intrinsics and Extrinsics - 5 Minutes with Cyrill",
+      "channel": "Cyrill Stachniss",
+      "length": "5:59",
+      "why": "Short explanation of intrinsics (the camera's internal numbers) versus extrinsics (where the camera is and which way it points)."
+     }
+    ],
+    "videos_checked": "2026-12-25"
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/camera-model-projection.html",
+    "caption": "A top-down view of a camera and one draggable 3D point, next to the resulting image. The learner drags the point farther away or changes the focal length and watches the pixel move toward the centre or spread out. Sliding the point along one ray shows that the pixel does not change at all."
+   },
+   "videos": [
+    {
+     "id": "_EhY31MSbNM",
+     "title": "Pinhole and Perspective Projection | Image Formation",
+     "channel": "First Principles of Computer Vision",
+     "length": "20:43",
+     "why": "Builds pinhole projection from first principles, showing with geometry how a 3D point lands on a 2D pixel."
+    },
+    {
+     "id": "ND2fa08vxkY",
+     "title": "Camera Intrinsics and Extrinsics - 5 Minutes with Cyrill",
+     "channel": "Cyrill Stachniss",
+     "length": "5:59",
+     "why": "Short explanation of intrinsics (the camera's internal numbers) versus extrinsics (where the camera is and which way it points)."
+    }
+   ]
+  },
+  {
+   "id": "depth-point-maps-frames",
+   "name": "Depth Maps, Point Maps and Reference Frames",
+   "known": true,
+   "recap": "A depth map stores one distance per pixel, while a point map stores a full 3D position per pixel. The **reference frame** says what those positions are measured from, so point maps from different images must be put in the same frame before they can be merged.",
+   "in_this_paper": "DUSt3R, a pretrained network (one already trained on lots of data) that works on pairs of images, predicts point maps, confidence values (how sure it is about each point) and camera parameters (such as focal length) from the input images. A single input image is duplicated to make the pair the model expects.",
+   "full": {
+    "id": "depth-point-maps-frames",
+    "name": "Depth Maps, Point Maps and Reference Frames",
+    "level": "basic",
+    "one_liner": "A depth map stores one distance per pixel, a point map stores one full 3D position per pixel, and a reference frame says what those positions are measured from.",
+    "prereqs": [
+     "camera-model-projection",
+     "monocular-depth-estimation"
+    ],
+    "explain": [
+     "A **depth map** is an image-sized grid where each cell holds $Z$, how far forward that pixel's surface is. A **point map** is a grid of the same size where each cell holds three numbers $(X, Y, Z)$.",
+     "A **reference frame** (or coordinate system) is the choice of origin and axis directions. \"Two metres ahead\" means nothing until you say ahead of whom.",
+     "With several photos, each camera has its own viewpoint. To build one 3D scene, all points must be written in **one shared frame**. A common choice is the first camera: it sits at the origin and everything else is measured from it.",
+     "Photos alone usually cannot tell a small nearby scene from a large distant one. This is **scale ambiguity**. A common fix is to divide all distances by their average, so that only the shape matters."
+    ],
+    "how_it_works": [
+     {
+      "step": "Unproject each pixel",
+      "detail": "Use depth and intrinsics to get a 3D point in that camera's own frame: $X = (u - c_x) Z / f$, and the same for $Y$."
+     },
+     {
+      "step": "Convert to the shared frame",
+      "detail": "If $X_i = R X_1 + t$ takes camera 1 coordinates to camera $i$, go back with $X_1 = R^{-1}(X_i - t)$, where $R^{-1}$ undoes the rotation."
+     },
+     {
+      "step": "Merge the points",
+      "detail": "Points from all images now live in one space and form a **point cloud** (a set of 3D dots showing the scene)."
+     },
+     {
+      "step": "Normalize the scale",
+      "detail": "Compute the average distance of the points from the origin and divide every coordinate and camera translation by it."
+     }
+    ],
+    "how_trained": [
+     "The conversions are fixed geometry. A network learns to output the depth or point values: images go in, a grid of numbers comes out, and the loss compares each pixel with the true depth or 3D point.",
+     "The true values are first written in the chosen frame and scale. The network then learns to answer in that same convention."
+    ],
+    "example": {
+     "setup": "Made-up cameras with $f = 2$ and $c_x = c_y = 1$. Camera 2 sits 1 unit to the right of camera 1, facing the same way, so $t = (-1, 0, 0)$. All pixels are in row $v = 1$, so $Y = 0$.",
+     "steps": [
+      "Image 1 pixel $u = 3$, depth 4: $X = (3 - 1) \\times 4 / 2 = 4$, giving $(4, 0, 4)$",
+      "Image 2 pixel $u = 2.5$, depth 4: $X = (2.5 - 1) \\times 4 / 2 = 3$, giving $(3, 0, 4)$ in camera 2's frame",
+      "Move it to camera 1's frame: $(3, 0, 4) - (-1, 0, 0) = (4, 0, 4)$",
+      "Both pixels give the same 3D point, so they show the same physical spot"
+     ],
+     "result": "Different pixels and different local coordinates agree once everything is written in one shared frame."
+    },
+    "analogy": "Friends describing where a lamp is from their own chairs sound like they disagree, until everyone agrees to measure from the front door.",
+    "check": {
+     "question": "What does a point map give that a depth map alone does not?",
+     "options": [
+      "The colour of every pixel",
+      "A faster way to store the same single number",
+      "A full 3D position per pixel, here already in a shared frame"
+     ],
+     "answer": 2,
+     "why": "Depth is one number along a camera's forward axis. Turning it into a shared-frame 3D point also needs that camera's intrinsics and pose (where it is and which way it faces)."
+    },
+    "demo_pitch": "Two cameras view a few points from above, with a toggle between \"each camera's own frame\" and \"first camera's frame\". In the first mode the two point clouds are misaligned. The learner drags camera 2 and sees that in the shared frame the clouds still snap together.",
+    "demo": "demos/depth-point-maps-frames.html",
+    "demo_caption": "Two cameras view a few points from above, with a toggle between \"each camera's own frame\" and \"first camera's frame\". In the first mode the two point clouds are misaligned. The learner drags camera 2 and sees that in the shared frame the clouds still snap together.",
+    "videos": [
+     {
+      "id": "nRVuLFQ_Bng",
+      "title": "Mapping the 3D World to an Image - 5 Minutes with Cyrill",
+      "channel": "Cyrill Stachniss",
+      "length": "5:33",
+      "why": "Shows how 3D world points map to image pixels through coordinate frames, the groundwork for knowing what depth and 3D positions are measured from."
+     },
+     {
+      "id": "LOjMSo6GYKc",
+      "title": "Create Depth Maps and Point Clouds from a Single Image",
+      "channel": "Nicolai Nielsen",
+      "length": "11:23",
+      "why": "A hands-on demo turning one image into a depth map and then a point cloud, something you can try in Python."
+     }
+    ],
+    "videos_checked": "2026-12-25"
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/depth-point-maps-frames.html",
+    "caption": "Two cameras view a few points from above, with a toggle between \"each camera's own frame\" and \"first camera's frame\". In the first mode the two point clouds are misaligned. The learner drags camera 2 and sees that in the shared frame the clouds still snap together."
+   },
+   "videos": [
+    {
+     "id": "nRVuLFQ_Bng",
+     "title": "Mapping the 3D World to an Image - 5 Minutes with Cyrill",
+     "channel": "Cyrill Stachniss",
+     "length": "5:33",
+     "why": "Shows how 3D world points map to image pixels through coordinate frames, the groundwork for knowing what depth and 3D positions are measured from."
+    },
+    {
+     "id": "LOjMSo6GYKc",
+     "title": "Create Depth Maps and Point Clouds from a Single Image",
+     "channel": "Nicolai Nielsen",
+     "length": "11:23",
+     "why": "A hands-on demo turning one image into a depth map and then a point cloud, something you can try in Python."
+    }
+   ]
+  },
+  {
+   "id": "point-cloud-rendering",
+   "name": "Point Clouds and Novel View Rendering",
+   "level": "basic",
+   "one_liner": "Novel view synthesis means making a picture from a viewpoint you never photographed, and one simple way is to redraw a set of coloured 3D points from a new camera.",
+   "prereqs": [
+    "camera-model-projection",
+    "depth-point-maps-frames"
+   ],
+   "explain": [
+    "A **point cloud** is just a list of dots in 3D space, each with a position and a colour. If every pixel of a photo has a known 3D position, you can lift all the pixels into space. This lifting is called **back-projection**, the reverse of projection.",
+    "**Rendering** means drawing a picture of the 3D scene from a chosen camera. For a point cloud, you project every dot into the new camera and colour the pixel it lands on. **Novel view synthesis** is the goal of producing such pictures for new viewpoints.",
+    "The geometry is exact about where things should move, but the picture is imperfect. Surfaces the original photo never saw have no points, so they appear as **holes**. Sparse or slightly wrong points also cause gaps and warped shapes."
+   ],
+   "how_it_works": [
+    {
+     "step": "Lift pixels to 3D",
+     "detail": "For a pixel $(u,v)$ with depth $Z$, compute $X = (u - c_x)Z/f$ and $Y = (v - c_y)Z/f$, and keep the pixel's colour."
+    },
+    {
+     "step": "Choose a new pose",
+     "detail": "Pick a rotation $R$ and translation $t$, then compute $p_{cam} = R\\,p + t$ for every point."
+    },
+    {
+     "step": "Project",
+     "detail": "Compute $u = fX/Z + c_x$ and $v = fY/Z + c_y$ to find where each point lands."
+    },
+    {
+     "step": "Resolve overlaps",
+     "detail": "If several points land on one pixel, keep the one with the smallest $Z$ because it is nearest and hides the others."
+    },
+    {
+     "step": "Mark holes",
+     "detail": "Any pixel that received no point stays empty."
+    }
+   ],
+   "how_trained": [
+    "Rendering has no weights, so it is not trained. It is a fixed geometric calculation.",
+    "In a learning pipeline it often sits in **data preparation**. You render an imperfect view from points, and pair it with the real photo taken from that same viewpoint, so a network can learn to turn the first into the second."
+   ],
+   "example": {
+    "setup": "Made-up numbers: $f = 100$, image centre column $c_x = 50$. A red point is at $(X, Z) = (0, 2)$ and a blue point is at $(0, 4)$.",
+    "steps": [
+     "Original view, red: $u = 100 \\cdot 0/2 + 50 = 50$.",
+     "Original view, blue: $u = 100 \\cdot 0/4 + 50 = 50$. Red is nearer, so blue is hidden.",
+     "Move the camera right by $0.2$, so each point's $X$ becomes $-0.2$.",
+     "Red: $u = 100 \\cdot (-0.2)/2 + 50 = 40$.",
+     "Blue: $u = 100 \\cdot (-0.2)/4 + 50 = 45$."
+    ],
+    "result": "The near point shifts 10 pixels and the far one only 5. This difference is called parallax, and it reveals the blue point that was hidden before."
+   },
+   "analogy": "It is like a scene made of floating confetti. From where the photo was taken it looks solid, but step sideways and you see gaps between and behind the pieces.",
+   "demo_pitch": "A top-down view shows a few coloured points and a camera, with the one-row rendered image below. The learner drags the camera sideways and watches near points slide faster than far ones, and holes open up.",
+   "in_this_paper": "The input images become a point cloud that is rendered along the target camera path. These renders fix the viewpoint and act as a rough guide that the generator must clean up and complete.",
+   "check": {
+    "question": "You move the camera sideways and an empty patch appears behind a foreground object. Why?",
+    "options": [
+     "The focal length changed",
+     "No point was ever recorded for that hidden surface",
+     "The nearest point is always discarded"
+    ],
+    "answer": 1,
+    "why": "The original photo could not see behind the object, so the point cloud has nothing there to draw."
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/point-cloud-rendering.html",
+    "caption": "A top-down view shows a few coloured points and a camera, with the one-row rendered image below. The learner drags the camera sideways and watches near points slide faster than far ones, and holes open up."
+   },
+   "videos": [
+    {
+     "id": "yXCkyuo8bcs",
+     "title": "What are Point Clouds, And How Are They Used?",
+     "channel": "dronegenuity",
+     "length": "3:02",
+     "why": "A short, plain-language intro to what a point cloud is (a set of 3D points) before you think about redrawing it from a new camera."
+    },
+    {
+     "id": "CRlN-cYFxTk",
+     "title": "NeRF: Representing Scenes as Neural Radiance Fields for View Synthesis (ML Research Paper Explained)",
+     "channel": "Yannic Kilcher",
+     "length": "33:56",
+     "why": "Explains the novel view synthesis problem and how a scene is rendered from new camera positions. It uses NeRF, a neural scene representation, not point clouds, so treat it as a comparison."
+    }
+   ]
+  },
+  {
+   "id": "diffusion-models",
+   "name": "Diffusion Models and v-Prediction",
+   "known": true,
+   "recap": "Training adds a known amount of random noise to real data and asks a network to predict it (or a closely related target called v, a blend of the noise and the clean data). Generation starts from pure noise and removes a little at each step until a clean sample appears.",
+   "in_this_paper": "The new views are generated by repeatedly denoising noise, and the network is trained to predict the noise that was added.",
+   "full": {
+    "id": "diffusion-models",
+    "name": "Diffusion Models and v-Prediction",
+    "level": "core",
+    "one_liner": "A generator that learns to remove noise bit by bit, so it can turn pure random noise into data.",
+    "prereqs": [
+     "latent-autoencoder"
+    ],
+    "explain": [
+     "Making a realistic video in one jump is very hard. Diffusion breaks it into many easy steps. We take real data, mix in random noise at different strengths, and train a network to undo the mixing.",
+     "The noisy version is $x_t = a_t x_0 + b_t \\epsilon$, where $x_0$ is clean data, $\\epsilon$ is noise and $a_t^2 + b_t^2 = 1$. The **timestep** $t$ says how noisy we are, and the **noise schedule** is the table of $a_t, b_t$ values. The **signal-to-noise ratio (SNR)** is $a_t^2 / b_t^2$.",
+     "The network can be asked for different answers. In **noise prediction** it guesses $\\epsilon$. In **v-prediction** it guesses $v = a_t \\epsilon - b_t x_0$, a blend that stays informative at every noise level.",
+     "**Zero SNR** means the noisiest step is pure noise, $a_T = 0$, which matches where generation actually starts. There, guessing the noise would be trivial (it is just the input), but $v = -x_0$ still asks for the content."
+    ],
+    "how_it_works": [
+     {
+      "step": "Noise the data",
+      "detail": "Pick $t$ and noise $\\epsilon$, then form $x_t = a_t x_0 + b_t \\epsilon$."
+     },
+     {
+      "step": "Predict",
+      "detail": "The network sees $x_t$, $t$ and often a text prompt, and outputs $\\hat{v}$."
+     },
+     {
+      "step": "Recover estimates",
+      "detail": "Clean data: $\\hat{x}_0 = a_t x_t - b_t \\hat{v}$. Noise: $\\hat{\\epsilon} = b_t x_t + a_t \\hat{v}$."
+     },
+     {
+      "step": "Step to less noise",
+      "detail": "To generate, remix the two estimates with the values for a less noisy step: $a_s \\hat{x}_0 + b_s \\hat{\\epsilon}$."
+     },
+     {
+      "step": "Repeat",
+      "detail": "Start from pure noise and repeat until the noise is gone."
+     }
+    ],
+    "how_trained": [
+     "Each training example gets a random timestep and fresh noise. The loss is the squared error $(v - \\hat{v})^2$, and the denoising network's weights are updated. The schedule is fixed and not learned.",
+     "In **latent diffusion**, $x_0$ is a VAE latent instead of pixels. The VAE and the text encoder (the part that turns the prompt into numbers) are commonly held fixed during this stage.",
+     "Timesteps are drawn at random. When many processors train together, their random picks can bunch up, so spreading the timestep range among them gives a steadier loss."
+    ],
+    "example": {
+     "setup": "One made-up clean value $x_0 = 5$, noise $\\epsilon = -1$, and a timestep with $a = 0.8$, $b = 0.6$.",
+     "steps": [
+      "Noisy value: $x_t = 0.8(5) + 0.6(-1) = 3.4$.",
+      "Target: $v = 0.8(-1) - 0.6(5) = -3.8$.",
+      "Suppose the network outputs $\\hat{v} = -3.3$. Loss: $(-3.8 + 3.3)^2 = 0.25$.",
+      "Its clean estimate: $\\hat{x}_0 = 0.8(3.4) - 0.6(-3.3) = 4.7$.",
+      "With a perfect $\\hat{v} = -3.8$: $0.8(3.4) - 0.6(-3.8) = 5$."
+     ],
+     "result": "A good guess of $v$ is enough to recover the clean value. A small error in $v$ gives a small error in the result."
+    },
+    "analogy": "Restoring a painting covered in layers of dust. You practise on paintings you dusted yourself, so you know the right answer, then apply the skill one layer at a time.",
+    "check": {
+     "question": "At a zero-SNR step, where the input is pure noise, what does the v target equal?",
+     "options": [
+      "$-x_0$, the negated clean data",
+      "$\\epsilon$, the noise itself",
+      "Zero"
+     ],
+     "answer": 0,
+     "why": "With $a = 0$ and $b = 1$, $v = a\\epsilon - b x_0 = -x_0$. The network still has to say something about the content."
+    },
+    "demo_pitch": "A cloud of 2D points forming a spiral, with a slider for $t$ that dissolves it into a round noise blob. Press play to denoise from noise and watch the rough shape appear first and fine detail last.",
+    "demo": "demos/diffusion-models.html",
+    "demo_caption": "A cloud of 2D points forming a spiral, with a slider for $t$ that dissolves it into a round noise blob. Press play to denoise from noise and watch the rough shape appear first and fine detail last.",
+    "videos": [
+     {
+      "id": "EhndHhIvWWw",
+      "title": "Diffusion Models: DDPM | Generative AI Animated",
+      "channel": "Deepia",
+      "length": "32:06",
+      "why": "An animated explanation of the DDPM noising and denoising process and how the denoiser is trained. It is the groundwork you need before v-prediction."
+     },
+     {
+      "id": "firXjwZ_6KI",
+      "title": "Flow-Matching vs Diffusion Models explained side by side",
+      "channel": "AI Coffee Break with Letitia",
+      "length": "16:08",
+      "why": "Compares diffusion with flow matching side by side, which helps you see what the network can be asked to predict, such as noise or a velocity."
+     }
+    ],
+    "videos_checked": "2026-12-26"
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/diffusion-models.html",
+    "caption": "A cloud of 2D points forming a spiral, with a slider for $t$ that dissolves it into a round noise blob. Press play to denoise from noise and watch the rough shape appear first and fine detail last."
+   },
+   "videos": [
+    {
+     "id": "EhndHhIvWWw",
+     "title": "Diffusion Models: DDPM | Generative AI Animated",
+     "channel": "Deepia",
+     "length": "32:06",
+     "why": "An animated explanation of the DDPM noising and denoising process and how the denoiser is trained. It is the groundwork you need before v-prediction."
+    },
+    {
+     "id": "firXjwZ_6KI",
+     "title": "Flow-Matching vs Diffusion Models explained side by side",
+     "channel": "AI Coffee Break with Letitia",
+     "length": "16:08",
+     "why": "Compares diffusion with flow matching side by side, which helps you see what the network can be asked to predict, such as noise or a velocity."
+    }
+   ]
+  },
+  {
+   "id": "latent-video-diffusion",
+   "name": "Latent Video Diffusion, U-Net and DDIM",
+   "level": "core",
+   "one_liner": "A latent video diffusion model denoises a small compressed version of a whole clip at once, so the frames come out consistent and affordable to compute.",
+   "prereqs": [
+    "diffusion-models",
+    "latent-autoencoder",
+    "variational-autoencoder",
+    "convolution",
+    "transformer-attention"
+   ],
+   "explain": [
+    "Videos have a huge number of pixels, so denoising them directly is expensive. A **latent diffusion model** first uses the encoder of a VAE (variational autoencoder, a pair of networks that compresses pictures and expands them back) to shrink each frame into a small grid of numbers called a **latent**. Diffusion happens on latents, and the VAE decoder turns the result back into pixels.",
+    "The denoiser here is a **U-Net**: a network that shrinks the grid step by step to see the big picture, then enlarges it again. **Skip connections** copy detail from the shrinking side straight across to the enlarging side, so fine structure is not lost.",
+    "For video, the U-Net has two kinds of layers. **Spatial layers** work within one frame, and **temporal layers** let the same location in different frames exchange information, which reduces flicker and objects changing shape.",
+    "**DDIM** is a sampler, meaning a recipe for going from noise to a clean result. It can skip over many noise levels, so it needs far fewer steps than were defined during training."
+   ],
+   "how_it_works": [
+    {
+     "step": "Encode",
+     "detail": "Each frame goes through the VAE encoder, giving a stack of latent frames $z_0$."
+    },
+    {
+     "step": "Add noise",
+     "detail": "Compute $z_t = \\sqrt{\\bar\\alpha_t}\\,z_0 + \\sqrt{1-\\bar\\alpha_t}\\,\\epsilon$, where $\\epsilon$ is random noise and $\\bar\\alpha_t$ says how much signal survives at step $t$."
+    },
+    {
+     "step": "Predict noise",
+     "detail": "The U-Net sees all the noisy latent frames and $t$, and outputs its guess $\\hat\\epsilon$."
+    },
+    {
+     "step": "Estimate the clean latent",
+     "detail": "Compute $\\hat z_0 = (z_t - \\sqrt{1-\\bar\\alpha_t}\\,\\hat\\epsilon)/\\sqrt{\\bar\\alpha_t}$."
+    },
+    {
+     "step": "DDIM step",
+     "detail": "Move to a less noisy level $s$: $z_s = \\sqrt{\\bar\\alpha_s}\\,\\hat z_0 + \\sqrt{1-\\bar\\alpha_s}\\,\\hat\\epsilon$. Repeat until clean, then decode."
+    }
+   ],
+   "how_trained": [
+    "A real clip goes through a **frozen** VAE encoder (frozen means its weights never change). Random noise and a random step $t$ are chosen, and the U-Net predicts the noise. The loss is $\\lVert \\epsilon - \\hat\\epsilon \\rVert^2$, and only the U-Net is updated.",
+    "People usually **fine-tune**: they start from an already trained video model and continue training on their own data. **Progressive resolution** training learns at small image size first, which is cheaper, then briefly adjusts at large size, sometimes updating only the spatial layers to save memory."
+   ],
+   "example": {
+    "setup": "One latent number with made-up values: clean $z_0 = 2$, noise $\\epsilon = 1$, $\\bar\\alpha_t = 0.64$.",
+    "steps": [
+     "Noisy value: $z_t = 0.8 \\cdot 2 + 0.6 \\cdot 1 = 2.2$.",
+     "Suppose the U-Net guesses $\\hat\\epsilon = 0.8$.",
+     "Loss: $(1 - 0.8)^2 = 0.04$.",
+     "Clean estimate: $\\hat z_0 = (2.2 - 0.6 \\cdot 0.8)/0.8 = 2.15$.",
+     "DDIM step to $\\bar\\alpha_s = 0.81$: $z_s = 0.9 \\cdot 2.15 + 0.436 \\cdot 0.8 \\approx 2.28$."
+    ],
+    "result": "A slightly wrong noise guess still gives a clean estimate near the true value of 2, and later steps can refine it."
+   },
+   "analogy": "It is like restoring a film from small storyboard sketches. You clean all the sketches together so the character looks the same in each, then a painter enlarges them into full frames.",
+   "demo_pitch": "A short strip of tiny frames starts as static and is denoised with a step slider. A toggle turns temporal mixing off, and the learner sees the frames stop agreeing and start to flicker.",
+   "in_this_paper": "The generator is built on a pretrained image-to-video diffusion model, with a frozen VAE and a video U-Net that is trained at low resolution and then has its spatial layers fine-tuned at high resolution. DDIM is used to sample.",
+   "check": {
+    "question": "What is the main job of the temporal layers?",
+    "options": [
+     "Compress frames into latents",
+     "Let frames share information so they stay consistent",
+     "Choose the noise level"
+    ],
+    "answer": 1,
+    "why": "Spatial layers only look within a frame. Temporal layers connect frames to each other."
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/latent-video-diffusion.html",
+    "caption": "A short strip of tiny frames starts as static and is denoised with a step slider. A toggle turns temporal mixing off, and the learner sees the frames stop agreeing and start to flicker."
+   },
+   "videos": [
+    {
+     "id": "iv-5mZ_9CPY",
+     "title": "But how do AI images and videos actually work? | Guest video by Welch Labs",
+     "channel": "3Blue1Brown and Welch Labs",
+     "length": "37:20",
+     "why": "Builds visual intuition for how diffusion turns noise into images and video, including the idea behind DDIM."
+    },
+    {
+     "id": "NhdzGfB1q74",
+     "title": "The U-Net (actually) explained in 10 minutes",
+     "channel": "rupert ai",
+     "length": "10:31",
+     "why": "Shows the U-Net denoiser's down-and-up structure and skip connections in about ten minutes."
+    }
+   ]
+  },
+  {
+   "id": "conditional-video-diffusion",
+   "name": "Conditional Diffusion and Classifier-Free Guidance",
+   "level": "core",
+   "one_liner": "Conditioning gives the denoiser extra inputs, such as a rough video or a reference image, so it generates the content you want rather than any plausible content.",
+   "prereqs": [
+    "latent-video-diffusion",
+    "cross-attention",
+    "point-cloud-rendering"
+   ],
+   "explain": [
+    "A plain diffusion model makes some realistic clip, with no control over which. A **condition** is extra information fed to the denoiser at every step, so it predicts $\\hat\\epsilon(z_t, t, c)$, where $c$ is the condition.",
+    "If the condition lines up pixel by pixel with the output, such as a rough render of each frame, you can use **channel concatenation**. A channel is one layer of numbers in the grid, and you simply stack the condition's channels on top of the noisy ones.",
+    "If the condition describes appearance without lining up, such as a photo from another viewpoint, **cross-attention** works better. Here the image is turned into feature vectors (lists of numbers describing its content) by **CLIP**, a pretrained network that learned to match images with text, and U-Net features look up what they need from them.",
+    "**Classifier-free guidance** strengthens the effect of a condition. You run the model with and without it, then push the prediction further in the direction the condition suggests."
+   ],
+   "how_it_works": [
+    {
+     "step": "Encode the guide",
+     "detail": "Pass the rough frames through the same VAE encoder, giving latents $c$ of the same size as the noisy latents."
+    },
+    {
+     "step": "Stack channels",
+     "detail": "Join them: 4 noisy channels plus 4 guide channels make 8 input channels."
+    },
+    {
+     "step": "Attend to the reference",
+     "detail": "U-Net features act as queries (what each spot is looking for), and the CLIP features of the reference image supply keys (what each source contains, used for matching) and values (the information handed over)."
+    },
+    {
+     "step": "Predict twice",
+     "detail": "Get $\\hat\\epsilon_{u}$ with the condition blanked out and $\\hat\\epsilon_{c}$ with it."
+    },
+    {
+     "step": "Guide",
+     "detail": "Use $\\hat\\epsilon = \\hat\\epsilon_u + w(\\hat\\epsilon_c - \\hat\\epsilon_u)$, where $w$ is the guidance strength, then take a sampler step."
+    }
+   ],
+   "how_trained": [
+    "Training needs pairs: a condition and the real result that goes with it. Noise is added only to the real result, and the model predicts that noise while seeing the clean condition. The loss is $\\lVert \\epsilon - \\hat\\epsilon(z_t, t, c) \\rVert^2$.",
+    "For classifier-free guidance, the condition is randomly blanked in a small share of training examples, so one network learns both modes. The denoiser is updated, while encoders such as the VAE are typically kept frozen."
+   ],
+   "example": {
+    "setup": "Made-up noise predictions for one latent number, with guidance strength $w = 3$.",
+    "steps": [
+     "Without the condition: $\\hat\\epsilon_u = 0.2$.",
+     "With the condition: $\\hat\\epsilon_c = 0.5$.",
+     "Difference: $0.5 - 0.2 = 0.3$.",
+     "Guided: $0.2 + 3 \\cdot 0.3 = 1.1$."
+    ],
+    "result": "Guidance exaggerates what the condition changed. With $w = 1$ you would get exactly $0.5$, and very large $w$ can cause unnatural results."
+   },
+   "analogy": "A painter gets a rough tracing to follow for the layout and a photo pinned to the wall to check colours and textures.",
+   "demo_pitch": "A rough image with holes sits beside a reference photo and the output. The learner switches each condition on and off and drags $w$, noticing that the tracing controls layout and the photo controls appearance.",
+   "in_this_paper": "Encoded point cloud renders are concatenated with the noise to control the viewpoint, and CLIP features of the reference images enter through cross-attention. Classifier-free guidance is applied at inference (when the finished model is used).",
+   "check": {
+    "question": "Why is concatenation a natural choice for the rough render?",
+    "options": [
+     "It lines up spatially with the frame being generated",
+     "It removes the need for training",
+     "It only works with text"
+    ],
+    "answer": 0,
+    "why": "Each location in the render corresponds to the same location in the output, so stacking channels hands the network that information directly."
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/conditional-video-diffusion.html",
+    "caption": "A rough image with holes sits beside a reference photo and the output. The learner switches each condition on and off and drags $w$, noticing that the tracing controls layout and the photo controls appearance."
+   },
+   "videos": [
+    {
+     "id": "90GlJcpMrm8",
+     "title": "Classifier and Classifier-Free Diffusion Guidance",
+     "channel": "NPTEL-NOC IITM",
+     "length": "15:28",
+     "why": "A lecture that derives classifier guidance and then classifier-free guidance, showing how a condition steers the denoiser."
+    },
+    {
+     "id": "KuKeM_NbdSM",
+     "title": "05 - Conditional Diffusion Basics - DiffusionFastForward",
+     "channel": "mikonvergence",
+     "length": "7:05",
+     "why": "A short explanation of how extra inputs such as images are fed into a diffusion model, which is the basis of conditioning."
+    }
+   ]
+  },
+  {
+   "id": "next-best-view",
+   "name": "Next-Best-View Planning and Iterative Expansion",
+   "level": "advanced",
+   "one_liner": "Next-best-view planning chooses where to move the camera next by scoring candidate viewpoints on how useful they would be.",
+   "prereqs": [
+    "point-cloud-rendering",
+    "conditional-video-diffusion"
+   ],
+   "explain": [
+    "One short clip covers only a limited part of a scene. To explore further, you can generate views, add what they show to the 3D points, move the camera, and repeat.",
+    "The question is where to move. A view with almost no holes teaches you nothing new. A view that is nearly all holes gives the generator too little to hold on to, so it is likely to drift or invent inconsistent content.",
+    "**Next-best-view (NBV)** planning tries several candidate poses, renders the current points from each, and measures the empty fraction. A **utility function**, a rule that turns that measurement into a score, picks a good middle ground."
+   ],
+   "how_it_works": [
+    {
+     "step": "Propose poses",
+     "detail": "Sample several camera positions near the current one."
+    },
+    {
+     "step": "Render each",
+     "detail": "Draw the current point cloud from each pose and compute the hole fraction $h$."
+    },
+    {
+     "step": "Score",
+     "detail": "One simple rule with limit $\\theta$: score $= h$ if $h < \\theta$, otherwise $1 - h$."
+    },
+    {
+     "step": "Generate",
+     "detail": "Move smoothly to the best pose and let the diffusion model fill in the views along the way."
+    },
+    {
+     "step": "Update and repeat",
+     "detail": "Turn the new frames into 3D points, add them to the cloud, and plan again."
+    }
+   ],
+   "how_trained": [
+    "This planning rule has no trainable weights. It runs only at **inference**, meaning when the finished system is used.",
+    "The models it calls, the stereo model (which estimates 3D points from pairs of images) and the diffusion model, were trained beforehand and are not updated during the loop."
+   ],
+   "example": {
+    "setup": "Three candidate poses with made-up hole fractions: A $= 0.05$, B $= 0.30$, C $= 0.80$. The limit is $\\theta = 0.5$.",
+    "steps": [
+     "A: $0.05 < 0.5$, so score $= 0.05$.",
+     "B: $0.30 < 0.5$, so score $= 0.30$.",
+     "C: $0.80 \\geq 0.5$, so score $= 1 - 0.80 = 0.20$.",
+     "The highest score is B."
+    ],
+    "result": "B reveals a useful amount of new area while keeping enough known content to guide the generator."
+   },
+   "analogy": "Exploring a dark house with a torch, you step to where you can see something new while still keeping a familiar doorway in sight.",
+   "demo_pitch": "A top-down room with a partly known point cloud and several candidate cameras. The learner drags a camera and the limit $\\theta$, watching the hole fraction and score change, and sees that the most holes does not win.",
+   "in_this_paper": "During iterative (repeated, step-by-step) view synthesis, candidate poses are sampled and scored by how much missing or hidden area they reveal, and the generated views are added back into the point cloud to cover larger scenes.",
+   "check": {
+    "question": "Why not always pick the pose with the most holes?",
+    "options": [
+     "Rendering holes is impossible",
+     "The generator would have too little guidance and might produce inconsistent content",
+     "Holes cannot be added to a point cloud"
+    ],
+    "answer": 1,
+    "why": "Some known content must remain visible to anchor the generated frames to the existing scene."
+   },
+   "videos": [
+    {
+     "id": "KdyDj3bjU0I",
+     "title": "Next-Best View Policy for 3D Reconstruction - Daryl Peralta | Etincelle #3",
+     "channel": "Sony CSL (Paris)",
+     "length": "44:12",
+     "why": "A longer talk on a learned next-best-view policy for 3D reconstruction, showing how the choice of the next camera position is framed."
+    },
+    {
+     "id": "LXTUN3jE5JU",
+     "title": "NBV-SC: Next Best View Planning based on Shape Completion - IROS23 Paper Presentation",
+     "channel": "Humanoids Bonn",
+     "length": "4:43",
+     "why": "A short paper talk showing one concrete way to score candidate views, using a predicted completion of the object's shape."
+    }
+   ]
+  }
+ ],
+ "date": "2026-12-31",
+ "slug": "2026-12-31-rough-3d-sketches-that-steer-video",
+ "model": "Claude (claude-sonnet-5-6)",
+ "paper": {
+  "title": "ViewCrafter: Taming Video Diffusion Models for High-fidelity Novel View Synthesis",
+  "arxiv_id": "2409.02048",
+  "url": "https://arxiv.org/abs/2409.02048",
+  "upvotes": 0,
+  "venue": "TPAMI",
+  "citations": 566,
+  "authors": "Wangbo Yu et al."
+ },
+ "notes": {
+  "removed_numbers": 0,
+  "source": "full text",
+  "why_this_paper": "ViewCrafter has a clear, beginner-friendly mechanism (lift an image into a rough 3D point cloud, render it from a new camera, and let a video diffusion model fill in the holes) that teaches widely reused ideas such as diffusion, conditioning, depth and point clouds, and camera geometry, which you can illustrate with analogies and small numeric examples."
+ },
+ "demo": {
+  "where": "idea",
+  "index": 3,
+  "file": "demo.html",
+  "caption": "A top-down toy room with a few blocks and a camera: the learner drags candidate cameras and a threshold slider, seeing each render's holes, missing share and score (rising up to the threshold, then dropping). Pressing \"go\" adds the newly seen points, so the learner notices that the best view is neither the safest nor the most empty, and that the winner changes after each update."
+ },
+ "videos": []
+}</script>
+<script src="../../assets/concept.js"></script>
+<script>
+{
+const L=JSON.parse(document.getElementById('data').textContent);
+const {esc,md,paras}=PL;
+const KEY='lesson:'+L.slug;
+let st={};try{st=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
+st.quiz=st.quiz||{};st.checks=st.checks||{};st.done=st.done||{};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+
+const secs=[];
+let nsec=0;
+const sec=(id,label,html)=>{secs.push([id,label]);return `<section class="band${++nsec%2?' alt':''}" id="${id}"><div class="in">${html}</div></section>`};
+const demoFor=(where,i,name)=>{const D=L.demo;if(!D||(D.where||'idea')!==where||(D.index??D.idea)!==i)return '';
+ return `<figure style="margin:18px 0 0"><iframe class="demo" src="${esc(D.file||'demo.html')}" title="Interactive demo: ${esc(name)}" sandbox="allow-scripts" loading="lazy"></iframe><figcaption class="meta" style="margin:6px 0 0">${md(D.caption||'Try it: an interactive demo written for this lesson.')}</figcaption></figure>`};
+const viz=(f)=>{const D=f.concept_demo;if(!D)return '';
+ return `<figure style="margin:18px 0 0"><p class="kicker" style="margin:0 0 6px">Visualize it</p><iframe class="demo" src="${esc(D.file)}" title="Interactive visualization: ${esc(f.name)}" sandbox="allow-scripts" loading="lazy"></iframe><figcaption class="meta" style="margin:6px 0 0">${md(D.caption||'Try it: change the controls and watch each step.')}</figcaption></figure>`};
+const check=(k,c)=>c?`<div style="margin-top:22px"><h3>Quick check: ${md(c.question)}</h3>${opts(k,c.options)}</div>`:'';
+const opts=(name,o)=>`<div class="opts" data-g="${name}">${o.map((t,j)=>`<button data-j="${j}">${md(t)}</button>`).join('')}</div><p class="fb" hidden></p>`;
+const bars=(b,unit)=>{const m=Math.max(...b.bars.map(x=>Math.abs(+x.value)||0))*1.1||1;
+ return `<div class="bars">${b.bars.map(x=>`<div class="bar"><div class="nm">${md(x.label)}</div><div class="r ${x.highlight?'a':''}" title="${esc(x.label)}: ${esc(x.value)}${esc(unit||'')}"><i style="width:${Math.abs(+x.value)/m*100}%"></i>${esc(x.value)}${esc(unit||'')}</div></div>`).join('')}</div>`};
+
+let h='';
+const p=L.paper||{};
+h+=`<section class="band" id="top"><div class="in">
+<h1>${md(L.title)}</h1>
+<div class="meta">${esc(L.date)} · from <a href="${esc(p.url)}">${md(p.title)}</a>${p.venue?` · ${esc(p.venue)}${p.citations?`, cited ${esc(p.citations)} times`:''}`:p.upvotes?` · ${esc(p.upvotes)} upvotes on Hugging Face`:''}${L.minutes?` · about ${esc(L.minutes)} minutes`:''}</div>
+<p class="big">${md(L.subtitle)}</p>
+<div style="margin-top:16px">${paras(L.intro)}</div>
+${(L.tags||[]).length?`<div class="btns" style="gap:6px">${L.tags.map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div>`:''}
+</div></section>`;
+
+/* foundations: the textbook concepts under the paper, taught from the basics */
+const Fd=L.foundations||[];
+const fname=id=>{const f=Fd.find(x=>x.id===id);return f?`<a href="#f-${esc(id)}">${esc(f.name)}</a>`:`<a href="../../concepts.html#${esc(id)}">${esc(id.replace(/-/g,' '))}</a>`};
+if(Fd.length){
+ h+=sec('basics','Start here',`
+<h2>Start here: the basics behind this paper</h2>
+<p>The paper takes these ideas for granted. Each one is taught from scratch, in order, so every step only uses what came before.${Fd.some(f=>f.known)?' Dashed ones you studied in an earlier lesson: they get a quick refresher.':''}</p>
+<ol class="path">${Fd.map((f,i)=>`${i?'<li class="arr" aria-hidden="true">→</li>':''}<li><a href="#f-${esc(f.id)}" class="${f.known?'known':''}">${i+1}. ${esc(f.name)}</a></li>`).join('')}</ol>
+<p class="meta" style="margin-top:14px">Every concept is also saved in your <a href="../../concepts.html">concept library</a>.</p>`);
+ Fd.forEach((f,i)=>{
+  const head=`<p class="kicker">Basics ${i+1} of ${Fd.length}${f.known?'<span class="tag">already studied</span>':f.level?`<span class="tag">${esc(f.level)}</span>`:''}</p>`;
+  const paper=f.in_this_paper?`<div class="inpaper"><b>In this paper.</b> ${md(f.in_this_paper)}</div>`:'';
+  const pre=(f.prereqs||[]).length?`<p class="prereq">Builds on: ${f.prereqs.map(fname).join(', ')}</p>`:'';
+  h+=sec('f-'+f.id,`Basics · ${f.name}`,f.known?`${head}<h2>${md(f.name)}</h2>
+<p class="big">${md(f.recap)}</p>${viz(f)}${paper}${PL.videos(f.videos,f.name+' explained')}
+${f.full?`<details class="again"><summary>Show the full explanation again</summary>${PL.body(f.full)}</details>`:''}
+<p style="margin-top:12px"><a href="../../concepts.html#${esc(f.id)}">Open in your concept library →</a></p>`
+  :`${head}<h2>${md(f.name)}</h2>${f.one_liner?`<p class="big" style="margin-bottom:16px">${md(f.one_liner)}</p>`:''}${pre}
+${PL.body(f,viz(f)+demoFor('foundation',i,f.name))}${paper}${PL.videos(f.videos,f.name+' explained')}${check('f'+i,f.check)}`);
+ });
+}
+
+(L.ideas||[]).forEach((d,i)=>{
+ h+=sec('idea'+(i+1),`${i+1} · ${d.name}`,`
+${Fd.length?'<p class="kicker">The paper’s idea</p>':''}<h2>Idea ${i+1} · ${md(d.name)}${d.headline?`: ${md(d.headline)}`:''}</h2>
+${paras(d.body)}
+${d.analogy?`<div class="read" style="max-width:760px"><b>Analogy.</b> ${md(d.analogy)}</div>`:''}
+${demoFor('idea',i,d.name)}
+${check('c'+i,d.check)}`);
+});
+
+const T=L.together;
+if(T&&T.steps&&T.steps.length){
+ h+=sec('together','Putting it together',`
+<h2>Putting it together: how the paper uses these ideas</h2>
+${paras(T.summary)}
+<div class="pipe" id="pipe">${T.steps.map((s,i)=>`<button class="node" data-i="${i}"><small>Step ${i+1}${s.role?` · ${esc(s.role)}`:''}</small><b>${md(s.title)}</b>${md(s.short||'')}</button>`).join('')}</div>
+<div class="stepbox"><div class="n" id="sn">1</div><div><h3 id="stt"></h3><p id="stx" style="margin:0"></p></div>
+<div class="btns"><button id="sp">← Back</button><button id="sf">Next →</button></div></div>`);
+}
+
+const B=L.built_from;
+if(B&&((B.parts||[]).length||(B.training||[]).length)){
+ h+=sec('built','Built from',`
+<h2>What it’s built from, and how it’s trained</h2>
+${paras(B.summary)}
+${(B.parts||[]).length?`<div class="parts">${B.parts.map(x=>`<div class="card"><h3>${md(x.name)}${PL.status(x.status)}</h3><p>${md(x.what_it_is)}</p>${x.role?`<p><b>Job here:</b> ${md(x.role)}</p>`:''}</div>`).join('')}</div>`:''}
+${(B.training||[]).length?`<h3>Training, step by step</h3><ol class="steps">${B.training.map(s=>`<li><b>${md(s.title)}.</b> ${md(s.detail)}</li>`).join('')}</ol>`:''}`);
+}
+
+const I=L.insight;
+if(I){
+ h+=sec('insight','Key insight',`
+<h2>The key insight: make a prediction first</h2>
+<p><b>${md(I.question)}</b></p>
+${opts('ins',I.options)}
+<div id="insR" hidden style="margin-top:14px">
+${paras(I.reveal)}
+${I.evidence&&I.evidence.bars&&I.evidence.bars.length?`<div class="card" style="max-width:820px"><h3>${md(I.evidence.caption)}</h3>${bars(I.evidence,I.evidence.unit)}</div>`:''}
+${I.takeaway?`<p style="margin-top:14px"><b>Takeaway:</b> ${md(I.takeaway)}</p>`:''}
+</div>`);
+}
+
+const R=L.results;
+if(R&&R.bars&&R.bars.length>1){
+ h+=sec('results','Evidence',`<h2>${md(R.title)}</h2><p style="color:var(--sub);font-size:15px">${md(R.caption)}</p>${bars(R,R.unit)}`);
+}
+
+if((L.limits||[]).length){
+ h+=sec('limits','Limits',`<h2>Where the idea stops working</h2><ul>${L.limits.map(x=>`<li><b>${md(x.title)}.</b> ${md(x.text)}</li>`).join('')}</ul>`);
+}
+
+if((L.videos||[]).length){
+ h+=sec('watch','Watch',`<h2>Watch the paper explained</h2><p>Talks and walkthroughs of this paper, for after you know the basics.</p>${PL.videos(L.videos,'','Videos about this paper')}`);
+}
+
+if((L.quiz||[]).length){
+ h+=sec('quiz','Quiz',`<div style="display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap"><h2 style="margin:0">Check yourself</h2><span class="score" id="score">0/${L.quiz.length}</span></div>
+${L.quiz.map((q,i)=>`<div class="q"><h3>${i+1}. ${md(q.question)}</h3>${opts('q'+i,q.options)}</div>`).join('')}
+<button id="qreset">Reset quiz</button>`);
+}
+
+if((L.glossary||[]).length){
+ h+=sec('cards','Flashcards',`<h2>Flashcards for today’s terms</h2><p>Say the meaning out loud, then tap to check.</p>
+<div class="flash" id="flash">${L.glossary.map((g,i)=>`<button class="fc" data-i="${i}" aria-expanded="false"><b>${md(g.term)}</b><span>Tap to reveal</span></button>`).join('')}</div>`);
+}
+
+/* continue in Claude: copy the lesson (or the demo's code) as text to paste into a chat */
+const here=location.href.split('#')[0].replace(/index\.html$/,'');
+const pdf=p.arxiv_id?`https://arxiv.org/pdf/${p.arxiv_id}`:'';
+h+=`<section class="band ask" id="ask"><div class="in">
+<h2>Continue in Claude</h2>
+<p>Want to ask follow-up questions, or have a better visualization built? Copy the lesson and paste it into a Claude chat, then ask away.</p>
+<div class="btns">
+<button id="cp-lesson">Copy lesson for Claude</button>
+${L.demo?'<button id="cp-demo">Copy demo code for Claude</button>':''}
+<a class="btn" href="https://claude.ai/new" target="_blank" rel="noopener">Open Claude ↗</a>
+${pdf?`<a class="btn" href="${esc(pdf)}" target="_blank" rel="noopener">Paper PDF ↗</a>`:''}
+</div>
+<p class="fb" id="cp-msg" hidden></p>
+<textarea id="cp-box" hidden readonly aria-label="Text to copy"></textarea>
+<p class="meta">Tip: for questions about details the lesson skips, also attach the paper PDF to the chat.</p>
+</div></section>`;
+h+=`<footer class="band"><div class="in"><p>Concepts taught from the full text of <a href="${esc(p.url)}">${md(p.title)}</a>${p.authors?` (${esc(p.authors)})`:''}. Written automatically by ${esc(L.model||'an AI model')}, so it can contain mistakes: check anything important against the paper. ${L.notes&&L.notes.removed_numbers?`${esc(L.notes.removed_numbers)} number(s) that couldn’t be found in the paper were removed.`:'Every chart number was found in the paper text.'}</p><p><a href="../../">← All lessons</a> · <a href="../../concepts.html">Concept library</a> · <a href="../../glossary.html">Glossary</a></p></div></footer>`;
+
+document.getElementById('main').innerHTML=h;
+document.getElementById('nav').innerHTML=`<a href="../../">← All lessons</a>`+secs.map(([id,l])=>`<a href="#${id}" data-s="${id}">${esc(l)}</a>`).join('');
+const markNav=()=>document.querySelectorAll('#nav a[data-s]').forEach(a=>a.classList.toggle('done',!!st.done[a.dataset.s]));
+const done=s=>{st.done[s]=1;save();markNav()};
+
+/* answer groups: ideas' checks, insight, quiz */
+const groups={};
+Fd.forEach((f,i)=>{if(f.check&&!f.known)groups['f'+i]={q:f.check,sec:'f-'+f.id,store:'checks'}});
+(L.ideas||[]).forEach((d,i)=>{if(d.check)groups['c'+i]={q:d.check,sec:'idea'+(i+1),store:'checks'}});
+if(I)groups.ins={q:{answer:I.answer,why:''},sec:'insight',store:'insight'};
+(L.quiz||[]).forEach((q,i)=>groups['q'+i]={q,sec:null,store:'quiz',i});
+const getA=(g,k)=>g.store==='quiz'?st.quiz[g.i]:g.store==='checks'?st.checks[k]:st.insight;
+const setA=(g,k,v)=>{if(g.store==='quiz')st.quiz[g.i]=v;else if(g.store==='checks')st.checks[k]=v;else st.insight=v};
+const show=k=>{const g=groups[k],a=getA(g,k);if(a==null)return;const box=document.querySelector(`[data-g="${k}"]`);if(!box)return;
+ box.querySelectorAll('button').forEach(b=>{const j=+b.dataset.j;b.classList.toggle('right',j===g.q.answer);b.classList.toggle('wrong',j===a&&a!==g.q.answer);b.disabled=true});
+ if(k==='ins'){document.getElementById('insR').hidden=false;return}
+ const f=box.nextElementSibling;f.hidden=false;f.innerHTML=(a===g.q.answer?'<b>Correct.</b> ':'<b>Not quite.</b> ')+md(g.q.why||'')};
+const score=()=>{if(!(L.quiz||[]).length)return;const n=L.quiz.filter((q,i)=>st.quiz[i]===q.answer).length,a=Object.keys(st.quiz).length;
+ document.getElementById('score').textContent=`${n}/${L.quiz.length}`;st.score=n;st.total=L.quiz.length;st.answered=a;save();if(a===L.quiz.length)done('quiz')};
+document.getElementById('main').addEventListener('click',e=>{const b=e.target.closest('.opts button');if(!b)return;const k=b.parentElement.dataset.g,g=groups[k];if(!g||getA(g,k)!=null)return;
+ setA(g,k,+b.dataset.j);save();show(k);if(g.sec)done(g.sec);score()});
+Object.keys(groups).forEach(show);score();
+const qr=document.getElementById('qreset');
+/* text for Claude */
+const plain=a=>(Array.isArray(a)?a:[a]).filter(Boolean).join('\n\n');
+const optsTxt=c=>c&&c.options?c.options.map((o,j)=>`  ${'ABCDEFG'[j]}. ${o}${j===c.answer?'  (correct)':''}`).join('\n'):'';
+const lessonText=()=>{const o=[];
+ o.push(`I'm studying a research paper with a lesson from my study site. Please help me understand it further: answer my follow-up questions, and when useful build interactive visualizations (as an artifact) of the concepts. Teach from the basics; I'm a beginner.`);
+ o.push(`# Paper\n${p.title}${p.authors?` (${p.authors})`:''}\narXiv: ${p.url||''}${pdf?`\nPDF: ${pdf}`:''}${p.venue?`\nVenue: ${p.venue}`:''}\nLesson page: ${here}\nLesson data (JSON): ${here}lesson.json`);
+ o.push(`# Lesson: ${L.title}\n${L.subtitle||''}\n\n${plain(L.intro)}`);
+ Fd.forEach((f,i)=>{const F=f.known&&f.full?Object.assign({},f.full,f):f,e=F.example||{};
+  o.push(`## Basics ${i+1}: ${F.name}\n${F.one_liner||F.recap||''}\n\n${plain(F.explain)}`
+   +((F.how_it_works||[]).length?`\n\nHow it works:\n${F.how_it_works.map((s,j)=>`${j+1}. ${typeof s==='string'?s:(s.step?s.step+'. ':'')+(s.detail||'')}`).join('\n')}`:'')
+   +((F.how_trained||[]).length?`\n\nHow it's trained:\n${plain(F.how_trained)}`:'')
+   +(e.setup?`\n\nWorked example: ${e.setup}\n${(e.steps||[]).map(x=>'- '+x).join('\n')}${e.result?`\nResult: ${e.result}`:''}`:'')
+   +(F.in_this_paper?`\n\nIn this paper: ${F.in_this_paper}`:''))});
+ (L.ideas||[]).forEach((d,i)=>o.push(`## The paper's idea ${i+1}: ${d.name}\n${d.headline||''}\n\n${plain(d.body)}`));
+ const T=L.together;if(T)o.push(`## How it fits together\n${T.summary||''}\n${(T.steps||[]).map((s,j)=>`${j+1}. ${s.title||''}: ${s.detail||s.short||''}`).join('\n')}`);
+ const B=L.built_from;if(B)o.push(`## What it's built from\n${B.summary||''}\n${(B.parts||[]).map(x=>`- ${x.name} (${x.status||'not stated'}): ${x.what_it_is||''} ${x.role||''}`).join('\n')}${(B.training||[]).length?`\n\nTraining:\n${B.training.map((x,j)=>`${j+1}. ${x.title}: ${x.detail}`).join('\n')}`:''}`);
+ const I=L.insight;if(I)o.push(`## Key result\n${I.question||''}\n${I.reveal||''}\n${I.takeaway||''}`);
+ if((L.limits||[]).length)o.push(`## Limits\n${L.limits.map(x=>'- '+x).join('\n')}`);
+ if((L.glossary||[]).length)o.push(`## Glossary\n${L.glossary.map(g=>`- ${g.term}: ${g.meaning}`).join('\n')}`);
+ if(L.demo)o.push(`(The lesson also has an interactive demo: ${here}${L.demo.file||'demo.html'})`);
+ o.push(`My first question:`);
+ return o.join('\n\n')};
+let demoCode=null;
+if(L.demo&&location.protocol.startsWith('http'))fetch(L.demo.file||'demo.html').then(r=>r.ok?r.text():null).then(t=>demoCode=t).catch(()=>{});
+const demoText=()=>demoCode&&`Below is an interactive HTML demo from my lesson "${L.title}" on the paper "${p.title}" (${p.url||''}). It is meant to teach: ${L.demo.caption||''}\n\nPlease improve it as an artifact: make the concept clearer and more visual, explain what each control does, and keep it working on a phone. Here is what I'd like changed:\n\n\n--- demo.html ---\n${demoCode}`;
+const msg=document.getElementById('cp-msg'),box=document.getElementById('cp-box');
+const copy=async(t,what)=>{if(!t){msg.hidden=false;msg.textContent='The demo is still loading. Try again in a second.';return}
+ try{await navigator.clipboard.writeText(t);box.hidden=true;msg.hidden=false;msg.textContent=`Copied the ${what} (${Math.round(t.length/1000)}k characters). Open Claude and paste it into a new chat, then type your question at the end.`}
+ catch(e){box.hidden=false;box.value=t;box.focus();box.select();msg.hidden=false;msg.textContent='Your browser blocked copying. The text is selected below: copy it by hand.'}};
+document.getElementById('cp-lesson').addEventListener('click',()=>copy(lessonText(),'lesson'));
+const cd=document.getElementById('cp-demo');if(cd)cd.addEventListener('click',()=>copy(demoText(),'demo code'));
+if(qr)qr.addEventListener('click',()=>{st.quiz={};delete st.done.quiz;save();markNav();document.querySelectorAll('[data-g^="q"]').forEach(box=>{box.querySelectorAll('button').forEach(b=>{b.disabled=false;b.classList.remove('right','wrong')});box.nextElementSibling.hidden=true});score()});
+
+/* step-through */
+if(T&&T.steps&&T.steps.length){let si=0;const nodes=[...document.querySelectorAll('#pipe .node')];
+ const sh=()=>{nodes.forEach((n,i)=>n.classList.toggle('on',i===si));const s=T.steps[si];
+  document.getElementById('sn').textContent=si+1;document.getElementById('stt').innerHTML=md(s.title);document.getElementById('stx').innerHTML=md(s.detail||s.short||'');
+  document.getElementById('sp').disabled=si===0;document.getElementById('sf').textContent=si===T.steps.length-1?'Start again ↺':'Next →';if(si===T.steps.length-1)done('together')};
+ nodes.forEach((n,i)=>n.addEventListener('click',()=>{si=i;sh()}));
+ document.getElementById('sp').addEventListener('click',()=>{if(si>0){si--;sh()}});
+ document.getElementById('sf').addEventListener('click',()=>{si=si===T.steps.length-1?0:si+1;sh()});sh()}
+
+/* flashcards */
+const fl=document.getElementById('flash');
+if(fl)fl.addEventListener('click',e=>{const b=e.target.closest('.fc');if(!b)return;const g=L.glossary[+b.dataset.i],o=b.classList.toggle('open');
+ b.setAttribute('aria-expanded',o);b.querySelector('span').innerHTML=o?md(g.meaning):'Tap to reveal';if(fl.querySelectorAll('.open').length===L.glossary.length)done('cards')});
+['results','limits','basics','built',...Fd.filter(f=>f.known).map(f=>'f-'+f.id)].forEach(id=>{const el=document.getElementById(id);if(el){const ob=new IntersectionObserver((en)=>{if(en[0].isIntersecting){done(id);ob.disconnect()}},{threshold:.4});ob.observe(el)}});
+/* demo frames report their height so nothing is cut off */
+addEventListener('message',e=>{const f=[...document.querySelectorAll('iframe.demo')].find(x=>x.contentWindow===e.source);
+ if(f&&e.data&&e.data.type==='demo-height'&&+e.data.h>0)f.style.height=Math.min(1600,Math.max(320,+e.data.h+4))+'px'});
+markNav();
+if(location.hash){const t=document.querySelector(location.hash);if(t)t.scrollIntoView()}
+}
+</script>
+</body>
+</html>

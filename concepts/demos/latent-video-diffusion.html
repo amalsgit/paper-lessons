@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Latent video diffusion: cleaning a whole clip at once</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#141414;font:16px/1.5 system-ui,sans-serif}
+main{max-width:1160px;margin:0 auto;padding:16px}
+h1{font-size:23px;line-height:1.25;margin:0 0 4px}
+p{margin:0}
+.try{color:#555;margin-bottom:12px}
+.pipe{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:12px;font-size:14px}
+.pipe b{font-weight:500;padding:4px 10px;border-radius:14px;background:#f1f1f1;color:#555}
+.pipe b.on{background:#ffe600;color:#141414;font-weight:650}
+.pipe i{font-style:normal;color:#777}
+.nav{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:8px}
+.nav strong{font-size:17px;flex:1 1 220px}
+button,select{font:15px system-ui,sans-serif;color:#141414;background:#fff;border:1px solid #bbb;border-radius:9px;padding:8px 13px;min-height:40px;cursor:pointer}
+button:hover:not(:disabled){background:#f6f6f6}
+button:disabled{color:#999;cursor:default}
+button.key{background:#ffe600;border-color:#c9b500;font-weight:600}
+button.bad{border-color:#e4572e;color:#b63c17}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+#cap{margin-bottom:12px;max-width:900px}
+.panel{border:1px solid #e2e2e2;border-radius:14px;padding:14px}
+canvas{display:block;width:100%;transition:opacity .25s}
+#read{font-size:14px;color:#555;min-height:22px;margin-top:6px}
+#math{font-size:16px;margin-top:6px;background:#f7f7f7;border-radius:9px;padding:8px 12px}
+#live{margin-top:12px;padding:10px 14px;border-left:5px solid #ffe600;background:#fffdea;border-radius:0 9px 9px 0;min-height:68px}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-top:12px}
+.ctl label{display:flex;flex-direction:column;font-size:14px;color:#333;flex:0 1 220px;min-width:140px}
+input[type=range]{width:100%;height:28px;margin:0;accent-color:#2f5bd3}
+#quiz{margin-top:12px;padding:12px 14px;border:1px solid #e2e2e2;border-radius:12px}
+#quiz div{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+[hidden]{display:none!important}
+.note{font-size:14px;color:#666;margin-top:12px;max-width:900px}
+</style>
+</head>
+<body>
+<main>
+<h1>Latent video diffusion: cleaning a whole clip at once</h1>
+<p class="try">Try first: drag the dark shape in the big frame, then press Next to follow it through the machine.</p>
+<div class="pipe" id="pipe" aria-label="Map of the mechanism">
+<b>VAE encoder</b><i>→</i><b>Add noise</b><i>→</i><b>U-Net guesses noise</b><i>⇄</i><b>DDIM step</b><i>→</i><b>VAE decoder</b>
+</div>
+<div class="nav"><button id="back">Back</button><strong id="title"></strong><button id="next" class="key">Next</button></div>
+<p id="cap"></p>
+<div class="panel">
+<canvas id="cv" role="img" aria-label="Interactive drawing for the current step"></canvas>
+<div id="read"></div>
+<div id="math"></div>
+<div id="live"></div>
+<div class="ctl">
+<button id="play" class="key" data-s="2 3 4 5 6">Play</button>
+<button id="step" data-s="5 6">One DDIM step</button>
+<button id="restart" data-s="5 6">Back to static</button>
+<button id="temp" data-s="5"></button>
+<button id="skip" data-s="3"></button>
+<button id="lesson" data-s="4">Reset to lesson example</button>
+<button id="objreset" data-s="1">Put shape back</button>
+<button id="film" data-s="6"></button>
+<button id="seed" data-s="2 3 5 6">New random noise</button>
+<label data-s="1 2 3">Clip<select id="clip"></select></label>
+<label data-s="1 3"><span id="frL"></span><input type="range" id="fr" min="1" max="5" step="1"></label>
+<label data-s="2 3"><span id="tL"></span><input type="range" id="t" min="0" max="1000" step="10"></label>
+<label data-s="4"><span id="ehL"></span><input type="range" id="eh" min="-1" max="3" step="0.05"></label>
+<label data-s="4"><span id="asL"></span><input type="range" id="as" min="0.64" max="1" step="0.01"></label>
+<label data-s="5 6"><span id="pL"></span><input type="range" id="p" min="0" max="100" step="1"></label>
+<label data-s="5 6">DDIM steps in total<select id="steps"><option>1</option><option>2</option><option>4</option><option selected>10</option><option>50</option></select></label>
+<label data-s="2 3 4 5 6">Playback speed<select id="speed"><option value="0.5">Slow</option><option value="1" selected>Normal</option><option value="2">Fast</option></select></label>
+</div>
+<div id="quiz" data-s="5">
+<strong>Predict:</strong> every frame starts from its own static. If we cut the links between frames, what comes out?
+<div><button data-q="0">The same clip, only slower</button><button data-q="1">Frames that disagree with each other</button><button data-q="2">Nothing but static</button></div>
+<p id="fb"></p>
+</div>
+</div>
+<p class="note" id="note"></p>
+</main>
+<script>
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id);};
+var F=5,N=8,P=32,K=6,INK='#141414',YEL='#ffe600',BLUE='#2f5bd3',RED='#e4572e',GREY='#777';
+var SH=['ball','ring','cross'],NAMES=[];
+for(var i=0;i<K;i++)NAMES.push(SH[i>>1]+(i%2?' ←':' →'));
+
+/* ---------- the maths ---------- */
+function clamp(v,a,b){return v<a?a:v>b?b:v;}
+function rng(seed){var a=seed>>>0;return function(){a=(a+0x6D2B79F5)|0;var t=Math.imul(a^(a>>>15),1|a);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296;};}
+function gauss(r){return Math.sqrt(-2*Math.log(1-r()))*Math.cos(6.283185307*r());}
+function noise(seed){var r=rng(seed*7919+13),o=[];for(var f=0;f<F;f++){var a=new Float64Array(64);for(var i=0;i<64;i++)a[i]=gauss(r);o.push(a);}return o;}
+var HOP=[20,16,12,16,20];
+function path(c,f){return c%2?{x:24-4*f,y:32-HOP[f]}:{x:8+4*f,y:HOP[f]};}
+function render(s,cx,cy){
+  var o=new Float64Array(P*P);
+  for(var y=0;y<P;y++)for(var x=0;x<P;x++){
+    var dx=x+.5-cx,dy=y+.5-cy,r=Math.hypot(dx,dy),on;
+    if(s===0)on=r<7;else if(s===1)on=r<8&&r>4;
+    else on=Math.abs(Math.abs(dx)-Math.abs(dy))<2.5&&Math.max(Math.abs(dx),Math.abs(dy))<8;
+    o[y*P+x]=on?1:0;
+  }
+  return o;
+}
+function encode(px){var o=new Float64Array(64);for(var y=0;y<P;y++)for(var x=0;x<P;x++)o[(y>>2)*N+(x>>2)]+=px[y*P+x]/8;return o;}
+function decode(z){
+  var o=new Float64Array(P*P);
+  for(var y=0;y<P;y++)for(var x=0;x<P;x++){
+    var u=clamp((x+.5)/4-.5,0,7),v=clamp((y+.5)/4-.5,0,7),x0=Math.min(6,Math.floor(u)),y0=Math.min(6,Math.floor(v)),a=u-x0,b=v-y0;
+    var q=(1-b)*((1-a)*z[y0*N+x0]+a*z[y0*N+x0+1])+b*((1-a)*z[(y0+1)*N+x0]+a*z[(y0+1)*N+x0+1]);
+    o[y*P+x]=clamp((q/2-.5)*3+.5,0,1);
+  }
+  return o;
+}
+var DATA=[];
+for(var c=0;c<K;c++){DATA.push([]);for(var f=0;f<F;f++){var q=path(c,f);DATA[c].push(encode(render(c>>1,q.x,q.y)));}}
+function abar(t){if(t<=0)return 1;var k=Math.cos(Math.PI/2*t/1000);return Math.max(.001,k*k);}
+function mix(a,x,b,y){var o=new Float64Array(x.length);for(var i=0;i<o.length;i++)o[i]=a*x[i]+b*y[i];return o;}
+function mse(a,b){var s=0;for(var i=0;i<a.length;i++)s+=(a[i]-b[i])*(a[i]-b[i]);return s/a.length;}
+/* Exact best denoiser for the six-clip training set */
+function denoise(z,ab,temporal){
+  var A=Math.sqrt(ab),B=Math.sqrt(1-ab),L=[],f,c,i;
+  for(f=0;f<F;f++){L.push([]);for(c=0;c<K;c++)L[f].push(-mse(z[f],mix(A,DATA[c][f],0,DATA[c][f]))*64/(2*(1-ab)));}
+  if(temporal){var S=[];for(c=0;c<K;c++){var s=0;for(f=0;f<F;f++)s+=L[f][c];S.push(s);}for(f=0;f<F;f++)L[f]=S.slice();}
+  var pr=[],z0=[],ep=[];
+  for(f=0;f<F;f++){
+    var m=Math.max.apply(null,L[f]),w=L[f].map(function(v){return Math.exp(v-m);}),tot=w.reduce(function(a,b){return a+b;},0);
+    w=w.map(function(v){return v/tot;});
+    var g=new Float64Array(64);
+    for(c=0;c<K;c++)for(i=0;i<64;i++)g[i]+=w[c]*DATA[c][f][i];
+    pr.push(w);z0.push(g);ep.push(mix(1/B,z[f],-A/B,g));
+  }
+  return{pr:pr,z0:z0,ep:ep};
+}
+var runs={};
+function run(temporal,n,seed){
+  var key=temporal+'|'+n+'|'+seed;if(runs[key])return runs[key];
+  var z=noise(seed),out=[];
+  for(var k=0;k<n;k++){
+    var t=1000*(1-k/n),s=k===n-1?0:1000*(1-(k+1)/n),d=denoise(z,abar(t),temporal);
+    d.t=t;d.s=s;out.push(d);
+    var a=Math.sqrt(abar(s)),b=Math.sqrt(1-abar(s));
+    z=d.z0.map(function(g,f){return mix(a,g,b,d.ep[f]);});
+  }
+  if(Object.keys(runs).length>40)runs={};
+  runs[key]=out;return out;
+}
+function at(temporal){
+  var r=run(temporal,S.steps,S.seed),k=Math.min(Math.floor(S.p+1e-9),S.steps-1),e=r[k],u=clamp(S.p-k,0,1),t=u>=1?e.s:e.t+(e.s-e.t)*u,ab=abar(t);
+  var best=e.pr.map(function(w){return w.indexOf(Math.max.apply(null,w));}),cnt=0;
+  best.forEach(function(b){cnt=Math.max(cnt,best.filter(function(q){return q===b;}).length);});
+  return{k:k,e:e,t:t,ab:ab,z:e.z0.map(function(g,f){return mix(Math.sqrt(ab),g,Math.sqrt(1-ab),e.ep[f]);}),best:best,agree:cnt};
+}
+/* Tiny linear U-Net, fitted by least squares */
+function pool(a,n){var m=n/2,o=new Float64Array(m*m);for(var y=0;y<n;y++)for(var x=0;x<n;x++)o[(y>>1)*m+(x>>1)]+=a[y*n+x]/4;return o;}
+function up(a,n){var m=n*2,o=new Float64Array(m*m);for(var y=0;y<m;y++)for(var x=0;x<m;x++)o[y*m+x]=a[(y>>1)*n+(x>>1)];return o;}
+function solve(A,b){
+  var n=b.length,i,j,k;
+  for(i=0;i<n;i++){
+    var p=i;for(j=i+1;j<n;j++)if(Math.abs(A[j][i])>Math.abs(A[p][i]))p=j;
+    var r=A[i];A[i]=A[p];A[p]=r;var q=b[i];b[i]=b[p];b[p]=q;
+    for(j=i+1;j<n;j++){var m=A[j][i]/A[i][i];for(k=i;k<n;k++)A[j][k]-=m*A[i][k];b[j]-=m*b[i];}
+  }
+  var x=[];for(i=n-1;i>=0;i--){var s=b[i];for(j=i+1;j<n;j++)s-=A[i][j]*x[j];x[i]=s/A[i][i];}
+  return x;
+}
+var TRAIN=[noise(9001),noise(9002),noise(9003),noise(9004),noise(9005),noise(9006),noise(9007),noise(9008),noise(9009),noise(9010),noise(9011),noise(9012)];
+var fits={};
+function fit(t,skip){
+  var key=Math.round(t)+'|'+skip;if(fits[key])return fits[key];
+  var a=Math.sqrt(abar(t)),b=Math.sqrt(1-abar(t)),n=skip?4:2,A=[],v=[],i,j;
+  for(i=0;i<n;i++){A.push([]);v.push(0);for(j=0;j<n;j++)A[i].push(i===j?1e-6:0);}
+  for(var q=0;q<12;q++)for(var f=0;f<F;f++){
+    var ep=TRAIN[q][f],z=mix(a,DATA[q%K][f],b,ep),d1=pool(z,8),d2=pool(d1,4),u2=up(up(d2,2),4),u1=up(d1,4);
+    for(var c=0;c<64;c++){var x=skip?[u2[c],1,u1[c],z[c]]:[u2[c],1];for(i=0;i<n;i++){v[i]+=x[i]*ep[c];for(j=0;j<n;j++)A[i][j]+=x[i]*x[j];}}
+  }
+  var w=solve(A,v);if(!skip){w[2]=0;w[3]=0;}
+  fits[key]=w;return w;
+}
+function unet(z,t,skip){
+  var w=fit(t,skip),d1=pool(z,8),d2=pool(d1,4),m=mix(w[0],up(d2,2),w[2],d1),o=mix(1,up(m,4),w[3],z);
+  for(var i=0;i<64;i++)o[i]+=w[1];
+  return{d1:d1,d2:d2,m:m,out:o,w:w};
+}
+
+/* ---------- state ---------- */
+var S={stage:1,clip:2,fr:2,t:500,seed:3,skip:true,temporal:true,steps:10,speed:1,p:0,eh:.8,as:.81,flow:1,cell:27,play:false,film:true,ff:0,pick:-1,obj:null};
+S.obj=path(S.clip,S.fr);
+var T=['Shrink each frame into a latent','Add noise to the latents','Inside the U-Net: shrink, enlarge, skip','One DDIM step, on one number','Temporal layers: frames compare notes','The whole machine, with and without temporal layers'];
+var C=[
+'Denoising every pixel of a video is expensive. So the VAE encoder first squeezes each frame into a small grid of numbers, the latent, and the decoder can expand it back. Everything in the next steps happens on the small grids.',
+'For training, we take clean latents z₀ and blend in random noise ε. The number ᾱ says how much signal survives at step t. Tap any cell to follow its sum, or drag the dot on the curve.',
+'The U-Net must guess the noise in every cell. Shrinking the grid shows it the big picture but averages away fine detail. Skip connections carry that detail straight across; cut them and watch the guess turn into coarse blocks.',
+'A noise guess ε̂ tells us what the clean value would be: remove the noise and get ẑ₀. DDIM then slides along the curve to a less noisy level, reusing the same guess, and it can slide a long way in one step. Drag the blue dot to change the guess.',
+'Temporal layers let the same location in different frames exchange information. Here, each column shows how strongly one frame believes in each possible clip. With links on, all frames pool their evidence and settle on one clip together.',
+'To make a new clip, start from pure static; the encoder is not needed. The U-Net guesses noise, DDIM steps down, and this repeats until the latents are clean and can be decoded. Both sides start from exactly the same static.'];
+var NOTE=[
+'Toy stand-in: this encoder averages 4×4 pixel blocks (then doubles the value), and the decoder smooths and sharpens. A real VAE learns both jobs. A typical image VAE turns 512×512×3 values into 64×64×4, which is 48 times fewer.',
+'The curve is a cosine noise schedule with 1,000 levels. Yellow cells are positive, blue cells negative, white is zero.',
+'This is a real but tiny U-Net with at most four weights, fitted here by least squares for the chosen noise level. It only handles one frame. Real U-Nets have many learned layers, with temporal layers between the spatial ones.',
+'Numbers from the lesson: z₀ = 2, ε = 1, ᾱₜ = 0.64. In real use, z₀ and ε are unknown; only zₜ and the guess are available.',
+'Toy stand-in: in place of a trained U-Net, this computes the best possible denoiser for a training set of just six clips. Links off means each frame is judged only on its own static. Real temporal layers learn what to share.',
+'The same exact six-clip denoiser runs on both sides. Try 1 step: the first guess is only a blurry average of possible clips. Real models usually need more steps than this toy.'];
+
+/* ---------- drawing helpers ---------- */
+var cv=$('cv'),ctx=cv.getContext('2d'),W=300,H=0,hits=[],handles=[],dirty=true,clock=0,mouse=null;
+var off=document.createElement('canvas');off.width=off.height=P;var octx=off.getContext('2d');
+function txt(s,x,y,o){o=o||{};ctx.font=(o.b?'600 ':'')+(o.s||14)+'px system-ui,sans-serif';ctx.fillStyle=o.c||INK;ctx.textAlign=o.a||'left';ctx.textBaseline='middle';ctx.fillText(s,x,y);}
+function lerp3(a,b,u){return'rgb('+[0,1,2].map(function(i){return Math.round(a[i]+(b[i]-a[i])*u);}).join(',')+')';}
+function col(v){
+  if(v>=2)return lerp3([255,230,0],[205,150,0],clamp((v-2)/1.5,0,1));
+  if(v>=0)return lerp3([255,255,255],[255,230,0],v/2);
+  return lerp3([255,255,255],[47,91,211],clamp(-v/2.5,0,1));
+}
+function box(x,y,w,h,c,lw){ctx.strokeStyle=c||'#bbb';ctx.lineWidth=lw||1;ctx.strokeRect(x,y,w,h);}
+function grid(a,n,x,y,s,o){
+  var c=s/n;
+  for(var i=0;i<n*n;i++){ctx.fillStyle=col(a[i]);ctx.fillRect(x+(i%n)*c,y+Math.floor(i/n)*c,c+.4,c+.4);}
+  if(c>=28)for(i=0;i<n*n;i++)txt(a[i].toFixed(1),x+(i%n+.5)*c,y+(Math.floor(i/n)+.5)*c,{s:13,a:'center',c:a[i]<-1.3?'#fff':INK});
+  box(x,y,s,s,o.c,o.lw);
+  if(o.sel>=0)box(x+(o.sel%n)*c,y+Math.floor(o.sel/n)*c,c,c,INK,2.5);
+  hits.push({x:x,y:y,s:s,n:n,a:a,l:o.l,tap:o.tap});
+}
+function pix(a,x,y,s,o){
+  var im=octx.createImageData(P,P);
+  for(var i=0;i<P*P;i++){var g=Math.round(250-a[i]*225);im.data[i*4]=im.data[i*4+1]=im.data[i*4+2]=g;im.data[i*4+3]=255;}
+  octx.putImageData(im,0,0);ctx.imageSmoothingEnabled=false;ctx.drawImage(off,x,y,s,s);
+  box(x,y,s,s,o.c,o.lw);hits.push({x:x,y:y,s:s,n:P,a:a,l:o.l,tap:o.tap});
+}
+function arrow(x1,y1,x2,y2,c,w){
+  var a=Math.atan2(y2-y1,x2-x1);ctx.strokeStyle=ctx.fillStyle=c||GREY;ctx.lineWidth=w||2;
+  ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2-6*Math.cos(a),y2-6*Math.sin(a));ctx.stroke();
+  ctx.beginPath();ctx.moveTo(x2,y2);ctx.lineTo(x2-10*Math.cos(a-.45),y2-10*Math.sin(a-.45));ctx.lineTo(x2-10*Math.cos(a+.45),y2-10*Math.sin(a+.45));ctx.fill();
+}
+function dot(x,y,r,c){ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fillStyle=c;ctx.fill();ctx.strokeStyle=INK;ctx.lineWidth=1.5;ctx.stroke();}
+function pickFrame(f){return function(){S.fr=f;S.obj=path(S.clip,f);};}
+
+/* ---------- the six drawings; each returns its height ---------- */
+function d1(){
+  var fs=Math.min(76,(W-34)/5),y=26,f,x0=1;
+  txt('The clip: 5 frames of 32×32 pixels (tap one)',x0,11);
+  for(f=0;f<F;f++){var q=f===S.fr?S.obj:path(S.clip,f);pix(render(S.clip>>1,q.x,q.y),x0+f*(fs+8),y,fs,{l:'Pixel, frame '+(f+1),c:f===S.fr?INK:'#bbb',lw:f===S.fr?3:1,tap:pickFrame(f)});}
+  y+=fs+36;
+  var px=render(S.clip>>1,S.obj.x,S.obj.y),z=encode(px),d=decode(z),wide=W>=600,gap=wide?76:54,s=wide?Math.min(250,(W-2*gap-4)/3):Math.min(256,W-2),x=wide?(W-3*s-2*gap)/2:(W-s)/2;
+  var lab=['Frame '+(S.fr+1)+': 1,024 pixels','Latent: 64 numbers','Decoded: 1,024 pixels'],ar=['encoder','decoder'];
+  for(var i=0;i<3;i++){
+    txt(lab[i],x,y,{b:1});var gy=y+16;
+    if(i===0){
+      pix(px,x,gy,s,{l:'Pixel, frame '+(S.fr+1)});
+      (function(X,Y){handles.push({test:function(a,b){return a>=X&&a<=X+s&&b>=Y&&b<=Y+s;},fn:function(a,b){S.obj={x:clamp((a-X)/s*P,8,24),y:clamp((b-Y)/s*P,8,24)};}});})(x,gy);
+    }else if(i===1)grid(z,8,x,gy,s,{l:'Latent number',c:'#c9b500',lw:3});
+    else pix(d,x,gy,s,{l:'Decoded pixel'});
+    if(i<2){
+      if(wide){txt(ar[i],x+s+gap/2,gy+s/2-16,{a:'center'});arrow(x+s+10,gy+s/2,x+s+gap-10,gy+s/2);x+=s+gap;}
+      else{arrow(W/2,gy+s+6,W/2,gy+s+gap-20);txt('VAE '+ar[i],W/2+14,gy+s+20);y+=s+gap+10;}
+    }
+  }
+  var e=0;for(i=0;i<px.length;i++)e+=Math.abs(px[i]-d[i])/px.length;
+  live('This frame holds 1,024 pixel values, but its latent holds only 64 numbers: 16 times fewer. The whole clip shrinks from 5,120 to 320. After the round trip, pixels are off by '+(e*100).toFixed(1)+'% of the black-to-white range on average, mostly at edges.');
+  return y+16+s+8;
+}
+function d2(){
+  var z0=DATA[S.clip],ep=noise(S.seed),ab=abar(S.t),a=Math.sqrt(ab),b=Math.sqrt(1-ab),zt=z0.map(function(g,f){return mix(a,g,b,ep[f]);});
+  var wide=W>=760,cw=wide?290:W,lw=wide?W-cw-36:W,fs=Math.min(94,(lw-34)/5),y=11;
+  [[z0,'Clean latents z₀'],[ep,'Random noise ε'],[zt,'Noisy latents zₜ']].forEach(function(r,k){
+    txt(r[1]+(k===2?' = '+a.toFixed(2)+' · z₀ + '+b.toFixed(2)+' · ε':''),1,y,{b:1});
+    for(var f=0;f<F;f++)grid(r[0][f],8,1+f*(fs+8),y+15,fs,{l:r[1]+', frame '+(f+1),c:k===2?'#c9b500':'#bbb',lw:k===2?2.5:1,sel:f===S.fr?S.cell:-1,tap:(function(q){return function(i){S.fr=q;S.cell=i;S.obj=path(S.clip,q);};})(f)});
+    y+=fs+38;
+  });
+  var X=wide?W-cw+38:40,Y=wide?40:y+28,w=(wide?cw:W)-54,h=170;
+  txt('Signal that survives, ᾱ',X-38,Y-27,{b:1});
+  ctx.strokeStyle='#bbb';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(X,Y);ctx.lineTo(X,Y+h);ctx.lineTo(X+w,Y+h);ctx.stroke();
+  txt('1',X-8,Y,{a:'right',s:13});txt('0',X-8,Y+h,{a:'right',s:13});
+  txt('0',X,Y+h+15,{s:13});txt('step t',X+w/2,Y+h+15,{s:13,a:'center'});txt('1000',X+w,Y+h+15,{s:13,a:'right'});
+  ctx.strokeStyle=BLUE;ctx.lineWidth=3;ctx.beginPath();
+  for(var i=0;i<=60;i++){var px=X+w*i/60,py=Y+h*(1-abar(i/60*1000));if(i)ctx.lineTo(px,py);else ctx.moveTo(px,py);}ctx.stroke();
+  dot(X+w*S.t/1000,Y+h*(1-ab),9,YEL);
+  handles.push({test:function(x,y){return x>X-20&&x<X+w+16&&y>Y-16&&y<Y+h+10;},fn:function(x){S.t=Math.round(clamp((x-X)/w,0,1)*100)*10;S.play=false;}});
+  var by=Y+h+42,bw=w+38;
+  [['signal × '+a.toFixed(2),a,YEL],['noise × '+b.toFixed(2),b,BLUE]].forEach(function(r,k){txt(r[0],X-38,by+k*26);ctx.fillStyle='#eee';ctx.fillRect(X+72,by+k*26-7,bw-110,14);ctx.fillStyle=r[2];ctx.fillRect(X+72,by+k*26-7,(bw-110)*r[1],14);});
+  var v=z0[S.fr][S.cell],e=ep[S.fr][S.cell];
+  math('Outlined cell, frame '+(S.fr+1)+': zₜ = √'+ab.toFixed(2)+' · '+v.toFixed(2)+' + √'+(1-ab).toFixed(2)+' · ('+e.toFixed(2)+') = <b>'+zt[S.fr][S.cell].toFixed(2)+'</b>');
+  live('At t = '+Math.round(S.t)+', ᾱ = '+ab.toFixed(2)+'. Each clean number is multiplied by '+a.toFixed(2)+' and each noise number by '+b.toFixed(2)+'. '+(S.t<250?'The moving shape is still easy to see.':S.t<700?'The shape is sinking into the static.':'Almost nothing but static is left.'));
+  return Math.max(wide?0:y,by+44,wide?y-18:0);
+}
+function d3(){
+  var t=S.t,ab=abar(t),ep=noise(S.seed)[S.fr],z=mix(Math.sqrt(ab),DATA[S.clip][S.fr],Math.sqrt(1-ab),ep),u=unet(z,t,S.skip),lossOn=mse(unet(z,t,true).out,ep),lossOff=mse(unet(z,t,false).out,ep);
+  var wide=W>=720,uw=wide?Math.min(W-250,680):W-2,g=Math.min(152,uw*.39),m=g*.6,b=g*.42,X=1,y0=28,y1=y0+g+44,y2=y1+m+26,xl=X+g/2,xr=X+uw-g/2,xm=X+uw/2,fl=S.flow;
+  function show(th,fn){ctx.globalAlpha=clamp((fl-th)/.08,.08,1);fn();ctx.globalAlpha=1;}
+  txt('Noisy zₜ, 8×8',X,12,{b:1});txt('Guess ε̂, 8×8',X+uw,12,{b:1,a:'right'});
+  arrow(xl,y0+g+5,xl,y1-5);txt('shrink',xl+10,y0+g+22);
+  arrow(xl+m/2+3,y1+m*.7,xm-b/2-4,y2+b/2);
+  arrow(xm+b/2+4,y2+b/2,xr-m/2-3,y1+m*.7);
+  arrow(xr,y1-5,xr,y0+g+5);txt('enlarge',xr-10,y0+g+22,{a:'right'});
+  [[X+g+5,xr-g/2-5,y0+g/2],[xl+m/2+5,xr-m/2-5,y1+m*.3]].forEach(function(k){
+    if(S.skip){ctx.strokeStyle=YEL;ctx.lineWidth=9;ctx.beginPath();ctx.moveTo(k[0],k[2]);ctx.lineTo(k[1],k[2]);ctx.stroke();arrow(k[0],k[2],k[1],k[2],INK,1.5);}
+    else{ctx.setLineDash([5,5]);ctx.strokeStyle=RED;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(k[0],k[2]);ctx.lineTo(k[1],k[2]);ctx.stroke();ctx.setLineDash([]);}
+    txt(S.skip?'skip':'cut',(k[0]+k[1])/2,k[2]-15,{a:'center',c:S.skip?INK:'#b63c17'});
+  });
+  grid(z,8,X,y0,g,{l:'Noisy latent zₜ'});
+  show(.2,function(){grid(u.d1,4,xl-m/2,y1,m,{l:'Average of a 2×2 block'});});
+  show(.42,function(){grid(u.d2,2,xm-b/2,y2,b,{l:'Average of a 4×4 block'});});
+  show(.65,function(){grid(u.m,4,xr-m/2,y1,m,{l:'Enlarging side, 4×4'});});
+  show(.88,function(){grid(u.out,8,X+uw-g,y0,g,{l:'Noise guess ε̂',c:S.skip?'#c9b500':RED,lw:3});});
+  txt('4×4',xl-m/2,y1+m+13,{s:13});txt('4×4',xr+m/2,y1+m+13,{s:13,a:'right'});txt('2×2: big picture',xm,y2+b+14,{s:13,a:'center'});
+  if(fl<1){
+    var pts=[[xl,y0+g/2],[xl,y1+m/2],[xm,y2+b/2],[xr,y1+m/2],[xr,y0+g/2]],q=fl*4,i=Math.min(3,Math.floor(q)),v=q-i;
+    dot(pts[i][0]+(pts[i+1][0]-pts[i][0])*v,pts[i][1]+(pts[i+1][1]-pts[i][1])*v,7,BLUE);
+    if(S.skip){if(fl>.62)dot(X+g+(xr-xl-g)*clamp((fl-.62)/.26,0,1),y0+g/2,6,YEL);if(fl>.35&&fl<.7)dot(xl+m/2+(xr-xl-m)*clamp((fl-.35)/.3,0,1),y1+m*.3,6,YEL);}
+  }
+  var bottom=y2+b+28,rx=wide?W-206:1,ry=wide?12:bottom+14,rs=wide?152:g;
+  txt('True noise ε (target)',rx,ry,{b:1});grid(ep,8,rx,ry+16,rs,{l:'True noise ε'});
+  var lx=wide?rx:rx+rs+16,ly=wide?ry+rs+40:ry+26,bw=wide?200:W-lx-2;
+  txt('Loss: mean (ε − ε̂)²',lx,ly,{b:1,s:13});
+  [['with skips',lossOn,YEL],['without',lossOff,RED]].forEach(function(r,k){
+    var yy=ly+24+k*42;txt(r[0]+': '+r[1].toFixed(2),lx,yy);ctx.fillStyle='#eee';ctx.fillRect(lx,yy+11,bw,11);ctx.fillStyle=r[2];ctx.fillRect(lx,yy+11,bw*clamp(r[1]/1.5,0,1),11);
+  });
+  live(S.skip?'With skips, every output cell can use its own noisy value, so the guess can follow the noise cell by cell. Loss on this frame: '+lossOn.toFixed(2)+', against '+lossOff.toFixed(2)+' without skips.':'Without skips, only the 2×2 summary reaches the output, so all 16 cells in a block get the same guess. Loss on this frame: '+lossOff.toFixed(2)+', against '+lossOn.toFixed(2)+' with skips.');
+  return wide?Math.max(bottom,ly+100):Math.max(ry+rs+24,ly+100);
+}
+function d4(){
+  var zt=2.2,eh=S.eh,zh=(zt-.6*eh)/.8,as=S.as,zs=Math.sqrt(as)*zh+Math.sqrt(1-as)*eh,pw=Math.min(W,860),L=(W-pw)/2+42,w=pw-58,T0=30,h=310;
+  function X(a){return L+a*w;}function Y(v){return T0+(3.8-v)/5*h;}
+  txt('Value of the latent number',L-40,10,{b:1});
+  for(var v=-1;v<=3;v++){ctx.strokeStyle='#eee';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(L,Y(v));ctx.lineTo(L+w,Y(v));ctx.stroke();txt(String(v),L-16,Y(v),{s:13,a:'right',c:GREY});}
+  txt('ᾱ = 0, all noise',L,T0+h+16,{s:13});txt('ᾱ = 1, clean',L+w,T0+h+16,{s:13,a:'right'});
+  function curve(e,z,c,lw,to,from){ctx.strokeStyle=c;ctx.lineWidth=lw;ctx.beginPath();for(var i=0;i<=80;i++){var a=(from||0)+((to==null?1:to)-(from||0))*i/80,y=Y(Math.sqrt(a)*z+Math.sqrt(1-a)*e);if(i)ctx.lineTo(X(a),y);else ctx.moveTo(X(a),y);}ctx.stroke();}
+  ctx.setLineDash([5,5]);curve(1,2,'#999',2);ctx.setLineDash([]);
+  curve(eh,zh,BLUE,2);curve(eh,zh,YEL,8,as,.64);curve(eh,zh,INK,1.5,as,.64);
+  dot(X(0),Y(1),4,'#ccc');dot(X(1),Y(2),4,'#ccc');
+  var lo=eh<=1?1:-1;
+  txt('true ε = 1',X(0)+12,Y(1)-lo*14,{s:13,c:'#666'});txt('guess ε̂ = '+eh.toFixed(2),X(0)+14,Y(eh)+lo*16,{c:BLUE,b:1});
+  txt('true z₀ = 2',X(1)-6,Y(2)+lo*16,{s:13,a:'right',c:'#666'});txt('ẑ₀ = '+zh.toFixed(2),X(1),Y(zh)-lo*18,{a:'right',c:BLUE,b:1});
+  ctx.strokeStyle='#999';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(X(as),Y(zs));ctx.lineTo(X(as),Y(zs)-42);ctx.stroke();
+  txt('zₛ = '+zs.toFixed(2),Math.min(X(as),L+w-36),Y(zs)-52,{a:'center',b:1});
+  txt('zₜ = 2.20',X(.64),Y(zt)+36,{a:'center',b:1});
+  dot(X(1),Y(zh),6,BLUE);dot(X(.64),Y(zt),7,'#fff');dot(X(as),Y(zs),9,YEL);dot(X(0),Y(eh),10,BLUE);
+  handles.push({test:function(x,y){return Math.hypot(x-X(0),y-Y(S.eh))<30;},fn:function(x,y){S.eh=Math.round(clamp(3.8-(y-T0)/h*5,-1,3)*20)/20;S.play=false;}});
+  handles.push({test:function(x,y){return Math.hypot(x-X(as),y-Y(zs))<30;},fn:function(x){S.as=Math.round(clamp((x-L)/w,.64,1)*100)/100;S.play=false;}});
+  txt('Dashed grey: the true path. Blue: path from the guess.',W<480?0:L,T0+h+40,{s:13,c:'#555'});
+  math('Clean estimate: ẑ₀ = (2.2 − 0.6 · '+eh.toFixed(2)+') / 0.8 = <b>'+zh.toFixed(2)+'</b><br>DDIM step: zₛ = '+Math.sqrt(as).toFixed(3)+' · '+zh.toFixed(2)+' + '+Math.sqrt(1-as).toFixed(3)+' · '+eh.toFixed(2)+' = <b>'+zs.toFixed(2)+'</b><br>Loss: (1 − '+eh.toFixed(2)+')² = <b>'+((1-eh)*(1-eh)).toFixed(2)+'</b>');
+  live(Math.abs(eh-1)<.001?'The guess is exactly right, so the clean estimate is exactly 2 and the blue path lies on the true one.':'The noise guess is off by '+Math.abs(eh-1).toFixed(2)+', so the clean estimate is '+zh.toFixed(2)+' instead of 2. The step moves from ᾱ = 0.64 to '+as.toFixed(2)+'; '+(as<1?'the next step gets a fresh guess and can refine this.':'going all the way in one jump leaves no later step to fix the error.'));
+  return T0+h+54;
+}
+function d5(){
+  var o=at(S.temporal),lw=64,gp=W<500?6:12,fs=Math.min(88,(W-lw-4*gp-2)/5),bw=lw+5*fs+4*gp,x=(W-bw)/2,y=11,f,c;
+  function fx(f){return x+lw+f*(fs+gp);}
+  txt('Noisy latents now, t = '+Math.round(o.t),x,y,{b:1});y+=24;
+  for(f=0;f<F;f++)txt((fs>60?'frame ':'')+(f+1),fx(f)+fs/2,y,{a:'center',s:13,c:GREY});
+  if(fs<=60)txt('frame',x,y,{s:13,c:GREY});y+=12;
+  for(f=0;f<F;f++)grid(o.z[f],8,fx(f),y,fs,{l:'Noisy latent, frame '+(f+1)});
+  y+=fs+18;
+  for(f=0;f<F;f++){ctx.strokeStyle='#999';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(fx(f)+fs/2,y-16);ctx.lineTo(fx(f)+fs/2,y+18);ctx.stroke();}
+  if(S.temporal){
+    ctx.strokeStyle=YEL;ctx.lineWidth=12;ctx.beginPath();ctx.moveTo(fx(0),y);ctx.lineTo(fx(4)+fs,y);ctx.stroke();
+    var span=fx(4)-fx(0);for(f=0;f<F;f++){var u=(clock*.12+f/5)%1;dot(fx(0)+fs/2+span*(f%2?1-u:u),y,4,BLUE);}
+  }else for(f=0;f<F;f++){ctx.strokeStyle=RED;ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(fx(f)+fs*.2,y);ctx.lineTo(fx(f)+fs*.8,y);ctx.stroke();}
+  txt(S.temporal?'links on':'links cut',x,y,{s:13,c:S.temporal?INK:'#b63c17'});
+  y+=32;txt('Belief in each training clip (each column adds to 100%)',x,y,{b:1,s:W<420?13:14});y+=15;
+  for(c=0;c<K;c++){
+    txt(NAMES[c],x,y+12,{s:13});
+    for(f=0;f<F;f++){var p=o.e.pr[f][c];ctx.fillStyle='#f3f3f3';ctx.fillRect(fx(f),y,fs,24);ctx.fillStyle=S.temporal?YEL:'#f3a48e';ctx.fillRect(fx(f),y,fs*p,24);txt(Math.round(p*100)+'%',fx(f)+fs/2,y+12,{s:13,a:'center'});if(o.best[f]===c)box(fx(f),y,fs,24,INK,1.5);}
+    y+=27;
+  }
+  y+=16;txt('Clean estimate ẑ₀ from those beliefs',x,y,{b:1});y+=15;
+  for(f=0;f<F;f++)grid(o.e.z0[f],8,fx(f),y,fs,{l:'Clean estimate, frame '+(f+1),c:S.temporal?'#c9b500':RED,lw:2.5});
+  var top=Math.max.apply(null,o.e.pr[0]);
+  live(S.p===0?'Pure static. '+(S.temporal?'The frames share one belief':'Each frame has its own belief')+', and no clip is certain yet, so the clean estimates look like blurry averages. Press Play.':S.temporal?'All 5 frames share one belief: “'+NAMES[o.best[0]]+'” at '+Math.round(top*100)+'%. They sharpen into the same clip.':'Each frame decides alone. Their favourites are '+o.best.map(function(b){return NAMES[b];}).join(', ')+': at most '+o.agree+' of 5 agree.');
+  return y+fs+6;
+}
+function d6(){
+  var wide=W>=760,g=28,pw=wide?(W-g)/2:W,hmax=0,ag=[],name;
+  [true,false].forEach(function(on,k){
+    var o=at(on),x=wide?k*(pw+g):0,y=wide?12:12+k*(hmax+26),st=y,gp=6,fs=Math.min(78,(pw-4*gp-4)/5),f,cc=on?'#c9b500':RED,d=o.z.map(decode);x+=2;
+    ag.push(o.agree);if(on)name=NAMES[o.best[0]];
+    ctx.fillStyle=on?YEL:RED;ctx.fillRect(x,y-8,16,16);txt(on?'With temporal layers':'Without temporal layers',x+24,y,{b:1,s:16});y+=26;
+    txt('Latents, t = '+Math.round(o.t),x,y);y+=13;
+    for(f=0;f<F;f++)grid(o.z[f],8,x+f*(fs+gp),y,fs,{l:'Latent, frame '+(f+1)});
+    y+=fs+17;txt('Decoded frames',x,y);y+=13;
+    for(f=0;f<F;f++)pix(d[f],x+f*(fs+gp),y,fs,{l:'Decoded pixel, frame '+(f+1),c:f===S.ff?INK:'#ccc',lw:f===S.ff?3:1});
+    y+=fs+20;var s=Math.min(150,pw*.44);
+    pix(d[S.ff],x,y,s,{l:'Film, frame '+(S.ff+1),c:cc,lw:4});
+    txt('Film: frame '+(S.ff+1),x+s+16,y+14,{b:1});
+    txt('best match:',x+s+16,y+44);txt(NAMES[o.best[S.ff]],x+s+16,y+66,{b:1,s:16});
+    txt(o.agree+' of 5 frames',x+s+16,y+100,{b:1,c:o.agree===5?INK:'#b63c17'});txt('agree on a clip',x+s+16,y+120);
+    hmax=Math.max(hmax,y+s-st+6);
+  });
+  var k=Math.min(Math.floor(S.p+1e-9),S.steps-1);
+  live(S.p>=S.steps?'Finished in '+S.steps+' DDIM step'+(S.steps>1?'s':'')+', out of 1,000 noise levels. '+(S.steps===1?'One jump from pure static gives only a blurry average.':'With links, all 5 frames match “'+name+'”. Without links, at most '+ag[1]+' of 5 agree, so the shape or its position jumps as the film plays.'):'DDIM step '+(k+1)+' of '+S.steps+': the noise level is falling through t = '+Math.round(at(true).t)+'. Same static on both sides; the only difference is whether frames share information.');
+  return wide?hmax+14:12+2*hmax+34;
+}
+function live(s){if($('live').textContent!==s)$('live').textContent=s;}
+var lastMath='';
+function math(s){if(s!==lastMath){$('math').innerHTML=s;lastMath=s;}}
+
+/* ---------- main draw and controls ---------- */
+var D=[d1,d2,d3,d4,d5,d6];
+function size(h){var r=window.devicePixelRatio||1;H=h;cv.width=Math.round(W*r);cv.height=Math.round(h*r);cv.style.height=h+'px';ctx.setTransform(r,0,0,r,0,0);}
+function paint(){hits=[];handles=[];ctx.clearRect(0,0,W,H);return Math.ceil(D[S.stage-1]());}
+function draw(){var h=paint();if(h!==H){size(h);paint();}readout();}
+function hitAt(m){for(var i=hits.length-1;i>=0;i--){var h=hits[i];if(m.x>=h.x&&m.x<h.x+h.s&&m.y>=h.y&&m.y<h.y+h.s){var c=Math.floor((m.x-h.x)/h.s*h.n),r=Math.floor((m.y-h.y)/h.s*h.n);return{h:h,i:r*h.n+c,r:r,c:c};}}return null;}
+function readout(){
+  var q=mouse&&hitAt(mouse),s=q?q.h.l+', row '+(q.r+1)+', column '+(q.c+1)+': '+q.h.a[q.i].toFixed(2):S.stage===4?'Drag the blue dot (guess) or the yellow dot (where the step lands).':'Point at or tap any grid to read its exact value.';
+  if($('read').textContent!==s)$('read').textContent=s;
+}
+function atEnd(){return S.stage===2?S.t>=1000:S.stage===3?S.flow>=1:S.stage===4?S.as>=1:S.p>=S.steps;}
+function sync(){
+  document.querySelectorAll('[data-s]').forEach(function(e){e.hidden=e.getAttribute('data-s').split(' ').indexOf(String(S.stage))<0;});
+  $('math').hidden=S.stage!==2&&S.stage!==4;
+  $('title').textContent='Step '+S.stage+' of 6: '+T[S.stage-1];$('cap').textContent=C[S.stage-1];$('note').textContent=NOTE[S.stage-1];
+  $('back').disabled=S.stage===1;$('next').disabled=S.stage===6;
+  var on=[[0,4],[1],[2],[3],[2],S.p>=S.steps?[4]:[2,3]][S.stage-1];
+  document.querySelectorAll('#pipe b').forEach(function(b,i){b.className=on.indexOf(i)>=0?'on':'';});
+  $('play').textContent=S.play?'Pause':['','Play: add noise','Play: one pass','Play: slide to clean','Play','Play'][S.stage-1];
+  $('temp').textContent=S.temporal?'Cut temporal links':'Restore temporal links';$('temp').className=S.temporal?'bad':'key';
+  $('skip').textContent=S.skip?'Cut skip connections':'Restore skip connections';$('skip').className=S.skip?'bad':'key';
+  $('film').textContent=S.film?'Pause film loop':'Run film loop';
+  $('clip').value=S.clip;$('fr').value=S.fr+1;$('frL').textContent='Frame: '+(S.fr+1)+' of 5';
+  $('t').value=S.t;$('tL').textContent='Noise step t = '+Math.round(S.t);
+  $('eh').value=S.eh;$('ehL').textContent='Noise guess ε̂ = '+S.eh.toFixed(2);
+  $('as').value=S.as;$('asL').textContent='Step lands at ᾱₛ = '+S.as.toFixed(2);
+  $('p').value=S.p/S.steps*100;$('pL').textContent='Progress: '+(Math.round(S.p*10)/10)+' of '+S.steps+' steps';
+  dirty=true;
+}
+function go(n){
+  n=clamp(n,1,6);if(n===S.stage)return;
+  S.stage=n;S.play=false;S.flow=1;mouse=null;
+  if(n===3)S.t=clamp(S.t,50,950);
+  if(n>=5)S.p=0;
+  if(n===6)S.play=true;
+  cv.style.opacity=0;setTimeout(function(){cv.style.opacity=1;},120);
+  sync();
+}
+function on(id,ev,fn){$(id).addEventListener(ev,function(e){fn(e.target);sync();});}
+NAMES.forEach(function(n,i){var o=document.createElement('option');o.value=i;o.textContent=n;$('clip').appendChild(o);});
+$('back').addEventListener('click',function(){go(S.stage-1);});
+$('next').addEventListener('click',function(){go(S.stage+1);});
+on('play','click',function(){
+  if(!S.play&&atEnd()){if(S.stage===2)S.t=0;else if(S.stage===3)S.flow=0;else if(S.stage===4)S.as=.64;else S.p=0;}
+  S.play=!S.play;
+});
+on('step','click',function(){S.play=false;S.p=S.p>=S.steps?0:Math.min(S.steps,Math.floor(S.p+1e-6)+1);});
+on('restart','click',function(){S.play=false;S.p=0;});
+on('temp','click',function(){S.temporal=!S.temporal;});
+on('skip','click',function(){S.skip=!S.skip;});
+on('film','click',function(){S.film=!S.film;});
+on('lesson','click',function(){S.eh=.8;S.as=.81;S.play=false;});
+on('objreset','click',function(){S.obj=path(S.clip,S.fr);});
+on('seed','click',function(){S.seed++;feedback();});
+on('clip','change',function(e){S.clip=+e.value;S.obj=path(S.clip,S.fr);});
+on('fr','input',function(e){S.fr=e.value-1;S.obj=path(S.clip,S.fr);});
+on('t','input',function(e){S.t=S.stage===3?clamp(+e.value,50,950):+e.value;S.play=false;});
+on('eh','input',function(e){S.eh=+e.value;S.play=false;});
+on('as','input',function(e){S.as=+e.value;S.play=false;});
+on('p','input',function(e){S.p=e.value/100*S.steps;S.play=false;});
+on('steps','change',function(e){var u=S.p/S.steps;S.steps=+e.value;S.p=u>=1?S.steps:Math.floor(u*S.steps);feedback();});
+on('speed','change',function(e){S.speed=+e.value;});
+function feedback(){
+  if(S.pick<0)return;
+  var r=run(false,S.steps,S.seed),e=r[r.length-1],b=e.pr.map(function(w){return w.indexOf(Math.max.apply(null,w));}),m=0;
+  b.forEach(function(v){m=Math.max(m,b.filter(function(q){return q===v;}).length);});
+  $('fb').textContent=(S.pick===1?'Yes. ':'Not quite: the frames disagree. ')+'Each frame can still be cleaned, but it picks a clip from its own static alone. With this noise, at most '+m+' of 5 frames end up on the same clip. Restore the links and replay to compare.';
+}
+document.querySelectorAll('[data-q]').forEach(function(b){b.addEventListener('click',function(){S.pick=+b.getAttribute('data-q');S.temporal=false;S.p=0;S.play=true;feedback();sync();});});
+
+var drag=null;
+function pos(e){var r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top};}
+function handleAt(m){for(var i=0;i<handles.length;i++)if(handles[i].test(m.x,m.y))return i;return-1;}
+cv.addEventListener('touchstart',function(e){if(e.touches.length===1&&handleAt(pos(e.touches[0]))>=0)e.preventDefault();},{passive:false});
+cv.addEventListener('pointerdown',function(e){
+  mouse=pos(e);var i=handleAt(mouse);
+  if(i>=0){drag=i;try{cv.setPointerCapture(e.pointerId);}catch(x){}handles[i].fn(mouse.x,mouse.y);}
+  else{var q=hitAt(mouse);if(q&&q.h.tap)q.h.tap(q.i);}
+  sync();
+});
+cv.addEventListener('pointermove',function(e){
+  mouse=pos(e);
+  if(drag!==null&&handles[drag]){handles[drag].fn(mouse.x,mouse.y);sync();}
+  else{var q=hitAt(mouse);cv.style.cursor=handleAt(mouse)>=0?'grab':q&&q.h.tap?'pointer':'default';readout();}
+});
+['pointerup','pointercancel'].forEach(function(n){cv.addEventListener(n,function(){drag=null;});});
+cv.addEventListener('pointerleave',function(){if(drag===null){mouse=null;readout();}});
+
+function resize(){var w=Math.max(260,Math.floor(cv.parentNode.clientWidth-28));if(w!==W||!H){W=w;size(H||400);dirty=true;}}
+window.addEventListener('resize',resize);
+var last=0,filmT=0;
+function tick(now){
+  var dt=Math.min(.05,(now-last)/1000||0);last=now;clock+=dt;
+  if(S.play){
+    var v=dt*S.speed;
+    if(S.stage===2)S.t=Math.min(1000,S.t+v*220);
+    else if(S.stage===3)S.flow=Math.min(1,S.flow+v/4);
+    else if(S.stage===4)S.as=Math.min(1,S.as+v*.09);
+    else if(S.stage>=5)S.p=Math.min(S.steps,S.p+v*S.steps/7);
+    if(S.stage===1||atEnd())S.play=false;
+    sync();
+  }
+  if(S.stage===6&&S.film){filmT+=dt;if(filmT>.4){filmT=0;S.ff=(S.ff+1)%F;dirty=true;}}
+  if(S.stage===5&&S.temporal)dirty=true;
+  if(dirty){dirty=false;draw();}
+  requestAnimationFrame(tick);
+}
+resize();sync();draw();requestAnimationFrame(tick);
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

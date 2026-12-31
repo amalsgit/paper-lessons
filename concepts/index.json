@@ -356,6 +356,12 @@
     "date": "2026-12-28",
     "title": "One imaginary camera for true-to-scale 3D",
     "in_this_paper": "Focal length explains why one photo cannot fix true size, and it drives the paper's camera conversion. Back-projection turns predicted depth into 3D points, from which surface directions are computed."
+   },
+   {
+    "slug": "2026-12-31-rough-3d-sketches-that-steer-video",
+    "date": "2026-12-31",
+    "title": "Rough 3D sketches that steer video generation",
+    "in_this_paper": "The method moves a virtual camera along a chosen path, controlling both its position and orientation (6 degrees of freedom, meaning it can shift and turn in any direction), to decide which views get generated."
    }
   ],
   "demo": "demos/camera-model-projection.html",
@@ -376,6 +382,100 @@
     "channel": "Cyrill Stachniss",
     "length": "5:59",
     "why": "Short explanation of intrinsics (the camera's internal numbers) versus extrinsics (where the camera is and which way it points)."
+   }
+  ]
+ },
+ {
+  "id": "conditional-video-diffusion",
+  "name": "Conditional Diffusion and Classifier-Free Guidance",
+  "level": "core",
+  "one_liner": "Conditioning gives the denoiser extra inputs, such as a rough video or a reference image, so it generates the content you want rather than any plausible content.",
+  "prereqs": [
+   "latent-video-diffusion",
+   "cross-attention",
+   "point-cloud-rendering"
+  ],
+  "explain": [
+   "A plain diffusion model makes some realistic clip, with no control over which. A **condition** is extra information fed to the denoiser at every step, so it predicts $\\hat\\epsilon(z_t, t, c)$, where $c$ is the condition.",
+   "If the condition lines up pixel by pixel with the output, such as a rough render of each frame, you can use **channel concatenation**. A channel is one layer of numbers in the grid, and you simply stack the condition's channels on top of the noisy ones.",
+   "If the condition describes appearance without lining up, such as a photo from another viewpoint, **cross-attention** works better. Here the image is turned into feature vectors (lists of numbers describing its content) by **CLIP**, a pretrained network that learned to match images with text, and U-Net features look up what they need from them.",
+   "**Classifier-free guidance** strengthens the effect of a condition. You run the model with and without it, then push the prediction further in the direction the condition suggests."
+  ],
+  "how_it_works": [
+   {
+    "step": "Encode the guide",
+    "detail": "Pass the rough frames through the same VAE encoder, giving latents $c$ of the same size as the noisy latents."
+   },
+   {
+    "step": "Stack channels",
+    "detail": "Join them: 4 noisy channels plus 4 guide channels make 8 input channels."
+   },
+   {
+    "step": "Attend to the reference",
+    "detail": "U-Net features act as queries (what each spot is looking for), and the CLIP features of the reference image supply keys (what each source contains, used for matching) and values (the information handed over)."
+   },
+   {
+    "step": "Predict twice",
+    "detail": "Get $\\hat\\epsilon_{u}$ with the condition blanked out and $\\hat\\epsilon_{c}$ with it."
+   },
+   {
+    "step": "Guide",
+    "detail": "Use $\\hat\\epsilon = \\hat\\epsilon_u + w(\\hat\\epsilon_c - \\hat\\epsilon_u)$, where $w$ is the guidance strength, then take a sampler step."
+   }
+  ],
+  "how_trained": [
+   "Training needs pairs: a condition and the real result that goes with it. Noise is added only to the real result, and the model predicts that noise while seeing the clean condition. The loss is $\\lVert \\epsilon - \\hat\\epsilon(z_t, t, c) \\rVert^2$.",
+   "For classifier-free guidance, the condition is randomly blanked in a small share of training examples, so one network learns both modes. The denoiser is updated, while encoders such as the VAE are typically kept frozen."
+  ],
+  "example": {
+   "setup": "Made-up noise predictions for one latent number, with guidance strength $w = 3$.",
+   "steps": [
+    "Without the condition: $\\hat\\epsilon_u = 0.2$.",
+    "With the condition: $\\hat\\epsilon_c = 0.5$.",
+    "Difference: $0.5 - 0.2 = 0.3$.",
+    "Guided: $0.2 + 3 \\cdot 0.3 = 1.1$."
+   ],
+   "result": "Guidance exaggerates what the condition changed. With $w = 1$ you would get exactly $0.5$, and very large $w$ can cause unnatural results."
+  },
+  "analogy": "A painter gets a rough tracing to follow for the layout and a photo pinned to the wall to check colours and textures.",
+  "check": {
+   "question": "Why is concatenation a natural choice for the rough render?",
+   "options": [
+    "It lines up spatially with the frame being generated",
+    "It removes the need for training",
+    "It only works with text"
+   ],
+   "answer": 0,
+   "why": "Each location in the render corresponds to the same location in the output, so stacking channels hands the network that information directly."
+  },
+  "demo_pitch": "A rough image with holes sits beside a reference photo and the output. The learner switches each condition on and off and drags $w$, noticing that the tracing controls layout and the photo controls appearance.",
+  "first_seen": "2026-12-31-rough-3d-sketches-that-steer-video",
+  "lessons": [
+   {
+    "slug": "2026-12-31-rough-3d-sketches-that-steer-video",
+    "date": "2026-12-31",
+    "title": "Rough 3D sketches that steer video generation",
+    "in_this_paper": "Encoded point cloud renders are concatenated with the noise to control the viewpoint, and CLIP features of the reference images enter through cross-attention. Classifier-free guidance is applied at inference (when the finished model is used)."
+   }
+  ],
+  "demo": "demos/conditional-video-diffusion.html",
+  "demo_caption": "A rough image with holes sits beside a reference photo and the output. The learner switches each condition on and off and drags $w$, noticing that the tracing controls layout and the photo controls appearance.",
+  "demo_style": "rich",
+  "videos_checked": "2026-12-31",
+  "videos": [
+   {
+    "id": "90GlJcpMrm8",
+    "title": "Classifier and Classifier-Free Diffusion Guidance",
+    "channel": "NPTEL-NOC IITM",
+    "length": "15:28",
+    "why": "A lecture that derives classifier guidance and then classifier-free guidance, showing how a condition steers the denoiser."
+   },
+   {
+    "id": "KuKeM_NbdSM",
+    "title": "05 - Conditional Diffusion Basics - DiffusionFastForward",
+    "channel": "mikonvergence",
+    "length": "7:05",
+    "why": "A short explanation of how extra inputs such as images are fed into a diffusion model, which is the basis of conditioning."
    }
   ]
  },
@@ -889,6 +989,12 @@
     "date": "2026-12-27",
     "title": "One plain transformer, one target, 3D geometry",
     "in_this_paper": "Recovering consistent scene geometry is the paper's goal, and depth is part of what the model predicts."
+   },
+   {
+    "slug": "2026-12-31-rough-3d-sketches-that-steer-video",
+    "date": "2026-12-31",
+    "title": "Rough 3D sketches that steer video generation",
+    "in_this_paper": "DUSt3R, a pretrained network (one already trained on lots of data) that works on pairs of images, predicts point maps, confidence values (how sure it is about each point) and camera parameters (such as focal length) from the input images. A single input image is duplicated to make the pair the model expects."
    }
   ],
   "demo": "demos/depth-point-maps-frames.html",
@@ -1072,6 +1178,12 @@
     "date": "2026-12-26",
     "title": "Text to video: squeeze, mix, attend everywhere",
     "in_this_paper": "The video generator is a latent diffusion model trained with v-prediction and zero SNR. It also splits the timestep range across parallel processors, which the paper calls Explicit Uniform Sampling."
+   },
+   {
+    "slug": "2026-12-31-rough-3d-sketches-that-steer-video",
+    "date": "2026-12-31",
+    "title": "Rough 3D sketches that steer video generation",
+    "in_this_paper": "The new views are generated by repeatedly denoising noise, and the network is trained to predict the noise that was added."
    }
   ],
   "demo": "demos/diffusion-models.html",
@@ -2236,6 +2348,103 @@
   "demo_style": "rich"
  },
  {
+  "id": "latent-video-diffusion",
+  "name": "Latent Video Diffusion, U-Net and DDIM",
+  "level": "core",
+  "one_liner": "A latent video diffusion model denoises a small compressed version of a whole clip at once, so the frames come out consistent and affordable to compute.",
+  "prereqs": [
+   "diffusion-models",
+   "latent-autoencoder",
+   "variational-autoencoder",
+   "convolution",
+   "transformer-attention"
+  ],
+  "explain": [
+   "Videos have a huge number of pixels, so denoising them directly is expensive. A **latent diffusion model** first uses the encoder of a VAE (variational autoencoder, a pair of networks that compresses pictures and expands them back) to shrink each frame into a small grid of numbers called a **latent**. Diffusion happens on latents, and the VAE decoder turns the result back into pixels.",
+   "The denoiser here is a **U-Net**: a network that shrinks the grid step by step to see the big picture, then enlarges it again. **Skip connections** copy detail from the shrinking side straight across to the enlarging side, so fine structure is not lost.",
+   "For video, the U-Net has two kinds of layers. **Spatial layers** work within one frame, and **temporal layers** let the same location in different frames exchange information, which reduces flicker and objects changing shape.",
+   "**DDIM** is a sampler, meaning a recipe for going from noise to a clean result. It can skip over many noise levels, so it needs far fewer steps than were defined during training."
+  ],
+  "how_it_works": [
+   {
+    "step": "Encode",
+    "detail": "Each frame goes through the VAE encoder, giving a stack of latent frames $z_0$."
+   },
+   {
+    "step": "Add noise",
+    "detail": "Compute $z_t = \\sqrt{\\bar\\alpha_t}\\,z_0 + \\sqrt{1-\\bar\\alpha_t}\\,\\epsilon$, where $\\epsilon$ is random noise and $\\bar\\alpha_t$ says how much signal survives at step $t$."
+   },
+   {
+    "step": "Predict noise",
+    "detail": "The U-Net sees all the noisy latent frames and $t$, and outputs its guess $\\hat\\epsilon$."
+   },
+   {
+    "step": "Estimate the clean latent",
+    "detail": "Compute $\\hat z_0 = (z_t - \\sqrt{1-\\bar\\alpha_t}\\,\\hat\\epsilon)/\\sqrt{\\bar\\alpha_t}$."
+   },
+   {
+    "step": "DDIM step",
+    "detail": "Move to a less noisy level $s$: $z_s = \\sqrt{\\bar\\alpha_s}\\,\\hat z_0 + \\sqrt{1-\\bar\\alpha_s}\\,\\hat\\epsilon$. Repeat until clean, then decode."
+   }
+  ],
+  "how_trained": [
+   "A real clip goes through a **frozen** VAE encoder (frozen means its weights never change). Random noise and a random step $t$ are chosen, and the U-Net predicts the noise. The loss is $\\lVert \\epsilon - \\hat\\epsilon \\rVert^2$, and only the U-Net is updated.",
+   "People usually **fine-tune**: they start from an already trained video model and continue training on their own data. **Progressive resolution** training learns at small image size first, which is cheaper, then briefly adjusts at large size, sometimes updating only the spatial layers to save memory."
+  ],
+  "example": {
+   "setup": "One latent number with made-up values: clean $z_0 = 2$, noise $\\epsilon = 1$, $\\bar\\alpha_t = 0.64$.",
+   "steps": [
+    "Noisy value: $z_t = 0.8 \\cdot 2 + 0.6 \\cdot 1 = 2.2$.",
+    "Suppose the U-Net guesses $\\hat\\epsilon = 0.8$.",
+    "Loss: $(1 - 0.8)^2 = 0.04$.",
+    "Clean estimate: $\\hat z_0 = (2.2 - 0.6 \\cdot 0.8)/0.8 = 2.15$.",
+    "DDIM step to $\\bar\\alpha_s = 0.81$: $z_s = 0.9 \\cdot 2.15 + 0.436 \\cdot 0.8 \\approx 2.28$."
+   ],
+   "result": "A slightly wrong noise guess still gives a clean estimate near the true value of 2, and later steps can refine it."
+  },
+  "analogy": "It is like restoring a film from small storyboard sketches. You clean all the sketches together so the character looks the same in each, then a painter enlarges them into full frames.",
+  "check": {
+   "question": "What is the main job of the temporal layers?",
+   "options": [
+    "Compress frames into latents",
+    "Let frames share information so they stay consistent",
+    "Choose the noise level"
+   ],
+   "answer": 1,
+   "why": "Spatial layers only look within a frame. Temporal layers connect frames to each other."
+  },
+  "demo_pitch": "A short strip of tiny frames starts as static and is denoised with a step slider. A toggle turns temporal mixing off, and the learner sees the frames stop agreeing and start to flicker.",
+  "first_seen": "2026-12-31-rough-3d-sketches-that-steer-video",
+  "lessons": [
+   {
+    "slug": "2026-12-31-rough-3d-sketches-that-steer-video",
+    "date": "2026-12-31",
+    "title": "Rough 3D sketches that steer video generation",
+    "in_this_paper": "The generator is built on a pretrained image-to-video diffusion model, with a frozen VAE and a video U-Net that is trained at low resolution and then has its spatial layers fine-tuned at high resolution. DDIM is used to sample."
+   }
+  ],
+  "demo": "demos/latent-video-diffusion.html",
+  "demo_caption": "A short strip of tiny frames starts as static and is denoised with a step slider. A toggle turns temporal mixing off, and the learner sees the frames stop agreeing and start to flicker.",
+  "demo_style": "rich",
+  "videos_checked": "2026-12-31",
+  "videos": [
+   {
+    "id": "iv-5mZ_9CPY",
+    "title": "But how do AI images and videos actually work? | Guest video by Welch Labs",
+    "channel": "3Blue1Brown and Welch Labs",
+    "length": "37:20",
+    "why": "Builds visual intuition for how diffusion turns noise into images and video, including the idea behind DDIM."
+   },
+   {
+    "id": "NhdzGfB1q74",
+    "title": "The U-Net (actually) explained in 10 minutes",
+    "channel": "rupert ai",
+    "length": "10:31",
+    "why": "Shows the U-Net denoiser's down-and-up structure and skip connections in about ten minutes."
+   }
+  ]
+ },
+ {
   "id": "backpropagation",
   "name": "Loss Functions, Backpropagation and Gradients",
   "level": "basic",
@@ -2767,6 +2976,95 @@
   "videos_checked": "2026-12-25"
  },
  {
+  "id": "next-best-view",
+  "name": "Next-Best-View Planning and Iterative Expansion",
+  "level": "advanced",
+  "one_liner": "Next-best-view planning chooses where to move the camera next by scoring candidate viewpoints on how useful they would be.",
+  "prereqs": [
+   "point-cloud-rendering",
+   "conditional-video-diffusion"
+  ],
+  "explain": [
+   "One short clip covers only a limited part of a scene. To explore further, you can generate views, add what they show to the 3D points, move the camera, and repeat.",
+   "The question is where to move. A view with almost no holes teaches you nothing new. A view that is nearly all holes gives the generator too little to hold on to, so it is likely to drift or invent inconsistent content.",
+   "**Next-best-view (NBV)** planning tries several candidate poses, renders the current points from each, and measures the empty fraction. A **utility function**, a rule that turns that measurement into a score, picks a good middle ground."
+  ],
+  "how_it_works": [
+   {
+    "step": "Propose poses",
+    "detail": "Sample several camera positions near the current one."
+   },
+   {
+    "step": "Render each",
+    "detail": "Draw the current point cloud from each pose and compute the hole fraction $h$."
+   },
+   {
+    "step": "Score",
+    "detail": "One simple rule with limit $\\theta$: score $= h$ if $h < \\theta$, otherwise $1 - h$."
+   },
+   {
+    "step": "Generate",
+    "detail": "Move smoothly to the best pose and let the diffusion model fill in the views along the way."
+   },
+   {
+    "step": "Update and repeat",
+    "detail": "Turn the new frames into 3D points, add them to the cloud, and plan again."
+   }
+  ],
+  "how_trained": [
+   "This planning rule has no trainable weights. It runs only at **inference**, meaning when the finished system is used.",
+   "The models it calls, the stereo model (which estimates 3D points from pairs of images) and the diffusion model, were trained beforehand and are not updated during the loop."
+  ],
+  "example": {
+   "setup": "Three candidate poses with made-up hole fractions: A $= 0.05$, B $= 0.30$, C $= 0.80$. The limit is $\\theta = 0.5$.",
+   "steps": [
+    "A: $0.05 < 0.5$, so score $= 0.05$.",
+    "B: $0.30 < 0.5$, so score $= 0.30$.",
+    "C: $0.80 \\geq 0.5$, so score $= 1 - 0.80 = 0.20$.",
+    "The highest score is B."
+   ],
+   "result": "B reveals a useful amount of new area while keeping enough known content to guide the generator."
+  },
+  "analogy": "Exploring a dark house with a torch, you step to where you can see something new while still keeping a familiar doorway in sight.",
+  "check": {
+   "question": "Why not always pick the pose with the most holes?",
+   "options": [
+    "Rendering holes is impossible",
+    "The generator would have too little guidance and might produce inconsistent content",
+    "Holes cannot be added to a point cloud"
+   ],
+   "answer": 1,
+   "why": "Some known content must remain visible to anchor the generated frames to the existing scene."
+  },
+  "demo_pitch": "A top-down room with a partly known point cloud and several candidate cameras. The learner drags a camera and the limit $\\theta$, watching the hole fraction and score change, and sees that the most holes does not win.",
+  "first_seen": "2026-12-31-rough-3d-sketches-that-steer-video",
+  "lessons": [
+   {
+    "slug": "2026-12-31-rough-3d-sketches-that-steer-video",
+    "date": "2026-12-31",
+    "title": "Rough 3D sketches that steer video generation",
+    "in_this_paper": "During iterative (repeated, step-by-step) view synthesis, candidate poses are sampled and scored by how much missing or hidden area they reveal, and the generated views are added back into the point cloud to cover larger scenes."
+   }
+  ],
+  "videos_checked": "2026-12-31",
+  "videos": [
+   {
+    "id": "KdyDj3bjU0I",
+    "title": "Next-Best View Policy for 3D Reconstruction - Daryl Peralta | Etincelle #3",
+    "channel": "Sony CSL (Paris)",
+    "length": "44:12",
+    "why": "A longer talk on a learned next-best-view policy for 3D reconstruction, showing how the choice of the next camera position is framed."
+   },
+   {
+    "id": "LXTUN3jE5JU",
+    "title": "NBV-SC: Next Best View Planning based on Shape Completion - IROS23 Paper Presentation",
+    "channel": "Humanoids Bonn",
+    "length": "4:43",
+    "why": "A short paper talk showing one concrete way to score candidate views, using a predicted completion of the object's shape."
+   }
+  ]
+ },
+ {
   "id": "non-maximum-suppression",
   "name": "Non-Maximum Suppression (NMS)",
   "level": "core",
@@ -3035,6 +3333,99 @@
   "demo": "demos/on-policy-training.html",
   "demo_caption": "Try first: press the yellow button to let the student write a sentence, then drag its blue bars and watch where it goes instead.",
   "demo_style": "rich"
+ },
+ {
+  "id": "point-cloud-rendering",
+  "name": "Point Clouds and Novel View Rendering",
+  "level": "basic",
+  "one_liner": "Novel view synthesis means making a picture from a viewpoint you never photographed, and one simple way is to redraw a set of coloured 3D points from a new camera.",
+  "prereqs": [
+   "camera-model-projection",
+   "depth-point-maps-frames"
+  ],
+  "explain": [
+   "A **point cloud** is just a list of dots in 3D space, each with a position and a colour. If every pixel of a photo has a known 3D position, you can lift all the pixels into space. This lifting is called **back-projection**, the reverse of projection.",
+   "**Rendering** means drawing a picture of the 3D scene from a chosen camera. For a point cloud, you project every dot into the new camera and colour the pixel it lands on. **Novel view synthesis** is the goal of producing such pictures for new viewpoints.",
+   "The geometry is exact about where things should move, but the picture is imperfect. Surfaces the original photo never saw have no points, so they appear as **holes**. Sparse or slightly wrong points also cause gaps and warped shapes."
+  ],
+  "how_it_works": [
+   {
+    "step": "Lift pixels to 3D",
+    "detail": "For a pixel $(u,v)$ with depth $Z$, compute $X = (u - c_x)Z/f$ and $Y = (v - c_y)Z/f$, and keep the pixel's colour."
+   },
+   {
+    "step": "Choose a new pose",
+    "detail": "Pick a rotation $R$ and translation $t$, then compute $p_{cam} = R\\,p + t$ for every point."
+   },
+   {
+    "step": "Project",
+    "detail": "Compute $u = fX/Z + c_x$ and $v = fY/Z + c_y$ to find where each point lands."
+   },
+   {
+    "step": "Resolve overlaps",
+    "detail": "If several points land on one pixel, keep the one with the smallest $Z$ because it is nearest and hides the others."
+   },
+   {
+    "step": "Mark holes",
+    "detail": "Any pixel that received no point stays empty."
+   }
+  ],
+  "how_trained": [
+   "Rendering has no weights, so it is not trained. It is a fixed geometric calculation.",
+   "In a learning pipeline it often sits in **data preparation**. You render an imperfect view from points, and pair it with the real photo taken from that same viewpoint, so a network can learn to turn the first into the second."
+  ],
+  "example": {
+   "setup": "Made-up numbers: $f = 100$, image centre column $c_x = 50$. A red point is at $(X, Z) = (0, 2)$ and a blue point is at $(0, 4)$.",
+   "steps": [
+    "Original view, red: $u = 100 \\cdot 0/2 + 50 = 50$.",
+    "Original view, blue: $u = 100 \\cdot 0/4 + 50 = 50$. Red is nearer, so blue is hidden.",
+    "Move the camera right by $0.2$, so each point's $X$ becomes $-0.2$.",
+    "Red: $u = 100 \\cdot (-0.2)/2 + 50 = 40$.",
+    "Blue: $u = 100 \\cdot (-0.2)/4 + 50 = 45$."
+   ],
+   "result": "The near point shifts 10 pixels and the far one only 5. This difference is called parallax, and it reveals the blue point that was hidden before."
+  },
+  "analogy": "It is like a scene made of floating confetti. From where the photo was taken it looks solid, but step sideways and you see gaps between and behind the pieces.",
+  "check": {
+   "question": "You move the camera sideways and an empty patch appears behind a foreground object. Why?",
+   "options": [
+    "The focal length changed",
+    "No point was ever recorded for that hidden surface",
+    "The nearest point is always discarded"
+   ],
+   "answer": 1,
+   "why": "The original photo could not see behind the object, so the point cloud has nothing there to draw."
+  },
+  "demo_pitch": "A top-down view shows a few coloured points and a camera, with the one-row rendered image below. The learner drags the camera sideways and watches near points slide faster than far ones, and holes open up.",
+  "first_seen": "2026-12-31-rough-3d-sketches-that-steer-video",
+  "lessons": [
+   {
+    "slug": "2026-12-31-rough-3d-sketches-that-steer-video",
+    "date": "2026-12-31",
+    "title": "Rough 3D sketches that steer video generation",
+    "in_this_paper": "The input images become a point cloud that is rendered along the target camera path. These renders fix the viewpoint and act as a rough guide that the generator must clean up and complete."
+   }
+  ],
+  "demo": "demos/point-cloud-rendering.html",
+  "demo_caption": "A top-down view shows a few coloured points and a camera, with the one-row rendered image below. The learner drags the camera sideways and watches near points slide faster than far ones, and holes open up.",
+  "demo_style": "rich",
+  "videos_checked": "2026-12-31",
+  "videos": [
+   {
+    "id": "yXCkyuo8bcs",
+    "title": "What are Point Clouds, And How Are They Used?",
+    "channel": "dronegenuity",
+    "length": "3:02",
+    "why": "A short, plain-language intro to what a point cloud is (a set of 3D points) before you think about redrawing it from a new camera."
+   },
+   {
+    "id": "CRlN-cYFxTk",
+    "title": "NeRF: Representing Scenes as Neural Radiance Fields for View Synthesis (ML Research Paper Explained)",
+    "channel": "Yannic Kilcher",
+    "length": "33:56",
+    "why": "Explains the novel view synthesis problem and how a scene is rendered from new camera positions. It uses NeRF, a neural scene representation, not point clouds, so treat it as a comparison."
+   }
+  ]
  },
  {
   "id": "correlation-point-tracking",

@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Steering a diffusion model</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#141414;font:15px/1.5 system-ui,sans-serif}
+#root{max-width:1120px;margin:0 auto;padding:16px}
+h1{font-size:23px;line-height:1.25;margin:0 0 4px}
+p{margin:0}
+.sub{color:#555;margin-bottom:12px}
+.flow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:12px;font-size:14px}
+.chip{border:1px solid #d5d5d5;border-radius:8px;padding:3px 9px;color:#666;background:#fafafa;transition:background .4s,color .4s}
+.chip.on{background:#ffe600;color:#141414;border-color:#141414}
+.nav{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.nav b{font-size:16px}
+.cap{background:#f6f6f6;border-radius:12px;padding:12px 14px;margin-bottom:12px}
+button,select{font:inherit;font-size:14px;color:#141414;background:#fff;border:1px solid #bbb;border-radius:9px;padding:7px 12px;cursor:pointer;min-height:38px}
+button:hover{background:#f2f2f2}
+button:disabled{opacity:.4;cursor:default}
+button.pri,button.sel{background:#ffe600;border-color:#141414}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+.main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}
+.panel{border:1px solid #e0e0e0;border-radius:14px;padding:12px;min-width:0;animation:in .45s ease}
+@keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.panel h2{font-size:15px;margin:0 0 6px}
+.note{font-size:14px;color:#555;margin-top:6px}
+canvas{display:block;width:100%;touch-action:pan-y}
+canvas.drag{touch-action:none;cursor:grab}
+canvas.mini{width:76px;height:76px;flex:none}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.ctl{border:1px solid #e0e0e0;border-radius:14px;padding:10px 12px;margin-top:12px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+.two .ctl{margin-top:12px}
+.sl{display:flex;gap:10px;align-items:center;flex:1 1 230px;min-width:0}
+.sl span{white-space:nowrap;font-size:14px}
+input[type=range]{flex:1;min-width:60px;accent-color:#2f5bd3;height:30px}
+input[type=checkbox]{width:18px;height:18px;accent-color:#2f5bd3}
+.live{border-left:6px solid #ffe600;background:#fffdE8;border-radius:8px;padding:10px 14px;margin-top:12px;min-height:66px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:7px 4px;text-align:right;border-bottom:1px solid #e6e6e6;font-variant-numeric:tabular-nums}
+th:first-child,td:first-child{text-align:left}
+.dot{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;border:1px solid #141414;vertical-align:-1px}
+tr.g td{background:#ffe600}
+.hide{display:none!important}
+@media(max-width:599px){.main,.two{grid-template-columns:minmax(0,1fr);gap:12px}#root{padding:12px}h1{font-size:20px}.two .ctl+.ctl{margin-top:0}}
+@media(prefers-reduced-motion:reduce){.panel{animation:none}}
+</style>
+</head>
+<body>
+<div id="root">
+<h1>Steering a diffusion model: a tracing, a photo, and a push</h1>
+<p class="sub">Try first: press Play and watch random noise turn into clips that nobody chose. Then press Next to take control.</p>
+<div class="flow" aria-label="Map of the mechanism">
+<span class="chip" data-s="1">Noise</span>+
+<span class="chip" data-s="2">Tracing: stacked channels</span>+
+<span class="chip" data-s="3">Photo: cross-attention</span>→
+<span class="chip" data-s="4">Predict twice, then guide</span>→
+<span class="chip" data-s="5">The clip you wanted</span>
+</div>
+<div class="nav"><button id="back">Back</button><button id="next" class="pri">Next</button><b id="stepNo"></b></div>
+<div class="cap" id="cap"></div>
+
+<div class="main">
+<div class="panel" data-in="2"><h2>The tracing joins the input as extra channels</h2>
+<canvas id="trace" aria-label="Editable 8 by 8 rough tracing"></canvas>
+<p class="note">Tap a square to cycle it: dark = ball, light = background, ? = hole (unknown).</p>
+<canvas id="chan" style="margin-top:10px" aria-label="Eight stacked channels"></canvas>
+<p class="note">Blue = positive, grey = negative. Tap any channel square to inspect that spot. A simple 2×2 block transform stands in for the VAE encoder.</p></div>
+
+<div class="panel" data-in="3"><h2>A spot in the clip looks things up in the photo</h2>
+<canvas id="attn" class="drag" aria-label="Reference photo, query and keys. Drag the yellow query arrow"></canvas>
+<div class="row"><button id="qBall">Ask as a ball spot</button><button id="qBg">Ask as a background spot</button></div>
+<p class="note">These keys are hand-made 2-number lists. In a real model they are longer lists, computed from CLIP features by learned layers.</p></div>
+
+<div class="panel" data-in="1 5"><h2 id="uTitle"></h2><canvas id="planeU" aria-label="Clips generated without a condition"></canvas></div>
+<div class="panel" data-in="1"><h2>Which kinds of clip came out?</h2><canvas id="tally" aria-label="Count of each kind of clip"></canvas>
+<p class="note">Counts follow the dots: each dot is counted as the nearest kind of clip.</p></div>
+<div class="panel" data-in="2 3 5"><h2 id="cTitle"></h2><canvas id="planeC" aria-label="Clips generated with the condition"></canvas></div>
+
+<div class="panel" data-in="4"><h2>One noisy clip, two predictions</h2>
+<canvas id="arrows" class="drag" aria-label="Drag the noisy point to change both predictions"></canvas>
+<p class="note">Drag the black dot. Arrows show −ε̂, the way to go to remove the predicted noise (drawn at 0.6 scale). Circles are the real kinds of clip at this noise level; yellow is what the conditions ask for.</p></div>
+<div class="panel" data-in="4"><h2>The actual numbers</h2>
+<table><thead><tr><th>Noise prediction</th><th>Layout</th><th>Appearance</th></tr></thead><tbody id="tb"></tbody></table>
+<p class="note" style="margin-top:12px"><b>The lesson's example, with your w</b></p>
+<p id="lesson" style="font-size:16px"></p>
+<div class="row"><label class="sl"><span id="tLab"></span><input type="range" id="tS" min="0.2" max="0.95" step="0.01" value="0.6"></label></div></div>
+</div>
+
+<div class="ctl" data-in="1 2 3 5"><div class="row" style="margin-top:0">
+<button id="play" class="pri">Play</button><button id="stepB">One step</button><button id="restart">Restart</button><button id="reseed">New noise</button>
+<label class="sl"><span id="pLab"></span><input type="range" id="pS" min="0" max="40" step="1" value="0"></label>
+<label style="font-size:14px">Speed <select id="speed"><option value="0.4">Slow</option><option value="1" selected>Normal</option><option value="2.5">Fast</option></select></label>
+</div></div>
+
+<div class="two">
+<div class="ctl" data-in="2 5"><div style="display:flex;gap:12px"><canvas id="miniT" class="mini" data-in="5" aria-label="Current tracing"></canvas><div>
+<label data-in="5"><input type="checkbox" id="tOn" checked> <b>Use the tracing</b> (layout)</label>
+<div class="row" id="tBtns" style="margin-top:4px"><button data-l="0">Left</button><button data-l="1">Centre</button><button data-l="2">Right</button><button id="holes">Punch holes</button></div></div></div></div>
+<div class="ctl" data-in="3 5"><div style="display:flex;gap:12px"><canvas id="miniP" class="mini" data-in="5" aria-label="Current reference photo"></canvas><div>
+<label data-in="5"><input type="checkbox" id="aOn" checked> <b>Use the photo</b> (appearance)</label>
+<div class="row" id="aBtns" style="margin-top:4px"><button data-a="0">Orange</button><button data-a="1">Green</button><button data-a="2">Blue</button></div></div></div></div>
+</div>
+
+<div class="ctl" data-in="4 5"><label class="sl"><span id="wLab"></span><input type="range" id="wS" min="0" max="8" step="0.1" value="3"></label></div>
+
+<div class="live" id="live"></div>
+
+<div class="ctl" data-in="5"><b>Predict:</b> with a right-hand tracing and a blue photo, w goes from 1 to 8. What happens to the 60 clips?
+<div class="row" id="quiz"><button data-q="0">They get more varied</button><button data-q="1">They bunch up and overshoot</button><button data-q="2">Nothing changes</button></div>
+<p id="verdict" style="margin-top:8px"></p></div>
+</div>
+
+<script>
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+const K=40,N=60,S=0.4,TM=0.98,MU=[-2,0,2];
+const LN=['left','centre','right'],AN=['orange','green','blue'];
+const COL=[[230,120,40],[60,160,90],[60,110,220]];
+const YEL='#ffe600',BLUE='#2f5bd3',RED='#e4572e',INK='#141414';
+const calm=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+const f2=v=>(Math.abs(v)<0.005?0:v).toFixed(2).replace('-','−');
+const pc=v=>Math.round(v*100)+'%';
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const rgb=c=>'rgb('+c.map(v=>Math.round(clamp(v,0,255))).join(',')+')';
+
+/* ---------- seeded random numbers ---------- */
+function rng(s){return function(){s=(s+0x6D2B79F5)|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function normals(s,n){const r=rng(s),o=[];for(let i=0;i<n;i++)o.push(Math.sqrt(-2*Math.log(1-r()))*Math.cos(6.283185*r()));return o;}
+
+/* ---------- state ---------- */
+let stage=1,seed=7,p=0,playing=false,w=3,photo=2,q=[2.8,0.2],spot=5,zp=[0.3,-0.2],tn=0.6;
+let grid=[],holeN=0,hover=null,tween={q:null,w:null};
+let start=normals(seed,2*N),runU,runC,pL=[],pA=[],lL=[],lA=[],att=null;
+let simDirty=true,dirty=true;
+const noiseCh=normals(21,64);
+
+/* ---------- the tracing and its toy encoder ---------- */
+function template(l){const g=[];for(let r=0;r<8;r++)for(let c=0;c<8;c++){const x=c+.5-(2+2*l),y=r+.5-4.5;g.push(x*x+y*y<3.7?1:-1);}return g;}
+function enc(g){const o=[[],[],[],[]];
+  for(let r=0;r<4;r++)for(let c=0;c<4;c++){const i=r*16+c*2,a=g[i],b=g[i+1],d=g[i+8],e=g[i+9];
+    o[0].push((a+b+d+e)/2);o[1].push((a-b+d-e)/2);o[2].push((a+b-d-e)/2);o[3].push((a-b-d+e)/2);}
+  return o;}
+const TEMP=[0,1,2].map(l=>enc(template(l)));
+function punch(){const r=rng(100+holeN++);let left=0;for(let i=0;i<64;i++){if(r()<0.3)grid[i]=0;if(grid[i])left++;}if(left<5)grid.fill(0);}
+function setTrace(l){grid=template(l);holeN=0;punch();}
+setTrace(2);
+
+function softmax(a){const m=Math.max.apply(null,a),e=a.map(v=>Math.exp(v-m)),s=e.reduce((x,y)=>x+y,0);return e.map(v=>v/s);}
+
+/* ---------- cross-attention on four photo patches ---------- */
+const KEYS=[[2,.2],[1.8,.5],[.2,2],[.5,1.7]],PN=['ball, lit','ball, shade','sky','floor'];
+function values(){const c=COL[photo];return[c.map(v=>v+25),c.map(v=>v-25),[205,220,235],[190,180,165]];}
+function attend(){const s=KEYS.map(k=>(q[0]*k[0]+q[1]*k[1])/Math.SQRT2),a=softmax(s),V=values();
+  const out=[0,1,2].map(j=>a.reduce((t,x,i)=>t+x*V[i][j],0));return{s,a,V,out};}
+
+function evidence(){
+  const c=enc(grid);
+  lL=TEMP.map(T=>{let d=0;for(let k=0;k<4;k++)for(let i=0;i<16;i++)d+=(c[k][i]-T[k][i])**2;return-d/6;});
+  pL=softmax(lL);
+  att=attend();
+  lA=COL.map(C=>{let d=0;for(let j=0;j<3;j++)d+=((att.out[j]-C[j])/255)**2;return-d/0.06;});
+  pA=softmax(lA);
+}
+const useT=()=>stage===2||stage===4||(stage===5&&$('tOn').checked);
+const useA=()=>stage===3||stage===4||(stage===5&&$('aOn').checked);
+const wEff=()=>stage<4?1:w;
+
+/* ---------- exact denoiser for a world of nine kinds of clip ---------- */
+const lp=new Float64Array(9);
+function den(x,y,t,cond){
+  const a=Math.cos(t*Math.PI/2),s=Math.sin(t*Math.PI/2),v=a*a*S*S+s*s,T=cond&&useT(),A=cond&&useA();
+  let m=-1e9;
+  for(let j=0;j<9;j++){const c=j%3,r=(j/3)|0,dx=x-a*MU[c],dy=y-a*MU[r];
+    lp[j]=-(dx*dx+dy*dy)/(2*v)+(T?lL[c]:0)+(A?lA[r]:0);if(lp[j]>m)m=lp[j];}
+  let W=0,X=0,Y=0;const g=a*S*S/v;
+  for(let j=0;j<9;j++){const e=Math.exp(lp[j]-m),mx=MU[j%3],my=MU[(j/3)|0];W+=e;X+=e*(mx+g*(x-a*mx));Y+=e*(my+g*(y-a*my));}
+  return[(x-a*X/W)/s,(y-a*Y/W)/s];
+}
+function simulate(cond,ww){
+  const Z=[start.slice()],G=[];
+  for(let k=0;k<K;k++){
+    const t=TM*(1-k/K),t2=TM*(1-(k+1)/K),a=Math.cos(t*Math.PI/2),s=Math.sin(t*Math.PI/2),a2=Math.cos(t2*Math.PI/2),s2=Math.sin(t2*Math.PI/2);
+    const z=Z[k],n=new Array(2*N),h=new Array(2*N);
+    for(let i=0;i<N;i++){
+      const u=den(z[2*i],z[2*i+1],t,false);let e=u;
+      if(cond){const c=den(z[2*i],z[2*i+1],t,true);e=[u[0]+ww*(c[0]-u[0]),u[1]+ww*(c[1]-u[1])];}
+      for(let d=0;d<2;d++){const x0=(z[2*i+d]-s*e[d])/a;h[2*i+d]=x0;n[2*i+d]=a2*x0+s2*e[d];}
+    }
+    Z.push(n);G.push(h);
+  }
+  G.push(Z[K]);
+  return{Z,G};
+}
+function recompute(){evidence();runU=simulate(false,1);runC=simulate(true,wEff());}
+function at(arr,i){const k=Math.min(K,Math.floor(p)),k2=Math.min(K,k+1),f=p-k;return[arr[k][2*i]*(1-f)+arr[k2][2*i]*f,arr[k][2*i+1]*(1-f)+arr[k2][2*i+1]*f];}
+const near=v=>clamp(Math.round(v/2)+1,0,2);
+function counts(get){const c=new Array(9).fill(0);for(let i=0;i<N;i++){const z=get(i);c[near(z[1])*3+near(z[0])]++;}return c;}
+const fin=run=>i=>[run.Z[K][2*i],run.Z[K][2*i+1]];
+function stats(run,tx,ty){let mx=0,my=0,v=0;const g=fin(run);
+  for(let i=0;i<N;i++){const z=g(i);mx+=z[0]/N;my+=z[1]/N;}
+  for(let i=0;i<N;i++){const z=g(i);v+=((z[0]-mx)**2+(z[1]-my)**2)/(2*N);}
+  return{off:Math.hypot(mx-tx,my-ty),spread:Math.sqrt(v)};}
+const best=a=>a.indexOf(Math.max.apply(null,a));
+
+/* ---------- drawing helpers ---------- */
+function fit(id,h,fixedW){
+  const cv=$(id),W=fixedW||cv.clientWidth;if(!W)return null;
+  const d=window.devicePixelRatio||1,pw=Math.round(W*d),ph=Math.round(h*d);
+  if(cv.width!==pw||cv.height!==ph){cv.width=pw;cv.height=ph;cv.style.height=h+'px';}
+  const c=cv.getContext('2d');c.setTransform(d,0,0,d,0,0);c.clearRect(0,0,W,h);c.font='13px system-ui,sans-serif';c.textBaseline='alphabetic';c.textAlign='left';c.lineWidth=1;c.W=W;
+  return c;
+}
+function text(c,s,x,y,o){o=o||{};c.font=(o.b?'600 ':'')+(o.s||13)+'px system-ui,sans-serif';c.textAlign=o.a||'left';
+  if(o.halo){c.strokeStyle='#fff';c.lineWidth=4;c.lineJoin='round';c.strokeText(s,x,y);}
+  c.fillStyle=o.c||INK;c.fillText(s,x,y);c.textAlign='left';}
+function ballColor(y){const u=(y+2)/2,i=u<1?0:1,f=u-i;return COL[i].map((v,k)=>v+(COL[i+1][k]-v)*f);}
+function scene(c,x,y,px,py,s){
+  c.save();c.beginPath();c.rect(px,py,s,s);c.clip();
+  c.fillStyle='rgb(205,220,235)';c.fillRect(px,py,s,s);c.fillStyle='rgb(190,180,165)';c.fillRect(px,py+s*.72,s,s*.28);
+  const C=ballColor(y),bx=px+s*(.5+x*.125),by=py+s*.56,r=s*.21;
+  c.fillStyle=rgb(C.map(v=>v-25));c.beginPath();c.arc(bx,by,r,0,7);c.fill();
+  c.fillStyle=rgb(C.map(v=>v+25));c.beginPath();c.arc(bx-r*.2,by-r*.2,r*.7,0,7);c.fill();
+  c.restore();c.strokeStyle='#999';c.lineWidth=1;c.strokeRect(px+.5,py+.5,s-1,s-1);
+}
+function photoPic(c,px,py,s){
+  const V=values();c.save();c.beginPath();c.rect(px,py,s,s);c.clip();
+  c.fillStyle=rgb(V[2]);c.fillRect(px,py,s,s);c.fillStyle=rgb(V[3]);c.fillRect(px,py+s*.8,s,s*.2);
+  c.fillStyle=rgb(V[1]);c.beginPath();c.arc(px+s*.56,py+s*.56,s*.36,0,7);c.fill();
+  c.fillStyle=rgb(V[0]);c.beginPath();c.arc(px+s*.47,py+s*.46,s*.23,0,7);c.fill();
+  c.restore();c.strokeStyle='#999';c.lineWidth=1;c.strokeRect(px+.5,py+.5,s-1,s-1);
+}
+function arrow(c,x1,y1,x2,y2,col,lw,edge){
+  const L=Math.hypot(x2-x1,y2-y1);if(L<2)return;const ux=(x2-x1)/L,uy=(y2-y1)/L,h=Math.min(L,lw*2.6+4);
+  function go(cc,ex){c.strokeStyle=c.fillStyle=cc;c.lineWidth=lw+ex;c.lineCap='butt';c.beginPath();c.moveTo(x1,y1);c.lineTo(x2-ux*h*.8,y2-uy*h*.8);c.stroke();
+    const k=h*.55+ex/2;c.beginPath();c.moveTo(x2+ux*ex,y2+uy*ex);c.lineTo(x2-ux*h-uy*k,y2-uy*h+ux*k);c.lineTo(x2-ux*h+uy*k,y2-uy*h-ux*k);c.closePath();c.fill();}
+  if(edge)go(INK,2.5);go(col,0);
+}
+function geom(W,h){const L=54,R=8,T=24,B=42,R4=4;return{L,T,w:W-L-R,h:h-T-B,
+  X(v){return L+(v+R4)/(2*R4)*this.w;},Y(v){return T+(R4-v)/(2*R4)*this.h;},
+  ix(x){return(x-L)/this.w*2*R4-R4;},iy(y){return R4-(y-T)/this.h*2*R4;}};}
+function frame(c,g,scale,cond){
+  c.fillStyle='#fafafa';c.fillRect(g.L,g.T,g.w,g.h);
+  c.strokeStyle='#e2e2e2';c.lineWidth=1;
+  c.save();c.beginPath();c.rect(g.L,g.T,g.w,g.h);c.clip();
+  const T=cond&&useT(),A=cond&&useA();
+  for(let j=0;j<9;j++){const cx=j%3,r=(j/3)|0,pr=(T?pL[cx]:1/3)*(A?pA[r]:1/3);
+    const top=(T?Math.max.apply(null,pL):1/3)*(A?Math.max.apply(null,pA):1/3);
+    c.beginPath();c.ellipse(g.X(MU[cx]*scale),g.Y(MU[r]*scale),2*S*scale*g.w/8+2,2*S*scale*g.h/8+2,0,0,7);
+    c.fillStyle='#ececec';c.fill();
+    if(T||A){c.globalAlpha=pr/top;c.fillStyle=YEL;c.fill();c.globalAlpha=1;}
+    c.strokeStyle='#bbb';c.stroke();}
+  c.restore();
+  c.strokeStyle='#ccc';c.strokeRect(g.L,g.T,g.w,g.h);
+  for(let i=0;i<3;i++){text(c,LN[i],g.X(MU[i]*scale),g.T+g.h+16,{a:'center'});text(c,AN[i],g.L-6,g.Y(MU[i]*scale)+4,{a:'right'});}
+  text(c,'Layout number: where the ball is →',g.L+g.w/2,g.T+g.h+35,{a:'center',c:'#555'});
+  text(c,'↑ Appearance number: ball colour',2,15,{c:'#555'});
+}
+const PH=300;
+function plane(id,run,cond,col){
+  const W=$(id).clientWidth;if(!W)return;
+  const nT=5,s=Math.min(84,(W-(nT-1)*8)/nT),c=fit(id,PH+26+s+2),g=geom(W,PH);
+  frame(c,g,1,cond);
+  c.save();c.beginPath();c.rect(g.L,g.T,g.w,g.h);c.clip();
+  const k0=Math.max(0,Math.floor(p)-6);
+  for(let i=0;i<N;i++){const z=at(run.Z,i);
+    c.strokeStyle=col;c.globalAlpha=.22;c.lineWidth=1.5;c.beginPath();c.moveTo(g.X(z[0]),g.Y(z[1]));
+    if(p<K)for(let k=Math.floor(p);k>=k0;k--)c.lineTo(g.X(run.Z[k][2*i]),g.Y(run.Z[k][2*i+1]));c.stroke();
+    c.globalAlpha=.8;c.fillStyle=col;c.beginPath();c.arc(g.X(z[0]),g.Y(z[1]),i<nT?5:3.4,0,7);c.fill();
+    if(i<nT){c.globalAlpha=1;c.strokeStyle=INK;c.stroke();}}
+  c.globalAlpha=1;
+  if(hover&&hover.id===id){const x=clamp(g.ix(hover.x),-4,4),y=clamp(g.iy(hover.y),-4,4),right=x<0,bx=right?g.L+g.w-158:g.L+6;
+    c.fillStyle='rgba(255,255,255,.95)';c.fillRect(bx,g.T+6,152,68);c.strokeStyle='#999';c.strokeRect(bx,g.T+6,152,68);
+    scene(c,x,y,bx+6,g.T+12,56);text(c,'This point is',bx+70,g.T+30);text(c,'('+x.toFixed(1)+', '+y.toFixed(1)+')',bx+70,g.T+50,{b:1});
+    c.strokeStyle=INK;c.lineWidth=1.5;c.beginPath();c.arc(g.X(x),g.Y(y),6,0,7);c.stroke();}
+  c.restore();
+  text(c,p>=K?'5 finished clips (outlined dots)':'Clean-clip guesses, outlined dots',0,PH+16,{b:1});
+  for(let i=0;i<nT;i++){const z=at(run.G,i);scene(c,z[0],z[1],i*(s+8),PH+24,s);}
+}
+function tally(){
+  const W=$('tally').clientWidth;if(!W)return;
+  const c=fit('tally',PH+40),cw=(W-54)/3,ch=(PH)/3,ct=counts(i=>at(runU.Z,i));
+  for(let r=0;r<3;r++){const y=(2-r)*ch;text(c,AN[r],46,y+ch/2+4,{a:'right'});
+    for(let k=0;k<3;k++){const n=ct[r*3+k],x=54+k*cw;c.fillStyle='rgba(255,230,0,'+Math.min(1,n/12)+')';c.fillRect(x+3,y+3,cw-6,ch-6);c.strokeStyle='#ccc';c.strokeRect(x+3,y+3,cw-6,ch-6);
+      const s=Math.min(50,cw-20);scene(c,MU[k],MU[r],x+(cw-s)/2,y+10,s);text(c,n+' of '+N,x+cw/2,y+ch-13,{a:'center',b:1});}}
+  for(let k=0;k<3;k++)text(c,LN[k],54+(k+.5)*cw,PH+17,{a:'center'});
+}
+function drawGrid(c,x,y,s){for(let i=0;i<64;i++){const v=grid[i],a=x+(i%8)*s,b=y+((i/8)|0)*s;
+  c.fillStyle=v>0?'#555':v<0?'#e4e4e4':'#fff';c.fillRect(a,b,s-1,s-1);
+  if(v===0){c.strokeStyle='#bbb';c.lineWidth=1;c.strokeRect(a+.5,b+.5,s-2,s-2);if(s>=16)text(c,'?',a+s/2-.5,b+s/2+4,{a:'center',c:'#777'});}}}
+let TG={};
+function drawTrace(){
+  const W=$('trace').clientWidth;if(!W)return;
+  const s=Math.floor(Math.min(200,W*.54)/8),G=s*8,c=fit('trace',G+26);TG={s,y:22};
+  text(c,'Rough tracing',0,14,{b:1});drawGrid(c,0,22,s);
+  const sr=(spot/4)|0,sc=spot%4;c.strokeStyle=INK;c.lineWidth=5;c.strokeRect(sc*2*s,22+sr*2*s,2*s-1,2*s-1);c.strokeStyle=YEL;c.lineWidth=2.5;c.strokeRect(sc*2*s,22+sr*2*s,2*s-1,2*s-1);
+  const x=G+18,bw=W-x-2;text(c,'It suggests:',x,14,{b:1});
+  for(let i=0;i<3;i++){const y=40+i*G/3.2;text(c,LN[i]+' '+pc(pL[i]),x,y);c.fillStyle='#eee';c.fillRect(x,y+6,bw,12);c.fillStyle=YEL;c.fillRect(x,y+6,bw*pL[i],12);c.strokeStyle='#999';c.lineWidth=1;c.strokeRect(x+.5,y+6.5,bw-1,11);}
+}
+let CG={};
+function drawChan(){
+  const W=$('chan').clientWidth;if(!W)return;
+  const s=Math.min(20,Math.floor((W-36)/16)),gp=12,y1=22,y2=y1+4*s+28,yb=y2+4*s+28,c=fit('chan',yb+122),E=enc(grid);
+  CG={s,gp,y1,y2};
+  const val=(k,i)=>k<4?noiseCh[k*16+i]:E[k-4][i];
+  text(c,'4 noisy channels (start of sampling)',0,14,{b:1});text(c,'+ 4 guide channels (from the tracing)',0,y2-8,{b:1});
+  for(let k=0;k<8;k++){const x0=(k%4)*(4*s+gp),y0=k<4?y1:y2;
+    for(let i=0;i<16;i++){const v=val(k,i),a=Math.min(1,Math.abs(v)/2);c.fillStyle='#f4f4f4';const x=x0+(i%4)*s,y=y0+((i/4)|0)*s;c.fillRect(x,y,s-1,s-1);c.fillStyle=v>0?'rgba(47,91,211,'+a+')':'rgba(70,70,70,'+a+')';c.fillRect(x,y,s-1,s-1);}
+    const x=x0+(spot%4)*s,y=y0+((spot/4)|0)*s;c.strokeStyle=INK;c.lineWidth=4;c.strokeRect(x,y,s-1,s-1);c.strokeStyle=YEL;c.lineWidth=2;c.strokeRect(x,y,s-1,s-1);}
+  text(c,'8 numbers enter at the outlined spot',0,yb-8,{b:1});
+  const bw=Math.min(60,W/8),m=yb+52;
+  c.strokeStyle='#999';c.lineWidth=1;c.beginPath();c.moveTo(0,m);c.lineTo(bw*8,m);c.stroke();
+  for(let k=0;k<8;k++){const v=val(k,spot),h=clamp(v/2.5,-1,1)*32,x=k*bw;c.fillStyle=k<4?BLUE:YEL;c.fillRect(x+5,Math.min(m,m-h),bw-10,Math.abs(h));if(k>3){c.strokeStyle=INK;c.strokeRect(x+5,Math.min(m,m-h),bw-10,Math.abs(h));}
+    text(c,v.toFixed(1).replace('-','−'),x+bw/2,v>=0?m-h-5:m-h+15,{a:'center'});}
+  text(c,'noisy (1–4)',bw*2,yb+118,{a:'center',c:BLUE});text(c,'guide (5–8)',bw*6,yb+118,{a:'center'});
+}
+let AG={};
+function drawAttn(){
+  const W=$('attn').clientWidth;if(!W)return;
+  const g=Math.min(220,(W-22)/2),rh=30,y0=22+g+48,c=fit('attn',y0+4*rh+46);
+  text(c,'Reference photo',0,14,{b:1});photoPic(c,0,22,g);
+  [[.42,.4],[.74,.7],[.12,.14],[.12,.9]].forEach((P,i)=>{const x=P[0]*g,y=22+P[1]*g;c.fillStyle='#fff';c.strokeStyle=INK;c.lineWidth=1+4*att.a[i];c.beginPath();c.arc(x,y,11,0,7);c.fill();c.stroke();text(c,String(i+1),x,y+5,{a:'center',b:1});});
+  const ox=g+22,oy=22+g,sc=g/3.1;AG={ox,oy,sc};
+  c.fillStyle='#fafafa';c.fillRect(ox,22,g,g);c.strokeStyle='#ccc';c.lineWidth=1;c.strokeRect(ox,22,g,g);
+  text(c,'Query and keys',ox,14,{b:1});text(c,'ball-like →',ox+g,oy+17,{a:'right',c:'#555'});
+  c.save();c.translate(ox-6,oy);c.rotate(-Math.PI/2);text(c,'background-like →',0,0,{c:'#555'});c.restore();
+  KEYS.forEach((k,i)=>{const x=ox+k[0]*sc,y=oy-k[1]*sc;arrow(c,ox,oy,x,y,'#999',2);});
+  arrow(c,ox,oy,ox+q[0]*sc,oy-q[1]*sc,YEL,5,true);
+  KEYS.forEach((k,i)=>{const x=ox+k[0]*sc,y=oy-k[1]*sc;text(c,String(i+1),x+(i<2?3:4),y-7,{b:1,halo:1});});
+  c.fillStyle=YEL;c.strokeStyle=INK;c.lineWidth=2;c.beginPath();c.arc(ox+q[0]*sc,oy-q[1]*sc,8,0,7);c.fill();c.stroke();
+  const xs=92,xb=142,xe=W-88;
+  text(c,'Source',0,y0-8,{c:'#555'});text(c,'Match',xs,y0-8,{c:'#555'});text(c,'Attention',xb,y0-8,{c:'#555'});text(c,'Value',W,y0-8,{a:'right',c:'#555'});
+  for(let i=0;i<4;i++){const y=y0+i*rh;text(c,(i+1)+' '+PN[i],0,y+17);text(c,f2(att.s[i]),xs,y+17);
+    const bw=Math.max(20,xe-xb);c.fillStyle='#eee';c.fillRect(xb,y+4,bw,18);c.fillStyle=YEL;c.fillRect(xb,y+4,bw*att.a[i],18);c.strokeStyle='#999';c.lineWidth=1;c.strokeRect(xb,y+4,bw,18);
+    text(c,pc(att.a[i]),xe+6,y+18,{b:1});c.fillStyle=rgb(att.V[i]);c.fillRect(W-32,y+3,32,20);}
+  const y=y0+4*rh+8;text(c,'Handed over: weighted mix of values',0,y+20,{b:1});c.fillStyle=rgb(att.out);c.fillRect(W-46,y,46,30);c.strokeStyle=INK;c.lineWidth=2;c.strokeRect(W-45,y+1,44,28);
+}
+function preds(){const u=den(zp[0],zp[1],tn,false),c=den(zp[0],zp[1],tn,true);return{u,c,d:[c[0]-u[0],c[1]-u[1]],g:[u[0]+w*(c[0]-u[0]),u[1]+w*(c[1]-u[1])]};}
+function drawArrows(){
+  const W=$('arrows').clientWidth;if(!W)return;
+  const h=360,c=fit('arrows',h),g=geom(W,h),P=preds(),A=.6;
+  frame(c,g,Math.cos(tn*Math.PI/2),true);
+  const x=g.X(zp[0]),y=g.Y(zp[1]),tip=e=>[g.X(zp[0]-A*e[0]),g.Y(zp[1]-A*e[1])],U=tip(P.u),C=tip(P.c),G=tip(P.g);
+  c.save();c.beginPath();c.rect(g.L,g.T,g.w,g.h);c.clip();
+  arrow(c,x,y,G[0],G[1],YEL,6,true);arrow(c,x,y,U[0],U[1],RED,3.5);arrow(c,x,y,C[0],C[1],BLUE,3.5);
+  c.setLineDash([5,4]);c.strokeStyle=INK;c.lineWidth=1.5;c.beginPath();c.moveTo(U[0],U[1]);c.lineTo(C[0],C[1]);c.lineTo(G[0],G[1]);c.stroke();c.setLineDash([]);
+  c.fillStyle=INK;c.beginPath();c.arc(x,y,8,0,7);c.fill();
+  const lab=(s,t,col,dy)=>text(c,s,clamp(t[0]+8,g.L+4,g.L+g.w-70),clamp(t[1]+dy,g.T+16,g.T+g.h-8),{b:1,halo:1,c:col});
+  lab('guided',G,INK,-10);lab('without',U,RED,20);lab('with',C,BLUE,20);
+  text(c,'noisy clip',clamp(x-14,g.L+66,g.L+g.w),y+4,{a:'right',b:1,halo:1});
+  c.restore();
+  const row=(col,n,v,k)=>'<tr'+(k?' class="g"':'')+'><td>'+(col?'<span class="dot" style="background:'+col+'"></span>':'')+n+'</td><td>'+f2(v[0])+'</td><td>'+f2(v[1])+'</td></tr>';
+  $('tb').innerHTML=row(RED,'Without: ε̂<sub>u</sub>',P.u)+row(BLUE,'With: ε̂<sub>c</sub>',P.c)+row('','Difference: ε̂<sub>c</sub> − ε̂<sub>u</sub>',P.d)+row(YEL,'Guided: ε̂<sub>u</sub> + w × difference',P.g,1);
+  $('lesson').textContent='0.2 + '+w.toFixed(1)+' × (0.5 − 0.2) = '+f2(.2+w*.3);
+}
+function minis(){
+  if(stage!==5)return;
+  let c=fit('miniT',76,76);if(c){c.globalAlpha=$('tOn').checked?1:.25;drawGrid(c,2,2,9);c.globalAlpha=1;}
+  c=fit('miniP',76,76);if(c){c.globalAlpha=$('aOn').checked?1:.25;photoPic(c,0,0,76);c.globalAlpha=1;}
+}
+
+/* ---------- words ---------- */
+const CAPS=[
+'A diffusion model starts from random noise, and its <b>denoiser</b> repeatedly predicts the noise so a sampler can remove it. Here each dot is one whole clip, squeezed into just two numbers: where the ball is and what colour it is. With no other input, every kind of realistic clip is a fair result, so <b>you have no say in which one you get</b>.',
+'A <b>condition</b> is extra information given to the denoiser at every step. A rough tracing lines up with the output spot by spot, so we encode it to the same size as the noisy grid and <b>stack its 4 channels onto the 4 noisy ones</b>, making 8. Edit the tracing: it decides the layout, while colour stays free.',
+'A photo from another viewpoint does not line up with the output, so stacking would match the wrong spots. With <b>cross-attention</b>, a spot sends out a <b>query</b> (what it wants), compares it with each photo patch\'s <b>key</b> (what the patch contains), and receives a mix of their <b>values</b> (the information handed over). Drag the yellow query and watch which patches answer.',
+'<b>Classifier-free guidance</b> asks the denoiser twice: once with the conditions blanked out, once with them. The gap between the answers is what the conditions changed. Start at the "without" answer and travel <b>w times</b> that gap: follow the dashed line as you drag w.',
+'Everything now runs together: the tracing sets the layout, the photo sets the appearance, and w sets how hard both push. Both sides start from exactly the same noise. Switch conditions off, punch holes in the tracing, drag w, then try the prediction below.'];
+function explain(){
+  const k=Math.round(p),done=p>=K,noise=Math.sin(TM*(1-p/K)*Math.PI/2);
+  const st=done?'Finished. ':'Step '+k+' of '+K+', noise level '+noise.toFixed(2)+'. ';
+  if(stage===1){const n=counts(fin(runU)).filter(v=>v>0).length;
+    return done?'Finished: the same denoiser turned '+N+' random starts into '+n+' different kinds of clip. All look realistic, but you chose none of them.':st+(k===0?'The dots are pure noise. Press Play to remove it bit by bit.':'The dots are drifting towards the grey circles, which are the realistic kinds of clip.');}
+  if(stage===4){const P=preds();
+    return 'For the layout number, the condition changes the prediction from '+f2(P.u[0])+' to '+f2(P.c[0])+'. With w = '+w.toFixed(1)+', the guided prediction is '+f2(P.g[0])+'. '+(w<.05?'The condition is ignored completely.':w<.95?'That is only part of the way to the "with" answer.':w<1.05?'That is the plain "with" answer, with no extra push.':'That goes past the "with" answer, exaggerating what the condition changed.');}
+  const ct=counts(fin(runC)),cl=[0,1,2].map(c=>ct[c]+ct[c+3]+ct[c+6]),ca=[0,1,2].map(r=>ct[3*r]+ct[3*r+1]+ct[3*r+2]),L=best(pL),A=best(pA);
+  const will=done?'ended':'will end';
+  if(stage===2)return st+(pL[L]<.5?'The tracing is too unclear to pick one layout, so the ball '+will+' up left, centre and right in '+cl.join(', ')+' clips.':'The tracing points to '+LN[L]+' ('+pc(pL[L])+'), and '+cl[L]+' of '+N+' clips '+will+' up with the ball there.')+' Colour is still open: '+ca[0]+' orange, '+ca[1]+' green, '+ca[2]+' blue.';
+  if(stage===3){const b=att.a[0]+att.a[1];return st+'The query puts '+pc(b)+' of its attention on the ball patches. '+(b>.8?'It brings back the ball colour, so '+ca[photo]+' of '+N+' clips '+will+' up '+AN[photo]+'.':'Too much sky and floor colour leaks in, so the denoiser gets a muddled hint: '+ca[0]+' orange, '+ca[1]+' green, '+ca[2]+' blue.')+' Layout is still open: '+cl[0]+' left, '+cl[1]+' centre, '+cl[2]+' right.';}
+  const T=useT(),Q=useA();
+  if(!T&&!Q)return st+'Both conditions are off, so the two predictions are identical. Their difference is 0, and w = '+w.toFixed(1)+' has nothing to push: both sides match.';
+  if(T&&Q){const n=ct[A*3+L],s=stats(runC,MU[L],MU[A]);
+    return st+'With w = '+w.toFixed(1)+', '+n+' of '+N+' clips '+will+' up "'+AN[A]+', '+LN[L]+'", the conditions\' best match. '+(n===N?'Their average sits '+s.off.toFixed(2)+' from the centre of the real clips, with a spread of '+s.spread.toFixed(2)+' (real clips: '+S.toFixed(2)+').'+(s.off>.6?' They have been pushed towards the unnatural edge.':''):w<1?'Below w = 1, the condition is only partly applied.':'Some clips differ because the evidence is not certain.');}
+  return st+(T?'Only the tracing is on: '+cl[L]+' of '+N+' clips '+will+' up '+LN[L]+', but colours vary ('+ca[0]+' orange, '+ca[1]+' green, '+ca[2]+' blue).':'Only the photo is on: '+ca[A]+' of '+N+' clips '+will+' up '+AN[A]+', but positions vary ('+cl[0]+' left, '+cl[1]+' centre, '+cl[2]+' right).');
+}
+
+function draw(){
+  $('uTitle').textContent=stage===1?'60 clips forming out of noise':'Without conditions';
+  $('cTitle').textContent=stage===2?'60 clips, using the tracing only':stage===3?'60 clips, using the photo only':'With your conditions, w = '+w.toFixed(1);
+  if(stage===1||stage===5)plane('planeU',runU,false,RED);
+  if(stage===1)tally();
+  if(stage===2){drawTrace();drawChan();}
+  if(stage===3)drawAttn();
+  if(stage===2||stage===3||stage===5)plane('planeC',runC,true,BLUE);
+  if(stage===4)drawArrows();
+  minis();
+  $('pS').value=Math.round(p);$('pLab').textContent='Step '+Math.round(p)+' of '+K;
+  $('wS').value=w;$('wLab').textContent='Guidance strength w = '+w.toFixed(1);
+  $('tLab').textContent='Noise level '+Math.sin(tn*Math.PI/2).toFixed(2);
+  $('play').textContent=playing?'Pause':'Play';
+  document.querySelectorAll('#aBtns button').forEach(b=>b.classList.toggle('sel',+b.dataset.a===photo));
+  $('live').textContent=explain();
+}
+function setStage(n){
+  stage=clamp(n,1,5);tween.w=null;hover=null;
+  document.querySelectorAll('[data-in]').forEach(e=>e.classList.toggle('hide',!e.dataset.in.split(' ').includes(String(stage))));
+  document.querySelectorAll('.chip').forEach(e=>e.classList.toggle('on',stage===5||+e.dataset.s===stage));
+  $('stepNo').textContent='Step '+stage+' of 5';$('cap').innerHTML=CAPS[stage-1];
+  $('back').disabled=stage===1;$('next').disabled=stage===5;
+  p=calm?K:0;playing=!calm&&stage!==1&&stage!==4;simDirty=true;
+}
+
+/* ---------- controls ---------- */
+const on=(id,ev,fn)=>$(id).addEventListener(ev,fn);
+on('back','click',()=>setStage(stage-1));on('next','click',()=>setStage(stage+1));
+on('play','click',()=>{if(playing)playing=false;else{if(p>=K)p=0;playing=true;}dirty=true;});
+on('stepB','click',()=>{playing=false;p=p>=K?0:Math.min(K,Math.floor(p)+1);dirty=true;});
+on('restart','click',()=>{p=0;playing=false;dirty=true;});
+on('reseed','click',()=>{seed++;start=normals(seed*31,2*N);p=0;playing=true;simDirty=true;});
+on('pS','input',e=>{playing=false;p=+e.target.value;dirty=true;});
+on('wS','input',e=>{tween.w=null;w=+e.target.value;simDirty=true;});
+on('tS','input',e=>{tn=+e.target.value;dirty=true;});
+on('tOn','change',()=>{simDirty=true;});on('aOn','change',()=>{simDirty=true;});
+document.querySelectorAll('#tBtns [data-l]').forEach(b=>b.addEventListener('click',()=>{setTrace(+b.dataset.l);simDirty=true;}));
+on('holes','click',()=>{punch();simDirty=true;});
+document.querySelectorAll('#aBtns button').forEach(b=>b.addEventListener('click',()=>{photo=+b.dataset.a;simDirty=true;}));
+function goQ(t){tween.q={a:q.slice(),b:t,t:0};}
+on('qBall','click',()=>goQ([2.8,.2]));on('qBg','click',()=>goQ([.2,2.8]));
+function pos(e,id){const r=$(id).getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top];}
+on('trace','click',e=>{const m=pos(e,'trace'),c=Math.floor(m[0]/TG.s),r=Math.floor((m[1]-TG.y)/TG.s);if(!(c>=0&&c<8&&r>=0&&r<8))return;
+  const i=r*8+c;grid[i]=grid[i]===1?-1:grid[i]===-1?0:1;spot=(r>>1)*4+(c>>1);simDirty=true;});
+on('chan','click',e=>{const m=pos(e,'chan'),k=Math.floor(m[0]/(4*CG.s+CG.gp)),y0=m[1]>=CG.y2?CG.y2:CG.y1,c=Math.floor((m[0]-k*(4*CG.s+CG.gp))/CG.s),r=Math.floor((m[1]-y0)/CG.s);
+  if(k>=0&&k<4&&c>=0&&c<4&&r>=0&&r<4){spot=r*4+c;dirty=true;}});
+function dragger(id,fn){let d=false;const cv=$(id);
+  cv.addEventListener('pointerdown',e=>{if(fn(pos(e,id),true)===false)return;d=true;try{cv.setPointerCapture(e.pointerId);}catch(_){}} );
+  cv.addEventListener('pointermove',e=>{if(d)fn(pos(e,id),false);});
+  ['pointerup','pointercancel'].forEach(n=>cv.addEventListener(n,()=>{d=false;}));}
+dragger('attn',(m,first)=>{if(!AG.sc)return false;if(first&&(m[0]<AG.ox-10||m[1]>AG.oy+12))return false;
+  tween.q=null;q=[clamp((m[0]-AG.ox)/AG.sc,0,3),clamp((AG.oy-m[1])/AG.sc,0,3)];simDirty=true;});
+dragger('arrows',m=>{const g=geom($('arrows').clientWidth,360);zp=[clamp(g.ix(m[0]),-3.8,3.8),clamp(g.iy(m[1]),-3.8,3.8)];dirty=true;});
+['planeU','planeC'].forEach(id=>{const h=e=>{const m=pos(e,id);hover=m[1]<PH-40?{id,x:m[0],y:m[1]}:null;dirty=true;};
+  $(id).addEventListener('pointermove',h);$(id).addEventListener('pointerdown',h);
+  $(id).addEventListener('pointerleave',e=>{if(e.pointerType==='mouse'){hover=null;dirty=true;}});});
+document.querySelectorAll('#quiz button').forEach(b=>b.addEventListener('click',()=>{
+  setTrace(2);photo=2;q=[2.8,.2];tween.q=null;$('tOn').checked=$('aOn').checked=true;playing=false;p=K;
+  document.querySelectorAll('#quiz button').forEach(x=>x.classList.toggle('sel',x===b));
+  evidence();const s1=stats(simulate(true,1),2,2),s8=stats(simulate(true,8),2,2);
+  $('verdict').textContent='Watch the blue dots as w rises…';
+  w=1;simDirty=true;
+  tween.w={t:0,done(){$('verdict').innerHTML='<b>'+(b.dataset.q==='1'?'Yes.':'Not quite: they bunch up and overshoot.')+'</b> The spread goes from '+s1.spread.toFixed(2)+' to '+s8.spread.toFixed(2)+', and the average moves from '+s1.off.toFixed(2)+' to '+s8.off.toFixed(2)+' away from the real clips\' centre, because a large w exaggerates the condition\'s change at the cost of variety and naturalness.';}};
+}));
+
+/* ---------- loop ---------- */
+const ease=t=>t*t*(3-2*t);
+let last=0;
+function tick(now){
+  const dt=Math.min(.05,(now-last)/1000||0);last=now;
+  if(playing){p+=dt*11*(+$('speed').value);if(p>=K){p=K;playing=false;}dirty=true;}
+  if(tween.q){const T=tween.q;T.t=calm?1:Math.min(1,T.t+dt*1.8);const e=ease(T.t);q=[T.a[0]+(T.b[0]-T.a[0])*e,T.a[1]+(T.b[1]-T.a[1])*e];if(T.t>=1)tween.q=null;simDirty=true;}
+  if(tween.w){const T=tween.w;T.t=calm?1:Math.min(1,T.t+dt*.45);w=1+7*ease(T.t);if(T.t>=1){tween.w=null;T.done();}simDirty=true;}
+  if(simDirty){recompute();simDirty=false;dirty=true;}
+  if(dirty){dirty=false;draw();}
+  requestAnimationFrame(tick);
+}
+window.addEventListener('resize',()=>{dirty=true;});
+if(window.ResizeObserver){let lw=0;new ResizeObserver(()=>{const x=$('root').clientWidth;if(x!==lw){lw=x;dirty=true;}}).observe($('root'));}
+setStage(1);recompute();draw();
+requestAnimationFrame(tick);
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Move, generate, add back</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#141414;font:16px/1.5 system-ui,sans-serif}
+#app{max-width:1160px;margin:0 auto;padding:16px}
+h1{font-size:24px;line-height:1.25;margin:0 0 4px}
+p{margin:0}
+.lead{color:#444;margin-bottom:12px}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:8px}
+.bar b{flex:1 1 200px}
+button{font:600 15px system-ui,sans-serif;color:#141414;background:#fff;border:1.5px solid #b9bec8;border-radius:10px;padding:8px 14px;min-height:42px;cursor:pointer}
+button:hover{border-color:#141414}
+button:disabled{opacity:.4;cursor:default}
+button.main{background:#ffe600;border-color:#141414}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+.caption{background:#f6f7f9;border-left:5px solid #ffe600;border-radius:8px;padding:10px 14px;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;align-items:start}
+.card{border:1px solid #e1e4ea;border-radius:14px;padding:12px;min-width:0}
+.card h2{font-size:15px;margin:0 0 6px}
+canvas{display:block;width:100%}
+#map{cursor:grab}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;color:#444;margin-top:8px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.small{font-size:14px;color:#555;margin-top:6px}
+#curveBox{margin-top:12px}
+.controls{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-top:12px}
+.controls label{font-size:14px;flex:1 1 180px;max-width:280px}
+.controls input{display:block;width:100%;height:26px;accent-color:#2f5bd3}
+#phases{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+#phases span{font-size:14px;padding:4px 10px;border-radius:20px;background:#eef0f4;color:#555}
+#phases span.on{background:#ffe600;color:#141414;font-weight:600}
+#live{margin-top:12px;border:1.5px solid #141414;border-radius:12px;padding:10px 14px;min-height:74px}
+#quiz{margin-top:12px;background:#f6f7f9;border-radius:12px;padding:12px 14px}
+#quiz div{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+@media(max-width:759px){.grid{grid-template-columns:minmax(0,1fr)}#app{padding:12px}.controls label{max-width:none}}
+</style>
+</head>
+<body>
+<div id="app">
+<h1>Move, generate, add back</h1>
+<p class="lead">Try first: drag the yellow camera around the room, then drag its small round handle to turn it.</p>
+<div class="bar"><button id="back">Back</button><b id="stageName"></b><button id="next" class="main">Next</button></div>
+<p class="caption" id="caption"></p>
+<div class="grid">
+  <div class="card">
+    <h2 id="mapTitle">Room from above</h2>
+    <canvas id="map" aria-label="Top-down room with draggable cameras"></canvas>
+    <div class="legend">
+      <span><i style="background:#4a5160"></i>point in the cloud</span>
+      <span><i style="background:#2f5bd3"></i>newly added point</span>
+      <span><i style="background:#d3d7de"></i>real surface, not in the cloud yet</span>
+      <span><i style="background:#ffe98a"></i>direction with points</span>
+      <span><i style="background:#9a9da5"></i>direction with a hole</span>
+    </div>
+    <div id="phases"><span>1 Score</span><span>2 Glide</span><span>3 Generate</span><span>4 Add back</span></div>
+  </div>
+  <div class="card">
+    <h2 id="viewTitle"></h2>
+    <canvas id="views" aria-label="Pictures rendered from each camera"></canvas>
+    <p class="small" id="tip"></p>
+    <div id="curveBox"><h2>How a missing share becomes a score</h2><canvas id="curve" aria-label="Score against missing share"></canvas></div>
+  </div>
+</div>
+<div class="controls">
+  <button id="go" class="main">Go to the best view</button>
+  <button id="play">Play</button>
+  <button id="fresh">New candidates</button>
+  <button id="reroll">Invent again</button>
+  <button id="reset">Reset</button>
+  <label id="turnL">Turn camera <b id="turnV"></b><input id="turn" type="range" min="-180" max="180" step="1"></label>
+  <label id="thetaL">Threshold Θ = <b id="thetaV"></b><input id="theta" type="range" min="0.5" max="0.9" step="0.01" value="0.6"></label>
+  <label id="maxL">Maximum moves: <b id="maxV"></b><input id="max" type="range" min="1" max="10" step="1" value="6"></label>
+  <label id="speedL">Speed: <b id="speedV"></b><input id="speed" type="range" min="0.5" max="3" step="0.5" value="1"></label>
+</div>
+<div id="quiz"><b>Predict:</b> we go to the winning camera and add its view to the cloud. Then we score that same camera again. What happens to its score?
+  <div><button data-a="same">It wins again</button><button data-a="zero">It drops to zero</button><button data-a="up">It goes up</button></div>
+  <p id="quizOut"></p></div>
+<p id="live" aria-live="polite"></p>
+<p class="small">Toy simplifications: each picture is one row of 48 columns, only the final view of each hop is added, and the room's hidden layout stands in for what the video model would invent. The toy always fills holes neatly; a real model gets less reliable when too much is missing.</p>
+</div>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const COLS=48,FOV=70*Math.PI/180,RW=12,RH=8,D=Math.PI/180;
+const HOLE="#2b2d33",FONT="system-ui,sans-serif";
+/* ---------- the room, cut into small surface pieces ---------- */
+const OBJ=[
+ {n:"outer wall",c:[176,184,198]},
+ {n:"inner wall",c:[134,147,172],r:[5.4,0,5.6,4]},
+ {n:"table",c:[196,154,108],r:[2.6,1.4,4.2,2.4]},
+ {n:"sofa",c:[70,160,145],r:[7.4,.8,9.6,1.8]},
+ {n:"shelf",c:[160,135,190],r:[8.4,5.4,10,6.4]},
+ {n:"plant",c:[125,172,90],r:[3,6.7,4.5,7.5]}];
+const SOFA=3,PC=[];
+function edge(x1,y1,x2,y2,o){
+  const n=Math.ceil(Math.hypot(x2-x1,y2-y1)/.25-1e-9);
+  for(let i=0;i<n;i++)PC.push([x1+(x2-x1)*i/n,y1+(y2-y1)*i/n,x1+(x2-x1)*(i+1)/n,y1+(y2-y1)*(i+1)/n,o]);
+}
+edge(0,0,RW,0,0);edge(RW,0,RW,RH,0);edge(RW,RH,0,RH,0);edge(0,RH,0,0,0);
+OBJ.forEach((o,k)=>{if(!o.r)return;const[a,b,c,d]=o.r;
+  if(b>0)edge(a,b,c,b,k);edge(c,b,c,d,k);edge(c,d,a,d,k);edge(a,d,a,b,k);});
+const N=PC.length;
+function cast(x,y,a,mask){
+  const dx=Math.cos(a),dy=Math.sin(a);let best=1e9,bi=-1;
+  for(let i=0;i<N;i++){
+    if(mask&&!mask[i])continue;
+    const q=PC[i],ax=q[0]-x,ay=q[1]-y,ex=q[2]-q[0],ey=q[3]-q[1],det=dx*ey-dy*ex;
+    if(Math.abs(det)<1e-9)continue;
+    const t=(ax*ey-ay*ex)/det,u=(ax*dy-ay*dx)/det;
+    if(t>1e-6&&t<best&&u>-1e-6&&u<1+1e-6){best=t;bi=i;}
+  }
+  return{p:bi,d:best};
+}
+const rayAng=(h,s)=>h+Math.atan((2*s-1)*Math.tan(FOV/2));
+const scoreOf=s=>s<=S.theta+1e-9?s:1-s;
+function render(c,mask){
+  const cols=[];let holes=0;
+  for(let i=0;i<COLS;i++){
+    const a=rayAng(c.h,(i+.5)/COLS),k=cast(c.x,c.y,a,mask),t=cast(c.x,c.y,a,null);
+    if(k.p<0)holes++;
+    cols.push({a:a,k:k,t:t});
+  }
+  const share=holes/COLS;
+  return{cols:cols,holes:holes,share:share,score:scoreOf(share)};
+}
+function seen(c){ // every piece truly visible from c, using a finer set of rays
+  const m=new Uint8Array(N);
+  for(let i=0;i<COLS;i++)for(let k=0;k<5;k++){
+    const s=k===2?(i+.5)/COLS:(i+.1+.2*k)/COLS,r=cast(c.x,c.y,rayAng(c.h,s),null);
+    if(r.p>=0)m[r.p]=1;
+  }
+  return m;
+}
+const count=m=>{let n=0;for(let i=0;i<N;i++)n+=m[i];return n;};
+function free(x,y,m){
+  if(x<.3||y<.3||x>RW-.3||y>RH-.3)return false;
+  return!OBJ.some(o=>o.r&&x>o.r[0]-m&&x<o.r[2]+m&&y>o.r[1]-m&&y<o.r[3]+m);
+}
+/* ---------- a path around the furniture ---------- */
+function clearLine(a,b){
+  const n=Math.ceil(Math.hypot(b.x-a.x,b.y-a.y)/.1)+1;
+  for(let i=0;i<=n;i++)if(!free(a.x+(b.x-a.x)*i/n,a.y+(b.y-a.y)*i/n,.1))return false;
+  return true;
+}
+function route(a,b){
+  if(clearLine(a,b))return[a,b];
+  const nodes=[],id={};
+  for(let i=1;i<24;i++)for(let j=1;j<16;j++)if(free(i/2,j/2,.2)){id[i+","+j]=nodes.length;nodes.push({x:i/2,y:j/2,i:i,j:j});}
+  const near=p=>{let bi=-1,bd=1e9;nodes.forEach((n,k)=>{const d=Math.hypot(n.x-p.x,n.y-p.y);if(d<bd&&clearLine(p,n)){bd=d;bi=k;}});return bi;};
+  const s=near(a),e=near(b);if(s<0||e<0)return[a,b];
+  const prev=new Array(nodes.length).fill(-2),q=[s];prev[s]=-1;
+  for(let h=0;h<q.length&&prev[e]===-2;h++){
+    const n=nodes[q[h]];
+    for(const v of[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){
+      const k=id[(n.i+v[0])+","+(n.j+v[1])];
+      if(k!==undefined&&prev[k]===-2&&clearLine(n,nodes[k])){prev[k]=q[h];q.push(k);}
+    }
+  }
+  if(prev[e]===-2)return[a,b];
+  const mid=[];for(let k=e;k>=0;k=prev[k])mid.unshift(nodes[k]);
+  const pts=[a].concat(mid,[b]),out=[a];let i=0;
+  while(i<pts.length-1){let j=pts.length-1;while(j>i+1&&!clearLine(pts[i],pts[j]))j--;out.push(pts[j]);i=j;}
+  return out;
+}
+function along(path,f){
+  const L=[];let tot=0;
+  for(let i=1;i<path.length;i++){const l=Math.hypot(path[i].x-path[i-1].x,path[i].y-path[i-1].y);L.push(l);tot+=l;}
+  let d=f*tot;
+  for(let i=0;i<L.length;i++){
+    if(d<=L[i]||i===L.length-1){const u=L[i]?Math.min(1,d/L[i]):1;return{x:path[i].x+(path[i+1].x-path[i].x)*u,y:path[i].y+(path[i+1].y-path[i].y)*u};}
+    d-=L[i];
+  }
+  return path[0];
+}
+/* ---------- state ---------- */
+const START={x:1.2,y:5.3,h:0},K0=seen(START);
+const S={stage:0,theta:.6,max:6,speed:1,known:K0.slice(),fresh:new Uint8Array(N),cur:START,cams:[],mem:[],sel:null,
+  hop:0,trail:[],anim:null,playing:false,paused:false,wait:0,note:"",ask:null,roll:0,last:null,R:new Map()};
+function propose(rot){
+  const pool=[],save=[];
+  for(let x=.8;x<11.5;x+=.8)for(let y=.8;y<7.5;y+=.8){
+    if(!free(x,y,.35))continue;
+    const d=Math.hypot(x-S.cur.x,y-S.cur.y);if(d<1.3||d>6.5)continue;
+    for(let a=-180;a<180;a+=30){
+      let h=0,near=0;
+      for(let i=0;i<COLS;i+=2){const an=rayAng(a*D,(i+.5)/COLS);if(cast(x,y,an,S.known).p<0)h++;if(i%12===0)near+=cast(x,y,an,null).d;}
+      if(near/4<1.8)continue;
+      pool.push({x:x,y:y,h:a*D,s:h/24,d:d});
+    }
+  }
+  const pick=t=>{let b=null,bv=1e9;
+    pool.forEach(c=>{if(save.some(o=>Math.hypot(o.x-c.x,o.y-c.y)<2))return;
+      const v=Math.abs(c.s-t)+.008*c.d;if(v<bv){bv=v;b=c;}});
+    b=b||{x:6.5,y:4.7,h:-1};const r={x:b.x,y:b.y,h:b.h};save.push(r);return r;};
+  const mid=pick(.5),hi=pick(.9),lo=pick(.1),list=[lo,mid,hi];
+  S.cams=[0,1,2].map(i=>{const c=list[(i+rot)%3];c.id="ABC"[i];return c;});
+}
+const cams=()=>S.stage===0?[S.cams[1]]:S.stage===3?S.mem:S.cams;
+function rescore(){S.R=new Map();cams().forEach(c=>S.R.set(c,render(c,S.known)));}
+function best(){let b=null;cams().forEach(c=>{if(!b||S.R.get(c).score>S.R.get(b).score+1e-9)b=c;});return b;}
+let initialCams=null;
+function resetScene(){
+  S.anim=null;S.playing=false;S.paused=false;S.wait=0;S.note="";S.ask=null;S.hop=0;S.last=null;
+  S.known=K0.slice();S.fresh=new Uint8Array(N);S.cur=START;S.trail=[];
+  if(!initialCams){propose(0);initialCams=S.cams.map(c=>({x:c.x,y:c.y,h:c.h,id:c.id}));}
+  S.cams=initialCams.map(c=>({x:c.x,y:c.y,h:c.h,id:c.id}));
+  S.mem=[{x:6.5,y:4.7,h:-58*D,id:"1"},{x:10.8,y:4.4,h:-127*D,id:"2"}];
+  $("quizOut").textContent="";
+  S.sel=null;rescore();S.sel=S.stage===3?S.mem[1]:best();
+}
+/* ---------- one hop ---------- */
+const DUR={glide:1500,gen:1200,add:1100},NEXT={glide:"gen",gen:"add"};
+function startHop(){
+  if(S.anim)finishHop();
+  S.paused=false;S.note="";
+  if(S.stage===4&&S.hop>=S.max){S.playing=false;S.note="The limit of "+S.max+" moves is reached, so the loop stops. Raise the maximum or press Reset.";return false;}
+  if(S.R.get(best()).score<.15){propose(S.hop%3);rescore();}
+  const w=best(),r=S.R.get(w);
+  if(r.score<.04){S.playing=false;S.sel=w;S.note="No nearby candidate has much left to add: the best score is only "+r.score.toFixed(2)+". The loop can stop.";return false;}
+  const s=seen(w),list=[];for(let i=0;i<N;i++)if(s[i]&&!S.known[i])list.push(i);
+  S.sel=w;S.fresh=new Uint8Array(N);
+  S.anim={phase:"glide",t:0,cam:w,r:r,from:S.cur,path:route(S.cur,w),list:list};
+  return true;
+}
+function finishHop(){
+  const a=S.anim;if(!a)return;
+  S.anim=null;
+  a.list.forEach(i=>{S.known[i]=1;S.fresh[i]=1;});
+  S.trail.push(a.path);S.cur={x:a.cam.x,y:a.cam.y,h:a.cam.h};S.hop++;
+  rescore();
+  const now=S.R.get(a.cam),b=best();
+  S.last={id:a.cam.id,before:a.r.score,after:now.score,added:a.list.length};
+  S.sel=b;S.wait=1500;
+  if(S.ask){
+    $("quizOut").textContent=(S.ask==="zero"?"Correct. ":"Not this time. ")+"Camera "+a.cam.id+" went from "+a.r.score.toFixed(2)+" to "+now.score.toFixed(2)+". Its holes are now filled with points, so looking again from there teaches nothing new.";
+    S.ask=null;
+  }
+}
+let raf=0,lastT=0;
+function kick(){if(!raf){lastT=performance.now();raf=requestAnimationFrame(tick);}}
+function tick(now){
+  raf=0;const dt=Math.min(60,Math.max(0,now-lastT))*S.speed;lastT=now;
+  if(S.anim&&!S.paused){
+    S.anim.t+=dt/DUR[S.anim.phase];
+    if(S.anim.t>=1){if(NEXT[S.anim.phase]){S.anim.phase=NEXT[S.anim.phase];S.anim.t=0;}else finishHop();}
+  }else if(S.playing&&!S.anim){S.wait-=dt;if(S.wait<=0)startHop();}
+  draw();
+  if((S.anim&&!S.paused)||S.playing)raf=requestAnimationFrame(tick);
+}
+/* ---------- memory comparison ---------- */
+const SOFAS=[[70,160,145],[214,126,62],[150,95,175],[205,90,120],[90,125,205]];
+const SOFAN=["green","orange","purple","pink","blue"];
+function memory(){
+  const c1=S.roll%5,c2=(S.roll*2+1)%5===c1?(c1+2)%5:(S.roll*2+1)%5;
+  const a=S.mem[0],b=S.mem[1],s1=seen(a),k1=K0.slice(),inv=new Uint8Array(N);
+  for(let i=0;i<N;i++)if(s1[i]&&!K0[i]){inv[i]=1;k1[i]=1;}
+  const r1=render(a,K0),r2=render(b,K0),r2m=render(b,k1);
+  const carried=r2m.cols.some(c=>c.k.p>=0&&PC[c.k.p][4]===SOFA);
+  const with2=carried?c1:c2;
+  const clash=st=>r2.cols.map(c=>c.t.p>=0&&inv[c.t.p]===1&&PC[c.t.p][4]===SOFA&&st!==c1);
+  const x=clash(c2),y=clash(with2),n=v=>v.filter(Boolean).length;
+  return{c1:c1,c2:c2,with2:with2,inv:inv,r1:r1,r2:r2,r2m:r2m,x:x,y:y,nx:n(x),ny:n(y)};
+}
+/* ---------- drawing ---------- */
+function fit(cv,h){
+  const w=Math.max(200,cv.parentNode.clientWidth-(cv.id==="curve"?0:24)),d=window.devicePixelRatio||1;
+  const W=Math.round(w*d),H=Math.round(h*d);
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;cv.style.height=h+"px";}
+  const g=cv.getContext("2d");g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);g.textBaseline="middle";
+  return{g:g,w:w,h:h};
+}
+const M={s:40,p:14};
+const X=x=>M.p+x*M.s,Y=y=>M.p+y*M.s;
+const ease=t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
+function text(g,s,x,y,o){o=o||{};g.font=(o.b?"600 ":"")+(o.z||14)+"px "+FONT;g.textAlign=o.a||"left";g.fillStyle=o.c||"#141414";g.fillText(s,x,y);}
+function gliding(){
+  const a=S.anim;if(!a)return S.cur;
+  if(a.phase!=="glide")return a.cam;
+  const u=ease(Math.min(1,a.t)),p=along(a.path,u);
+  let dh=a.cam.h-a.from.h;dh=Math.atan2(Math.sin(dh),Math.cos(dh));
+  return{x:p.x,y:p.y,h:a.from.h+dh*u};
+}
+function fan(g,c,r){
+  r.cols.forEach((q,i)=>{
+    const a0=rayAng(c.h,i/COLS),a1=rayAng(c.h,(i+1)/COLS),hole=q.k.p<0,d=hole?q.t.d:q.k.d;
+    if(d>100)return;
+    g.fillStyle=hole?"rgba(43,45,51,.34)":"rgba(255,230,0,.34)";
+    g.beginPath();g.moveTo(X(c.x),Y(c.y));g.lineTo(X(c.x+Math.cos(a0)*d),Y(c.y+Math.sin(a0)*d));
+    g.lineTo(X(c.x+Math.cos(a1)*d),Y(c.y+Math.sin(a1)*d));g.closePath();g.fill();
+  });
+}
+function camIcon(g,c,col,sel){
+  const x=X(c.x),y=Y(c.y),cx=Math.cos(c.h),cy=Math.sin(c.h);
+  g.strokeStyle="#141414";g.lineWidth=sel?2.5:1.5;
+  g.beginPath();g.moveTo(x,y);g.lineTo(x+cx*34,y+cy*34);g.stroke();
+  g.fillStyle="#fff";g.beginPath();g.arc(x+cx*34,y+cy*34,6,0,7);g.fill();g.stroke();
+  g.fillStyle=col;g.beginPath();g.arc(x,y,13,0,7);g.fill();g.stroke();
+  text(g,c.id,x,y+1,{a:"center",b:1,z:15});
+}
+function drawMap(mem){
+  const cw=$("map").parentNode.clientWidth-24;M.s=(cw-2*M.p)/RW;
+  const o=fit($("map"),RH*M.s+2*M.p),g=o.g,a=S.anim;
+  g.fillStyle="#fcfcfd";g.fillRect(X(0),Y(0),RW*M.s,RH*M.s);
+  OBJ.forEach(b=>{if(b.r){g.fillStyle="#eff1f4";g.fillRect(X(b.r[0]),Y(b.r[1]),(b.r[2]-b.r[0])*M.s,(b.r[3]-b.r[1])*M.s);}});
+  // path so far
+  g.strokeStyle="#2f5bd3";g.lineWidth=2;g.setLineDash([5,5]);
+  S.trail.concat(a?[a.path]:[]).forEach(p=>{g.beginPath();p.forEach((q,i)=>i?g.lineTo(X(q.x),Y(q.y)):g.moveTo(X(q.x),Y(q.y)));g.stroke();});
+  g.setLineDash([]);
+  if(a){if(a.phase!=="glide")fan(g,a.cam,a.r);}
+  else if(S.sel&&S.R.get(S.sel))fan(g,S.sel,S.R.get(S.sel));
+  const rad=Math.max(2,M.s*.065);
+  for(let i=0;i<N;i++){
+    const q=PC[i],isNew=mem?mem.inv[i]:S.fresh[i];
+    if(S.known[i]||isNew){g.fillStyle=isNew?"#2f5bd3":"#4a5160";g.beginPath();g.arc(X((q[0]+q[2])/2),Y((q[1]+q[3])/2),isNew?rad*1.25:rad,0,7);g.fill();}
+    else{g.strokeStyle="#d3d7de";g.lineWidth=2;g.beginPath();g.moveTo(X(q[0]),Y(q[1]));g.lineTo(X(q[2]),Y(q[3]));g.stroke();}
+  }
+  OBJ.forEach((b,k)=>{if(!b.r||k===1)return;text(g,b.n,X((b.r[0]+b.r[2])/2),Y((b.r[1]+b.r[3])/2),{a:"center",z:13,c:"#555"});});
+  g.save();g.translate(X(5.4)-11,Y(2));g.rotate(-Math.PI/2);text(g,"inner wall",0,0,{a:"center",z:13,c:"#555"});g.restore();
+  if(a&&a.phase==="add"){
+    const u=ease(Math.min(1,a.t));g.fillStyle="#2f5bd3";
+    a.list.forEach(i=>{const q=PC[i],px=(q[0]+q[2])/2,py=(q[1]+q[3])/2;g.beginPath();g.arc(X(a.cam.x+(px-a.cam.x)*u),Y(a.cam.y+(py-a.cam.y)*u),rad*1.25,0,7);g.fill();});
+  }
+  const w=S.stage===3?null:best();
+  cams().forEach(c=>camIcon(g,c,(S.stage===3?c===S.sel:c===w)?"#ffe600":"#fff",c===S.sel));
+  // where the camera is now
+  const n=gliding();
+  g.strokeStyle="#2f5bd3";g.lineWidth=3;g.beginPath();g.arc(X(n.x),Y(n.y),18,0,7);g.stroke();
+  g.beginPath();g.moveTo(X(n.x)+Math.cos(n.h)*18,Y(n.y)+Math.sin(n.h)*18);g.lineTo(X(n.x)+Math.cos(n.h)*27,Y(n.y)+Math.sin(n.h)*27);g.stroke();
+  const ly=Y(n.y)+29>o.h-10?Y(n.y)-29:Y(n.y)+29;
+  g.lineWidth=4;g.strokeStyle="#fff";g.font="600 13px "+FONT;g.textAlign="center";
+  const lab=S.hop||a?"now":"start";g.strokeText(lab,X(n.x),ly);text(g,lab,X(n.x),ly,{a:"center",b:1,z:13,c:"#2f5bd3"});
+}
+let rows=[];
+function strip(g,x,y,w,h,r,o){
+  o=o||{};const cw=w/COLS;
+  r.cols.forEach((q,i)=>{
+    const gen=o.gen!==undefined&&i<o.gen*COLS,hit=gen?q.t:q.k,x0=x+i*cw;
+    if(hit.p<0){g.fillStyle=HOLE;g.fillRect(x0,y,cw+.5,h);return;}
+    g.fillStyle="#f4f5f8";g.fillRect(x0,y,cw+.5,h/2);g.fillStyle="#e2e5eb";g.fillRect(x0,y+h/2,cw+.5,h/2);
+    const ob=PC[hit.p][4],c=ob===SOFA&&o.sofa!==undefined?SOFAS[o.sofa]:OBJ[ob].c;
+    const dist=hit.d*Math.cos(q.a-o.h),hh=Math.min(h,h*1.9/Math.max(.3,dist)),f=Math.max(.68,1.06-dist*.035);
+    g.fillStyle="rgb("+c.map(v=>Math.min(255,Math.round(v*f))).join(",")+")";
+    g.fillRect(x0,y+(h-hh)/2,cw+.5,hh);
+    if(gen&&q.k.p<0&&!o.plain){g.fillStyle="#2f5bd3";g.fillRect(x0,y+h-5,cw+.5,5);}
+    if(o.clash&&o.clash[i]){g.fillStyle="#e4572e";g.fillRect(x0,y+h-7,cw+.5,7);}
+  });
+  g.strokeStyle="#8b919d";g.lineWidth=1;g.strokeRect(x,y,w,h);
+  rows.push({x:x,y:y,w:w,h:h,r:r,cam:o.cam,gen:o.gen||0,name:o.name});
+}
+function drawViews(mem){
+  rows=[];
+  if(mem){
+    const o=fit($("views"),432),g=o.g;
+    [["Without memory","#e4572e",mem.r2,mem.c2,mem.x,mem.nx],["With memory (points added back)","#2f5bd3",mem.r2m,mem.with2,mem.y,mem.ny]].forEach((p,k)=>{
+      const y=k*218;
+      text(g,p[0],0,y+12,{b:1,z:15,c:p[1]});
+      text(g,"Run 1 picture",0,y+34,{z:13,c:"#444"});
+      strip(g,1,y+46,o.w-2,46,mem.r1,{gen:1,plain:1,sofa:mem.c1,h:S.mem[0].h,cam:S.mem[0],name:"Run 1"});
+      text(g,"Run 2 picture",0,y+108,{z:13,c:"#444"});
+      strip(g,1,y+120,o.w-2,46,p[2],{gen:1,plain:1,sofa:p[3],clash:p[4],h:S.mem[1].h,cam:S.mem[1],name:"Run 2"});
+      text(g,"Clashing columns: "+p[5]+" of "+COLS,0,y+182,{b:1,c:p[5]?"#c23f1a":"#141414"});
+    });
+    return;
+  }
+  const list=cams(),sh=S.stage===0?110:58,rh=sh+38,o=fit($("views"),list.length*rh),g=o.g,w=best();
+  list.forEach((c,k)=>{
+    const r=S.R.get(c),y=k*rh,a=S.anim&&S.anim.cam===c?S.anim:null;
+    if(c===w&&S.stage>0){g.fillStyle="#fff7ad";g.fillRect(0,y,o.w,rh-6);}
+    text(g,c.id,6,y+14,{b:1,z:15});
+    text(g,"missing "+r.holes+"/"+COLS+" = "+r.share.toFixed(2),24,y+14,{z:14});
+    if(S.stage>0)text(g,"score "+r.score.toFixed(2),o.w-6,y+14,{a:"right",b:1});
+    strip(g,5,y+27,o.w-10,sh,r,{h:c.h,cam:c,name:"Camera "+c.id,gen:a?(a.phase==="gen"?a.t:a.phase==="add"?1:0):undefined});
+  });
+}
+function drawCurve(){
+  const o=fit($("curve"),208),g=o.g,l=44,r=o.w-14,t=16,b=o.h-42;
+  const x=v=>l+v*(r-l),y=v=>b-v*(b-t),th=S.theta;
+  g.fillStyle="#fbe3dc";g.fillRect(x(th),t,r-x(th),b-t);
+  g.strokeStyle="#9aa0ab";g.lineWidth=1;g.beginPath();g.moveTo(l,t);g.lineTo(l,b);g.lineTo(r,b);g.stroke();
+  [0,.5,1].forEach(v=>{if(Math.abs(v-th)>.1)text(g,String(v),x(v),b+13,{a:v===1?"right":"center",z:13,c:"#555"});text(g,String(v),l-8,y(v),{a:"right",z:13,c:"#555"});});
+  text(g,"missing share",(l+r)/2,b+32,{a:"center",z:13});
+  g.save();g.translate(10,(t+b)/2);g.rotate(-Math.PI/2);text(g,"score",0,0,{a:"center",z:13});g.restore();
+  g.setLineDash([4,4]);g.strokeStyle="#e4572e";g.lineWidth=1.5;g.beginPath();g.moveTo(x(th),t);g.lineTo(x(th),b);g.stroke();g.setLineDash([]);
+  text(g,"Θ "+th.toFixed(2),x(th),b+13,{a:"center",z:13,b:1,c:"#c23f1a"});
+  text(g,"too empty",r-2,t+9,{a:"right",z:13,c:"#c23f1a"});
+  g.lineWidth=3;g.strokeStyle="#2f5bd3";g.beginPath();g.moveTo(x(0),y(0));g.lineTo(x(th),y(th));g.stroke();
+  g.beginPath();g.moveTo(x(th),y(1-th));g.lineTo(x(1),y(0));g.stroke();
+  const w=best(),put=[];
+  cams().forEach(c=>{
+    const q=S.R.get(c),px=x(q.share),py=y(q.score);
+    g.fillStyle=c===w?"#ffe600":"#fff";g.strokeStyle="#141414";g.lineWidth=2;g.beginPath();g.arc(px,py,6,0,7);g.fill();g.stroke();
+    let ly=py-17;while(put.some(p=>Math.abs(p[0]-px)<13&&Math.abs(p[1]-ly)<14))ly-=15;
+    put.push([px,ly]);text(g,c.id,px,ly,{a:"center",b:1});
+  });
+}
+/* ---------- words ---------- */
+const STAGES=[
+ ["See the holes","The room's 3D sketch is a cloud of points, gathered from the start camera only. Drag the yellow camera: its picture is drawn from those points, and dark columns are holes where no point lands. The missing share is simply holes divided by all columns."],
+ ["Score each view","A tiny share teaches little; a huge share leaves the video model too little to go on. So the score equals the share up to the threshold Θ, and 1 − share above it. With Θ = 0.6, shares of 0.1, 0.5 and 0.9 score 0.1, 0.5 and 0.1, so the middle one wins."],
+ ["Move, generate, add back","Make your prediction below, and the camera will glide to the winner. The model fills the holes there, then back-projection places those new pixels into 3D as blue points. Every camera is then scored again on the bigger cloud."],
+ ["Why add back? Memory","Two separate runs both look at the sofa hidden behind the wall. Without memory, run 2 never learns what run 1 invented, so it makes up a different sofa. With memory, run 1's points are already in run 2's render. Only the sofa's colour is tracked here."],
+ ["The whole loop","Press Play to repeat score, glide, generate and add back until the move limit. When the current candidates have little left to offer, new ones are placed near the camera. Everything is live: drag cameras or change Θ between hops."]];
+function live(mem){
+  if(mem){
+    const un=mem.nx===0;
+    return un?"Run 1 and run 2 do not see the same part of the sofa from here, so there is nothing to clash. Aim both cameras at the sofa.":
+     "Run 1 invented a "+SOFAN[mem.c1]+" sofa. Without memory, run 2 invents a "+SOFAN[mem.c2]+" one, and "+mem.nx+" of its "+COLS+" columns contradict run 1. With memory it keeps the "+SOFAN[mem.with2]+" sofa: "+mem.ny+" clashes.";
+  }
+  const a=S.anim,w=best(),r=S.R.get(w),n=count(S.known);
+  if(a){
+    const p=S.paused?"Paused. ":"";
+    if(a.phase==="glide")return p+"Gliding to camera "+a.cam.id+", which won with a score of "+a.r.score.toFixed(2)+" (missing share "+a.r.share.toFixed(2)+").";
+    if(a.phase==="gen")return p+"The model is filling "+a.r.holes+" missing columns in camera "+a.cam.id+"'s picture. Blue marks what was generated.";
+    return p+"Back-projection: "+a.list.length+" new points fly from the picture to their places in 3D.";
+  }
+  if(S.note)return S.note;
+  if(S.stage===0){
+    const s=r.share;
+    return r.holes+" of "+COLS+" columns are holes, a missing share of "+s.toFixed(2)+". "+(s<.2?"This view is nearly all known already, so it would teach little.":s>S.theta?"Most of the picture is empty, so the model would have little to go on.":"There is something new here, with known surfaces to keep its bearings.");
+  }
+  const all=cams().map(c=>c.id+" "+S.R.get(c).score.toFixed(2)).join(", ");
+  let s="";
+  if(S.last)s="Added "+S.last.added+" points. Camera "+S.last.id+" fell from "+S.last.before.toFixed(2)+" to "+S.last.after.toFixed(2)+" at its last visit. ";
+  s+="Scores: "+all+". ";
+  if(r.score===0)s+="No candidate offers anything new. ";
+  else{
+    s+="Camera "+w.id+" is the best choice now";
+    const e=cams().reduce((p,c)=>S.R.get(c).share>S.R.get(p).share?c:p);
+    s+=S.R.get(e).share>r.share?", even though "+e.id+" is emptier ("+S.R.get(e).share.toFixed(2)+" missing, above Θ). ":", and it is also the emptiest view that stays usable. ";
+    if(r.share>S.theta)s=s.replace(", and it is also the emptiest view that stays usable. ",", although its share is above Θ, because the others score even less. ");
+  }
+  if(S.stage===4)s+="Move "+S.hop+" of "+S.max+"; the cloud holds "+n+" of "+N+" surface points.";
+  return s;
+}
+function show(id,on){$(id).style.display=on?"":"none";}
+function setText(id,s){if($(id).textContent!==s)$(id).textContent=s;}
+function draw(){
+  const st=S.stage,mem=st===3?memory():null;
+  drawMap(mem);drawViews(mem);if(st===1||st===2||st===4)drawCurve();
+  const ph=S.anim?{glide:1,gen:2,add:3}[S.anim.phase]:0;
+  Array.from($("phases").children).forEach((e,i)=>{e.className=i===ph?"on":"";});
+  setText("live",live(mem));setText("play",S.playing?"Pause":"Play");
+  setText("thetaV",S.theta.toFixed(2));setText("maxV",String(S.max));setText("speedV",S.speed+"×");
+  if(S.sel){const d=Math.round(Math.atan2(Math.sin(S.sel.h),Math.cos(S.sel.h))/D);$("turn").value=d;setText("turnV",S.sel.id+": "+d+"°");}
+}
+const TIP="Dark = hole. Colours = surfaces seen. Point at or tap a column to read it.";
+function setStage(n){
+  S.stage=Math.max(0,Math.min(4,n));const s=S.stage;
+  resetScene();
+  $("stageName").textContent="Step "+(s+1)+" of 5: "+STAGES[s][0];$("caption").textContent=STAGES[s][1];
+  $("back").disabled=s===0;$("next").disabled=s===4;
+  $("viewTitle").textContent=s===3?"Same place, two runs":s===0?"What this camera sees in the cloud":"What each candidate sees in the cloud";
+  $("tip").textContent=s===3?"Red marks columns where run 2 contradicts run 1. Point at or tap a column to read it.":TIP;
+  show("curveBox",s===1||s===2||s===4);show("phases",s===2||s===4);show("quiz",s===2);
+  show("go",s===2||s===4);show("play",s===4);show("fresh",s===1||s===2||s===4);show("reroll",s===3);
+  show("thetaL",s===1||s===2||s===4);show("maxL",s===4);show("speedL",s===2||s===4);
+  draw();
+}
+/* ---------- controls ---------- */
+$("back").onclick=()=>setStage(S.stage-1);
+$("next").onclick=()=>setStage(S.stage+1);
+$("reset").onclick=()=>{resetScene();draw();};
+$("go").onclick=()=>{if(S.stage!==2&&S.stage!==4)return;startHop();draw();kick();};
+$("play").onclick=()=>{
+  if(S.stage!==4)return;
+  if(S.playing){S.playing=false;S.paused=!!S.anim;}
+  else{S.playing=true;S.paused=false;S.wait=0;S.note="";kick();}
+  draw();
+};
+$("fresh").onclick=()=>{if(S.stage===0||S.stage===3)return;finishHop();S.paused=false;S.note="";S.last=null;S.turns=(S.turns||0)+1;propose(S.turns%3);rescore();S.sel=best();draw();};
+$("reroll").onclick=()=>{S.roll++;draw();};
+$("theta").oninput=e=>{S.theta=+e.target.value;finishHop();S.note="";rescore();if(S.stage!==3)S.sel=best();draw();};
+$("max").oninput=e=>{S.max=+e.target.value;S.note="";draw();};
+$("speed").oninput=e=>{S.speed=+e.target.value;draw();};
+$("turn").oninput=e=>{const v=+e.target.value;finishHop();S.note="";S.last=null;if(S.sel){S.sel.h=v*D;rescore();}draw();};
+document.querySelectorAll("#quiz button").forEach(b=>{b.onclick=()=>{
+  if(S.stage!==2)return;
+  if(S.anim||S.hop)resetScene();
+  $("quizOut").textContent="You picked “"+b.textContent+"”. Watch the camera…";
+  S.ask=b.dataset.a;startHop();draw();kick();
+};});
+/* ---------- dragging cameras ---------- */
+let drag=null;
+function at(cv,e){const b=cv.getBoundingClientRect();return{x:e.clientX-b.left,y:e.clientY-b.top};}
+function hit(p){
+  let bst=null,bd=24;
+  cams().forEach(c=>{
+    const x=X(c.x),y=Y(c.y),d1=Math.hypot(p.x-x,p.y-y),d2=Math.hypot(p.x-x-Math.cos(c.h)*34,p.y-y-Math.sin(c.h)*34);
+    if(d1<bd){bd=d1;bst={c:c,m:"move"};}
+    if(d2<bd){bd=d2;bst={c:c,m:"turn"};}
+  });
+  return bst;
+}
+const map=$("map");
+map.addEventListener("touchstart",e=>{if(e.touches.length===1&&hit(at(map,e.touches[0])))e.preventDefault();},{passive:false});
+map.addEventListener("pointerdown",e=>{
+  if(S.anim)return;
+  const h=hit(at(map,e));if(!h)return;
+  drag=h;S.playing=false;S.sel=h.c;S.note="";S.last=null;
+  try{map.setPointerCapture(e.pointerId);}catch(_){}
+  map.style.cursor="grabbing";draw();
+});
+map.addEventListener("pointermove",e=>{
+  if(!drag||S.anim)return;
+  const p=at(map,e),c=drag.c;
+  if(drag.m==="turn")c.h=Math.atan2(p.y-Y(c.y),p.x-X(c.x));
+  else{
+    const x=Math.max(.35,Math.min(RW-.35,(p.x-M.p)/M.s)),y=Math.max(.35,Math.min(RH-.35,(p.y-M.p)/M.s));
+    if(free(x,y,.25)){c.x=x;c.y=y;}else if(free(x,c.y,.25))c.x=x;else if(free(c.x,y,.25))c.y=y;
+  }
+  rescore();draw();
+});
+const drop=()=>{drag=null;map.style.cursor="grab";};
+map.addEventListener("pointerup",drop);map.addEventListener("pointercancel",drop);
+/* ---------- reading picture columns ---------- */
+const views=$("views");
+function read(e){
+  const p=at(views,e),r=rows.find(q=>p.x>=q.x&&p.x<q.x+q.w&&p.y>=q.y&&p.y<=q.y+q.h);
+  if(!r)return null;
+  const i=Math.min(COLS-1,Math.floor((p.x-r.x)/r.w*COLS)),q=r.r.cols[i],h=i<r.gen*COLS?q.t:q.k;
+  $("tip").textContent=r.name+", column "+(i+1)+": "+(h.p<0?"hole, no point in the cloud lands here.":OBJ[PC[h.p][4]].n+", "+h.d.toFixed(1)+" m away"+(q.k.p<0?" (generated).":"."));
+  return r;
+}
+views.addEventListener("pointermove",read);
+views.addEventListener("pointerdown",e=>{const r=read(e);if(r&&r.cam&&!S.anim){S.sel=r.cam;draw();}});
+let lastW=0;
+window.addEventListener("resize",()=>{const w=$("app").clientWidth;if(w!==lastW){lastW=w;draw();}});
+setStage(0);
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

@@ -1076,5 +1076,86 @@
       "residual-scaling",
       "multiscale-detection"
     ]
+  },
+  {
+    "slug": "2026-12-31-rough-3d-sketches-that-steer-video",
+    "date": "2026-12-31",
+    "path": "lessons/2026-12-31-rough-3d-sketches-that-steer-video/",
+    "title": "Rough 3D sketches that steer video generation",
+    "subtitle": "You will understand how a rough 3D point cloud tells a video diffusion model where the camera is, and how the model turns that sketch into clean new views.",
+    "paper_title": "ViewCrafter: Taming Video Diffusion Models for High-fidelity Novel View Synthesis",
+    "arxiv_id": "2409.02048",
+    "minutes": 25,
+    "tags": [
+      "attention",
+      "camera control",
+      "novel view synthesis",
+      "point clouds",
+      "video diffusion"
+    ],
+    "model": "Claude (claude-sonnet-5-6)",
+    "glossary": [
+      {
+        "term": "Novel view synthesis",
+        "meaning": "Making images of a scene from viewpoints that were never photographed."
+      },
+      {
+        "term": "Point cloud",
+        "meaning": "A set of dots in 3D space, each marking a spot on a surface, often with a colour."
+      },
+      {
+        "term": "Video diffusion model",
+        "meaning": "A network that creates video by starting from random noise and removing it step by step."
+      },
+      {
+        "term": "Occlusion",
+        "meaning": "Part of a scene hidden behind something else from a particular viewpoint."
+      },
+      {
+        "term": "Pretrained model",
+        "meaning": "A network that was already trained on a large amount of data before being used here."
+      },
+      {
+        "term": "Fine-tuning and frozen",
+        "meaning": "Fine-tuning continues training a pretrained network on a new task. Frozen parts keep their weights unchanged."
+      },
+      {
+        "term": "Attention",
+        "meaning": "A way for one part of a network to look things up in another, giving more weight to better matches."
+      },
+      {
+        "term": "Cross-attention",
+        "meaning": "A lookup where queries from one input gather information from another, weighted by how well they match."
+      },
+      {
+        "term": "VAE and latent",
+        "meaning": "A VAE compresses an image into a smaller grid of numbers, the latent, and can expand it back."
+      },
+      {
+        "term": "CLIP image encoder",
+        "meaning": "A pretrained network that turns a picture into features describing its content."
+      },
+      {
+        "term": "Back-projection",
+        "meaning": "Placing pixels of a 2D image back into 3D space as points."
+      },
+      {
+        "term": "3D-GS",
+        "meaning": "3D Gaussian Splatting: a scene stored as many soft coloured 3D blobs that can be drawn quickly."
+      },
+      {
+        "term": "Rotation distance",
+        "meaning": "A measure of how much the camera turning in generated views differs from the true or requested turning. Lower is better."
+      }
+    ],
+    "concepts": [
+      "camera-model-projection",
+      "depth-point-maps-frames",
+      "point-cloud-rendering",
+      "diffusion-models",
+      "latent-video-diffusion",
+      "conditional-video-diffusion",
+      "next-best-view"
+    ]
   }
 ]

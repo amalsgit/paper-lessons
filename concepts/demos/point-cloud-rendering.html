@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Point clouds and novel views</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:14px;background:#fff;color:#141414;font:16px/1.5 system-ui,sans-serif}
+.wrap{max-width:1160px;margin:0 auto}
+h1{font-size:22px;line-height:1.25;margin:0 0 4px}
+.sub{margin:0 0 12px;color:#444}
+.tour{background:#f6f6f4;border-radius:14px;padding:12px 16px;margin-bottom:14px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.bar b{margin-right:auto}
+.dots{display:flex;gap:5px}
+.dots i{width:10px;height:10px;border-radius:50%;background:#d2d2ce}
+.dots i.on{background:#ffe600;box-shadow:0 0 0 1.5px #141414}
+#cap{margin:8px 0 0;min-height:72px}
+button{font:600 15px system-ui,sans-serif;padding:8px 14px;border-radius:10px;border:1.5px solid #bbb;background:#fff;color:#141414;cursor:pointer;min-height:40px}
+button:hover{border-color:#141414}
+button.main{background:#ffe600;border-color:#141414}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+.panel{border:1px solid #e0e0dc;border-radius:14px;padding:12px;min-width:0}
+.panel h2{font-size:15px;margin:0 0 6px}
+canvas{display:block;width:100%;touch-action:pan-y}
+.ctl{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin-top:10px}
+.row{display:grid;grid-template-columns:128px minmax(0,1fr) 62px;gap:8px;align-items:center;font-size:14px}
+.row output{text-align:right;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;margin:0;height:28px;accent-color:#2f5bd3}
+label.chk{font-size:15px;display:flex;gap:8px;align-items:center;min-height:32px}
+input[type=checkbox]{width:19px;height:19px;accent-color:#2f5bd3}
+#hov{font-size:14px;color:#555;min-height:42px;margin-top:4px}
+#math{background:#f6f6f4;border-radius:10px;padding:10px 12px;font-size:15px;overflow-wrap:anywhere;min-height:120px}
+#math div{margin:3px 0}
+#math mark{background:#ffe600;padding:0 4px;border-radius:4px}
+#live{margin-top:14px;border-left:6px solid #ffe600;background:#fffdE6;padding:10px 14px;border-radius:8px;min-height:68px}
+#quiz{background:#eef2fc;border-radius:10px;padding:10px 12px;margin-top:10px;font-size:15px}
+#quiz .bar{margin-top:6px}
+.key{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;margin-top:8px;color:#333}
+.key span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:5px;vertical-align:-1px;background:var(--c);border:2px solid var(--b,var(--c))}
+[hidden]{display:none!important}
+@media(max-width:759px){.grid{grid-template-columns:minmax(0,1fr)}body{padding:10px}.panel{padding:10px}.row{grid-template-columns:104px minmax(0,1fr) 56px}#cap{min-height:0}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Redraw a photo from somewhere you never stood</h1>
+<p class="sub">Try first: press <b>Next</b> to lift the photo into 3D, then drag the camera sideways in step 3.</p>
+
+<div class="tour">
+  <div class="bar"><b id="ttl"></b><span class="dots" id="dots" aria-hidden="true"></span>
+    <button id="back">Back</button><button id="next" class="main">Next</button></div>
+  <p id="cap" aria-live="polite"></p>
+</div>
+
+<div class="grid">
+  <div class="panel">
+    <h2>The scene from above</h2>
+    <canvas id="top" role="img" aria-label="Top-down map of the scene, the coloured dots and the camera"></canvas>
+    <div class="key">
+      <span style="--c:#c2255c">near box, Z = 2</span><span style="--c:#2b9a66">middle box, Z = 3</span>
+      <span style="--c:#2f5bd3">striped wall, Z = 4</span><span id="kHole" style="--c:#fff;--b:#e4572e">surface with no dot</span>
+    </div>
+    <div class="ctl">
+      <div class="bar"><button id="play">Play</button><button id="reset">Reset step</button></div>
+      <div class="row"><label for="spd">Play speed</label><input id="spd" type="range" min="0.25" max="2" step="0.25" value="1"><output id="oSpd"></output></div>
+      <div class="row" data-min="2"><label for="sx">Camera sideways</label><input id="sx" type="range" min="-1" max="1" step="0.05" value="0"><output id="oX"></output></div>
+      <div class="row" data-min="4"><label for="sz">Camera forward</label><input id="sz" type="range" min="0" max="1" step="0.05" value="0"><output id="oZ"></output></div>
+      <div class="row" data-min="5"><label for="sy">Camera turn</label><input id="sy" type="range" min="-20" max="20" step="1" value="0"><output id="oY"></output></div>
+      <div class="row" data-min="5"><label for="se">Depth error</label><input id="se" type="range" min="0" max="0.6" step="0.05" value="0"><output id="oE"></output></div>
+      <label class="chk" data-min="3"><input id="near" type="checkbox" checked> Nearest dot wins (depth check)</label>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>The one-row pictures (21 pixels each)</h2>
+    <canvas id="strip" role="img" aria-label="Pixel rows: the original photo with depths, the new view, and the true view"></canvas>
+    <div id="hov"></div>
+    <div id="math"></div>
+    <div id="quiz">
+      <b>Predict:</b> the camera slides right by 0.4. Which dot moves further in the picture?
+      <div class="bar"><button data-q="near">Near red dot</button><button data-q="far">Far blue dot</button><button data-q="same">Both the same</button></div>
+      <div id="qa" aria-live="polite"></div>
+    </div>
+  </div>
+</div>
+<div id="live"></div>
+</div>
+
+<script>
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id);};
+var N=21,F=20,CX=10,PLANE=0.7;
+var INK='#141414',YEL='#ffe600',ERR='#e4572e',GREY='#8a8a86',LIGHT='#e4e4e0';
+var WALL=['#2f5bd3','#8fb0f0','#5f86e4'];
+// True scene: flat surfaces facing the photo camera, seen from above.
+var SEG=[{z:4,x0:-9,x1:9,name:'wall'},{z:2,x0:-0.25,x1:0.25,name:'near box',col:'#c2255c'},{z:3,x0:0.675,x1:1.125,name:'middle box',col:'#2b9a66'}];
+function colourAt(seg,x){ if(seg.col)return seg.col; var k=Math.floor((x+0.1)/0.4+1e-9); return WALL[((k%3)+3)%3]; }
+// Shoot one ray from a camera through pixel u; return the first true surface it meets.
+function cast(cx,cz,yaw,u){
+  var a=(u-CX)/F,c=Math.cos(yaw),s=Math.sin(yaw),dx=c*a+s,dz=-s*a+c,best=null;
+  SEG.forEach(function(g){
+    var t=(g.z-cz)/dz,x=cx+t*dx;
+    if(t>0&&x>=g.x0&&x<=g.x1&&(!best||t<best.t))best={t:t,x:x,z:g.z,seg:g,col:colourAt(g,x)};
+  });
+  return best;
+}
+var pts=[];
+for(var i=0;i<N;i++){
+  var h=cast(0,0,0,i),r=Math.sin((i+1)*12.9898)*43758.5453;
+  pts.push({i:i,Z0:h.z,col:h.col,name:h.seg.name,noise:(r-Math.floor(r))*2-1,man:0});
+}
+var S={x:0,z:0,yaw:0,err:0,lift:0};
+var stage=0,sel=10,selPx=10,nearest=true,playing=false,speed=1,tween=null,phase=0,stepT=0,last=0,raf=0,answered='';
+var buf=[],win=[],truth=[],why=[],drag=null;
+
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+function f2(v){ var t=(Math.abs(v)<0.005?0:v).toFixed(2); return t.replace('-','\u2212'); }
+function f1(v){ var t=(Math.abs(v)<0.05?0:v).toFixed(1); return t.replace('-','\u2212'); }
+function par(v){ return v<-0.004?'('+f2(v)+')':f2(v); }
+
+function compute(){
+  var c=Math.cos(S.yaw),s=Math.sin(S.yaw),k;
+  buf=[];for(k=0;k<N;k++)buf.push([]);
+  pts.forEach(function(p){
+    p.Z=clamp(p.Z0+S.err*p.noise+p.man,1.2,4.3);
+    p.X=(p.i-CX)*p.Z/F;
+    var dx=p.X-S.x,dz=p.Z-S.z;
+    p.Xc=c*dx-s*dz; p.Zc=s*dx+c*dz;
+    p.un=p.Zc>0.1?F*p.Xc/p.Zc+CX:NaN;
+    p.px=p.Zc>0.1?Math.floor(p.un+0.5+1e-9):-99;
+    if(p.px>=0&&p.px<N)buf[p.px].push(p);
+  });
+  win=buf.map(function(b){
+    if(!b.length)return null;
+    if(!nearest)return b[b.length-1];
+    return b.reduce(function(m,p){return p.Zc<m.Zc?p:m;});
+  });
+  truth=[];why=[];
+  for(k=0;k<N;k++){
+    var t=cast(S.x,S.z,S.yaw,k);truth.push(t);
+    if(win[k]){why.push('');continue;}
+    var u0=F*t.x/t.z+CX;
+    if(u0<-0.5||u0>=N-0.5)why.push('outside');
+    else why.push(cast(0,0,0,u0).seg!==t.seg?'hidden':'gap');
+  }
+  if(sel>=0)selPx=pts[sel].px;
+}
+
+/* ---------- drawing helpers ---------- */
+function fit(cv,H){
+  var W=Math.max(200,cv.clientWidth),d=window.devicePixelRatio||1;
+  var w=Math.round(W*d),hh=Math.round(H*d);
+  if(cv.width!==w||cv.height!==hh){cv.width=w;cv.height=hh;cv.style.height=H+'px';}
+  var g=cv.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,W,H);
+  g.font='13px system-ui,sans-serif';g.textBaseline='middle';g.lineCap='round';
+  return g;
+}
+function line(g,a,b,col,w,dash){g.beginPath();g.setLineDash(dash||[]);g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);g.strokeStyle=col;g.lineWidth=w;g.stroke();g.setLineDash([]);}
+function hot(g,a,b){line(g,a,b,INK,6);line(g,a,b,YEL,4);}
+function text(g,t,x,y,al,col,W){
+  g.textAlign='left';var w=g.measureText(t).width;
+  var x0=al==='center'?x-w/2:al==='right'?x-w:x;
+  if(W)x0=clamp(x0,2,Math.max(2,W-w-2));
+  g.lineWidth=4;g.strokeStyle='#fff';g.lineJoin='round';g.strokeText(t,x0,y);g.fillStyle=col||INK;g.fillText(t,x0,y);
+}
+var T={W:0,s:1,H:0};
+function P(x,z){return [T.W/2+x*T.s,24+(4.35-z)*T.s];}
+function camPt(cam,xc,zc){ // camera coordinates to world, then to screen
+  var c=Math.cos(cam.yaw),s=Math.sin(cam.yaw);
+  return P(cam.x+c*xc+s*zc,cam.z-s*xc+c*zc);
+}
+function shown(k){ // colour of new-view pixel k at this stage
+  if(stage===2){var q=tracked().filter(function(i){return pts[i].px===k;}).sort(function(a,b){return pts[a].Zc-pts[b].Zc;});return q.length?pts[q[0]].col:null;}
+  return win[k]?win[k].col:null;
+}
+function tracked(){var a=[10,4];if(sel>=0&&a.indexOf(sel)<0)a.push(sel);return a;}
+function dotPos(p){ // during lifting, slide from the image plane out along the ray
+  var q=clamp(S.lift*1.6-0.6*p.i/(N-1),0,1);q=q*q*(3-2*q);
+  var z=PLANE+(p.Z-PLANE)*q;
+  return P((p.i-CX)*z/F,z);
+}
+
+function drawTop(){
+  T.W=Math.max(200,$('top').clientWidth);T.s=Math.min(78,T.W/5.2);T.H=Math.round(24+4.35*T.s+46);
+  var g=fit($('top'),T.H),W=T.W,k,z;
+  for(z=1;z<=4;z++){var y=P(0,z)[1];line(g,[42,y],[W,y],'#efefec',1);text(g,'Z = '+z,0,y,'left',GREY);}
+  for(k=-2;k<=2;k++)text(g,k===0?'X = 0':String(k).replace('-','\u2212'),P(k,0)[0],10,'center',GREY,W);
+  SEG.forEach(function(s){line(g,P(Math.max(s.x0,-2.45),s.z),P(Math.min(s.x1,2.45),s.z),'#c9c9c4',7);});
+  var orig={x:0,z:0,yaw:0},cam=stage<2?orig:S,moved=stage>=2&&(Math.abs(S.x)+Math.abs(S.z)+Math.abs(S.yaw)>0.02);
+  var half=(N/2)/F;
+  // field of view
+  g.save();g.beginPath();g.rect(0,18,W,T.H);g.clip();
+  g.beginPath();var a0=camPt(cam,0,0),a1=camPt(cam,-half*5.5,5.5),a2=camPt(cam,half*5.5,5.5);
+  g.moveTo(a0[0],a0[1]);g.lineTo(a1[0],a1[1]);g.lineTo(a2[0],a2[1]);g.closePath();g.fillStyle='rgba(47,91,211,.06)';g.fill();
+  line(g,a0,a1,'#b9c6ea',1);line(g,a0,a2,'#b9c6ea',1);
+  // rays
+  if(stage===1)pts.forEach(function(p){line(g,P(0,0),dotPos(p),LIGHT,1);});
+  if(stage>=3)pts.forEach(function(p){if(p.px>=0&&p.px<N)line(g,P(p.X,p.Z),a0,LIGHT,1);});
+  if(stage===2)tracked().forEach(function(i){var p=pts[i];if(i!==sel)line(g,P(p.X,p.Z),a0,p.col,2);});
+  if(sel>=0){
+    var p0=pts[sel];
+    if(stage===0)hot(g,P(0,0),P(p0.X,p0.Z));
+    else if(stage===1)hot(g,P(0,0),dotPos(p0));
+    else if(p0.Zc>0.1)hot(g,P(p0.X,p0.Z),a0);
+  }else if(stage>=2&&truth[selPx]&&!win[selPx]){
+    line(g,a0,P(truth[selPx].x,truth[selPx].z),ERR,2.5,[6,5]);
+  }
+  // missing surface
+  if(stage>=4)for(k=0;k<N;k++)if(!win[k]){
+    var t=truth[k],q=P(t.x,t.z);g.beginPath();g.arc(q[0],q[1],k===selPx&&sel<0?7:4.5,0,7);g.fillStyle='#fff';g.fill();g.strokeStyle=ERR;g.lineWidth=2;g.stroke();
+  }
+  // dots
+  if(stage>0||S.lift>0.01)pts.forEach(function(p){
+    var d=dotPos(p),on=p.i===sel,faint=stage===2&&tracked().indexOf(p.i)<0;
+    g.globalAlpha=faint?0.35:1;g.beginPath();g.arc(d[0],d[1],on?7:4.5,0,7);g.fillStyle=p.col;g.fill();
+    g.strokeStyle=on?INK:'#fff';g.lineWidth=on?2:1;g.stroke();g.globalAlpha=1;
+  });
+  // cameras
+  if(moved){
+    line(g,P(0,0),camPt(orig,-half*PLANE,PLANE),'#aaa',1.5,[4,4]);line(g,P(0,0),camPt(orig,half*PLANE,PLANE),'#aaa',1.5,[4,4]);
+    line(g,camPt(orig,-half*PLANE,PLANE),camPt(orig,half*PLANE,PLANE),'#aaa',1.5,[4,4]);
+  }
+  for(k=0;k<N;k++){
+    var c0=stage<2?pts[k].col:shown(k);
+    line(g,camPt(cam,(k-CX-0.35)/F*PLANE,PLANE),camPt(cam,(k-CX+0.35)/F*PLANE,PLANE),c0||'#d9d9d5',6);
+  }
+  line(g,a0,camPt(cam,-half*PLANE,PLANE),INK,1.5);line(g,a0,camPt(cam,half*PLANE,PLANE),INK,1.5);
+  g.beginPath();g.arc(a0[0],a0[1],stage>=2?11:8,0,7);g.fillStyle=stage>=2?YEL:'#fff';g.fill();g.strokeStyle=INK;g.lineWidth=2;g.stroke();
+  g.restore();
+  text(g,stage<2?'photo camera at (0, 0)':'new camera (drag me)',a0[0],a0[1]+20,'center',INK,W);
+  if(moved)text(g,'dashed: photo camera',P(0,0)[0],P(0,0)[1]+37,'center','#666',W);
+}
+
+var L={cw:10,photo:0,view:-1,truth:-1,ch:32};
+function cell(g,k,y,h,col){
+  var x=1+k*L.cw;
+  if(col){g.fillStyle=col;g.fillRect(x+0.5,y,L.cw-1,h);}
+  else{g.fillStyle='#fff';g.fillRect(x+0.5,y,L.cw-1,h);g.strokeStyle='#cfcfca';g.lineWidth=1;g.strokeRect(x+1,y+0.5,L.cw-2,h-1);}
+}
+function frame(g,k,y,h){if(k<0||k>=N)return;var x=1+k*L.cw;g.strokeStyle=INK;g.lineWidth=5;g.strokeRect(x,y,L.cw,h);g.strokeStyle=YEL;g.lineWidth=2.5;g.strokeRect(x,y,L.cw,h);}
+function axis(g,y,W){for(var k=0;k<N;k+=5)text(g,(k===0?'u=':'')+k,1+(k+0.5)*L.cw,y,'center','#555',W);}
+function drawStrip(){
+  var cv=$('strip'),W=Math.max(200,cv.clientWidth);L.cw=(W-2)/N;
+  var ch=L.ch,yD=24,yP=48,yV=yP+ch+58,H;
+  H=stage<2?yP+ch+26:stage<4?yV+ch+46:yV+ch+46+ch+30;
+  var g=fit(cv,H),k;
+  text(g,'Original photo, with depth Z above each pixel',0,9,'left',INK);
+  for(k=0;k<N;k++){
+    var z=pts[k].Z;
+    text(g,L.cw>=24&&S.err+Math.abs(pts[k].man)>0?z.toFixed(1):String(Math.round(z)),1+(k+0.5)*L.cw,yD+12,'center','#555');
+    cell(g,k,yP,ch,pts[k].col);
+  }
+  L.photo=yP;L.view=-1;L.truth=-1;
+  if(sel>=0)frame(g,sel,yP,ch);
+  if(stage<2){axis(g,yP+ch+14,W);return;}
+  L.view=yV;
+  // links: where each photo pixel ended up. More slant = bigger shift.
+  g.save();g.beginPath();g.rect(0,yP+ch+3,W,yV-yP-ch-6);g.clip();
+  pts.forEach(function(p){
+    if(p.px===-99||(stage===2&&tracked().indexOf(p.i)<0))return;
+    var a=[1+(p.i+0.5)*L.cw,yP+ch+5],b=[1+(p.un+0.5)*L.cw,yV-5];
+    if(p.i===sel)hot(g,a,b);else line(g,a,b,p.col,stage===2?2.5:1.4);
+  });
+  g.restore();
+  for(k=0;k<N;k++){
+    var c=shown(k);cell(g,k,yV,ch,c);
+    if(stage>=4){
+      if(!c){g.fillStyle='#fdeee9';g.fillRect(2+k*L.cw,yV+1,L.cw-2,ch-2);text(g,'?',1+(k+0.5)*L.cw,yV+ch/2,'center','#b53a17');}
+      else if(win[k].col!==truth[k].col){g.fillStyle='#fff';g.textAlign='center';g.font='bold 15px system-ui,sans-serif';g.fillText('\u00d7',1+(k+0.5)*L.cw,yV+ch/2);g.font='13px system-ui,sans-serif';}
+    }
+  }
+  frame(g,selPx,yV,ch);
+  axis(g,yV+ch+13,W);
+  text(g,stage===2?'New view (only the tracked dots)':stage===3?'New view, drawn from the dots':'New view from dots (? hole, \u00d7 wrong colour)',0,yV+ch+32,'left',INK);
+  if(stage>=4){
+    var yT=yV+ch+46;L.truth=yT;
+    for(k=0;k<N;k++)cell(g,k,yT,ch,truth[k].col);
+    text(g,'What a real camera there would see',0,yT+ch+15,'left',INK);
+  }
+}
+
+/* ---------- words ---------- */
+var STG=[
+ ['A photo that knows its depths','This photo is one row of 21 pixels. Each pixel has a colour and a known depth Z, the distance straight ahead to what it saw. A pixel alone only gives a direction (the yellow ray); the depth says how far along that ray to go.'],
+ ['Lift every pixel into 3D','Each pixel slides out along its own ray until it reaches its depth. This is back-projection, and the 21 coloured dots it leaves are the point cloud. From now on we can forget the photo: the dots are all we have.'],
+ ['Move the camera and project','Now pick a new camera position and ask where each dot lands in its picture. Dividing by depth makes near dots shift more than far ones, which is called parallax. Make your prediction, then drag the yellow camera.'],
+ ['When two dots want one pixel','After the move, a near dot and a far dot can land on the same pixel. The rule is to keep the one with the smallest Z, because it is in front. Untick the depth check and the wall gets painted over the box.'],
+ ['Holes: what the photo never saw','The new camera can see wall that was hidden behind the boxes. The photo had no pixels there, so there are no dots to draw, and those pixels stay empty. Move forward too: the dots spread apart and gaps open between them.'],
+ ['The whole machine','Lift, move, project, keep the nearest, mark the holes: it all reruns as you change anything. Drag the camera, or drag a dot along its ray to give it a wrong depth. Compare the new view with the true view below it.']
+];
+var WHY={hidden:'This bit of surface was hidden behind a box in the original photo.',outside:'This bit of surface was outside the edge of the original photo.',gap:'The photo did see this surface, but the dots are too spread out and none landed here.'};
+function backHtml(p){
+  return '<div><b>Lift photo pixel u = '+p.i+'</b> ('+p.name+', Z = '+f2(p.Z)+')</div><div>X = (u \u2212 c<sub>x</sub>) \u00b7 Z / f</div><div>X = ('+p.i+' \u2212 10) \u00b7 '+f2(p.Z)+' / 20 = <mark>'+f2(p.X)+'</mark></div>';
+}
+function projHtml(p){
+  var c=Math.cos(S.yaw),s=Math.sin(S.yaw),tx=-(c*S.x-s*S.z),tz=-(s*S.x+c*S.z),o='<div><b>Move and project the dot at (X, Z) = ('+f2(p.X)+', '+f2(p.Z)+')</b></div>';
+  if(stage===5)o+='<div>R = ['+f2(c)+', '+f2(-s)+' ; '+f2(s)+', '+f2(c)+'], t = ('+f2(tx)+', '+f2(tz)+')</div>';
+  o+='<div>R p + t = ('+f2(p.Xc)+', '+f2(p.Zc)+') as seen from the new camera</div>';
+  if(p.px===-99)return o+'<div>The dot is behind the camera, so it is not drawn.</div>';
+  o+='<div>u = f X / Z + c<sub>x</sub> = 20 \u00b7 '+par(p.Xc)+' / '+f2(p.Zc)+' + 10 = <mark>'+f2(p.un)+'</mark></div>';
+  return o+'<div>'+(p.px<0||p.px>=N?'That is outside the picture, so it is not drawn.':'Nearest pixel: '+p.px+'. It was at '+p.i+' in the photo.')+'</div>';
+}
+function contestHtml(){
+  if(selPx<0||selPx>=N)return '<div>The chosen dot is outside the new picture. Tap a pixel in the new view.</div>';
+  var b=buf[selPx],o='<div><b>Dots landing on new pixel '+selPx+': '+b.length+'</b></div>';
+  if(!b.length)return o+'<div><mark>Hole.</mark> '+WHY[why[selPx]]+'</div>';
+  b.forEach(function(p){o+='<div>'+(p===win[selPx]?'<mark>drawn</mark> ':'covered: ')+p.name+' dot from photo pixel '+p.i+', Z = '+f2(p.Zc)+'</div>';});
+  if(b.length>1)o+='<div>'+(nearest?'Smallest Z wins.':'No depth check: the dot drawn last wins, whatever its depth.')+'</div>';
+  return o;
+}
+function counts(){
+  var c={hidden:0,outside:0,gap:0,holes:0,wrong:0,multi:0,bad:0};
+  for(var k=0;k<N;k++){
+    if(!win[k]){c.holes++;c[why[k]]++;}
+    else{if(win[k].col!==truth[k].col)c.wrong++;if(buf[k].length>1){c.multi++;if(buf[k].some(function(p){return p.Zc<win[k].Zc-1e-9;}))c.bad++;}}
+  }
+  return c;
+}
+function pl(n,w){return n+' '+w+(n===1?'':'s');}
+function where(){
+  var a=[];
+  if(Math.abs(S.x)>0.004)a.push(f2(Math.abs(S.x))+' to the '+(S.x>0?'right':'left'));
+  if(S.z>0.004)a.push(f2(S.z)+' forward');
+  if(Math.abs(S.yaw)>0.004)a.push('turned '+Math.round(Math.abs(S.yaw)*180/Math.PI)+'\u00b0 '+(S.yaw>0?'right':'left'));
+  return a.length?'The camera is '+a.join(', ')+'. ':'The camera is where the photo was taken. ';
+}
+function words(){
+  var p=sel>=0?pts[sel]:null,m='',l='',c=counts();
+  if(stage===0){
+    m=p?'<div><b>Photo pixel u = '+p.i+'</b></div><div>Saw: '+p.name+'</div><div>Depth: <mark>Z = '+f2(p.Z)+'</mark></div><div>Focal length f = 20 and centre column c<sub>x</sub> = 10 for this tiny camera. A full photo also has rows, and v works the same way as u.</div>':'<div>Tap a photo pixel.</div>';
+    l=p?'Pixel '+p.i+' looks along the yellow ray and saw the '+p.name+' at depth '+f2(p.Z)+'. Tap another pixel, or press Play to scan along the row.':'Tap a photo pixel to see its ray.';
+  }else if(stage===1){
+    m=p?backHtml(p):'<div>Tap a dot or photo pixel.</div>';
+    l=S.lift<0.99?'The pixels are travelling out along their rays, each stopping at its own depth.':(p?'Photo pixel '+p.i+' became a dot at X = '+f2(p.X)+', Z = '+f2(p.Z)+'. ':'')+'All 21 pixels are now dots, and there is nothing behind the boxes: the photo never saw that part.';
+  }else if(stage===2){
+    m=p?projHtml(p):'<div>Tap a dot to follow it.</div>';
+    var a=pts[10],b=pts[4];
+    l=where()+'The near red dot moved '+f1(Math.abs(a.un-10))+' pixels and the far blue dot moved '+f1(Math.abs(b.un-4))+'. '+(Math.abs(S.x)>0.004?'Half the depth gives twice the shift.':'Nothing has shifted yet.');
+  }else if(stage===3){
+    m=contestHtml();
+    l=where()+pl(c.multi,'pixel')+' received more than one dot. '+(nearest?'The nearest dot is kept each time, so front surfaces stay in front.':c.bad?'Without the depth check, '+pl(c.bad,'pixel')+' now show something that should be hidden.':'Without the depth check, the drawing order happens to be right here. Try sliding left.');
+  }else{
+    m=stage===5&&p?backHtml(p)+projHtml(p)+contestHtml():contestHtml();
+    l=where()+(c.holes?pl(c.holes,'hole')+': '+c.hidden+' hidden behind boxes, '+c.outside+' outside the photo, '+c.gap+' between spread-out dots. ':'No holes: every pixel received a dot. ');
+    if(c.wrong)l+=pl(c.wrong,'drawn pixel')+' differ'+(c.wrong===1?'s':'')+' from the true view. ';
+    var off=S.err>0||pts.some(function(q){return Math.abs(q.man)>0.01;});
+    if(off)l+=Math.abs(S.x)+S.z+Math.abs(S.yaw)<0.01?'Some depths are wrong, yet the picture is still perfect from here. Move the camera to expose the errors.':'Wrong depths make dots shift by the wrong amount, so shapes warp.';
+  }
+  if($('math').innerHTML!==m)$('math').innerHTML=m;
+  $('live').textContent=l;
+}
+
+/* ---------- render and animation ---------- */
+function render(){
+  compute();drawTop();drawStrip();words();
+  $('sx').value=S.x;$('sz').value=S.z;$('sy').value=S.yaw*180/Math.PI;$('se').value=S.err;
+  $('oX').textContent=f2(S.x);$('oZ').textContent=f2(S.z);$('oY').textContent=Math.round(S.yaw*180/Math.PI)+'\u00b0';
+  $('oE').textContent='\u00b1'+f2(S.err);$('oSpd').textContent=speed+'\u00d7';
+  $('play').textContent=playing?'Pause':'Play';
+}
+function kick(){if(!raf){last=0;raf=requestAnimationFrame(tick);}}
+function tick(now){
+  raf=0;var dt=last?Math.min(0.05,(now-last)/1000):0.016;last=now;
+  if(tween){
+    tween.t=Math.min(1,tween.t+dt/tween.d);var q=tween.t;q=q*q*(3-2*q);
+    for(var k in tween.to)S[k]=tween.from[k]+(tween.to[k]-tween.from[k])*q;
+    if(tween.t>=1){tween=null;phase=Math.asin(clamp(S.x,-1,1));}
+  }else if(playing){
+    if(stage===0){stepT+=dt*speed;if(stepT>0.45){stepT=0;sel=(Math.max(sel,-1)+1)%N;}}
+    else if(stage===1){S.lift+=dt*speed*0.4;if(S.lift>=1){S.lift=1;stepT+=dt;if(stepT>1.2){stepT=0;S.lift=0;}}}
+    else{phase+=dt*speed*0.8;S.x=Math.sin(phase);}
+  }
+  render();
+  if(tween||playing)raf=requestAnimationFrame(tick);
+}
+function go(to,d){var from={};for(var k in to)from[k]=S[k];tween={from:from,to:to,t:0,d:d||0.9};kick();}
+function user(){tween=null;playing=false;}
+var DEF=[{x:0,sel:10},{x:0,sel:10},{x:0,sel:10},{x:-0.4,sel:11},{x:0.4,sel:-1,px:9},{x:0.4,sel:12}];
+function setStage(n){
+  stage=clamp(n,0,STG.length-1);playing=false;stepT=0;nearest=true;$('near').checked=true;
+  pts.forEach(function(p){p.man=0;});
+  var d=DEF[stage];sel=d.sel;if(sel<0)selPx=d.px;
+  $('ttl').textContent='Step '+(stage+1)+' of '+STG.length+': '+STG[stage][0];$('cap').textContent=STG[stage][1];
+  $('back').disabled=stage===0;$('next').disabled=stage===STG.length-1;
+  Array.prototype.forEach.call($('dots').children,function(e,i){e.className=i===stage?'on':'';});
+  Array.prototype.forEach.call(document.querySelectorAll('[data-min]'),function(e){e.hidden=stage<+e.getAttribute('data-min');});
+  $('quiz').hidden=stage!==2;$('qa').textContent='';answered='';$('kHole').hidden=stage<4;
+  $('hov').textContent='Hover or tap a dot or pixel for its exact values.';
+  if(stage===1)S.lift=0;
+  go({x:d.x,z:0,yaw:0,err:0,lift:stage===0?0:1},stage===1?2.2:0.9);
+}
+for(i=0;i<STG.length;i++)$('dots').appendChild(document.createElement('i'));
+$('back').onclick=function(){setStage(stage-1);};
+$('next').onclick=function(){setStage(stage+1);};
+$('reset').onclick=function(){setStage(stage);};
+$('play').onclick=function(){
+  playing=!playing;tween=null;stepT=0;
+  if(playing){if(stage===1&&S.lift>=0.99)S.lift=0;if(stage>1)S.lift=1;phase=Math.asin(clamp(S.x,-1,1));}
+  kick();
+};
+function slider(id,fn){$(id).addEventListener('input',function(){fn(+this.value);if(stage>1)S.lift=1;kick();});}
+slider('spd',function(v){speed=v;});
+slider('sx',function(v){user();S.x=v;});
+slider('sz',function(v){tween=null;S.z=v;});
+slider('sy',function(v){tween=null;S.yaw=v*Math.PI/180;});
+slider('se',function(v){tween=null;S.err=v;});
+$('near').addEventListener('change',function(){nearest=this.checked;kick();});
+Array.prototype.forEach.call(document.querySelectorAll('[data-q]'),function(b){
+  b.onclick=function(){
+    answered=b.getAttribute('data-q');playing=false;sel=10;S.x=0;S.lift=1;
+    $('qa').textContent=(answered==='near'?'Yes. ':'Not quite. ')+'The red dot at Z = 2 shifts 20 \u00b7 0.4 / 2 = 4 pixels; the blue dot at Z = 4 shifts only 20 \u00b7 0.4 / 4 = 2.';
+    go({x:0.4,z:0,yaw:0},1.8);
+  };
+});
+
+/* ---------- pointer ---------- */
+function pos(e,cv){var r=cv.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top];}
+function hitTop(m,touch){
+  if(stage>=2){var c=P(S.x,S.z);if(Math.hypot(m[0]-c[0],m[1]-c[1])<(touch?34:24))return {cam:1};}
+  if(stage>=1){
+    var best=null,bd=touch?22:14;
+    pts.forEach(function(p){var d=P(p.X,p.Z),q=Math.hypot(m[0]-d[0],m[1]-d[1]);if(q<bd){bd=q;best=p;}});
+    if(best)return {pt:best.i};
+  }
+  return null;
+}
+var top_=$('top'),strip=$('strip');
+function tellDot(i){var p=pts[i];$('hov').textContent='Dot from photo pixel '+i+' ('+p.name+'): X = '+f2(p.X)+', Z = '+f2(p.Z)+(stage>=2&&p.px!==-99?', lands at u = '+f2(p.un):'')+'.';}
+top_.addEventListener('touchstart',function(e){
+  var h=hitTop(pos(e.touches[0],top_),true);if(h&&(h.cam||stage===5))e.preventDefault();
+},{passive:false});
+top_.addEventListener('pointerdown',function(e){
+  var m=pos(e,top_),h=hitTop(m,e.pointerType==='touch');if(!h)return;
+  if(h.cam){user();S.lift=1;drag={cam:1,dx:P(S.x,S.z)[0]-m[0],dy:P(S.x,S.z)[1]-m[1]};}
+  else{sel=h.pt;tellDot(sel);if(stage===5){tween=null;drag={pt:h.pt,y:m[1],moved:false};}}
+  if(drag)try{top_.setPointerCapture(e.pointerId);}catch(x){}
+  kick();
+});
+top_.addEventListener('pointermove',function(e){
+  var m=pos(e,top_);
+  if(!drag){
+    var h=hitTop(m,false);top_.style.cursor=h?(h.cam||stage===5?'grab':'pointer'):'default';
+    if(h&&h.pt!=null)tellDot(h.pt);
+    return;
+  }
+  if(drag.cam){
+    S.x=clamp((m[0]+drag.dx-T.W/2)/T.s,-1,1);
+    if(stage>=4)S.z=clamp(4.35-(m[1]+drag.dy-24)/T.s,0,1);
+  }else{
+    if(!drag.moved&&Math.abs(m[1]-drag.y)<4)return;
+    drag.moved=true;var p=pts[drag.pt];
+    p.man=clamp(4.35-(m[1]-24)/T.s,1.2,4.3)-p.Z0-S.err*p.noise;
+    compute();tellDot(drag.pt);
+  }
+  kick();
+});
+function end(){drag=null;}
+top_.addEventListener('pointerup',end);top_.addEventListener('pointercancel',end);
+function hitStrip(m){
+  var k=Math.floor((m[0]-1)/L.cw);if(k<0||k>=N)return null;
+  function inside(y){return y>=0&&m[1]>=y-3&&m[1]<=y+L.ch+3;}
+  if(m[1]>=L.photo-26&&m[1]<=L.photo+L.ch+3)return {row:'photo',k:k};
+  if(inside(L.view))return {row:'view',k:k};
+  if(inside(L.truth))return {row:'truth',k:k};
+  return null;
+}
+function tellPx(h){
+  var t;
+  if(h.row==='photo'){tellDot(h.k);return;}
+  if(h.row==='truth')t='True view, pixel '+h.k+': '+truth[h.k].seg.name+' at X = '+f2(truth[h.k].x)+', Z = '+f2(truth[h.k].z)+'.';
+  else if(stage===2)t='New view, pixel '+h.k+': '+(shown(h.k)?'a tracked dot lands here.':'no tracked dot lands here.');
+  else t='New view, pixel '+h.k+': '+(win[h.k]?win[h.k].name+' dot from photo pixel '+win[h.k].i+', Z = '+f2(win[h.k].Zc)+'.':'no dot landed here.');
+  $('hov').textContent=t;
+}
+strip.addEventListener('pointermove',function(e){var h=hitStrip(pos(e,strip));strip.style.cursor=h?'pointer':'default';if(h)tellPx(h);});
+strip.addEventListener('pointerdown',function(e){
+  var h=hitStrip(pos(e,strip));if(!h)return;tellPx(h);
+  if(h.row==='photo')sel=h.k;
+  else if(stage===2){var q=tracked().filter(function(i){return pts[i].px===h.k;});if(q.length)sel=q[0];}
+  else if(win[h.k])sel=win[h.k].i;
+  else{sel=-1;selPx=h.k;}
+  kick();
+});
+var lastW=0;
+function resized(){var w=top_.clientWidth+strip.clientWidth*10000;if(w!==lastW){lastW=w;kick();}}
+window.addEventListener('resize',resized);
+if(window.ResizeObserver)new ResizeObserver(resized).observe(document.querySelector('.grid'));
+setStage(0);render();
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>
