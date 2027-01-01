@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Representation collapse, stop-gradient and the EMA target</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#141414;font:15px/1.45 system-ui,sans-serif}
+#app{max-width:1160px;margin:0 auto;padding:14px 12px}
+h1{font-size:17px;margin:0 0 2px}
+p{margin:0}
+.sub{color:#555}
+.tour{background:#f5f5f3;border-radius:14px;padding:12px 14px;margin:10px 0;border-left:6px solid #ffe600}
+.nav{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:6px}
+.nav b{flex:1 1 200px;font-size:16px}
+button{font:600 15px system-ui,sans-serif;color:#141414;background:#fff;border:1.5px solid #bbb;border-radius:10px;padding:8px 14px;min-height:40px;cursor:pointer}
+button:hover{border-color:#141414}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+button.key{background:#ffe600;border-color:#141414}
+.controls{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:10px 0}
+.controls label{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+input[type=range]{width:150px;height:28px;accent-color:#2f5bd3}
+.num{font-variant-numeric:tabular-nums}
+#grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.panel{border:1px solid #ddd;border-radius:14px;padding:10px 12px;min-width:0;animation:fade .45s ease}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.panel h2{font-size:15px;margin:0 0 4px}
+.panel canvas{display:block;width:100%}
+.foot{font-size:14px;color:#444;min-height:41px;margin-top:4px}
+.wide{grid-column:span 2}
+.full{grid-column:1/-1}
+.hide{display:none!important}
+#explain{background:#141414;color:#fff;border-radius:12px;padding:11px 14px;margin-top:12px;min-height:66px;font-variant-numeric:tabular-nums}
+#quiz{border:2px solid #ffe600;border-radius:14px;padding:10px 14px;margin-top:12px}
+#quiz .opts{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.mats{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.mat div.g{display:grid;grid-template-columns:42px 42px;gap:2px}
+.mat span{display:block;font-size:13px;text-align:center;padding:5px 0;border-radius:4px;font-variant-numeric:tabular-nums}
+.mat small{font-size:13px;color:#444}
+.runname{font-size:14px;font-weight:600;margin:2px 0}
+#cIn,#cEma{cursor:grab}
+@media(max-width:900px){#grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){#grid{grid-template-columns:minmax(0,1fr)}.wide,.full{grid-column:auto}.controls label{width:100%}input[type=range]{flex:1}}
+@media(prefers-reduced-motion:reduce){.panel{animation:none}}
+</style>
+</head>
+<body>
+<div id="app">
+<h1>How a self-taught network can cheat, and how a slow copy helps stop it</h1>
+<p class="sub">Try first: drag a numbered input below, then press Next and Play to watch six answers clump together.</p>
+
+<div class="tour">
+  <div class="nav">
+    <b id="title"></b><span id="stepNo"></span>
+    <button id="back">Back</button><button id="next" class="key">Next</button>
+  </div>
+  <p id="caption"></p>
+</div>
+
+<div class="controls" id="controls">
+  <button id="play" class="key">Play</button>
+  <button id="one">One step</button>
+  <button id="reset">Reset</button>
+  <button id="sg" aria-pressed="true">Stop-gradient: ON</button>
+  <label id="mWrap">Momentum m <input id="m" type="range" min="0" max="0.999" step="0.001" value="0.9"><span id="mVal" class="num">0.900</span></label>
+  <label>Speed <input id="speed" type="range" min="1" max="30" step="1" value="10"><span id="sVal" class="num">10 steps/s</span></label>
+</div>
+
+<div id="grid">
+  <div class="panel" id="pIn"><h2>Inputs (drag the numbered circles)</h2>
+    <canvas id="cIn" aria-label="Six draggable input points, each with two views"></canvas>
+    <p class="foot" id="fIn"></p><button id="resetIn">Restore inputs</button></div>
+  <div class="panel" id="pDia"><h2>Who sends what to whom</h2>
+    <canvas id="cDia" aria-label="Diagram of online network, target network, loss and gradients"></canvas>
+    <p class="foot" id="fDia"></p></div>
+  <div class="panel" id="pA"><h2 id="hA"></h2>
+    <canvas id="cA" aria-label="Predictions and answers, run with stop-gradient"></canvas>
+    <p class="foot num" id="fA"></p></div>
+  <div class="panel" id="pB"><h2 id="hB">Without stop-gradient</h2>
+    <canvas id="cB" aria-label="Predictions and answers, run without stop-gradient"></canvas>
+    <p class="foot num" id="fB"></p></div>
+  <div class="panel wide" id="pEma"><h2>One weight and its slow copy (drag the blue dot)</h2>
+    <canvas id="cEma" aria-label="Number line with online weight and target weight, and their history"></canvas>
+    <p class="foot">Blue circle: online weight θ. Yellow square: target weight ξ. Made-up single-weight networks.</p></div>
+  <div class="panel" id="pCur"><h2>Loss and spread over training</h2>
+    <canvas id="cCur" aria-label="Curves of loss and spread"></canvas>
+    <p class="foot num" id="fCur"></p></div>
+  <div class="panel" id="pW"><h2>The actual weights</h2>
+    <div id="mats"></div>
+    <p class="foot">Blue cells are positive, red cells negative. Stronger colour means a larger size.</p></div>
+</div>
+
+<div id="quiz">
+  <b>Predict:</b> both runs start from the same weights. After 120 steps, which one will have the lower loss?
+  <div class="opts"><button data-q="with">With stop-gradient</button><button data-q="without">Without stop-gradient</button><button data-q="same">About the same</button></div>
+  <p id="qOut">Pick an answer to run the experiment.</p>
+</div>
+
+<p id="explain"></p>
+</div>
+
+<script>
+(function(){
+'use strict';
+var $=function(i){return document.getElementById(i);};
+var INK='#141414',YEL='#ffe600',BLUE='#2f5bd3',RED='#e4572e',GREY='#8a8a8a',LIGHT='#e4e4e1';
+var calm=window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches;
+var X0=[[1.0,0.35],[0.25,1.05],[-0.85,0.7],[-1.0,-0.4],[-0.15,-1.05],[0.8,-0.7]];
+var J=[[0.1,0.36],[0.35,-0.12],[0.2,0.3],[-0.12,0.34],[0.36,0.08],[-0.26,-0.28]];
+var X=X0.map(function(p){return p.slice();});
+var T0=[1.1,0.3,-0.2,0.9],P0=[0.6,0,0,0.6],K0=[1.0,-0.35,0.45,1.0];
+var MAX=200;
+var stage=1,playing=false,acc=0,sgOn=true,m=0.9,speed=10,sel=0,drag=-1,quiz=null;
+var A,B,hoverA=null,hoverB=null,curHover=null,ema,emaDrag=false;
+
+/* ---------- the maths ---------- */
+function mv(M,v){return [M[0]*v[0]+M[1]*v[1],M[2]*v[0]+M[3]*v[1]];}
+function view1(i){return [X[i][0]+J[i][0],X[i][1]+J[i][1]];}
+function view2(i){return [X[i][0]-J[i][0],X[i][1]-J[i][1]];}
+function newRun(){return {T:T0.slice(),P:P0.slice(),K:K0.slice(),dT:null,hist:[],n:0};}
+function pred(r,i){return mv(r.P,mv(r.T,view1(i)));}
+function ans(r,i){return mv(r.K,view2(i));}
+function lossOf(r){var s=0;for(var i=0;i<6;i++){var p=pred(r,i),a=ans(r,i);s+=Math.pow(p[0]-a[0],2)+Math.pow(p[1]-a[1],2);}return s/6;}
+function spreadOf(K){
+  var o=[],c=[0,0],s=0,i;
+  for(i=0;i<6;i++){o.push(mv(K,view2(i)));c[0]+=o[i][0]/6;c[1]+=o[i][1]/6;}
+  for(i=0;i<6;i++)s+=Math.pow(o[i][0]-c[0],2)+Math.pow(o[i][1]-c[1],2);
+  return {s:Math.sqrt(s/6),c:c};
+}
+function keep(r){return spreadOf(r.K).s/Math.max(1e-6,spreadOf(K0).s);}
+function record(r){r.hist[r.n]={l:lossOf(r),s:spreadOf(r.K).s};}
+function train(r,stop,mom){
+  var gP=[0,0,0,0],gT=[0,0,0,0],gK=[0,0,0,0],tr=0,i,k;
+  for(i=0;i<6;i++){
+    var a=view1(i),b=view2(i),h=mv(r.T,a),p=mv(r.P,h),y=mv(r.K,b);
+    var e=[(p[0]-y[0])/3,(p[1]-y[1])/3]; /* 2/n times the error, n = 6 */
+    var q=[r.P[0]*e[0]+r.P[2]*e[1],r.P[1]*e[0]+r.P[3]*e[1]];
+    gP[0]+=e[0]*h[0];gP[1]+=e[0]*h[1];gP[2]+=e[1]*h[0];gP[3]+=e[1]*h[1];
+    gT[0]+=q[0]*a[0];gT[1]+=q[0]*a[1];gT[2]+=q[1]*a[0];gT[3]+=q[1]*a[1];
+    gK[0]-=e[0]*b[0];gK[1]-=e[0]*b[1];gK[2]-=e[1]*b[0];gK[3]-=e[1]*b[1];
+    tr+=(a[0]*a[0]+a[1]*a[1])/6;
+  }
+  var eta=0.2/Math.max(1,tr);
+  for(k=0;k<4;k++){
+    r.P[k]-=eta*gP[k];r.T[k]-=eta*gT[k];
+    if(stop)r.K[k]=mom*r.K[k]+(1-mom)*r.T[k];
+    else r.K[k]-=eta*gK[k];
+  }
+  r.n++;record(r);
+}
+function aStop(){return stage===5?sgOn:true;}
+function aMom(){return stage===5?m:1;}
+
+/* ---------- single-weight EMA example ---------- */
+function seq(k){return k===0?1.0:k===1?0.5:1.05+0.6*Math.sin(k*2.3)+0.25*Math.sin(k*5.1+1);}
+function newEma(){ema={t:1.0,x:2.0,k:0,hist:[{t:1.0,x:2.0}],held:false,dt:1.0,dx:2.0,msg:''};}
+function emaStep(){
+  var oldT=ema.hist[ema.hist.length-1].t,oldX=ema.x;
+  if(!ema.held&&!emaDrag)ema.t=seq(ema.k);
+  if(!emaDrag)ema.held=false;
+  ema.x=m*oldX+(1-m)*ema.t;ema.k++;
+  ema.hist.push({t:ema.t,x:ema.x});
+  if(ema.hist.length>41)ema.hist.shift();
+  ema.msg='Averaging step '+ema.k+': new ξ = '+m.toFixed(3)+' × '+f(oldX,3)+' + '+(1-m).toFixed(3)+' × '+f(ema.t,2)+' = '+f(ema.x,3)+'. The online weight moved by '+f(Math.abs(ema.t-oldT),2)+', the target by '+f(Math.abs(ema.x-oldX),3)+'.';
+}
+
+/* ---------- helpers ---------- */
+function f(v,d){d=d===undefined?2:d;var s=v.toFixed(d);return Number(s)===0?(0).toFixed(d):s;}
+function pt(v){return '('+f(v[0])+', '+f(v[1])+')';}
+function set(el,t){if(el.textContent!==t)el.textContent=t;}
+function prep(c,h){
+  var w=c.clientWidth;if(!w)return null;
+  var d=window.devicePixelRatio||1,W=Math.round(w*d),H=Math.round(h*d);
+  if(c.width!==W||c.height!==H){c.width=W;c.height=H;c.style.height=h+'px';}
+  var g=c.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);
+  g.lineJoin='round';g.font='13px system-ui,sans-serif';g.textBaseline='middle';
+  return {g:g,w:w,h:h};
+}
+function text(g,s,x,y,al,col,bold){g.font=(bold?'600 ':'')+'13px system-ui,sans-serif';g.textAlign=al||'left';g.fillStyle=col||INK;g.fillText(s,x,y);}
+function line(g,a,col,wd,dash){g.beginPath();g.moveTo(a[0][0],a[0][1]);for(var i=1;i<a.length;i++)g.lineTo(a[i][0],a[i][1]);g.strokeStyle=col;g.lineWidth=wd||1;g.setLineDash(dash||[]);g.stroke();g.setLineDash([]);}
+function head(g,x,y,ang,col,s){s=s||8;g.beginPath();g.moveTo(x,y);g.lineTo(x-s*Math.cos(ang-.45),y-s*Math.sin(ang-.45));g.lineTo(x-s*Math.cos(ang+.45),y-s*Math.sin(ang+.45));g.closePath();g.fillStyle=col;g.fill();}
+function arrow(g,a,col,wd,dash){line(g,a,col,wd,dash);var n=a.length,p=a[n-2],q=a[n-1];head(g,q[0],q[1],Math.atan2(q[1]-p[1],q[0]-p[0]),col);}
+function box(g,x,y,w,h,fill,stroke,lw){var r=8;g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();g.fillStyle=fill;g.fill();g.strokeStyle=stroke;g.lineWidth=lw||1.2;g.stroke();}
+function square(g,x,y,s,lab){g.fillStyle=YEL;g.fillRect(x-s/2,y-s/2,s,s);g.strokeStyle=INK;g.lineWidth=1.3;g.strokeRect(x-s/2,y-s/2,s,s);if(lab)text(g,lab,x,y+.5,'center',INK,true);}
+function dot(g,x,y,r,col,stroke){g.beginPath();g.arc(x,y,r,0,7);g.fillStyle=col;g.fill();if(stroke){g.strokeStyle=stroke;g.lineWidth=1.3;g.stroke();}}
+function along(a,t){var L=0,i,s=[];for(i=1;i<a.length;i++){s.push(Math.hypot(a[i][0]-a[i-1][0],a[i][1]-a[i-1][1]));L+=s[i-1];}
+  var d=t*L;for(i=0;i<s.length;i++){if(d<=s[i]||i===s.length-1){var u=s[i]?Math.min(1,d/s[i]):0;return [a[i][0]+(a[i+1][0]-a[i][0])*u,a[i][1]+(a[i+1][1]-a[i][1])*u];}d-=s[i];}}
+function axes(o,R,xl,yl){
+  var g=o.g,cx=o.w/2,cy=o.h/2,s=Math.min(o.w,o.h)/2/R;
+  line(g,[[0,cy],[o.w,cy]],LIGHT,1.5);line(g,[[cx,0],[cx,o.h]],LIGHT,1.5);
+  [-1,1].forEach(function(t){line(g,[[cx+t*s,cy-4],[cx+t*s,cy+4]],GREY);text(g,String(t),cx+t*s,cy+14,'center','#666');
+    line(g,[[cx-4,cy-t*s],[cx+4,cy-t*s]],GREY);text(g,String(t),cx-9,cy-t*s,'right','#666');});
+  text(g,xl,o.w-2,cy-10,'right','#666');text(g,yl,cx+6,9,'left','#666');
+  return {s:s,x:function(v){return cx+v*s;},y:function(v){return cy-v*s;}};
+}
+
+/* ---------- drawings ---------- */
+var inMap=null,outR=2;
+function drawIn(){
+  var o=prep($('cIn'),250);if(!o)return;
+  var M=inMap=axes(o,1.75,'input x₁','input x₂'),g=o.g;
+  for(var i=0;i<6;i++){
+    var a=view1(i),b=view2(i);
+    line(g,[[M.x(a[0]),M.y(a[1])],[M.x(b[0]),M.y(b[1])]],GREY,1);
+    dot(g,M.x(a[0]),M.y(a[1]),4.5,BLUE);square(g,M.x(b[0]),M.y(b[1]),8);
+  }
+  for(i=0;i<6;i++){dot(g,M.x(X[i][0]),M.y(X[i][1]),11,i===sel?'#d5d5d0':'#f3f3f0',i===sel?INK:GREY);text(g,String(i+1),M.x(X[i][0]),M.y(X[i][1])+.5,'center',INK,true);}
+  set($('fIn'),'Input '+(sel+1)+' = '+pt(X[sel])+'. Blue dot: view 1, for the online side. Yellow square: view 2, for the target.');
+}
+function ease(r,dt){
+  if(!r.d)r.d={T:r.T.slice(),P:r.P.slice(),K:r.K.slice()};
+  var k=calm?1:1-Math.exp(-dt*14);
+  ['T','P','K'].forEach(function(n){for(var i=0;i<4;i++)r.d[n][i]+=(r[n][i]-r.d[n][i])*k;});
+}
+function drawOut(id,r,stop,hov,foot){
+  var o=prep($(id),250);if(!o)return;
+  var M=axes(o,outR,'feature 1','feature 2'),g=o.g,i,d=r.d||r;
+  r.map=M;
+  var sp=spreadOf(d.K);
+  g.beginPath();g.arc(M.x(sp.c[0]),M.y(sp.c[1]),Math.max(1,sp.s*M.s),0,7);g.strokeStyle=GREY;g.lineWidth=1.2;g.setLineDash([5,5]);g.stroke();g.setLineDash([]);
+  for(i=0;i<6;i++){
+    var p=pred(d,i),a=ans(d,i),q=[M.x(p[0]),M.y(p[1])],b=[M.x(a[0]),M.y(a[1])],L=Math.hypot(b[0]-q[0],b[1]-q[1]);
+    line(g,[q,b],'#bbb',1.2);
+    if(L>30&&stage>1){
+      var ux=(b[0]-q[0])/L,uy=(b[1]-q[1])/L,l=Math.min(L*.4,26);
+      arrow(g,[q,[q[0]+ux*l,q[1]+uy*l]],BLUE,2);
+      if(!stop)arrow(g,[b,[b[0]-ux*l,b[1]-uy*l]],RED,2);
+    }
+  }
+  for(i=0;i<6;i++){p=pred(d,i);dot(g,M.x(p[0]),M.y(p[1]),hov===i?8:6,BLUE,'#fff');}
+  for(i=0;i<6;i++){a=ans(d,i);square(g,M.x(a[0]),M.y(a[1]),hov===i?22:18,String(i+1));}
+  var s='Loss '+f(lossOf(r),3)+', spread '+f(spreadOf(r.K).s)+'. ';
+  if(hov!==null)s+='Input '+(hov+1)+': prediction '+pt(pred(r,hov))+', answer '+pt(ans(r,hov))+'.';
+  else s+='Blue: predictions. Yellow: answers. Dashed circle: spread. Point at a dot for values.';
+  set(foot,s);
+}
+function drawDia(now){
+  var o=prep($('cDia'),290);if(!o)return;
+  var g=o.g,w=o.w,c1=w*.25,c2=w*.75,bw=Math.min(w*.5-44,150),L=c1-bw/2,R=c2+bw/2;
+  var stop=stage===2?false:stage===5?sgOn:true,grad=stage>1,avg=stage>3&&stop;
+  var fw=[[[c1,34],[c1,74]],[[c2,34],[c2,74]],[[c1,128],[c1,166]],[[c2,128],[c2,166]],[[c1,196],[w/2-30,244]],[[c2,196],[w/2+30,244]]];
+  fw.forEach(function(a){arrow(g,a,GREY,1.6);});
+  var t=calm?.5:(now/1500)%1;
+  if(stage===1||playing)fw.forEach(function(a){var q=along(a,t);dot(g,q[0],q[1],3.5,INK);});
+  box(g,c1-bw/2,6,bw,28,'#f3f3f0',GREY);text(g,'view 1',c1,20,'center');
+  box(g,c2-bw/2,6,bw,28,'#f3f3f0',GREY);text(g,'view 2',c2,20,'center');
+  box(g,c1-bw/2,74,bw,54,'#e3e9fa',BLUE,1.6);text(g,'online θ',c1,92,'center',INK,true);text(g,'+ predictor P',c1,111,'center');
+  var hot=stage===2||stage===5;
+  box(g,c2-bw/2,74,bw,54,hot?YEL:'#fffbd0',INK,hot?2.2:1.3);text(g,'target ξ',c2,92,'center',INK,true);text(g,avg?'slow copy':stop?'held fixed':'also pushed',c2,111,'center');
+  box(g,c1-bw/2,166,bw,30,'#e3e9fa',BLUE);text(g,'prediction',c1,181,'center');
+  box(g,c2-bw/2,166,bw,30,stage===1?YEL:'#fffbd0',INK,stage===1?2.2:1.2);text(g,'answer',c2,181,'center');
+  box(g,w/2-44,244,88,36,'#fff',INK,1.5);text(g,'loss',w/2,262,'center',INK,true);
+  if(grad){
+    var a=[[w/2-44,262],[L-14,262],[L-14,101],[L,101]];
+    arrow(g,a,BLUE,2.2,[6,4]);text(g,'gradient',L-8,275,'left',BLUE);
+    if(playing){var q=along(a,t);dot(g,q[0],q[1],5,BLUE);}
+    if(!stop){
+      a=[[w/2+44,262],[R+14,262],[R+14,101],[R,101]];
+      arrow(g,a,RED,2.2,[6,4]);text(g,'gradient',R+8,275,'right','#b83a15');
+      if(playing){q=along(a,t);dot(g,q[0],q[1],5,RED);}
+    }else{
+      var bx=w/2+44+(R-w/2-44)*.45;
+      line(g,[[w/2+44,262],[bx,262]],GREY,2.2,[6,4]);
+      g.fillStyle=stage===3?YEL:'#ddd';g.fillRect(bx,243,9,37);g.strokeStyle=INK;g.lineWidth=1.5;g.strokeRect(bx,243,9,37);
+      text(g,'stop',bx+15,262,'left',INK,true);
+    }
+  }
+  if(avg){
+    var e=[[c1+bw/2+2,101],[c2-bw/2-2,101]];
+    line(g,[e[0],[e[1][0]-6,101]],INK,7);line(g,[e[0],[e[1][0]-6,101]],YEL,4);head(g,e[1][0],101,0,INK,12);
+    text(g,'EMA',w/2,84,'center',INK,true);
+    if(playing){q=along(e,t);dot(g,q[0],q[1],4,INK);}
+  }
+  set($('fDia'),stage===1?'Grey arrows: numbers flowing forward from inputs to the loss.':
+    !stop?'Dashed arrows: gradients, the loss telling weights how to change. Here both networks get one.':
+    avg?'The target gets no gradient. It only receives a little of θ at each step (EMA).':
+    'The gradient reaches the online side only. The answer is treated as a fixed number.');
+}
+function curve(g,h,key,X1,Y,col,dark){
+  var a=[];for(var i=0;i<h.length;i++)a.push([X1(i),Y(h[i][key])]);
+  if(a.length>1)line(g,a,col,2.5);
+  if(a.length)dot(g,a[a.length-1][0],a[a.length-1][1],4,col);
+}
+var curGeo=null;
+function drawCur(){
+  var o=prep($('cCur'),250);if(!o)return;
+  var g=o.g,l=36,r=o.w-10,two=stage!==2,N=Math.max(60,B.n,A.n);
+  var X1=function(i){return l+(r-l)*i/N;};curGeo={l:l,r:r,N:N};
+  [['l','Loss (lower looks better)',24,100],['s','Spread of the answers',138,214]].forEach(function(c){
+    var mx=.5;B.hist.concat(two?A.hist:[]).forEach(function(h){mx=Math.max(mx,h[c[0]]);});mx*=1.1;
+    var Y=function(v){return c[3]-(c[3]-c[2])*v/mx;};
+    text(g,c[1],l,c[2]-12,'left',INK,true);
+    line(g,[[l,c[2]],[l,c[3]],[r,c[3]]],GREY,1.2);
+    text(g,'0',l-6,c[3],'right','#666');text(g,f(mx,1),l-6,c[2]+4,'right','#666');
+    curve(g,B.hist,c[0],X1,Y,RED);if(two)curve(g,A.hist,c[0],X1,Y,BLUE);
+  });
+  text(g,'0',l,228,'center','#666');text(g,String(N),r,228,'right','#666');text(g,'training step',(l+r)/2,228,'center','#666');
+  var s;
+  if(curHover!==null){
+    var k=Math.max(0,Math.min(B.hist.length-1,Math.round((curHover-l)/(r-l)*N)));
+    line(g,[[X1(k),20],[X1(k),214]],INK,1,[3,3]);
+    s='Step '+k+': without, loss '+f(B.hist[k].l,3)+', spread '+f(B.hist[k].s)+(two&&A.hist[k]?'. '+(stage===5?'Your run':'With')+', loss '+f(A.hist[k].l,3)+', spread '+f(A.hist[k].s):'')+'.';
+  }else s='Red: without stop-gradient. '+(two?'Blue: '+(stage===5?'your run. ':'with stop-gradient. '):'')+'Point at the chart for exact values.';
+  set($('fCur'),s);
+}
+var emaGeo=null;
+function drawEma(dt){
+  var o=prep($('cEma'),290);if(!o)return;
+  var g=o.g,l=38,r=o.w-16,i,k=calm?1:1-Math.exp(-dt*12);
+  ema.dt=emaDrag?ema.t:ema.dt+(ema.t-ema.dt)*k;ema.dx+=(ema.x-ema.dx)*k;
+  var PX=function(v){return l+(r-l)*v/2.5;};emaGeo={l:l,r:r};
+  line(g,[[l,56],[r,56]],GREY,2);
+  for(i=0;i<=5;i++){line(g,[[PX(i/2),51],[PX(i/2),61]],GREY,1.5);}
+  [0,1,2].forEach(function(v){text(g,String(v),PX(v),102,'center','#666');});
+  text(g,'weight value',r,118,'right','#666');
+  line(g,[[PX(ema.dt),34],[PX(ema.dt),56]],BLUE,1.5);dot(g,PX(ema.dt),34,11,BLUE,INK);
+  var tx=Math.max(l+22,Math.min(r-22,PX(ema.dt)));text(g,'θ = '+f(ema.t),tx,11,'center',BLUE,true);
+  square(g,PX(ema.dx),56,17);var sx=Math.max(l+26,Math.min(r-26,PX(ema.dx)));text(g,'ξ = '+f(ema.x,3),sx,80,'center',INK,true);
+  var T=150,Bm=258,Y=function(v){return Bm-(Bm-T)*v/2.5;},H=ema.hist,XX=function(j){return l+(r-l)*j/40;};
+  text(g,'History of both weights',l,136,'left',INK,true);
+  line(g,[[l,T],[l,Bm],[r,Bm]],GREY,1.2);[0,1,2].forEach(function(v){text(g,String(v),l-7,Y(v),'right','#666');});
+  text(g,'averaging steps (latest 40)',(l+r)/2,276,'center','#666');
+  var a=H.map(function(h,j){return [XX(j),Y(h.t)];}),b=H.map(function(h,j){return [XX(j),Y(h.x)];});
+  if(H.length>1){line(g,a,BLUE,2);line(g,b,INK,6);line(g,b,YEL,3.5);}
+  dot(g,a[a.length-1][0],a[a.length-1][1],4,BLUE);square(g,b[b.length-1][0],b[b.length-1][1],9);
+}
+var cells=[];
+(function(){
+  ['A','B'].forEach(function(r){
+    var n=document.createElement('p');n.className='runname';n.id='rn'+r;$('mats').appendChild(n);
+    var d=document.createElement('div');d.className='mats';$('mats').appendChild(d);
+    [['T','online θ'],['P','predictor P'],['K','target ξ']].forEach(function(q){
+      var e=document.createElement('div');e.className='mat';var s=document.createElement('small');s.textContent=q[1];e.appendChild(s);
+      var gr=document.createElement('div');gr.className='g';e.appendChild(gr);d.appendChild(e);
+      for(var i=0;i<4;i++){var c=document.createElement('span');gr.appendChild(c);cells.push([c,r,q[0],i]);}
+    });
+  });
+})();
+function drawW(){
+  cells.forEach(function(c){
+    var v=(c[1]==='A'?A:B)[c[2]][c[3]],s=f(v);
+    if(c[0].textContent!==s){c[0].textContent=s;c[0].style.background='rgba('+(v>=0?'47,91,211,':'228,87,46,')+(0.05+Math.min(1,Math.abs(v)/1.5)*.4).toFixed(2)+')';}
+  });
+  set($('rnA'),'Your run (stop-gradient '+(sgOn?'on':'off')+')');set($('rnB'),'Without stop-gradient');
+}
+
+/* ---------- words ---------- */
+var TXT=[null,
+['Two networks, one guess and one answer','Each input is seen in two slightly different versions, called views. The online network (weights θ, plus a small predictor P) makes a prediction from view 1, and the target network (weights ξ) makes the answer from view 2. Notice that the answer is not a fixed fact: it is made by a network whose weights can also change.'],
+['The loophole: representation collapse','Now let the loss push both networks. It can shrink the gap by improving the prediction (blue arrows) or by moving the answer to be easier (red arrows). Press Play: the easiest route to zero loss is to give every input the same output, which tells us nothing about the input.'],
+['Stop-gradient: you may not move the answer','Treat the answer as a fixed number, so the loss can only change the online side. The blue run now has to chase the answers instead of dragging them inward. But here the target is completely frozen, so it can never improve either.'],
+['EMA: let the target follow slowly','The target still needs to get better, so after each step we mix in a little of the online weight: ξ ← m·ξ + (1 − m)·θ. Press One step twice with m = 0.9 to see 2.0 become 1.9, then 1.76. Then change m and press Play: closer to 1 means a slower, smoother follower.'],
+['The whole mechanism, side by side','Each step: predict, compare, update the online side by gradient, then average the target. Drag inputs, change m, or switch stop-gradient off in your run. This recipe works well in practice, helped by the predictor on the online side, but it is not a mathematical guarantee against collapse.']];
+function explain(){
+  var s='',kB=keep(B),kA=keep(A),pc=function(k){return Math.round(k*100)+'%';};
+  if(stage===1){
+    var p=pred(A,sel),a=ans(A,sel),d=Math.pow(p[0]-a[0],2)+Math.pow(p[1]-a[1],2);
+    s='Input '+(sel+1)+': the online side predicts '+pt(p)+', the target answers '+pt(a)+'. Their squared distance is '+f(d,3)+'. Averaged over all six inputs, the loss is '+f(lossOf(A),3)+'.';
+  }else if(stage===2){
+    s='Step '+B.n+': loss '+f(lossOf(B),3)+', and the answers keep '+pc(kB)+' of their starting spread. ';
+    s+=B.n===0?'Press Play and watch the yellow squares.':kB<.15?'The loss looks excellent, yet all six inputs now get almost the same answer. That is collapse. (This network has no bias term, so its constant output is the origin.)':'The loss is falling partly because the answers are being pulled together.';
+  }else if(stage===3){
+    s='Step '+A.n+': with stop-gradient, loss '+f(lossOf(A),3)+' and '+pc(kA)+' of the spread kept. Without it, loss '+f(lossOf(B),3)+' and '+pc(kB)+' kept. ';
+    s+=A.n===0?'Both runs start from identical weights.':kB<.15?'The run with the lower loss has thrown away the differences between inputs.':'Only the red run is moving its own answers.';
+  }else if(stage===4){
+    s=ema.msg||'Start: θ = '+f(ema.t)+', ξ = '+f(ema.x)+', m = '+m.toFixed(3)+'. The next average would be '+m.toFixed(3)+' × '+f(ema.x)+' + '+(1-m).toFixed(3)+' × '+f(ema.t)+' = '+f(m*ema.x+(1-m)*ema.t,3)+'.';
+    if(ema.held)s='You set θ to '+f(ema.t)+'. The next step will move ξ from '+f(ema.x,3)+' to '+f(m*ema.x+(1-m)*ema.t,3)+'.';
+  }else{
+    s='Step '+A.n+': your run has loss '+f(lossOf(A),3)+' and keeps '+pc(kA)+' of its starting spread. The comparison run has loss '+f(lossOf(B),3)+' and keeps '+pc(kB)+'. ';
+    s+=!sgOn?(kA<.15?'Your answers have clumped too. Switch stop-gradient on and press Reset to start again.':'With stop-gradient off, the gradient trains your target directly and m is not used.'):
+      kA<.15?'Your answers are already clumped; stop-gradient does not undo that. Press Reset.':
+      'With m = '+m.toFixed(3)+', each step keeps '+f(m*100,1)+'% of the old target and mixes in '+f((1-m)*100,1)+'% of the online weights.';
+  }
+  set($('explain'),s);
+}
+
+/* ---------- state changes ---------- */
+function setPlay(v){playing=v;acc=0;set($('play'),v?'Pause':'Play');}
+function setSpeed(v){speed=v;$('speed').value=v;set($('sVal'),v+' steps/s');}
+function resetSim(){
+  var da=A&&A.d,db=B&&B.d;
+  A=newRun();B=newRun();A.d=da||null;B.d=db||null;record(A);record(B);newEma();
+}
+function cancelQuiz(){if(quiz){quiz=null;}set($('qOut'),'Pick an answer to run the experiment.');}
+function show(id,on){$(id).classList.toggle('hide',!on);}
+function go(n){
+  stage=Math.max(1,Math.min(5,n));setPlay(false);cancelQuiz();resetSim();
+  hoverA=hoverB=curHover=null;
+  set($('title'),TXT[stage][0]);set($('caption'),TXT[stage][1]);set($('stepNo'),'Step '+stage+' of 5');
+  $('back').disabled=stage===1;$('next').disabled=stage===5;
+  show('controls',stage>1);show('sg',stage===5);show('mWrap',stage>3);
+  show('pIn',stage===1||stage===5);show('pDia',true);show('pA',stage!==2&&stage!==4);
+  show('pB',stage===2||stage===3||stage===5);show('pEma',stage===4);show('pCur',stage===2||stage===3||stage===5);
+  show('pW',stage===5);show('quiz',stage===3);
+  $('pCur').classList.toggle('full',stage===3);
+  $('pDia').style.order=stage===5?1:0;$('pCur').style.order=$('pW').style.order=stage===5?2:0;
+  setSpeed(stage===4?2:10);heads();
+}
+function heads(){
+  set($('hA'),stage===1?'Outputs: predictions and answers':stage===3?'With stop-gradient (target frozen)':'Your run: stop-gradient '+(sgOn?'on, EMA target':'off'));
+  set($('hB'),stage===5?'Comparison: without stop-gradient':'Without stop-gradient');
+  set($('sg'),'Stop-gradient: '+(sgOn?'ON':'OFF'));$('sg').setAttribute('aria-pressed',String(sgOn));
+}
+function tick(){
+  if(stage===4){emaStep();return;}
+  if(stage===1)return;
+  if(B.n>=MAX){setPlay(false);return;}
+  train(A,aStop(),aMom());train(B,false,0);
+  if(quiz&&B.n>=120)reveal();
+  if(B.n>=MAX)setPlay(false);
+}
+function reveal(){
+  var a=lossOf(A),b=lossOf(B),truth=Math.abs(a-b)<.02?'same':a<b?'with':'without',ok=quiz===truth;
+  quiz=null;setPlay(false);
+  set($('qOut'),(ok?'Correct. ':'Not this time. ')+'After 120 steps the loss is '+f(a,3)+' with stop-gradient and '+f(b,3)+' without it. '+
+    (truth==='without'?'The run without it wins on loss by pulling its answers together, so a low loss alone does not prove good features.':'Here the inputs you chose make the gap unusual; compare the spreads as well as the losses.'));
+}
+$('back').onclick=function(){go(stage-1);};
+$('next').onclick=function(){go(stage+1);};
+$('play').onclick=function(){if(!playing&&stage!==4&&B.n>=MAX){cancelQuiz();resetSim();}setPlay(!playing);};
+$('one').onclick=function(){setPlay(false);if(stage!==4&&B.n>=MAX)resetSim();tick();};
+$('reset').onclick=function(){setPlay(false);cancelQuiz();resetSim();};
+$('sg').onclick=function(){sgOn=!sgOn;heads();};
+$('m').oninput=function(){m=Math.max(0,Math.min(.999,Number(this.value)));set($('mVal'),m.toFixed(3));if(ema&&!ema.held)ema.msg='';};
+$('speed').oninput=function(){setSpeed(Number(this.value));};
+function inputsChanged(){record(A);record(B);}
+$('resetIn').onclick=function(){X=X0.map(function(p){return p.slice();});inputsChanged();};
+Array.prototype.forEach.call(document.querySelectorAll('[data-q]'),function(b){
+  b.onclick=function(){if(stage!==3)return;resetSim();quiz=b.getAttribute('data-q');setSpeed(30);setPlay(true);set($('qOut'),'You picked "'+b.textContent+'". Running 120 steps of both...');};
+});
+
+/* ---------- pointers ---------- */
+function pos(c,e){var r=c.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top];}
+function capture(c,e){try{c.setPointerCapture(e.pointerId);}catch(x){}}
+function nearIn(p){if(!inMap)return -1;var b=-1,d=26;for(var i=0;i<6;i++){var q=Math.hypot(inMap.x(X[i][0])-p[0],inMap.y(X[i][1])-p[1]);if(q<d){d=q;b=i;}}return b;}
+function nearEma(p){return emaGeo&&p[1]<75&&Math.abs(emaGeo.l+(emaGeo.r-emaGeo.l)*ema.t/2.5-p[0])<32;}
+var ci=$('cIn'),ce=$('cEma');
+ci.addEventListener('pointerdown',function(e){drag=nearIn(pos(ci,e));if(drag>=0){sel=drag;capture(ci,e);}});
+ci.addEventListener('pointermove',function(e){
+  var p=pos(ci,e);
+  if(drag<0){var n=nearIn(p);if(n>=0)sel=n;return;}
+  var cl=function(v){return Math.max(-1.2,Math.min(1.2,v));};
+  X[drag]=[cl((p[0]-inMap.x(0))/inMap.s),cl((inMap.y(0)-p[1])/inMap.s)];inputsChanged();
+});
+['pointerup','pointercancel'].forEach(function(t){ci.addEventListener(t,function(){drag=-1;});ce.addEventListener(t,function(){emaDrag=false;});});
+function setTheta(p){ema.t=Math.max(0,Math.min(2.5,(p[0]-emaGeo.l)/(emaGeo.r-emaGeo.l)*2.5));ema.held=true;}
+ce.addEventListener('pointerdown',function(e){var p=pos(ce,e);if(nearEma(p)){emaDrag=true;capture(ce,e);setTheta(p);}});
+ce.addEventListener('pointermove',function(e){if(emaDrag)setTheta(pos(ce,e));});
+ci.addEventListener('touchstart',function(e){if(e.touches[0]&&nearIn(pos(ci,e.touches[0]))>=0)e.preventDefault();},{passive:false});
+ce.addEventListener('touchstart',function(e){if(e.touches[0]&&nearEma(pos(ce,e.touches[0])))e.preventDefault();},{passive:false});
+function hoverOut(c,get,put){
+  function h(e){
+    var r=get(),p=pos(c,e),b=null,d=22;if(!r.map)return;
+    for(var i=0;i<6;i++)[pred(r,i),ans(r,i)].forEach(function(v){var q=Math.hypot(r.map.x(v[0])-p[0],r.map.y(v[1])-p[1]);if(q<d){d=q;b=i;}});
+    put(b);if(b!==null)sel=b;
+  }
+  c.addEventListener('pointermove',h);c.addEventListener('pointerdown',h);
+  c.addEventListener('pointerleave',function(e){if(e.pointerType==='mouse')put(null);});
+}
+hoverOut($('cA'),function(){return A;},function(v){hoverA=v;});
+hoverOut($('cB'),function(){return B;},function(v){hoverB=v;});
+var cc=$('cCur');
+['pointermove','pointerdown'].forEach(function(t){cc.addEventListener(t,function(e){curHover=pos(cc,e)[0];});});
+cc.addEventListener('pointerleave',function(){curHover=null;});
+
+/* ---------- main loop ---------- */
+var last=0;
+function frame(now){
+  var dt=Math.min(.1,Math.max(0,(now-last)/1000));last=now;
+  if(playing){acc+=dt*speed;while(acc>=1&&playing){acc-=1;tick();}}
+  ease(A,dt);ease(B,dt);
+  var mx=0;[A,B].forEach(function(r){for(var i=0;i<6;i++){var p=pred(r.d,i),a=ans(r.d,i);mx=Math.max(mx,Math.abs(p[0]),Math.abs(p[1]),Math.abs(a[0]),Math.abs(a[1]));}});
+  outR+=(Math.max(1.8,mx*1.12)-outR)*Math.min(1,dt*6);
+  if(stage===1||stage===5)drawIn();
+  drawDia(now);
+  if(stage!==2&&stage!==4)drawOut('cA',A,aStop(),hoverA,$('fA'));
+  if(stage===2||stage===3||stage===5){drawOut('cB',B,false,hoverB,$('fB'));drawCur();}
+  if(stage===4)drawEma(dt);
+  if(stage===5)drawW();
+  explain();
+  requestAnimationFrame(frame);
+}
+go(1);
+requestAnimationFrame(frame);
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

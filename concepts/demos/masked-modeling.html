@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Masked modeling: the picture is its own teacher</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#141414;font:15px/1.5 system-ui,sans-serif}
+#app{max-width:1160px;margin:0 auto;padding:16px 12px 24px}
+h1{font-size:23px;line-height:1.25;margin:0 0 4px}
+p{margin:0}
+.sub{color:#55565c;font-size:16px}
+.tour{margin:14px 0;padding:14px 16px;border-radius:14px;background:#f5f5f6;border-left:6px solid #ffe600}
+.tourtop{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:6px}
+.tourtop .ttl{font-weight:700;font-size:17px;flex:1 1 200px}
+.count{color:#55565c;font-size:14px}
+#cap{min-height:68px;max-width:900px}
+button{font:inherit;font-size:14px;color:#141414;background:#fff;border:1px solid #c4c5ca;border-radius:9px;padding:7px 12px;cursor:pointer;min-height:38px}
+button:hover{border-color:#141414}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+button.on,button.main{background:#ffe600;border-color:#141414;font-weight:600}
+button:disabled{opacity:.4;cursor:default}
+.bar{display:flex;flex-wrap:wrap;gap:8px 20px;margin-bottom:14px}
+.grp{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.lab{font-size:14px;color:#55565c}
+input[type=range]{accent-color:#2f5bd3;width:130px;height:28px;max-width:100%}
+.panels{display:flex;flex-wrap:wrap;gap:14px;justify-content:center;align-items:stretch}
+.panel{flex:1 1 300px;max-width:460px;min-width:0;border:1px solid #dfe0e4;border-radius:14px;padding:12px;animation:in .45s ease}
+@keyframes in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.panel h2{font-size:16px;margin:0 0 2px}
+.panel .d{font-size:14px;color:#55565c;margin-bottom:8px;min-height:42px}
+canvas{display:block;width:100%;touch-action:pan-y}
+.note{font-size:14px;margin-top:8px;min-height:42px;overflow-wrap:anywhere}
+.panel .grp{margin-top:8px}
+.hide{display:none!important}
+#live{margin-top:14px;padding:12px 16px;border-radius:14px;border:2px solid #141414;font-size:16px;min-height:76px}
+.foot{margin-top:12px;font-size:14px;color:#55565c}
+@media(max-width:599px){.panel{flex-basis:100%;max-width:none}#cap{min-height:0}h1{font-size:21px}}
+@media(prefers-reduced-motion:reduce){.panel{animation:none}}
+</style>
+</head>
+<body>
+<div id="app">
+<h1>Masked modeling: the picture is its own teacher</h1>
+<p class="sub">Try this first: press Next twice, then fill in the hidden patches yourself.</p>
+
+<div class="tour">
+  <div class="tourtop">
+    <span class="ttl" id="ttl"></span>
+    <span class="count" id="count"></span>
+    <button id="back">Back</button><button id="next" class="main">Next</button>
+  </div>
+  <p id="cap"></p>
+</div>
+
+<div class="bar">
+  <div class="grp" id="imgs"><span class="lab">Image:</span>
+    <button data-img="ramp">Ramp</button><button data-img="blob">Blob</button><button data-img="wave">Waves</button><button data-img="noise">Pure noise</button></div>
+  <div class="grp" id="masks"><span class="lab">Hide:</span>
+    <button data-mask="scattered">Scattered</button><button data-mask="block">One block</button>
+    <label class="grp lab"><span id="nlab"></span><input id="nhide" type="range" min="1" max="35" step="1" value="12" aria-label="Number of hidden patches"></label></div>
+</div>
+
+<div class="panels">
+  <section class="panel" id="p-raw"><h2>Unlabelled image</h2><p class="d">Just pixels. No one has written down what it shows.</p><canvas id="c-raw"></canvas><p class="note">Dark = low brightness, light = high brightness.</p></section>
+  <section class="panel" id="p-in"><h2 id="inT"></h2><p class="d" id="inD"></p><canvas id="c-in"></canvas><p class="note" id="n-in"></p></section>
+  <section class="panel" id="p-key"><h2>Answer key</h2><p class="d">Made from the same image: the true values of the hidden patches.</p><canvas id="c-key"></canvas><p class="note" id="n-key"></p></section>
+  <section class="panel" id="p-gu"><h2>Filled-in image</h2><p class="d" id="guD"></p><canvas id="c-gu"></canvas>
+    <p class="note" id="n-gu"></p>
+    <div class="grp" id="whoG"><span class="lab">Who guesses?</span><button data-who="you">You</button><button data-who="zero">Untrained model</button><button data-who="model">Model in training</button></div>
+    <label class="grp lab" id="ugWrap"><span id="ugLab"></span><input id="ug" type="range" min="0" max="9" step="0.5" aria-label="Your guess for the selected patch"></label></section>
+  <section class="panel" id="p-look"><h2>Where the model looks</h2><p class="d">Blue % = how much each visible patch counts towards the guess for the yellow one.</p><canvas id="c-look"></canvas><p class="note" id="n-look"></p></section>
+  <section class="panel" id="p-err"><h2>L1 score</h2><p class="d">One bar per hidden patch: the size of its miss, |guess − truth|.</p><canvas id="c-err"></canvas><p class="note" id="n-err"></p></section>
+  <section class="panel" id="p-tr"><h2>Training</h2><p class="d">Average L1 loss on 40 test images the model never trains on.</p><canvas id="c-tr"></canvas>
+    <div class="grp"><button id="play" class="main">Play</button><button id="one">One step</button><button id="reset">Reset model</button></div>
+    <label class="grp lab"><span id="spLab"></span><input id="speed" type="range" min="5" max="100" step="5" value="30" aria-label="Training steps per second"></label></section>
+  <section class="panel" id="p-quiz"><h2>Predict, then reveal</h2><p class="d">Same trained model, 12 hidden patches each time. Which mask gives the higher loss?</p>
+    <div class="grp"><button data-q="scattered">Scattered</button><button data-q="block">One block</button><button data-q="same">About the same</button></div>
+    <p class="note" id="n-quiz"></p><canvas id="c-quiz"></canvas></section>
+</div>
+
+<div id="live"></div>
+<p class="foot">The model here is real but tiny: one attention layer with 121 weights, one for each relative position. It does the encoding and the predicting in a single step. Real systems use a large encoder plus a separate predictor or decoder.</p>
+</div>
+
+<script>
+(function(){
+"use strict";
+var $=function(id){return document.getElementById(id)};
+var S=6,N=36,YEL="#ffe600",BLUE="#2f5bd3",RED="#e4572e",INK="#141414",GREY="#dfe0e4",MID="#55565c";
+var calm=window.matchMedia&&matchMedia("(prefers-reduced-motion:reduce)").matches;
+function rngFrom(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
+
+/* ---------- data: 24x24 pixels, averaged into 6x6 patches ---------- */
+function makeImage(kind,r){
+  var f,a=r()*Math.PI*2,c=Math.cos(a),s=Math.sin(a);
+  if(kind==="ramp"){var k=4.5/(Math.abs(c)+Math.abs(s));f=function(u,v){return 4.5+k*(c*(2*u-1)+s*(2*v-1))}}
+  else if(kind==="blob"){var cx=.2+.6*r(),cy=.2+.6*r(),w=.22+.13*r(),inv=r()<.35;
+    f=function(u,v){var e=Math.exp(-((u-cx)*(u-cx)+(v-cy)*(v-cy))/(2*w*w));return inv?8.5-8*e:.5+8*e}}
+  else if(kind==="wave"){var q=.6+.5*r(),ph=r()*6.28;f=function(u,v){return 4.5+4.2*Math.sin(6.2832*q*(c*u+s*v)+ph)}}
+  else{var z=[];for(var i=0;i<N;i++)z.push(r()*9);f=function(u,v){return z[Math.floor(v*S)*S+Math.floor(u*S)]}}
+  var px=[],x=new Array(N).fill(0);
+  for(var y=0;y<24;y++)for(var xx=0;xx<24;xx++){
+    var val=clamp(f((xx+.5)/24,(y+.5)/24),0,9);px.push(val);x[(y>>2)*S+(xx>>2)]+=val/16;}
+  return{px:px,x:x.map(Math.round)};
+}
+function makeMask(kind,n,r){
+  var m=new Array(N).fill(false),i;
+  if(kind==="block"){
+    var w=Math.min(S,Math.ceil(Math.sqrt(n))),h=Math.ceil(n/w);
+    var x0=Math.floor(r()*(S-w+1)),y0=Math.floor(r()*(S-h+1));
+    for(i=0;i<n;i++)m[(y0+Math.floor(i/w))*S+x0+i%w]=true;
+  }else{
+    var idx=[];for(i=0;i<N;i++)idx.push(i);
+    for(i=0;i<n;i++){var j=i+Math.floor(r()*(N-i)),t=idx[i];idx[i]=idx[j];idx[j]=t;m[idx[i]]=true;}
+  }
+  return m;
+}
+var KINDS=["ramp","blob","wave"],r0=rngFrom(7),pool=[],test=[],k;
+for(k=0;k<400;k++)pool.push(makeImage(KINDS[k%3],r0).x);
+for(k=0;k<40;k++)test.push({x:makeImage(KINDS[k%3],r0).x,s:makeMask("scattered",12,r0),b:makeMask("block",12,r0)});
+
+/* ---------- model: softmax attention over relative positions ---------- */
+function off(i,j){return(Math.floor(j/S)-Math.floor(i/S)+5)*11+(j%S-i%S)+5}
+var OFF=[];for(k=0;k<N*N;k++)OFF.push(off(Math.floor(k/N),k%N));
+var ZERO=new Array(121).fill(0);
+function weights(th,m,i){
+  var w=new Array(N).fill(0),sum=0,j;
+  for(j=0;j<N;j++)if(!m[j]){w[j]=Math.exp(th[OFF[i*N+j]]);sum+=w[j];}
+  for(j=0;j<N;j++)w[j]/=sum;
+  return w;
+}
+function guessOne(w,x){var p=0;for(var j=0;j<N;j++)p+=w[j]*x[j];return p}
+function predict(th,x,m){return x.map(function(v,i){return m[i]?guessOne(weights(th,m,i),x):v})}
+function l1(p,x,m){var s=0,n=0;for(var i=0;i<N;i++)if(m[i]){s+=Math.abs(p[i]-x[i]);n++;}return n?s/n:0}
+var theta,mom,vel,step,hist,tr;
+function evaluate(){
+  var a=0,b=0;
+  test.forEach(function(t){a+=l1(predict(theta,t.x,t.s),t.x,t.s);b+=l1(predict(theta,t.x,t.b),t.x,t.b);});
+  hist.push([a/test.length,b/test.length]);
+}
+function resetModel(){theta=ZERO.slice();mom=ZERO.slice();vel=ZERO.slice();step=0;hist=[];tr=rngFrom(21);evaluate();}
+var MAXSTEP=400;
+function trainStep(){
+  if(step>=MAXSTEP)return;
+  var g=ZERO.slice(),tot=0,b,i,j;
+  for(b=0;b<16;b++){
+    var x=pool[Math.floor(tr()*pool.length)],m=makeMask(tr()<.5?"block":"scattered",6+Math.floor(tr()*13),tr);
+    for(i=0;i<N;i++)if(m[i]){
+      var w=weights(theta,m,i),p=guessOne(w,x),sg=Math.sign(p-x[i]);tot++;
+      for(j=0;j<N;j++)if(!m[j])g[OFF[i*N+j]]+=sg*w[j]*(x[j]-p);
+    }
+  }
+  step++;
+  for(i=0;i<121;i++){
+    var q=g[i]/tot;mom[i]=.9*mom[i]+.1*q;vel[i]=.99*vel[i]+.01*q*q;
+    theta[i]-=.08*(mom[i]/(1-Math.pow(.9,step)))/(Math.sqrt(vel[i]/(1-Math.pow(.99,step)))+1e-5);
+  }
+  evaluate();
+}
+resetModel();
+
+/* ---------- state ---------- */
+var rnd=rngFrom(12),stage=1,imgKind="ramp",img=makeImage("ramp",rngFrom(5)),maskKind="scattered",mask=makeMask("scattered",12,rnd);
+var user=new Array(N).fill(4.5),who="you",sel=0,hov=-1,playing=false,speed=30,acc=0,pick=null,reveal=0;
+var hid=new Array(N).fill(0),disp=img.x.slice(),gap=0,guess=[],loss=0,clock=0;
+var STAGES=[
+ ["Tokenize: cut the image into patches","The image is cut into a 6 × 6 grid of patches. Each patch becomes one token, here a single brightness number from 0 to 9. Nobody has labelled this image, so we need another source of questions and answers."],
+ ["Mask: hide some patches","Covering a patch creates a question (what was here?) and an answer (the number we just covered). That is the whole trick: the data writes its own exam. Tap or drag across patches to hide or show them."],
+ ["Predict: fill in the blanks","Only the visible patches, called the context, may be used. You go first: drag a yellow-edged patch left or right to set your guess. Notice that you look for a pattern, which is exactly the habit we want a model to learn."],
+ ["Score: measure the misses with L1","Now uncover the answers. L1 loss is the average absolute miss: L = (1/N) Σ |ŷ − y|, where ŷ is the guess, y the truth and N the number of hidden values. Misses of 1 and 2 give (1 + 2) / 2 = 1.5."],
+ ["Learn: let the loss adjust the model","Untrained, the model counts every visible patch equally, so each guess is just the average. Press Play: backpropagation works out how each weight contributed to the loss, and the weights shift. Watch where the model looks as the loss falls."],
+ ["All together: what makes a good mask?","Everything is live, so change the image, the mask or the guesser. Then try the prediction challenge. After real training, the filled-in patches are no longer needed: the encoder is kept and reused for other tasks."]
+];
+var SHOW={raw:[1],"in":[1,2,3,6],key:[2],gu:[3,4,5,6],look:[5,6],err:[4,6],tr:[5,6],quiz:[6]};
+function rc(i){return"row "+(Math.floor(i/S)+1)+", column "+(i%S+1)}
+function hiddenList(){var a=[];for(var i=0;i<N;i++)if(mask[i])a.push(i);return a}
+function th(){return who==="zero"?ZERO:theta}
+
+function recompute(){
+  if(!mask[sel])sel=hiddenList()[0];
+  guess=who==="you"?img.x.map(function(v,i){return mask[i]?user[i]:v}):predict(th(),img.x,mask);
+  loss=l1(guess,img.x,mask);
+}
+function text(id,s){var e=$(id);if(e.textContent!==s)e.textContent=s}
+function update(){
+  recompute();
+  var H=hiddenList(),n=H.length,x=img.x;
+  text("ttl",STAGES[stage-1][0]);text("cap",STAGES[stage-1][1]);text("count","Step "+stage+" of 6");
+  $("back").disabled=stage===1;$("next").disabled=stage===6;
+  Object.keys(SHOW).forEach(function(q){$("p-"+q).classList.toggle("hide",SHOW[q].indexOf(stage)<0)});
+  $("masks").classList.toggle("hide",stage<2);
+  $("whoG").classList.toggle("hide",stage<5);
+  $("ugWrap").classList.toggle("hide",who!=="you");
+  document.querySelectorAll("[data-img]").forEach(function(b){b.classList.toggle("on",b.dataset.img===imgKind)});
+  document.querySelectorAll("[data-mask]").forEach(function(b){b.classList.toggle("on",b.dataset.mask===maskKind)});
+  document.querySelectorAll("[data-who]").forEach(function(b){b.classList.toggle("on",b.dataset.who===who)});
+  document.querySelectorAll("[data-q]").forEach(function(b){b.classList.toggle("on",b.dataset.q===pick)});
+  text("nlab",n+" of 36 patches");$("nhide").value=n;
+  text("inT",stage===1?"36 patch tokens":"What the model sees");
+  text("inD",stage===1?"Each number is the average brightness of one patch, rounded.":"Yellow = hidden. Tap or drag across patches to hide or show them.");
+  var h=hov>=0?hov:-1;
+  text("n-in",h<0?"Point at or tap a patch to read it.":"Patch at "+rc(h)+": "+(stage>1&&mask[h]?"hidden from the model.":"brightness "+x[h]+"."));
+  text("n-key",h>=0&&mask[h]?"Patch at "+rc(h)+": the answer is "+x[h]+".":n+" answers, and no human wrote any of them.");
+  text("guD",who==="you"?"Yellow edge = a guess. Drag a guess left (darker) or right (lighter).":"Yellow edge = a guess by the "+(who==="zero"?"untrained model.":"model at step "+step+"."));
+  var e=Math.abs(guess[sel]-x[sel]);
+  text("n-gu","Selected: "+rc(sel)+". Guess "+guess[sel].toFixed(1)+(stage>=4?", truth "+x[sel]+", miss "+e.toFixed(1)+".":". The truth stays covered until the next step."));
+  text("ugLab","Your guess: "+user[sel].toFixed(1));$("ug").value=user[sel];
+  // attention arithmetic
+  var w=weights(th(),mask,sel),p=guessOne(w,x),ord=w.map(function(v,i){return i}).filter(function(i){return !mask[i]}).sort(function(a,b){return w[b]-w[a]});
+  text("n-look","Guess = "+ord.slice(0,3).map(function(i){return w[i].toFixed(2)+" × "+x[i]}).join(" + ")+(ord.length>3?" + … ("+(ord.length-3)+" more)":"")+" = "+p.toFixed(1));
+  var errs=H.map(function(i){return Math.abs(guess[i]-x[i])}),sum=errs.reduce(function(a,b){return a+b},0);
+  var formula="("+errs.slice(0,4).map(function(v){return v.toFixed(1)}).join(" + ")+(n>4?" + …":"")+") / "+n+" = "+loss.toFixed(2);
+  text("n-err","L1 = "+formula+". The total miss is "+sum.toFixed(1)+" brightness units.");
+  text("play",playing?"Pause":step>=MAXSTEP?"Train again":step?"Continue":"Play");
+  text("spLab","Speed: "+speed+" steps per second");
+  // quiz
+  var last=hist[hist.length-1],qs;
+  if(!pick)qs="Pick an answer. If the model has had little training, it is trained to step 200 first.";
+  else if(last[1]>last[0]*1.1)qs=(pick==="block"?"Yes. ":"Not quite: the block is harder. ")+"Scattered gaps keep close neighbours to copy from ("+last[0].toFixed(2)+"); the middle of a block has none nearby ("+last[1].toFixed(2)+").";
+  else qs="At step "+step+" the model has barely learned to use neighbours, so both masks score alike ("+last[0].toFixed(2)+" and "+last[1].toFixed(2)+"). Train it further.";
+  text("n-quiz",qs);
+  // live line
+  var base=l1(predict(ZERO,x,mask),x,mask),now=l1(predict(theta,x,mask),x,mask),L;
+  var noise=imgKind==="noise"?" Pure noise has no pattern, so its visible patches say nothing useful about the hidden ones.":"";
+  if(stage===1)L="Right now: 576 pixels have become 36 tokens, with brightness from "+Math.min.apply(0,x)+" to "+Math.max.apply(0,x)+". There is no label anywhere."+noise;
+  else if(stage===2)L="Right now: "+n+" of 36 patches ("+Math.round(n/36*100)+"%) are hidden. The model gets "+(36-n)+" numbers as context, and the other "+n+" became its answer key.";
+  else if(stage===3){
+    var nb=[],c=sel%S,r=Math.floor(sel/S);
+    [[c>0,sel-1,"left"],[c<5,sel+1,"right"],[r>0,sel-S,"above"],[r<5,sel+S,"below"]].forEach(function(q){if(q[0]&&!mask[q[1]])nb.push(x[q[1]]+" "+(q[2]==="left"||q[2]==="right"?"on the "+q[2]:q[2]))});
+    L="Right now: you guess "+guess[sel].toFixed(1)+" for "+rc(sel)+". "+(nb.length?"Visible clues right beside it: "+nb.join(", ")+".":"All its direct neighbours are hidden, so you must reason from further away.")+noise;}
+  else if(stage===4)L="Right now: L1 loss = "+formula+", so the guesses miss by "+loss.toFixed(2)+" on average. Improve any guess and the loss drops."+noise;
+  else L="Right now: on this image and mask, the untrained model scores "+base.toFixed(2)+" and the model at step "+step+" scores "+now.toFixed(2)+(who==="you"?"; your guesses score "+loss.toFixed(2):"")+". Lower is better."+(noise||(step===0?" Press Play to train it.":now<base?" The gain comes from learning which patches to rely on.":" A single image can go against the trend; the curve averages 40."));
+  text("live",L);
+  draw();
+}
+
+/* ---------- drawing ---------- */
+function fit(id,hf){
+  var c=$(id),w=c.clientWidth;if(!w)return null;
+  var h=Math.round(hf(w)),d=window.devicePixelRatio||1,W=Math.round(w*d),Hh=Math.round(h*d);
+  if(c.width!==W||c.height!==Hh){c.width=W;c.height=Hh;c.style.height=h+"px";}
+  var g=c.getContext("2d");g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);
+  g.textAlign="center";g.textBaseline="middle";g.lineJoin="round";g.lineCap="butt";g.globalAlpha=1;g.setLineDash([]);
+  return{g:g,w:w,h:h};
+}
+function gsize(w){return Math.min(w,320)}
+function shade(v){var q=Math.round(43+207*clamp(v,0,9)/9);return"rgb("+q+","+q+","+Math.min(255,q+4)+")"}
+function inkOn(v){return v<3.2?"#fff":INK}
+function T(g,s,x,y,size,col,al,bold){g.font=(bold?"600 ":"")+(size||14)+"px system-ui,sans-serif";g.fillStyle=col||INK;if(al)g.textAlign=al;g.fillText(s,x,y)}
+function grid(id,fn){
+  var q=fit(id,gsize);if(!q)return;
+  var G=gsize(q.w),c=G/S,x0=(q.w-G)/2;
+  for(var i=0;i<N;i++)fn(q.g,x0+(i%S)*c,Math.floor(i/S)*c,c,i);
+  return{g:q.g,c:c,x0:x0};
+}
+function box(g,x,y,c,inset,fill,stroke,lw){
+  if(fill){g.fillStyle=fill;g.fillRect(x+inset,y+inset,c-2*inset,c-2*inset)}
+  if(stroke){g.strokeStyle=stroke;g.lineWidth=lw;var a=inset+lw/2;g.strokeRect(x+a,y+a,c-2*a,c-2*a)}
+}
+function draw(){
+  var x=img.x;
+  if(stage===1){
+    var q=fit("c-raw",gsize);
+    if(q){var G=gsize(q.w),p=G/24,ox=(q.w-G)/2;
+      for(var i=0;i<576;i++){q.g.fillStyle=shade(img.px[i]);q.g.fillRect(ox+(i%24)*p,Math.floor(i/24)*p,p+.6,p+.6)}
+      q.g.strokeStyle=GREY;q.g.lineWidth=1;q.g.strokeRect(ox+.5,.5,G-1,G-1);}
+  }
+  grid("c-in",function(g,X,Y,c,i){
+    var ins=.5+gap*1.5;box(g,X,Y,c,ins,shade(x[i]),"#c4c5ca",1);
+    T(g,x[i],X+c/2,Y+c/2,16,inkOn(x[i]));
+    var h=stage>1?hid[i]:0;
+    if(h>.01){g.fillStyle=YEL;g.fillRect(X+ins,Y+ins,c-2*ins,(c-2*ins)*h);if(h>.6)T(g,"?",X+c/2,Y+c/2,17,INK,null,true)}
+    if(hov===i)box(g,X,Y,c,ins,null,BLUE,2.5);
+  });
+  grid("c-key",function(g,X,Y,c,i){
+    box(g,X,Y,c,2,"#f5f5f6");
+    if(hid[i]>.02){g.globalAlpha=hid[i];var dy=-(1-hid[i])*16;box(g,X,Y+dy,c,2,shade(x[i]),YEL,4);T(g,x[i],X+c/2,Y+dy+c/2,16,inkOn(x[i]),null,true);g.globalAlpha=1}
+  });
+  grid("c-gu",function(g,X,Y,c,i){
+    if(!mask[i]){box(g,X,Y,c,2,shade(x[i]));T(g,x[i],X+c/2,Y+c/2,15,inkOn(x[i]));return}
+    box(g,X,Y,c,2,shade(disp[i]),YEL,4);
+    if(i===sel)box(g,X,Y,c,0,null,BLUE,2.5);
+    var ic=inkOn(disp[i]);
+    if(stage>=4){T(g,guess[i].toFixed(1),X+c/2,Y+c/2-7,14,ic,null,true);T(g,"is "+x[i],X+c/2,Y+c/2+9,13,ic)}
+    else T(g,guess[i].toFixed(1),X+c/2,Y+c/2,15,ic,null,true);
+  });
+  drawLook();drawErr();drawTrain();drawQuiz();
+}
+function drawLook(){
+  var w=weights(th(),mask,sel),mx=Math.max.apply(0,w);
+  var o=grid("c-look",function(g,X,Y,c,i){
+    if(i===sel){box(g,X,Y,c,2,YEL,INK,2);return}
+    if(mask[i]){box(g,X,Y,c,2,"#eeeef0");T(g,"hid",X+c/2,Y+c/2,13,"#77787f");return}
+    var a=w[i]/mx;box(g,X,Y,c,2,"#fff",GREY,1);
+    g.globalAlpha=.08+.82*a;box(g,X,Y,c,2,BLUE);g.globalAlpha=1;
+    var pc=w[i]*100;T(g,pc<.5?"0%":Math.round(pc)+"%",X+c/2,Y+c/2,13,a>.6?"#fff":INK);
+  });
+  if(!o)return;
+  var g=o.g,c=o.c,tx=o.x0+(sel%S+.5)*c,ty=(Math.floor(sel/S)+.5)*c;
+  for(var j=0;j<N;j++)if(!mask[j]&&w[j]>.015){
+    var f=calm?.6:(clock*.55+j*.37)%1,sx=o.x0+(j%S+.5)*c,sy=(Math.floor(j/S)+.5)*c,e=f*f*(3-2*f);
+    g.globalAlpha=Math.sin(Math.PI*f)*.9;g.fillStyle=INK;g.beginPath();
+    g.arc(sx+(tx-sx)*e,sy+(ty-sy)*e,1.5+9*Math.sqrt(w[j])*.8,0,7);g.fill();
+  }
+  g.globalAlpha=1;T(g,guessOne(w,img.x).toFixed(1),tx,ty,15,INK,null,true);
+}
+function errGeom(w){return{l:30,r:w-6,t:26,b:190}}
+function drawErr(){
+  var q=fit("c-err",function(){return 312});if(!q)return;
+  var g=q.g,o=errGeom(q.w),H=hiddenList(),n=H.length,bw=(o.r-o.l)/n,x=img.x;
+  var er=H.map(function(i){return Math.abs(disp[i]-x[i])}),top=Math.max(3,Math.ceil(Math.max.apply(0,er))),y=function(v){return o.b-(o.b-o.t)*v/top};
+  for(var v=0;v<=top;v+=top>5?3:1){g.strokeStyle="#ececef";g.lineWidth=1;g.beginPath();g.moveTo(o.l,y(v));g.lineTo(o.r,y(v));g.stroke();T(g,v,o.l-7,y(v),13,MID,"right")}
+  T(g,"miss (brightness units)",0,9,13,MID,"left");
+  H.forEach(function(i,a){
+    var X=o.l+a*bw,pad=Math.min(4,bw*.12),hh=Math.max(1.5,o.b-y(er[a]));
+    g.fillStyle=RED;g.globalAlpha=i===sel?1:.62;g.fillRect(X+pad,o.b-hh,Math.min(bw-2*pad,46),hh);g.globalAlpha=1;
+    if(i===sel){g.strokeStyle=INK;g.lineWidth=2;g.strokeRect(X+pad,o.b-hh,Math.min(bw-2*pad,46),hh)}
+  });
+  T(g,"hidden patches (outlined = selected)",(o.l+o.r)/2,o.b+14,13,MID,"center");
+  var m=er.reduce(function(a,b){return a+b},0)/n;
+  g.strokeStyle=INK;g.lineWidth=2;g.setLineDash([6,4]);g.beginPath();g.moveTo(o.l,y(m));g.lineTo(o.r,y(m));g.stroke();g.setLineDash([]);
+  var lab="average = L1 loss "+loss.toFixed(2);g.font="600 14px system-ui,sans-serif";var tw=g.measureText(lab).width,ly=Math.max(o.t+4,y(m)-13);
+  g.fillStyle=YEL;g.fillRect(o.r-tw-12,ly-10,tw+12,20);T(g,lab,o.r-6,ly,14,INK,"right",true);
+  var e2=H.map(function(i){return Math.abs(guess[i]-x[i])}),mx=Math.max.apply(0,e2),s1=0,s2=0;
+  e2.forEach(function(v){s1+=v;s2+=v*v});
+  T(g,"Share of the total owed to the biggest miss:",0,228,13,INK,"left");
+  [["L1",s1?mx/s1:0,BLUE],["Squared",s2?mx*mx/s2:0,RED]].forEach(function(r,a){
+    var Y=252+a*28,L=62,W=q.w-L-46;T(g,r[0],0,Y,13,INK,"left");
+    g.fillStyle="#eeeef0";g.fillRect(L,Y-8,W,16);g.fillStyle=r[2];g.fillRect(L,Y-8,W*r[1],16);
+    T(g,Math.round(r[1]*100)+"%",q.w,Y,13,INK,"right");
+  });
+}
+function drawTrain(){
+  var q=fit("c-tr",function(){return 270});if(!q)return;
+  var g=q.g,l=34,r=q.w-10,t=44,b=224,xm=Math.max(100,Math.ceil(step/100)*100),ym=3;
+  hist.forEach(function(h){ym=Math.max(ym,h[0],h[1])});
+  var X=function(s){return l+(r-l)*s/xm},Y=function(v){return b-(b-t)*v/ym};
+  for(var v=0;v<=ym;v++){g.strokeStyle="#ececef";g.lineWidth=1;g.beginPath();g.moveTo(l,Y(v));g.lineTo(r,Y(v));g.stroke();T(g,v,l-8,Y(v),13,MID,"right")}
+  [0,xm/2,xm].forEach(function(s,a){T(g,s,X(s),b+14,13,MID,a===0?"left":a===1?"center":"right")});
+  T(g,"training step",(l+r)/2,b+34,13,MID,"center");
+  T(g,"L1 loss",0,9,13,MID,"left");
+  function line(f,col){
+    g.strokeStyle=col;g.lineWidth=3;g.beginPath();hist.forEach(function(h,s){s?g.lineTo(X(s),Y(f(h))):g.moveTo(X(s),Y(f(h)))});g.stroke();
+    var z=f(hist[step]);g.fillStyle=YEL;g.strokeStyle=INK;g.lineWidth=2;g.beginPath();g.arc(X(step),Y(z),6,0,7);g.fill();g.stroke();return z.toFixed(2);
+  }
+  if(pick){
+    var B=line(function(h){return h[1]},RED),A=line(function(h){return h[0]},BLUE);
+    T(g,"scattered "+A,l,28,14,BLUE,"left",true);T(g,"block "+B,r,28,14,"#b93f1b","right",true);
+  }else{var M=line(function(h){return(h[0]+h[1])/2},BLUE);T(g,"step "+step+": average loss "+M,l,28,14,BLUE,"left",true)}
+}
+var qS=makeMask("scattered",12,rngFrom(4)),qB=makeMask("block",12,rngFrom(9));
+function drawQuiz(){
+  var q=fit("c-quiz",function(w){return pick?Math.min(150,(w-16)/2)+132:8});if(!q||!pick)return;
+  var g=q.g,G=Math.min(150,(q.w-16)/2),c=G/S,x=img.x,last=hist[hist.length-1];
+  [["Scattered",qS,0,BLUE],["One block",qB,1,RED]].forEach(function(o){
+    var col=q.w/2,X0=o[2]*col+(col-G)/2,p=predict(theta,x,o[1]);
+    for(var i=0;i<N;i++){
+      var X=X0+(i%S)*c,Y=22+Math.floor(i/S)*c;
+      if(!o[1][i])box(g,X,Y,c,1,shade(x[i]),GREY,1);
+      else{box(g,X,Y,c,1,"#fff",INK,1);g.globalAlpha=clamp(Math.abs(p[i]-x[i])/4,0,1)*reveal;box(g,X,Y,c,2,RED);g.globalAlpha=1}
+    }
+    T(g,o[0]+": "+l1(p,x,o[1]).toFixed(2),X0+G/2,9,14,INK,"center",true);
+    var y=G+72+o[2]*28,L=74,W=q.w-L-40,v=last[o[2]];
+    T(g,o[0],0,y,13,INK,"left");g.fillStyle="#eeeef0";g.fillRect(L,y-8,W,16);
+    g.fillStyle=o[3];g.fillRect(L,y-8,W*Math.min(1,v/3)*reveal,16);T(g,v.toFixed(2),q.w,y,13,INK,"right",true);
+  });
+  T(g,"Redder = bigger miss on this image",q.w/2,G+34,13,MID,"center");
+  T(g,"Average L1 loss over the 40 test images:",0,G+53,13,INK,"left");
+}
+
+/* ---------- animation ---------- */
+var prev=0;
+function frame(t){
+  var dt=Math.min(.05,(t-prev)/1000||0);prev=t;clock+=dt;
+  var kf=calm?1:1-Math.exp(-dt*9);
+  for(var i=0;i<N;i++){hid[i]+=((stage>1&&mask[i]?1:0)-hid[i])*kf;disp[i]+=(guess[i]-disp[i])*kf}
+  gap+=(1-gap)*kf*.4;
+  if(pick)reveal+=(1-reveal)*kf*.4;
+  if(playing){
+    acc+=dt*speed;var did=false;
+    while(acc>=1){acc--;trainStep();did=true}
+    if(step>=MAXSTEP)playing=false;
+    if(did){update();requestAnimationFrame(frame);return}
+  }
+  draw();requestAnimationFrame(frame);
+}
+
+/* ---------- controls ---------- */
+function go(s){
+  stage=clamp(s,1,6);hov=-1;
+  if(stage===1)gap=0;
+  if(stage<5){playing=false;who="you"}else if(who==="you")who="model";
+  update();
+}
+$("back").onclick=function(){go(stage-1)};
+$("next").onclick=function(){go(stage+1)};
+document.querySelectorAll("[data-img]").forEach(function(b){b.onclick=function(){imgKind=b.dataset.img;img=makeImage(imgKind,rnd);gap=0;update()}});
+document.querySelectorAll("[data-mask]").forEach(function(b){b.onclick=function(){maskKind=b.dataset.mask;mask=makeMask(maskKind,hiddenList().length,rnd);update()}});
+$("nhide").oninput=function(){if(maskKind==="custom")maskKind="scattered";mask=makeMask(maskKind,clamp(Math.round(+this.value)||1,1,35),rnd);update()};
+document.querySelectorAll("[data-who]").forEach(function(b){b.onclick=function(){who=b.dataset.who;update()}});
+$("ug").oninput=function(){user[sel]=clamp(+this.value||0,0,9);update()};
+$("play").onclick=function(){if(!playing&&step>=MAXSTEP)resetModel();playing=!playing;acc=0;if(playing)who="model";update()};
+$("one").onclick=function(){playing=false;who="model";trainStep();update()};
+$("reset").onclick=function(){playing=false;resetModel();update()};
+$("speed").oninput=function(){speed=+this.value||30;update()};
+document.querySelectorAll("[data-q]").forEach(function(b){b.onclick=function(){
+  pick=b.dataset.q;reveal=0;while(step<200)trainStep();update()}});
+
+function cellAt(c,e){
+  var r=c.getBoundingClientRect(),G=gsize(r.width),X=e.clientX-r.left-(r.width-G)/2,Y=e.clientY-r.top;
+  if(X<0||Y<0||X>=G||Y>=G)return-1;
+  return Math.floor(Y/G*S)*S+Math.floor(X/G*S);
+}
+function grab(c,e){try{c.setPointerCapture(e.pointerId)}catch(_){}}
+var paint=null;
+function setMask(i,v){
+  if(mask[i]===v)return;
+  var n=hiddenList().length;if(v?n>=35:n<=1)return;
+  mask[i]=v;maskKind="custom";if(v)sel=i;
+}
+var ci=$("c-in");
+ci.onpointerdown=function(e){var i=cellAt(ci,e);hov=i;if(i>=0&&stage>1){paint=!mask[i];grab(ci,e);setMask(i,paint)}update()};
+ci.onpointermove=function(e){var i=cellAt(ci,e);if(i===hov)return;hov=i;if(i>=0&&paint!==null)setMask(i,paint);update()};
+ci.onpointerup=ci.onpointercancel=function(){paint=null};
+ci.onpointerleave=function(){paint=null;hov=-1;update()};
+var ck=$("c-key");
+ck.onpointerdown=ck.onpointermove=function(e){var i=cellAt(ck,e);if(i!==hov){hov=i;update()}};
+ck.onpointerleave=function(){hov=-1;update()};
+var cg=$("c-gu"),dr=null;
+cg.onpointerdown=function(e){var i=cellAt(cg,e);if(i<0||!mask[i])return;sel=i;if(who==="you"){dr={x:e.clientX,v:user[i],i:i};grab(cg,e)}update()};
+cg.onpointermove=function(e){
+  if(dr){if(!mask[dr.i]){dr=null;return}user[dr.i]=clamp(Math.round((dr.v+(e.clientX-dr.x)/14)*2)/2,0,9);update();return}
+  var i=cellAt(cg,e);if(i>=0&&mask[i]&&i!==sel){sel=i;update()}
+};
+cg.onpointerup=cg.onpointercancel=function(){dr=null};
+var cl=$("c-look");
+cl.onpointerdown=cl.onpointermove=function(e){var i=cellAt(cl,e);if(i>=0&&mask[i]&&i!==sel){sel=i;update()}};
+var ce=$("c-err");
+ce.onpointerdown=ce.onpointermove=function(e){
+  var r=ce.getBoundingClientRect(),o=errGeom(r.width),H=hiddenList(),a=Math.floor((e.clientX-r.left-o.l)/(o.r-o.l)*H.length);
+  if(a>=0&&a<H.length&&e.clientY-r.top<o.b+10&&H[a]!==sel){sel=H[a];update()}
+};
+window.addEventListener("resize",draw);
+update();requestAnimationFrame(frame);
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

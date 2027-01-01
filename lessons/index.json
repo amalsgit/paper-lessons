@@ -1157,5 +1157,86 @@
       "conditional-video-diffusion",
       "next-best-view"
     ]
+  },
+  {
+    "slug": "2027-01-01-teaching-video-models-to-notice-every",
+    "date": "2027-01-01",
+    "path": "lessons/2027-01-01-teaching-video-models-to-notice-every/",
+    "title": "Teaching video models to notice every patch",
+    "subtitle": "You will understand why grading a model on what it can already see, and at several depths, changes what its patch features know.",
+    "paper_title": "V-JEPA 2.1: Unlocking Dense Features in Video Self-Supervised Learning",
+    "arxiv_id": "2603.14482",
+    "minutes": 25,
+    "tags": [
+      "dense features",
+      "jepa",
+      "self-supervised learning",
+      "video understanding",
+      "vision transformers"
+    ],
+    "model": "Claude (claude-sonnet-5-6)",
+    "glossary": [
+      {
+        "term": "Patch",
+        "meaning": "A small square cut from an image or video frame."
+      },
+      {
+        "term": "Token",
+        "meaning": "A list of numbers (a vector) standing for one piece of the input."
+      },
+      {
+        "term": "Context token",
+        "meaning": "The feature vector for a patch that was left visible to the encoder."
+      },
+      {
+        "term": "Mask token",
+        "meaning": "A learned placeholder that tells the predictor which hidden position to fill in."
+      },
+      {
+        "term": "Target encoder",
+        "meaning": "A slowly updated copy of the encoder that sees the full input and supplies the features to be predicted."
+      },
+      {
+        "term": "Context loss",
+        "meaning": "The prediction error on visible tokens, weighted more heavily near hidden patches."
+      },
+      {
+        "term": "Deep self-supervision",
+        "meaning": "Applying label-free prediction losses at several depths of the encoder, not only at the end."
+      },
+      {
+        "term": "Tokenizer",
+        "meaning": "The input layer that turns raw pixels into tokens."
+      },
+      {
+        "term": "Linear probe",
+        "meaning": "A single linear layer trained on frozen features to see how easily information can be read out."
+      },
+      {
+        "term": "Attentive probe",
+        "meaning": "A small attention-based add-on trained on frozen features to test what can be read out of them."
+      },
+      {
+        "term": "mIoU",
+        "meaning": "The average overlap between predicted and true regions across classes; higher is better."
+      },
+      {
+        "term": "RMSE",
+        "meaning": "A measure of the typical size of prediction errors, used here for depth; lower is better."
+      },
+      {
+        "term": "Frozen",
+        "meaning": "Kept with fixed weights, so further training does not change it."
+      }
+    ],
+    "concepts": [
+      "transformer-attention",
+      "patch-tokens-dense-features",
+      "masked-modeling",
+      "ema-target-collapse",
+      "jepa",
+      "deep-supervision",
+      "knowledge-distillation"
+    ]
   }
 ]

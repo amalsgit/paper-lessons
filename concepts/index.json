@@ -913,6 +913,12 @@
     "date": "2026-12-29",
     "title": "Better training signals from a disposable branch",
     "in_this_paper": "PGI (Programmable Gradient Information, the paper's training recipe) is presented as an improved form of deep supervision: it adds a reversible auxiliary branch and merges multi-level auxiliary information, then removes the auxiliary branch at inference."
+   },
+   {
+    "slug": "2027-01-01-teaching-video-models-to-notice-every",
+    "date": "2027-01-01",
+    "title": "Teaching video models to notice every patch",
+    "in_this_paper": "The prediction losses are applied at four depths of the encoder, with features from those levels combined by a small fusion network."
    }
   ],
   "videos_checked": "2026-12-29"
@@ -2006,6 +2012,102 @@
   "videos_checked": "2026-12-28"
  },
  {
+  "id": "jepa",
+  "name": "Joint-Embedding Predictive Architecture (JEPA)",
+  "level": "core",
+  "one_liner": "A JEPA learns by predicting the features of hidden content from the features of visible content, without reconstructing pixels.",
+  "prereqs": [
+   "patch-tokens-dense-features",
+   "masked-modeling",
+   "ema-target-collapse"
+  ],
+  "explain": [
+   "Predicting exact pixels forces a model to spend effort on unpredictable detail, such as the flicker of leaves. A **JEPA** predicts in **representation space**: it guesses the feature vector of the hidden part, which can keep meaning and drop noise.",
+   "It has three parts. The **context encoder** reads only visible patches, the **predictor** (a smaller transformer) guesses features at requested positions, and the **target encoder** sees the full input and produces the answers.",
+   "The target encoder is the EMA copy of the context encoder, with gradients stopped. In a basic JEPA, the loss is applied only to hidden positions. That leaves visible tokens with no direct instruction to keep describing their own location."
+  ],
+  "how_it_works": [
+   {
+    "step": "Mask",
+    "detail": "Split the patch positions into visible and hidden sets."
+   },
+   {
+    "step": "Encode context",
+    "detail": "The context encoder turns visible patches into features."
+   },
+   {
+    "step": "Predict",
+    "detail": "The predictor takes those features plus placeholder **mask tokens** carrying the hidden positions, and outputs guesses $\\hat{z}_i$."
+   },
+   {
+    "step": "Make targets",
+    "detail": "The target encoder processes the whole input, and we take its features $z_i$ at the hidden positions."
+   },
+   {
+    "step": "Compare",
+    "detail": "Compute the L1 loss $\\frac{1}{N}\\sum |\\hat{z}_i - z_i|$ over all hidden feature numbers."
+   },
+   {
+    "step": "Update",
+    "detail": "Train the context encoder and predictor by gradients, then move the target encoder by EMA."
+   }
+  ],
+  "how_trained": [
+   "An image or clip goes in. The predictor outputs feature vectors for hidden positions, and the loss compares them with the target encoder's features.",
+   "The context encoder, predictor and mask token are updated by backpropagation. The target encoder is updated only by EMA. After pretraining, an encoder is kept and the predictor is often set aside."
+  ],
+  "example": {
+   "setup": "Made-up numbers: four patches, with patches 2 and 4 hidden. Each feature has two numbers.",
+   "steps": [
+    "Target encoder gives $z_2 = (1, 3)$ and $z_4 = (4, 0)$.",
+    "Predictor guesses $\\hat{z}_2 = (2, 3)$ and $\\hat{z}_4 = (3, 2)$.",
+    "Errors for patch 2: $|2-1| = 1$ and $|3-3| = 0$.",
+    "Errors for patch 4: $|3-4| = 1$ and $|2-0| = 2$.",
+    "Loss: $(1+0+1+2)/4 = 1.0$.",
+    "Patches 1 and 3 are visible, so in this basic version they add nothing to the loss."
+   ],
+   "result": "The model is graded on meaning-like vectors at hidden spots only."
+  },
+  "analogy": "After seeing part of a film scene, you describe what is behind the pillar as \"a person sitting down\". You do not need to paint every pixel of them.",
+  "check": {
+   "question": "What does a basic JEPA predictor try to output?",
+   "options": [
+    "The raw pixels of hidden patches",
+    "The target encoder's feature vectors at hidden positions",
+    "A human-written class label"
+   ],
+   "answer": 1,
+   "why": "Prediction happens in representation space, with targets from the target encoder."
+  },
+  "demo_pitch": "A diagram of context encoder, predictor and target encoder over a 4×4 patch grid. The learner chooses which patches to hide and steps through one training update, noticing that no loss arrow ever reaches the visible positions or flows into the target encoder.",
+  "first_seen": "2027-01-01-teaching-video-models-to-notice-every",
+  "lessons": [
+   {
+    "slug": "2027-01-01-teaching-video-models-to-notice-every",
+    "date": "2027-01-01",
+    "title": "Teaching video models to notice every patch",
+    "in_this_paper": "The paper keeps this masked prediction objective and adds an L1 loss on visible tokens too, with more weight for those near hidden regions, so that they stay tied to their own location."
+   }
+  ],
+  "videos_checked": "2027-01-01",
+  "videos": [
+   {
+    "id": "oM4neOyZOi0",
+    "title": "What Is Yann LeCun Cooking? JEPA Explained Simply",
+    "channel": "bycloud",
+    "length": "19:51",
+    "why": "An accessible explanation of why JEPA predicts features of hidden content instead of reconstructing pixels."
+   },
+   {
+    "id": "ZcyjHZwOtN4",
+    "title": "JEPA - Simply Explained",
+    "channel": "DataMListic",
+    "length": "4:31",
+    "why": "A compact recap of the JEPA setup, useful for fixing the context, target and predictor pieces in your mind."
+   }
+  ]
+ },
+ {
   "id": "knowledge-distillation",
   "name": "Knowledge Distillation",
   "level": "core",
@@ -2081,6 +2183,12 @@
     "date": "2026-12-24",
     "title": "Making millions of unlabeled photos teach depth",
     "in_this_paper": "The same teacher-student pattern is used to pass the teacher's depth predictions to the student, with the aim of learning from far more images rather than shrinking the model."
+   },
+   {
+    "slug": "2027-01-01-teaching-video-models-to-notice-every",
+    "date": "2027-01-01",
+    "title": "Teaching video models to notice every patch",
+    "in_this_paper": "A frozen ViT-G (the very large model) supplies targets to train the smaller ViT-L and ViT-B students, and an EMA copy of each student is used as the final model."
    }
   ],
   "demo": "demos/knowledge-distillation.html",
@@ -3335,6 +3443,104 @@
   "demo_style": "rich"
  },
  {
+  "id": "patch-tokens-dense-features",
+  "name": "Patch Tokens and Dense vs Global Features",
+  "level": "basic",
+  "one_liner": "A Vision Transformer cuts an image or video into small pieces, turns each into a vector, and those vectors can describe either their own spot (dense) or the whole scene (global).",
+  "prereqs": [
+   "transformer-attention"
+  ],
+  "explain": [
+   "A transformer needs a list of vectors, but an image is a grid of pixels. A **Vision Transformer (ViT)** cuts the image into square **patches** and turns each patch into one vector called a **patch token**. The part that does this cutting and converting is the **tokenizer**.",
+   "For video, a token usually covers a small square across a couple of neighbouring frames, a little box in space and time. Images and videos can each have their own tokenizer and then share the same transformer. Each token also needs to know its position, for example through rotary positional encoding (a way of marking each token with where it sits).",
+   "The output vectors are called **features** or **representations**. A **global** feature answers \"what is in this picture?\". **Dense** features answer it per location, which tasks like segmentation (labelling every pixel) or depth (judging how far away each spot is) need.",
+   "Attention lets every token read every other token. So a patch of grass can end up mostly carrying \"this is a cat photo\" and lose the fact that it is grass. The overall summary may still look fine while the per-location information is poor."
+  ],
+  "how_it_works": [
+   {
+    "step": "Cut into patches",
+    "detail": "An image of size $H \\times W$ with patch size $P$ gives $(H/P) \\times (W/P)$ patches."
+   },
+   {
+    "step": "Embed each patch",
+    "detail": "Flatten the patch's pixel values into a list and multiply by a learned matrix to get a token vector."
+   },
+   {
+    "step": "Mix with transformer layers",
+    "detail": "Attention lets tokens exchange information, and the output is one feature vector per patch."
+   },
+   {
+    "step": "Make a global feature if needed",
+    "detail": "Average all patch features into one vector."
+   },
+   {
+    "step": "Test dense quality",
+    "detail": "Freeze the encoder (do not change its weights) and train a **linear probe**, a single weighted sum plus threshold or softmax, to label each patch from its feature."
+   },
+   {
+    "step": "Look at it",
+    "detail": "**PCA** (principal component analysis) finds the directions along which the features vary most. Showing the top three as red, green and blue paints a picture of what the patches encode."
+   }
+  ],
+  "how_trained": [
+   "The patch-embedding matrix and the transformer weights are learned together. Pixels go in, feature vectors come out, and some pretraining (first-stage training) loss compares those outputs with a target and updates the weights.",
+   "A probe is trained afterwards. It takes frozen features in, outputs labels and compares them with true labels. Only the probe's few weights change, so its accuracy reveals what the features already contain."
+  ],
+  "example": {
+   "setup": "Made-up numbers: four patches, two of cat and two of grass. Each feature is a pair (cat-ness, grass-ness), and the probe says \"cat\" if the first number is larger.",
+   "steps": [
+    "Sharp features: cat patches (0.9, 0.1), (0.8, 0.2); grass patches (0.1, 0.9), (0.2, 0.8).",
+    "Average of the sharp features: $((0.9+0.8+0.1+0.2)/4,\\ (0.1+0.2+0.9+0.8)/4) = (0.5, 0.5)$.",
+    "The probe gets all 4 patches right: 100%.",
+    "Smeared features: cat patches (0.52, 0.48), (0.49, 0.51); grass patches (0.48, 0.52), (0.51, 0.49).",
+    "Average of the smeared features is also $(0.5, 0.5)$.",
+    "The probe gets the first cat and first grass right and the other two wrong: 50%."
+   ],
+   "result": "Both sets have the same global average, but only the sharp set knows what is where."
+  },
+  "analogy": "Ask each person in a stadium what they see from their seat. Dense answers describe their own view, while global answers all repeat the final score.",
+  "check": {
+   "question": "Why can a model be good at naming the scene but bad at segmentation?",
+   "options": [
+    "Segmentation does not use features at all",
+    "Its patch features may mostly carry scene-wide information and little about their own location",
+    "Global features are always larger than patch features"
+   ],
+   "answer": 1,
+   "why": "Segmentation needs each token to describe its own spot. A good overall summary does not guarantee that."
+  },
+  "demo_pitch": "A small cat-on-grass grid of patches with each feature drawn as a colour. The learner drags a \"scene mixing\" slider that blends every patch toward the average, and watches the per-patch probe accuracy collapse while the global average stays unchanged.",
+  "first_seen": "2027-01-01-teaching-video-models-to-notice-every",
+  "lessons": [
+   {
+    "slug": "2027-01-01-teaching-video-models-to-notice-every",
+    "date": "2027-01-01",
+    "title": "Teaching video models to notice every patch",
+    "in_this_paper": "The paper's central concern is that visible patch features can drift toward scene-wide information. It inspects them with PCA colour maps and linear probes, and also uses separate image and video tokenizers."
+   }
+  ],
+  "demo": "demos/patch-tokens-dense-features.html",
+  "demo_caption": "A small cat-on-grass grid of patches with each feature drawn as a colour. The learner drags a \"scene mixing\" slider that blends every patch toward the average, and watches the per-patch probe accuracy collapse while the global average stays unchanged.",
+  "demo_style": "rich",
+  "videos_checked": "2027-01-01",
+  "videos": [
+   {
+    "id": "AuhrnX_x-i8",
+    "title": "Vision Transformers Explained: From Image Patches to Classification",
+    "channel": "Nipun Batra",
+    "length": "53:07",
+    "why": "A longer, from-the-ground-up lesson on how a Vision Transformer splits an image into patches, turns them into tokens and uses them to classify the whole image."
+   },
+   {
+    "id": "39rS6vrX3Gs",
+    "title": "Score every token: how V-JEPA 2.1 gets sharp video features",
+    "channel": "paper2video",
+    "length": "5:02",
+    "why": "A short look at why scoring every token helps V-JEPA 2.1 get sharp dense features, which links patch tokens to dense versus global information."
+   }
+  ]
+ },
+ {
   "id": "point-cloud-rendering",
   "name": "Point Clouds and Novel View Rendering",
   "level": "basic",
@@ -3808,6 +4014,92 @@
   "demo": "demos/promptable-segmentation.html",
   "demo_caption": "Try first: press Next to follow one click on a dog as it turns into a mask. From step 2 on, click or drag on the picture.",
   "demo_style": "rich"
+ },
+ {
+  "id": "ema-target-collapse",
+  "name": "Representation Collapse, Stop-Gradient and EMA Target",
+  "level": "core",
+  "one_liner": "When a network learns to predict its own kind of features it can cheat by outputting a constant, and a slowly updated target copy helps prevent that.",
+  "prereqs": [
+   "masked-modeling",
+   "backpropagation"
+  ],
+  "explain": [
+   "Suppose the target to predict is not pixels but features made by another network that is also learning. The easiest way to get zero loss is for both to output the same vector for every input. This useless solution is called **representation collapse**.",
+   "One remedy is **stop-gradient**: treat the target as a fixed number, so the loss cannot push the target to become easier to predict. Only the predicting side receives gradients.",
+   "The target network still needs to improve. So its weights are set to an **exponential moving average (EMA)** of the learning network's weights: a slow, smoothed copy. This combination works well in practice, although it is not a mathematical guarantee against collapse."
+  ],
+  "how_it_works": [
+   {
+    "step": "Make two copies",
+    "detail": "Start with an **online** network with weights $\\theta$ and a **target** network with weights $\\xi$."
+   },
+   {
+    "step": "Compute both outputs",
+    "detail": "The online side makes a prediction and the target network makes the answer."
+   },
+   {
+    "step": "Block target gradients",
+    "detail": "Compute the loss, treating the target output as a constant."
+   },
+   {
+    "step": "Update the online network",
+    "detail": "Change $\\theta$ by gradient descent."
+   },
+   {
+    "step": "Update the target by averaging",
+    "detail": "$\\xi \\leftarrow m\\,\\xi + (1-m)\\,\\theta$, where the **momentum** $m$ is close to 1, such as 0.999."
+   }
+  ],
+  "how_trained": [
+   "Input goes through both networks. The loss compares the online prediction with the target's features, and gradient descent updates only the online side.",
+   "The target is never trained by gradients. It changes only through the averaging rule after each step, so it trails behind the online network and gives a steadier goal."
+  ],
+  "example": {
+   "setup": "Made-up numbers: each network has a single weight. The target starts at $\\xi = 2.0$, and we use $m = 0.9$ to make the change visible.",
+   "steps": [
+    "After a gradient step the online weight is $\\theta = 1.0$.",
+    "New target: $0.9 \\times 2.0 + 0.1 \\times 1.0 = 1.9$.",
+    "Next step, the online weight jumps to $\\theta = 0.5$.",
+    "New target: $0.9 \\times 1.9 + 0.1 \\times 0.5 = 1.76$.",
+    "The online weight moved from 1.0 to 0.5, but the target moved only from 1.9 to 1.76."
+   ],
+   "result": "The target follows the learner smoothly and does not jump with every step."
+  },
+  "analogy": "A student aims to match an answer sheet that is rewritten very slowly from the student's own past work. The student cannot grab the pen and make every answer \"0\" to score full marks today.",
+  "check": {
+   "question": "What does stop-gradient do here?",
+   "options": [
+    "Prevents the loss from directly changing the target network to make prediction easier",
+    "Stops all training once the loss is small",
+    "Freezes the online network"
+   ],
+   "answer": 0,
+   "why": "Only the online side learns from the loss. The target changes slowly through averaging."
+  },
+  "demo_pitch": "Two dots on a line, an online weight that jitters and a target that follows it. The learner drags $m$ from 0 to 0.999 and toggles stop-gradient on a toy set of feature points, noticing them clump into a single point when both sides chase each other freely.",
+  "first_seen": "2027-01-01-teaching-video-models-to-notice-every",
+  "lessons": [
+   {
+    "slug": "2027-01-01-teaching-video-models-to-notice-every",
+    "date": "2027-01-01",
+    "title": "Teaching video models to notice every patch",
+    "in_this_paper": "Targets come from an EMA target encoder with gradients stopped. During distillation (training a smaller model to copy a larger one), a frozen teacher provides the targets instead."
+   }
+  ],
+  "demo": "demos/ema-target-collapse.html",
+  "demo_caption": "Two dots on a line, an online weight that jitters and a target that follows it. The learner drags $m$ from 0 to 0.999 and toggles stop-gradient on a toy set of feature points, noticing them clump into a single point when both sides chase each other freely.",
+  "demo_style": "rich",
+  "videos_checked": "2027-01-01",
+  "videos": [
+   {
+    "id": "JAJIt2WnP_U",
+    "title": "BYOL Explained: Self-Supervised Learning Without Negative Pairs",
+    "channel": "LearningToRepresent",
+    "length": "5:53",
+    "why": "Uses BYOL to show how a model can learn without negative pairs, where a slowly updated target network and stop-gradient help avoid collapse."
+   }
+  ]
  },
  {
   "id": "layer-aggregation",
@@ -4315,6 +4607,104 @@
   "demo": "demos/self-distillation.html",
   "demo_caption": "Try first: press Next to build the picture. From step 2 you can drag the ball in the video.",
   "demo_style": "rich"
+ },
+ {
+  "id": "masked-modeling",
+  "name": "Self-Supervised Learning by Masked Modeling (with L1 Loss)",
+  "level": "basic",
+  "one_liner": "A model learns from unlabeled data by hiding part of each input and being trained to fill in what is missing.",
+  "prereqs": [
+   "patch-tokens-dense-features",
+   "backpropagation"
+  ],
+  "explain": [
+   "Labelling millions of videos by hand is very expensive. **Self-supervised learning** creates the training question and answer from the data itself, with no human labels. The goal is useful features that can later serve many tasks.",
+   "**Masked modeling** is one such trick: hide some patches, show the model the **visible** ones (also called **context**) and ask it to predict the hidden ones. To guess the missing half of a dog, it helps to understand shapes, textures and, in video, motion.",
+   "To score a guess we can use the **L1 loss**, the average absolute difference between prediction and truth. It grows in proportion to the error, so one unusually large miss does not dominate as much as it would with squared error."
+  ],
+  "how_it_works": [
+   {
+    "step": "Tokenize",
+    "detail": "Cut the input into patch tokens."
+   },
+   {
+    "step": "Mask",
+    "detail": "Randomly choose a set $M$ of patches to hide, often large blocks and a large share of them."
+   },
+   {
+    "step": "Encode the visible part",
+    "detail": "The network sees only the patches that were not hidden."
+   },
+   {
+    "step": "Predict the hidden part",
+    "detail": "For each hidden position, output a guess $\\hat{y}_i$."
+   },
+   {
+    "step": "Score with L1",
+    "detail": "$L = \\frac{1}{N}\\sum |\\hat{y}_i - y_i|$, averaged over the $N$ hidden values."
+   },
+   {
+    "step": "Update and reuse",
+    "detail": "Backpropagation (working out how each weight contributed to the loss) adjusts the weights. Afterwards the encoder is kept for other tasks."
+   }
+  ],
+  "how_trained": [
+   "The input is an image or clip with holes, and the output is a guess for the hidden parts. The truth $y$ comes from the original data, and the L1 loss compares the two. All weights that produced the guess are updated.",
+   "This first stage is called **pretraining**. Later the encoder is often frozen, and a small **head** (an extra output network) is trained on a labelled task."
+  ],
+  "example": {
+   "setup": "Made-up numbers: four patches, each summarised by one brightness value: 2, 4, 6, 8. Patches 2 and 4 are hidden.",
+   "steps": [
+    "Visible input: 2, ?, 6, ?",
+    "The model guesses patch 2 = 5 and patch 4 = 6.",
+    "Error on patch 2: $|5-4| = 1$.",
+    "Error on patch 4: $|6-8| = 2$.",
+    "L1 loss: $(1+2)/2 = 1.5$.",
+    "A better guess of 4.5 and 7.5 gives $(0.5+0.5)/2 = 0.5$."
+   ],
+   "result": "The data supplied its own answers, and better filling-in means a lower loss."
+  },
+  "analogy": "A fill-in-the-blank exercise made by covering words in any book. You need no teacher to write the answers because the book already has them.",
+  "check": {
+   "question": "Where do the correct answers come from in masked modeling?",
+   "options": [
+    "From human annotators",
+    "From a separate labelled test set",
+    "From the hidden parts of the input itself"
+   ],
+   "answer": 2,
+   "why": "The input is partly hidden, so the original content serves as the target."
+  },
+  "demo_pitch": "A tiny grid of numbers forming a gradient, where the learner clicks cells to hide them and types guesses. The L1 loss updates live, and they notice that hiding a large block makes guessing much harder than hiding scattered cells.",
+  "first_seen": "2027-01-01-teaching-video-models-to-notice-every",
+  "lessons": [
+   {
+    "slug": "2027-01-01-teaching-video-models-to-notice-every",
+    "date": "2027-01-01",
+    "title": "Teaching video models to notice every patch",
+    "in_this_paper": "The system pretrains on unlabeled images and videos by hiding patches and predicting them, measuring error with L1. It predicts feature vectors and not pixels."
+   }
+  ],
+  "demo": "demos/masked-modeling.html",
+  "demo_caption": "A tiny grid of numbers forming a gradient, where the learner clicks cells to hide them and types guesses. The L1 loss updates live, and they notice that hiding a large block makes guessing much harder than hiding scattered cells.",
+  "demo_style": "rich",
+  "videos_checked": "2027-01-01",
+  "videos": [
+   {
+    "id": "4howBU7THbM",
+    "title": "Stanford CS231N | Spring 2025 | Lecture 12: Self-Supervised Learning",
+    "channel": "Stanford Online",
+    "length": "1:14:42",
+    "why": "A Stanford lecture that builds self-supervised learning from the basics, including how hiding and reconstructing parts of an input teaches a model."
+   },
+   {
+    "id": "EF8YfXXzgNs",
+    "title": "Masked AutoEncoders (MAE) Paper Overview | Self-Supervised Image Pretraining!",
+    "channel": "Priyam Mazumdar",
+    "length": "18:18",
+    "why": "A focused walkthrough of Masked Autoencoders, showing how patches are hidden and filled back in to pretrain an image model."
+   }
+  ]
  },
  {
   "id": "self-training-pseudo-labels",
@@ -4825,6 +5215,12 @@
     "date": "2026-12-30",
     "title": "Making attention fast enough for live detection",
     "in_this_paper": "Attention is the main operation the detector is built around. The paper restricts it to areas of the feature map (the grid of features computed from the image) so it is fast enough for real-time use."
+   },
+   {
+    "slug": "2027-01-01-teaching-video-models-to-notice-every",
+    "date": "2027-01-01",
+    "title": "Teaching video models to notice every patch",
+    "in_this_paper": "Both the encoder (which turns patches into features) and the predictor (which guesses features) are Vision Transformers (transformers that read images as patches) built on attention."
    }
   ],
   "demo": "demos/transformer-attention.html",

@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Weight by distance to the hole</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#141414;font:15px/1.5 system-ui,sans-serif}
+#app{max-width:1160px;margin:0 auto;padding:16px}
+h1{font-size:24px;line-height:1.2;margin:0 0 4px}
+p{margin:0}
+.try{color:#555;margin-bottom:12px}
+button{font:inherit;color:#141414;background:#fff;border:1px solid #c4c4c4;border-radius:10px;padding:7px 13px;min-height:38px;cursor:pointer}
+button:hover{border-color:#141414}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+button.on{background:#ffe600;border-color:#141414}
+.tour{background:#f6f6f6;border-radius:14px;padding:14px 16px;margin-bottom:14px}
+.nav{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.nav b{flex:1;min-width:150px;font-size:17px}
+#caption{max-width:80ch;min-height:68px}
+.count{color:#555;font-size:14px}
+.row{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin-bottom:10px}
+.row label{display:flex;gap:8px;align-items:center}
+.lab{color:#555;font-size:14px}
+input[type=range]{accent-color:#141414;width:150px;height:30px;margin:0}
+#main{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+#grids{display:grid;gap:14px;grid-template-columns:minmax(0,1fr);align-content:start}
+#side{display:grid;gap:14px;grid-template-columns:minmax(0,1fr);align-content:start}
+.ftitle{font-size:14px;font-weight:600;margin-bottom:5px}
+.grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px}
+.cell{padding:0;min-height:0;height:39px;border-radius:6px;border:1px solid #d6d6d6;font-size:14px;font-variant-numeric:tabular-nums;transition:background-color .2s;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.cell.hid{background:#3a3a3a;color:#fff;border-color:#3a3a3a;cursor:grab;touch-action:none}
+.cell.path{box-shadow:0 0 0 2px #2f5bd3;border-color:#2f5bd3}
+.cell.sel{box-shadow:0 0 0 3px #141414;border-color:#141414}
+.cell.same{border:2px dashed #2f5bd3}
+.panel{border:1px solid #e0e0e0;border-radius:14px;padding:12px 14px;min-width:0}
+.panel h2{font-size:15px;margin:0 0 4px}
+canvas{display:block;width:100%}
+.key{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;color:#444;margin-top:8px}
+.key i{display:inline-block;width:15px;height:15px;border-radius:4px;border:1px solid #999;margin-right:6px;vertical-align:-2px}
+#live{margin-top:14px;background:#fffbd0;border-left:5px solid #ffe600;border-radius:8px;padding:10px 14px;min-height:66px}
+#inspect div{padding:2px 0}
+.big{font-size:17px;font-weight:600}
+#feedback{margin-top:8px;min-height:24px}
+[hidden]{display:none!important}
+@media(min-width:720px){
+ #main.one{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ .three #grids{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .three #side{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .one .cell{height:52px;font-size:16px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+<h1>Weight by distance to the hole</h1>
+<p class="try">Try this first: click any patch to hide it, or drag a dark patch to move the hole.</p>
+
+<section class="tour">
+ <div class="nav">
+  <b id="stitle"></b><span class="count" id="count"></span>
+  <button id="back">Back</button><button id="next">Next</button>
+ </div>
+ <p id="caption" aria-live="polite"></p>
+</section>
+
+<div class="row" id="editRow">
+ <span class="lab">Clicking a patch will</span>
+ <button id="toolHide">Hide / show it</button><button id="toolLook">Inspect it</button>
+ <span class="lab">Ready-made holes</span>
+ <button data-pre="left">Left hole</button><button data-pre="corner">One corner patch</button><button data-pre="two">Two holes</button><button data-pre="tube" id="tube">Hole in every frame</button>
+</div>
+<div class="row" id="modeRow">
+ <span class="lab">Number in each patch</span>
+ <button data-mode="error">Error</button><button data-mode="dist">Distance</button><button data-mode="weight">Weight</button><button data-mode="prod">Weight × error</button>
+</div>
+<div class="row" id="ctlRow">
+ <label id="lamLab">Strength λ <input id="lam" type="range" min="0" max="1" step="0.05" value="0.5"><b id="lamV"></b></label>
+ <span class="row" id="animRow" style="margin:0">
+  <button id="play">Play</button><button id="step">Step</button>
+  <label>Speed <input id="speed" type="range" min="0.5" max="3" step="0.5" value="1" style="width:90px"><span id="speedV"></span></label>
+ </span>
+ <label id="trainLab">Training step <input id="train" type="range" min="0" max="100" step="1" value="100"><b id="trainV"></b></label>
+</div>
+
+<div id="main">
+ <div>
+  <div id="grids"></div>
+  <div class="key" id="key"></div>
+ </div>
+ <div id="side">
+  <div class="panel" id="curveP"><h2 id="curveT"></h2><canvas id="curve" style="height:225px" role="img" aria-label="Chart for the current step"></canvas>
+   <div class="key" id="curveK"></div></div>
+  <div class="panel" id="inspect" aria-live="off"></div>
+  <div class="panel" id="barsP"><h2>What each distance adds to the context loss</h2><canvas id="bars" style="height:225px" role="img" aria-label="Bars comparing context loss by distance, with and without distance weighting"></canvas>
+   <div class="key"><span><i style="background:#ffe600"></i>with λ / √d: <b id="totW"></b></span><span><i style="background:#e4572e"></i>equal weight: <b id="totE"></b></span></div>
+   <p id="sum" style="margin-top:8px"></p></div>
+  <div class="panel" id="warmP"><h2>Warm-up: λ rises during training</h2><canvas id="warm" style="height:190px" role="img" aria-label="Line showing lambda rising over training steps, then staying flat"></canvas></div>
+  <div class="panel" id="quiz"><h2>Predict</h2>
+   <p style="margin-bottom:8px">A patch goes from 1 step away to 4 steps away. What happens to its weight?</p>
+   <div class="row" style="margin:0"><button data-ans="quarter">Drops to a quarter</button><button data-ans="half">Drops to half</button><button data-ans="zero">Drops to zero</button></div>
+   <p id="feedback" aria-live="polite"></p></div>
+ </div>
+</div>
+<div id="live"></div>
+</div>
+
+<script>
+(function(){
+"use strict";
+var $=function(id){return document.getElementById(id);};
+var T=3,R=5,C=6,N=T*R*C;
+var id=function(t,r,c){return t*R*C+r*C+c;};
+var tt=function(i){return Math.floor(i/(R*C));},rr=function(i){return Math.floor(i%(R*C)/C);},cc=function(i){return i%C;};
+var f2=function(x){return x.toFixed(2);},f3=function(x){return x.toFixed(3);};
+var truth=[],guess=[],err=[];
+for(var i=0;i<N;i++){
+ var a=0.5+0.4*Math.sin(1.3*cc(i)+0.9*rr(i)+0.7*tt(i));
+ var n=Math.sin(2.3*cc(i)+1.7*rr(i)+1.1*tt(i));
+ truth.push(a);guess.push(a+(n<0?-1:1)*(0.15+0.35*Math.abs(n)));
+ err.push(Math.abs(guess[i]-truth[i]));
+}
+var hidden=new Array(N).fill(false);
+var stage=1,mode="error",tool="hide",lam=0.5,prog=1,playing=false,sel=id(1,1,5),hoverD=0;
+var mark=null,markT=0,raf=0,last=0,drag=null,suppress=false,S=null;
+var still=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+var stages=[
+ ["Some patches are hidden","A picture is cut into patches, and the dark ones are hidden from the model. The model makes a guess for every patch, and each number here is an <b>error</b>: how far that guess is from the right answer. If we just added up the errors, a patch beside the hole would matter no more than one in the far corner.","error"],
+ ["Measure the distance to the hole","Each visible patch asks: how many steps to the <b>nearest</b> hidden patch? Rings spread out from the hole, and each ring is one step further away. Point at a patch to see its shortest path in blue.","dist"],
+ ["Turn distance into a weight","A <b>weight</b> multiplies an error before it is added to the total. Here the weight is λ divided by the square root of the distance, so it is largest at the edge of the hole and fades gently, without a sudden cut-off. Drag λ to raise or lower every weight at once.","weight"],
+ ["Time counts as distance too","A video is a stack of frames, so a step can also go one frame back or forward. A patch in the next frame, at the same place as a hidden one, is only 1 step away. Look at how the rings cross from frame to frame.","dist"],
+ ["Add up the weighted errors","Each visible error is multiplied by its weight, and the average of the results is the <b>context loss</b>. Compare the bars: both rules agree at distance 1, but λ / √d turns down the far patches. A plain equal weight on everything visible can invite shortcuts, such as simply copying the visible features.","prod"],
+ ["The whole mechanism","Everything is live: move the hole, drag λ, and watch each number recompute. Press Play to <b>warm up</b> λ, which means raising it gradually during training to keep training steadier. At λ = 0 visible patches are not graded at all, and only hidden patches count.","weight"]
+];
+
+var gridEls=[],frameEls=[],cells=[];
+for(var t=0;t<T;t++){(function(t){
+ var box=document.createElement("div"),h=document.createElement("div"),g=document.createElement("div");
+ h.className="ftitle";g.className="grid";box.append(h,g);$("grids").append(box);
+ frameEls.push({box:box,title:h});gridEls.push(g);
+ for(var k=0;k<R*C;k++){
+  var b=document.createElement("button");b.className="cell";b.type="button";b.dataset.i=t*R*C+k;g.append(b);cells.push(b);
+ }
+ g.addEventListener("click",function(e){
+  var b=e.target.closest(".cell");if(!b||suppress)return;
+  var i=+b.dataset.i;
+  if(tool==="look")sel=i;else{hidden[i]=!hidden[i];settle();}
+  render();
+ });
+ g.addEventListener("pointerover",function(e){
+  var b=e.target.closest(".cell");if(!b||drag||e.pointerType!=="mouse")return;
+  sel=+b.dataset.i;render();
+ });
+ g.addEventListener("pointerdown",function(e){
+  var b=e.target.closest(".cell");if(!b||tool!=="hide")return;
+  var i=+b.dataset.i;if(!hidden[i])return;
+  var list=[];for(var k=0;k<R*C;k++)if(hidden[t*R*C+k])list.push(k);
+  drag={pid:e.pointerId,t:t,r:rr(i),c:cc(i),list:list,moved:false};
+  try{b.setPointerCapture(e.pointerId);}catch(x){}
+ });
+ g.addEventListener("pointermove",function(e){
+  if(!drag||drag.pid!==e.pointerId||drag.t!==t)return;
+  var q=g.getBoundingClientRect();
+  var dc=Math.floor((e.clientX-q.left)/q.width*C)-drag.c,dr=Math.floor((e.clientY-q.top)/q.height*R)-drag.r;
+  var rs=drag.list.map(rr),cs=drag.list.map(cc);
+  dr=Math.max(-Math.min.apply(0,rs),Math.min(R-1-Math.max.apply(0,rs),dr));
+  dc=Math.max(-Math.min.apply(0,cs),Math.min(C-1-Math.max.apply(0,cs),dc));
+  if(!dr&&!dc&&!drag.moved)return;
+  drag.moved=true;
+  for(var k=0;k<R*C;k++)hidden[t*R*C+k]=false;
+  drag.list.forEach(function(k){hidden[id(t,rr(k)+dr,cc(k)+dc)]=true;});
+  settle();render();
+ });
+})(t);}
+function endDrag(e){
+ if(!drag||drag.pid!==e.pointerId)return;
+ if(drag.moved){suppress=true;setTimeout(function(){suppress=false;},0);}
+ drag=null;
+}
+window.addEventListener("pointerup",endDrag);
+window.addEventListener("pointercancel",endDrag);
+function settle(){if(stage<6){prog=1;playing=false;}}
+
+function preset(p){
+ hidden.fill(false);
+ var sq=function(t,r,c){hidden[id(t,r,c)]=hidden[id(t,r,c+1)]=hidden[id(t,r+1,c)]=hidden[id(t,r+1,c+1)]=true;};
+ if(p==="left")sq(1,1,0);
+ else if(p==="corner")hidden[id(1,0,0)]=true;
+ else if(p==="two"){sq(1,0,0);hidden[id(1,4,5)]=true;}
+ else{sq(0,1,2);sq(1,1,2);sq(2,1,2);}
+}
+
+function compute(){
+ var fr=stage<=3?[1]:[0,1,2],act=[],holes=[];
+ fr.forEach(function(t){for(var k=0;k<R*C;k++){var i=t*R*C+k;act.push(i);if(hidden[i])holes.push(i);}});
+ var le=stage===6?lam*Math.min(1,prog*100/60):lam;
+ var o={fr:fr,act:act,holes:holes,lam:le,d:{},near:{},w:{},maxD:0,vis:act.length-holes.length,byW:[],byE:[],cnt:[],W:0,E:0,H:0,farW:0,farE:0};
+ act.forEach(function(i){
+  if(hidden[i]){o.H+=err[i]/holes.length;return;}
+  var best=Infinity,nb=-1;
+  holes.forEach(function(h){var d=Math.abs(tt(i)-tt(h))+Math.abs(rr(i)-rr(h))+Math.abs(cc(i)-cc(h));if(d<best){best=d;nb=h;}});
+  if(nb<0)return;
+  o.d[i]=best;o.near[i]=nb;o.w[i]=le/Math.sqrt(best);o.maxD=Math.max(o.maxD,best);
+ });
+ o.front=(stage>=2&&stage<=5&&prog<1)?prog*o.maxD+1e-6:Infinity;
+ act.forEach(function(i){
+  var d=o.d[i];if(!d||d>o.front)return;
+  var x=o.w[i]*err[i]/o.vis,y=le*err[i]/o.vis;
+  o.byW[d]=(o.byW[d]||0)+x;o.byE[d]=(o.byE[d]||0)+y;o.cnt[d]=(o.cnt[d]||0)+1;
+  o.W+=x;o.E+=y;if(d>=4){o.farW+=x;o.farE+=y;}
+ });
+ return o;
+}
+function pathOf(i){
+ var p={},h=S.near[i];if(h===undefined||stage<2||S.d[i]>S.front)return p;
+ var t=tt(i),r=rr(i),c=cc(i);
+ while(t!==tt(h)||r!==rr(h)||c!==cc(h)){
+  if(t!==tt(h))t+=t<tt(h)?1:-1;else if(r!==rr(h))r+=r<rr(h)?1:-1;else c+=c<cc(h)?1:-1;
+  p[id(t,r,c)]=true;
+ }
+ return p;
+}
+function plural(n,w){return n+" "+w+(n===1?"":"s");}
+
+function render(){
+ S=compute();
+ if(S.act.indexOf(sel)<0)sel=id(1,rr(sel),cc(sel));
+ var st=stages[stage-1];
+ $("stitle").textContent=st[0];$("caption").innerHTML=st[1];$("count").textContent="Step "+stage+" of "+stages.length;
+ $("back").disabled=stage===1;$("next").disabled=stage===stages.length;
+ $("main").className=stage<=3?"one":"three";
+ $("tube").hidden=stage<4;$("modeRow").hidden=stage<4;$("ctlRow").hidden=stage===1;
+ $("lamLab").hidden=stage<3;$("trainLab").hidden=stage!==6;
+ $("barsP").hidden=stage<5;$("warmP").hidden=stage!==6;$("quiz").hidden=!(stage===3||stage===6);
+ $("toolHide").classList.toggle("on",tool==="hide");$("toolLook").classList.toggle("on",tool==="look");
+ document.querySelectorAll("[data-mode]").forEach(function(b){b.classList.toggle("on",b.dataset.mode===mode);});
+ $("lamV").textContent=f2(lam);$("lam").value=lam;
+ $("train").value=Math.round(prog*100);$("trainV").textContent=Math.round(prog*100);
+ $("play").textContent=playing?"Pause":(stage===6?"Play warm-up":"Play rings");
+ $("speedV").textContent=$("speed").value+"×";
+
+ var path=pathOf(sel);
+ frameEls.forEach(function(f,t){
+  f.box.hidden=S.fr.indexOf(t)<0;
+  f.title.textContent=stage<=3?"One picture, cut into 6 × 5 patches":"Frame "+(t+1)+[" (earlier)"," (middle)"," (later)"][t];
+ });
+ S.act.forEach(function(i){
+  var b=cells[i],cl="cell",tx="–",bg="#fff",d=S.d[i];
+  if(hidden[i]){cl+=" hid";tx="?";bg="";}
+  else if(mode==="error"){tx=f2(err[i]);bg="rgba(228,87,46,"+(err[i]*0.8)+")";}
+  else if(d&&d>S.front)tx="·";
+  else if(d&&mode==="dist"){tx=""+d;bg="rgba(47,91,211,"+(0.5/Math.sqrt(d))+")";}
+  else if(d&&mode==="weight"){tx=f2(S.w[i]);bg="rgba(255,230,0,"+Math.pow(S.w[i],0.7)+")";}
+  else if(d){var v=S.w[i]*err[i];tx=f2(v);bg="rgba(255,230,0,"+Math.min(1,Math.pow(v*2,0.7))+")";}
+  if(path[i])cl+=" path";
+  if(i===sel)cl+=" sel";else if(hoverD&&d===hoverD)cl+=" same";
+  b.className=cl;b.style.backgroundColor=bg;
+  if(b.textContent!==tx)b.textContent=tx;
+  b.setAttribute("aria-label","Frame "+(tt(i)+1)+", row "+(rr(i)+1)+", column "+(cc(i)+1)+": "+(hidden[i]?"hidden":mode+" "+tx));
+ });
+ var names={error:["rgba(228,87,46,.4)","visible: number is its error"],dist:["rgba(47,91,211,.4)","visible: number is steps to the hole, darker is nearer"],weight:["rgba(255,230,0,.8)","visible: number is its weight, stronger yellow is bigger"],prod:["rgba(255,230,0,.8)","visible: number is weight × error"]};
+ $("key").innerHTML='<span><i style="background:#3a3a3a"></i>? hidden patch</span><span><i style="background:'+names[mode][0]+'"></i>'+names[mode][1]+'</span><span><i style="border:3px solid #141414"></i>inspected patch</span>'+(stage>1?'<span><i style="border:3px solid #2f5bd3"></i>shortest path</span>':"");
+ inspect();live();drawMain();drawBars();drawWarm();
+}
+
+function inspect(){
+ var i=sel,d=S.d[i],h="<h2>Inspected patch: "+(stage>3?"frame "+(tt(i)+1)+", ":"")+"row "+(rr(i)+1)+", column "+(cc(i)+1)+"</h2>";
+ h+="<div>Guess "+f2(guess[i])+", right answer "+f2(truth[i])+"</div><div class='big'>error = "+f2(err[i])+"</div>";
+ if(hidden[i])h+="<div>This patch is hidden. Its error counts in full in the hidden-patch loss, so the distance weight does not apply.</div>";
+ else if(stage>1){
+  if(!d)h+="<div>There is no hole, so there is no distance to measure. Hide a patch.</div>";
+  else if(d>S.front)h+="<div>The ring has not reached this patch yet.</div>";
+  else{
+   var n=S.near[i],dt=Math.abs(tt(i)-tt(n));
+   h+="<div class='big'>distance d = "+d+"</div>";
+   if(stage>3)h+="<div>"+plural(dt,"step")+" in time + "+plural(d-dt,"step")+" in space</div>";
+   else if(stage===2)h+="<div>Count moves up, down, left or right. This toy has no diagonal moves.</div>";
+   if(stage>2)h+="<div class='big'>weight = "+f2(S.lam)+" / √"+d+" = "+f2(S.w[i])+"</div>";
+   if(stage>4)h+="<div>weight × error = "+f2(S.w[i])+" × "+f2(err[i])+" = <b>"+f3(S.w[i]*err[i])+"</b></div>";
+  }
+ }else h+="<div>Point at another patch to read its numbers. On a touch screen, choose “Inspect it” and tap.</div>";
+ $("inspect").innerHTML=h;
+}
+
+function live(){
+ var s,d=S.d[sel];
+ if(!S.holes.length)s="Nothing is hidden, so there is no hole to measure from. Click a patch to hide it.";
+ else if(!S.vis)s="Every patch is hidden, so there are no visible patches left to weight. Click one to show it again.";
+ else if(stage===1)s=S.holes.length+(S.holes.length===1?" patch":" patches")+" hidden and "+S.vis+" visible. Nothing here yet says which visible patches are close to the hole.";
+ else if(stage===2||stage===4){
+  if(S.front<Infinity)s="The rings have spread "+plural(Math.floor(S.front),"step")+" from the hole. The furthest patch is "+plural(S.maxD,"step")+" away.";
+  else s=(d?"The inspected patch is "+plural(d,"step")+" from its nearest hidden patch. ":"")+"The furthest visible patch is "+plural(S.maxD,"step")+" away."+(stage===4?" A step in time counts the same as a step in space.":"");
+ }else if(S.lam===0)s="λ is 0, so every weight is 0. The context loss is off, and visible patches are not graded.";
+ else if(stage===3)s="With λ = "+f2(S.lam)+", a patch touching the hole gets weight "+f2(S.lam)+". The furthest patch here, at distance "+S.maxD+", gets "+f2(S.lam/Math.sqrt(S.maxD))+(S.maxD>1?": smaller, but not zero.":".");
+ else if(S.front<Infinity)s="Adding ring by ring: distances up to "+Math.floor(S.front)+" have put "+f3(S.W)+" into the context loss so far.";
+ else{
+  s=(stage===6?"At training step "+Math.round(prog*100)+", λ is "+f2(S.lam)+". ":"")+"Context loss is "+f3(S.W)+" with distance weights and "+f3(S.E)+" with equal weights. ";
+  s+=S.farE>0?"Patches 4 or more steps away supply "+Math.round(100*S.farW/S.W)+"% of it with distance weights, against "+Math.round(100*S.farE/S.E)+"% with equal weights.":"No visible patch is 4 or more steps from a hole here.";
+ }
+ $("live").textContent=s;
+ $("totW").textContent=f3(S.W);$("totE").textContent=f3(S.E);
+ $("sum").innerHTML="Hidden-patch loss "+f3(S.H)+" + context loss "+f3(S.W)+" = <b>total "+f3(S.H+S.W)+"</b>";
+}
+
+/* A canvas inside a hidden panel has no layout size, so it is drawn at a fallback size. */
+function fit(cv){
+ var w=cv.clientWidth||320,h=cv.clientHeight||parseInt(cv.style.height,10)||225;
+ var p=window.devicePixelRatio||1,W=Math.round(w*p),H=Math.round(h*p);
+ if(cv.width!==W)cv.width=W;if(cv.height!==H)cv.height=H;
+ var g=cv.getContext("2d");g.setTransform(p,0,0,p,0,0);g.fillStyle="#fff";g.fillRect(0,0,w,h);g.font="13px system-ui,sans-serif";g.lineJoin="round";
+ return {g:g,w:w,h:h,l:46,r:w-16,t:32,b:h-44};
+}
+function txt(g,s,x,y,al,col){g.textAlign=al||"center";g.lineWidth=4;g.strokeStyle="#fff";g.strokeText(s,x,y);g.fillStyle=col||"#141414";g.fillText(s,x,y);}
+function line(g,pts,col,w,dash){g.beginPath();pts.forEach(function(p,k){k?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]);});g.strokeStyle=col;g.lineWidth=w;g.setLineDash(dash||[]);g.stroke();g.setLineDash([]);}
+function dot(g,x,y,r,fill,edge){g.beginPath();g.arc(x,y,r,0,7);g.fillStyle=fill;g.fill();g.lineWidth=2;g.strokeStyle=edge;g.stroke();}
+function axes(q,ticks,yt,xt){
+ ticks.forEach(function(k){var y=q.b-(q.b-q.t)*k[0];line(q.g,[[q.l,y],[q.r,y]],"#e4e4e4",1);txt(q.g,k[1],q.l-6,y+4,"right","#555");});
+ line(q.g,[[q.l,q.b],[q.r,q.b]],"#888",1);
+ txt(q.g,yt,6,15,"left","#555");txt(q.g,xt,(q.l+q.r)/2,q.h-6,"center","#555");
+}
+var X1=9;
+/* The main canvas is on screen in every step; what it shows depends on the step. */
+function drawMain(){
+ var title,key;
+ if(stage===1){
+  title="Where the errors come from";
+  key='<span><i style="background:linear-gradient(90deg,#1e1e1e,#fafafa)"></i>dark = low value, light = high</span><span><i style="border:3px solid #ffe600"></i>hidden from the model</span><span><i style="border:3px solid #2f5bd3"></i>inspected patch</span>';
+  drawPicture();
+ }else if(stage===2||stage===4){
+  title="How many visible patches sit at each distance";
+  key='<span><i style="background:#2f5bd3"></i>patches reached by the rings</span><span><i style="background:#ececec"></i>not reached yet</span>';
+  drawCounts();
+ }else{
+  title="Weight at each distance";
+  key='<span><i style="background:#ffe600"></i>λ / √d</span><span><i style="background:#e4572e"></i>equal weight (without the distance rule)</span>';
+  drawCurve();
+ }
+ $("curveT").textContent=title;$("curveK").innerHTML=key;
+}
+function drawPicture(){
+ var q=fit($("curve")),g=q.g,half=q.w/2;
+ var s=Math.floor(Math.min((half-14)/C,(q.h-34)/R));
+ [["Right answer",truth],["Model's guess",guess]].forEach(function(p,n){
+  var x0=half*n+(half-s*C)/2,y0=27,k,i,x,y;
+  txt(g,p[0],half*n+half/2,16);
+  for(k=0;k<R*C;k++){
+   i=R*C+k;x=x0+cc(i)*s;y=y0+rr(i)*s;
+   var v=Math.round(30+220*Math.max(0,Math.min(1,(p[1][i]+0.4)/1.8)));
+   g.fillStyle="rgb("+v+","+v+","+v+")";g.fillRect(x+1,y+1,s-2,s-2);
+   if(hidden[i]){g.strokeStyle="#ffe600";g.lineWidth=3;g.strokeRect(x+2.5,y+2.5,s-5,s-5);}
+  }
+  x=x0+cc(sel)*s;y=y0+rr(sel)*s;
+  g.strokeStyle="#2f5bd3";g.lineWidth=3;g.strokeRect(x+1,y+1,s-2,s-2);
+ });
+}
+function drawCounts(){
+ var q=fit($("curve")),g=q.g,all=[],top=0,d;
+ X1=Math.max(9,S.maxD);
+ S.act.forEach(function(i){var e=S.d[i];if(e){all[e]=(all[e]||0)+1;top=Math.max(top,all[e]);}});
+ axes(q,[[0,"0"]],"number of patches","distance d (patch steps)");
+ var step=(q.r-q.l-28)/(X1-1),bw=Math.min(30,step*0.7),sd=hoverD||S.d[sel]||0;
+ for(d=1;d<=X1;d++){
+  var x=q.l+14+(d-1)*step;
+  txt(g,""+d,x,q.b+18);
+  if(!all[d])continue;
+  var h=all[d]/top*(q.b-q.t-6),on=!!S.cnt[d];
+  g.fillStyle=on?"#2f5bd3":"#ececec";g.fillRect(x-bw/2,q.b-h,bw,h);
+  if(d===sd&&on){g.strokeStyle="#ffe600";g.lineWidth=4;g.strokeRect(x-bw/2,q.b-h,bw,h);}
+  if(on)txt(g,""+all[d],x,q.b-h-6);
+ }
+ if(!top)txt(g,S.holes.length?"No visible patches left":"Hide a patch to measure",q.w/2,q.h/2);
+}
+function drawCurve(){
+ var q=fit($("curve"));
+ var g=q.g;X1=Math.max(9,S.maxD);
+ var X=function(d){return q.l+14+(d-1)/(X1-1)*(q.r-q.l-28);},Y=function(v){return q.b-v*(q.b-q.t);};
+ axes(q,[[0,"0"],[0.5,"0.5"],[1,"1"]],"weight","distance d (patch steps)");
+ for(var d=1;d<=X1;d++)txt(g,""+d,X(d),q.b+18);
+ line(g,[[X(1),Y(S.lam)],[X(X1),Y(S.lam)]],"#e4572e",2,[6,4]);
+ var p=[];for(var k=0;k<=80;k++){var x=1+(X1-1)*k/80;p.push([X(x),Y(S.lam/Math.sqrt(x))]);}
+ line(g,p,"#141414",6);line(g,p,"#ffe600",3.5);
+ var sd=hoverD||(S.d[sel]||0);
+ for(d=1;d<=X1;d++){
+  var v=S.lam/Math.sqrt(d);
+  if(d===sd)line(g,[[X(d),q.b],[X(d),Y(v)]],"#2f5bd3",2,[3,3]);
+  dot(g,X(d),Y(v),d===sd?7:4.5,S.cnt[d]?"#ffe600":"#fff","#141414");
+  if(mark===null&&(d===sd||(!sd&&(d===1||d===4||d===9))))txt(g,f2(v),X(d),Y(v)-12);
+ }
+ if(mark!==null){var mv=S.lam/Math.sqrt(mark);dot(g,X(mark),Y(mv),9,"#2f5bd3","#fff");txt(g,"weight "+f2(mv),X(mark)+4,Y(mv)-15,"left","#2f5bd3");}
+}
+function drawBars(){
+ var q=fit($("bars"));
+ var g=q.g;
+ if(!S.maxD){txt(g,"No distances to show",q.w/2,q.h/2);return;}
+ var full=[],top=0;
+ S.act.forEach(function(i){var d=S.d[i];if(d){full[d]=(full[d]||0)+lam*err[i]/S.vis;top=Math.max(top,full[d]);}});
+ var m=top||1;
+ axes(q,top?[[0,"0"],[1,f3(top)]]:[[0,"0"]],"added to context loss","distance d (patch steps)");
+ var gw=(q.r-q.l)/S.maxD,bw=Math.min(26,gw*0.38);
+ for(var d=1;d<=S.maxD;d++){
+  var x=q.l+gw*(d-0.5),a=(S.byW[d]||0)/m*(q.b-q.t),b=(S.byE[d]||0)/m*(q.b-q.t);
+  g.fillStyle="#ffe600";g.fillRect(x-bw,q.b-a,bw,a);
+  if(a>1){g.strokeStyle="#141414";g.lineWidth=1;g.strokeRect(x-bw,q.b-a,bw,a);}
+  g.fillStyle="#e4572e";g.fillRect(x+1,q.b-b,bw,b);
+  txt(g,""+d,x,q.b+18);
+ }
+}
+function drawWarm(){
+ var q=fit($("warm"));
+ var X=function(s){return q.l+s/100*(q.r-q.l);},Y=function(v){return q.b-v*(q.b-q.t);},g=q.g,s=prog*100;
+ var now=lam*Math.min(1,s/60);
+ axes(q,[[0,"0"],[1,"1"]],"λ in use","training step (toy schedule)");
+ [0,60,100].forEach(function(k){txt(g,""+k,X(k),q.b+18);});
+ line(g,[[X(0),Y(0)],[X(60),Y(lam)],[X(100),Y(lam)]],"#c4c4c4",3);
+ var p=[[X(0),Y(0)],[X(Math.min(s,60)),Y(now)]];if(s>60)p.push([X(s),Y(lam)]);
+ line(g,p,"#141414",6);line(g,p,"#ffe600",3.5);
+ dot(g,X(s),Y(now),7,"#ffe600","#141414");
+ txt(g,"λ = "+f2(now),X(s)+(s>50?-4:12),Y(now)-12,s>50?"right":"left");
+}
+
+function kick(){if(!raf){last=0;raf=requestAnimationFrame(tick);}}
+function tick(now){
+ raf=0;var dt=last?Math.min(0.05,(now-last)/1000):0;last=now;
+ var sp=+$("speed").value,busy=false;
+ if(playing){
+  prog=Math.min(1,prog+dt*sp/(stage===6?5:0.65*Math.max(1,S.maxD)));
+  if(prog>=1)playing=false;else busy=true;
+ }
+ if(mark!==null&&markT<1){
+  markT=Math.min(1,markT+dt/1.8);var e=markT<.5?2*markT*markT:1-2*(1-markT)*(1-markT);
+  mark=1+3*e;if(markT<1)busy=true;
+ }
+ render();
+ if(busy)raf=requestAnimationFrame(tick);
+}
+function go(n){
+ stage=Math.max(1,Math.min(stages.length,n));mode=stages[stage-1][2];hoverD=0;mark=null;$("feedback").textContent="";
+ if(stage===4)sel=id(2,1,3);
+ playing=stage>1&&stage<6&&!still;prog=playing?0:1;
+ render();if(playing)kick();
+}
+$("back").onclick=function(){go(stage-1);};
+$("next").onclick=function(){go(stage+1);};
+$("toolHide").onclick=function(){tool="hide";render();};
+$("toolLook").onclick=function(){tool="look";render();};
+document.querySelectorAll("[data-pre]").forEach(function(b){b.onclick=function(){preset(b.dataset.pre);settle();render();};});
+document.querySelectorAll("[data-mode]").forEach(function(b){b.onclick=function(){mode=b.dataset.mode;render();};});
+$("lam").oninput=function(){lam=+this.value;mark=null;$("feedback").textContent="";render();};
+$("speed").oninput=function(){render();};
+$("train").oninput=function(){playing=false;prog=+this.value/100;render();};
+$("play").onclick=function(){
+ if(playing)playing=false;else{if(prog>=1)prog=0;playing=true;}
+ render();if(playing)kick();
+};
+$("step").onclick=function(){
+ playing=false;
+ if(prog>=1)prog=0;
+ else if(stage===6)prog=Math.min(1,prog+0.1);
+ else{var m=Math.max(1,S.maxD);prog=Math.min(1,(Math.floor(prog*m+1e-6)+1)/m);}
+ render();
+};
+document.querySelectorAll("[data-ans]").forEach(function(b){b.onclick=function(){
+ lam=0.5;prog=1;playing=false;hoverD=0;mark=still?4:1;markT=still?1:0;
+ $("feedback").textContent=(b.dataset.ans==="half"?"Yes, it halves. ":"It actually halves. ")+"With λ set to 0.5, the weight slides from 0.50 to 0.25, because √4 is 2: four times the distance gives half the weight.";
+ render();kick();
+};});
+var cv=$("curve");
+function pick(e){
+ if(stage===1)return;
+ var q=cv.getBoundingClientRect(),x=e.clientX-q.left,d=Math.round(1+(x-60)/(q.width-90)*(X1-1));
+ d=Math.max(1,Math.min(X1,d));if(d!==hoverD||mark!==null){hoverD=d;if(markT>=1)mark=null;render();}
+}
+cv.addEventListener("pointermove",pick);cv.addEventListener("pointerdown",pick);
+cv.addEventListener("pointerleave",function(){hoverD=0;render();});
+window.addEventListener("resize",render);
+window.addEventListener("load",render);
+if(window.ResizeObserver){var ow=0;new ResizeObserver(function(){var w=$("app").clientWidth;if(w!==ow){ow=w;requestAnimationFrame(render);}}).observe($("app"));}
+preset("left");go(1);
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

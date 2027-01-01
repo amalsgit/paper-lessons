@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Patch tokens: what is here, and what is the whole scene?</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#141414;font:15px/1.5 system-ui,sans-serif}
+#root{max-width:1200px;margin:0 auto;padding:14px}
+h1{font-size:21px;line-height:1.25;margin:0 0 2px}
+p{margin:0}
+.sub{color:#555}
+.tour{display:flex;gap:14px;align-items:flex-start;margin:12px 0;padding:12px 14px;border-radius:14px;background:#f6f6f4}
+.tour .txt{flex:1;min-width:0}
+.tour h2{font-size:16px;margin:0 0 2px}
+.step{font-size:14px;color:#555}
+.nav{display:flex;gap:8px;flex:none}
+button{font:inherit;font-size:14px;color:#141414;background:#fff;border:1px solid #bbb;border-radius:9px;padding:7px 12px;cursor:pointer;min-height:36px}
+button:hover{border-color:#141414}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+button.on{background:#141414;color:#fff;border-color:#141414}
+button.main{background:#ffe600;border-color:#141414;font-weight:600}
+button:disabled{opacity:.4;cursor:default}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.p{border:1px solid #e0e0e0;border-radius:14px;padding:12px;min-width:0}
+.p.key{box-shadow:0 0 0 3px #ffe600;border-color:#ffe600}
+.p h3{font-size:15px;margin:0 0 8px}
+.cw{width:100%;text-align:center}
+canvas{display:block;margin:0 auto}
+#cA{touch-action:pan-y;cursor:crosshair}
+#cB{cursor:pointer}
+.read{font-size:14px;color:#333;margin-top:8px;min-height:42px}
+.leg{font-size:14px;color:#555;margin-top:6px}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;border:1px solid #141414;vertical-align:-1px;margin-right:4px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;margin:12px 0;padding:10px 14px;border:1px solid #e0e0e0;border-radius:14px}
+.ctl .g{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+label{font-size:14px}
+input[type=range]{accent-color:#2f5bd3;height:28px;width:190px;max-width:100%}
+.live{padding:11px 14px;border-left:5px solid #ffe600;background:#fffde8;border-radius:0 12px 12px 0;margin:12px 0}
+table{border-collapse:separate;border-spacing:3px;font-size:14px;width:100%}
+td,th{padding:4px 5px;text-align:center;border-radius:6px;font-weight:400;font-variant-numeric:tabular-nums}
+th{color:#555;text-align:left}
+thead th{text-align:center}
+td.r{font-weight:700;border:2px solid #141414}
+#pD.wide{grid-column:1/-1}
+#pD.wide #dets{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.note{font-size:14px;color:#555;margin-top:6px}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+.card{display:flex;gap:14px;align-items:center}
+.card .t{flex:1;min-width:0;font-size:14px}
+.card .t b{font-size:15px}
+.bar{height:12px;border-radius:6px;background:#eee;overflow:hidden;margin:4px 0}
+.bar i{display:block;height:100%}
+.quiz{margin:12px 0;padding:12px 14px;border:2px dashed #2f5bd3;border-radius:14px}
+.hide{display:none!important}
+@media(max-width:859px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}#pC,#pD{grid-column:1/-1}}
+@media(max-width:699px){.cmp,#pD.wide #dets{grid-template-columns:1fr}}
+@media(max-width:599px){.grid{grid-template-columns:minmax(0,1fr)}.tour{flex-direction:column}.nav{width:100%}.nav button{flex:1}}
+</style>
+</head>
+<body>
+<div id="root">
+<h1>Patch tokens: “what is here?” versus “what is the whole scene?”</h1>
+<p class="sub">Try first: press Next to build the picture step by step. You can also paint on the cat at any time.</p>
+
+<div class="tour">
+  <div class="txt"><div class="step" id="stepNo"></div><h2 id="capT"></h2><p id="cap"></p></div>
+  <div class="nav"><button id="back">Back</button><button id="next" class="main">Next</button></div>
+</div>
+
+<div class="quiz hide" id="quiz">
+  <p><b>Predict first.</b> Suppose each patch becomes 95% “whole scene” and only 5% itself, and we then retrain the probe. What happens?</p>
+  <div class="row">
+    <button data-q="0">The average and the probe both get worse</button>
+    <button data-q="1">The average stays the same, the probe gets worse</button>
+    <button data-q="2">Neither changes</button>
+  </div>
+  <p id="quizOut" style="margin-top:8px"></p>
+</div>
+
+<div class="grid">
+  <div class="p" id="pA">
+    <h3>Image: 24 × 24 pixels</h3>
+    <div class="cw"><canvas id="cA" aria-label="Paintable pixel image of a cat on grass"></canvas></div>
+    <div class="row"><span>Paint:</span><button id="bCat" class="on">Cat</button><button id="bGrass">Grass</button><button id="bReset">Reset image</button></div>
+    <div class="read" id="rA"></div>
+  </div>
+  <div class="p" id="pB">
+    <h3 id="tB"></h3>
+    <div class="cw"><canvas id="cB" aria-label="Grid of patches and their features"></canvas></div>
+    <div class="row hide" id="views"><span>Show:</span><button data-v="feat" class="on">Features</button><button data-v="probe">Probe’s labels</button><button data-v="pca">PCA map</button></div>
+    <div class="leg" id="lB"></div>
+    <div class="read" id="rB"></div>
+  </div>
+  <div class="p" id="pC">
+    <h3>Feature space: one dot per patch</h3>
+    <div class="cw"><canvas id="cC" aria-label="Scatter plot of patch features with the average and the probe line"></canvas></div>
+    <div class="row" id="probeRow"><button id="train">Retrain probe</button><span class="note" id="probeMode" style="margin:0"></span></div>
+    <div class="leg"><span class="sw" style="background:#ffe600;border-radius:50%"></span>cat patch &nbsp; <span class="sw" style="background:#2f5bd3"></span>grass patch &nbsp; ◆ average<span id="lC"></span></div>
+    <div class="read" id="rC"></div>
+  </div>
+  <div class="p" id="pD">
+    <h3 id="tD"></h3>
+    <div id="zoomW" class="cw" style="margin-bottom:8px"><canvas id="cZ" aria-label="The selected patch enlarged"></canvas></div>
+    <div id="dets">
+      <div id="dCut"></div>
+      <div id="dEmb"></div>
+      <div id="dMix"></div>
+    </div>
+  </div>
+</div>
+
+<div class="live" id="live"></div>
+
+<div class="ctl">
+  <div class="g" id="gP"><span>Patch size P (pixels):</span><button data-p="8">8</button><button data-p="6">6</button><button data-p="4" class="on">4</button><button data-p="3">3</button></div>
+  <div class="g" id="gM"><label for="mix">Scene mixing: <b id="mixV">0%</b></label><input id="mix" type="range" min="0" max="100" value="0"><button id="play">Play</button></div>
+  <div class="g" id="gS"><label for="spd">Speed: <b id="spdV">1×</b></label><input id="spd" type="range" min="0.5" max="3" step="0.5" value="1" style="width:110px"></div>
+</div>
+
+<div class="cmp" id="cmp">
+  <div class="p card"><canvas id="m0" style="margin:0;flex:none" aria-label="Probe labels without mixing"></canvas><div class="t" id="t0"></div></div>
+  <div class="p card" id="cardM"><canvas id="m1" style="margin:0;flex:none" aria-label="Probe labels with mixing"></canvas><div class="t" id="t1"></div></div>
+</div>
+</div>
+
+<script>
+(function(){
+"use strict";
+var $=function(id){return document.getElementById(id)};
+var S=24, YEL=[255,230,0], BLU=[47,91,211], RED="#e4572e", INK="#141414";
+var W=[[1.3,-0.5,-0.05],[-0.75,1.6,-0.1]];
+var BASE=[[0.30,0.70,0.30],[0.90,0.55,0.20],[0.15,0.12,0.10]];
+var reduce=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
+function rng(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
+function f2(v){var s=v.toFixed(2);if(s==="-0.00")s="0.00";return s.replace("-","−")}
+function pair(f){return "("+f2(f[0])+", "+f2(f[1])+")"}
+function pct(v){return Math.round(v*100)+"%"}
+function css(c){return "rgb("+c.map(function(v){return Math.round(v)}).join(",")+")"}
+function ramp(t){t=clamp(t,0,1);return [0,1,2].map(function(i){return BLU[i]+(YEL[i]-BLU[i])*t})}
+
+/* ---------- state ---------- */
+var px=[],shade=[],P=4,mix=0,stage=0,sel=14,hover=-1,brush=1,view="feat";
+var auto=true,line=null,playing=false,dir=1,speed=1,tw=null,fade=0,phase=0,trainK=0;
+var D={},noiseCache={},drag=null;
+(function(){var r=rng(3);for(var i=0;i<S*S;i++)shade.push((r()-0.5)*0.12)})();
+function resetImage(){
+  px=[];
+  for(var y=0;y<S;y++)for(var x=0;x<S;x++){
+    var X=x+0.5,Y=y+0.5,c=0;
+    if(Math.pow((X-12)/6.2,2)+Math.pow((Y-9.5)/5,2)<=1)c=1;
+    if(Math.pow((X-12)/7.3,2)+Math.pow((Y-19.5)/6.3,2)<=1)c=1;
+    if(Y>2&&Y<8&&(Math.abs(X-8)<=(Y-1.5)*0.6||Math.abs(X-16)<=(Y-1.5)*0.6))c=1;
+    if(x>=20&&x<=21&&y>=12&&y<=21)c=1;
+    if(x>=18&&x<=21&&y>=20&&y<=21)c=1;
+    if((x===9||x===14)&&(y===8||y===9))c=2;
+    if((x===11||x===12)&&y===11)c=2;
+    px.push(c);
+  }
+}
+function rgb(i){return BASE[px[i]].map(function(v){return clamp(v+shade[i],0,1)})}
+function noise(N){
+  if(noiseCache[N])return noiseCache[N];
+  var r=rng(11+N),a=[],m=[0,0],i;
+  function g(){return Math.sqrt(-2*Math.log(r()+1e-9))*Math.cos(6.28318*r())}
+  for(i=0;i<N;i++){var e=[clamp(g(),-2.2,2.2)*0.07,clamp(g(),-2.2,2.2)*0.07];a.push(e);m[0]+=e[0]/N;m[1]+=e[1]/N}
+  a.forEach(function(e){e[0]-=m[0];e[1]-=m[1]});
+  return noiseCache[N]=a;
+}
+function mean(a){var m=[0,0];a.forEach(function(f){m[0]+=f[0]/a.length;m[1]+=f[1]/a.length});return m}
+function features(m){
+  return D.emb.map(function(e,i){return [0,1].map(function(k){return (1-m)*e[k]+m*D.embMean[k]+D.noise[i][k]})});
+}
+/* ---------- linear probe: logistic regression by gradient descent ---------- */
+function diag(){return {a:[0.1,0.1],b:[0.95,0.95],loss:null}}
+function score(L,f){return (L.b[1]-L.a[1])*(f[0]-L.a[0])-(L.b[0]-L.a[0])*(f[1]-L.a[1])}
+function fitProbe(pts,steps){
+  var N=pts.length,cats=D.lab.filter(Boolean).length;
+  if(cats===0||cats===N)return diag();
+  var mu=mean(pts),s=[0,0];
+  pts.forEach(function(f){s[0]+=Math.pow(f[0]-mu[0],2)/N;s[1]+=Math.pow(f[1]-mu[1],2)/N});
+  s=s.map(function(v){return Math.sqrt(v)||1e-6});
+  var w=[0,0],b=0,loss=0;
+  for(var k=0;k<=steps;k++){
+    var g=[0,0],gb=0;loss=0;
+    for(var i=0;i<N;i++){
+      var z0=(pts[i][0]-mu[0])/s[0],z1=(pts[i][1]-mu[1])/s[1];
+      var p=1/(1+Math.exp(-(w[0]*z0+w[1]*z1+b))),y=D.lab[i]?1:0,d=p-y;
+      loss-=Math.log(Math.max(1e-9,y?p:1-p))/N;
+      g[0]+=d*z0/N;g[1]+=d*z1/N;gb+=d/N;
+    }
+    if(k===steps)break;
+    w[0]-=1.5*(g[0]+0.002*w[0]);w[1]-=1.5*(g[1]+0.002*w[1]);b-=1.5*gb;
+  }
+  var v=[w[0]/s[0],w[1]/s[1]],n=Math.hypot(v[0],v[1]);
+  if(n<1e-9)return diag();
+  var dist=clamp(b/n,-0.42,0.42),c=[mu[0]-v[0]/n*dist,mu[1]-v[1]/n*dist],t=[-v[1]/n*0.35,v[0]/n*0.35];
+  return {a:[c[0]-t[0],c[1]-t[1]],b:[c[0]+t[0],c[1]+t[1]],loss:loss};
+}
+function judge(L,pts){
+  var pred=pts.map(function(f){return score(L,f)>0}),ok=0;
+  pred.forEach(function(v,i){if(v===D.lab[i])ok++});
+  return {pred:pred,ok:ok,acc:ok/pts.length};
+}
+function pca(pts){
+  var m=mean(pts),a=0,b=0,c=0;
+  pts.forEach(function(f){var x=f[0]-m[0],y=f[1]-m[1];a+=x*x;b+=x*y;c+=y*y});
+  var t=0.5*Math.atan2(2*b,a-c),v=[Math.cos(t),Math.sin(t)];
+  if(v[0]-v[1]<0)v=[-v[0],-v[1]];
+  var pr=pts.map(function(f){return (f[0]-m[0])*v[0]+(f[1]-m[1])*v[1]});
+  var lo=Math.min.apply(null,pr),hi=Math.max.apply(null,pr);
+  return pr.map(function(q){return hi-lo<1e-9?0.5:(q-lo)/(hi-lo)});
+}
+function recompute(){
+  var n=S/P,N=n*n,i;
+  D={n:n,N:N,emb:[],lab:[],avg:[],noise:noise(N)};
+  for(i=0;i<N;i++){
+    var r=Math.floor(i/n),c=i%n,a=[0,0,0],cat=0;
+    for(var y=0;y<P;y++)for(var x=0;x<P;x++){
+      var j=(r*P+y)*S+c*P+x,q=rgb(j);
+      a[0]+=q[0]/(P*P);a[1]+=q[1]/(P*P);a[2]+=q[2]/(P*P);if(px[j])cat++;
+    }
+    D.avg.push(a);D.lab.push(cat*2>P*P);
+    D.emb.push(W.map(function(w){return w[0]*a[0]+w[1]*a[1]+w[2]*a[2]}));
+  }
+  sel=clamp(sel,0,N-1);if(hover>=N)hover=-1;
+  D.embMean=mean(D.emb);
+  D.sharp=features(0);D.out=features(mix);D.gm=mean(D.out);
+  D.sl=fitProbe(D.sharp,150);D.sj=judge(D.sl,D.sharp);
+  if(auto||!line)line=fitProbe(D.out,trainK>0?Math.max(1,Math.round(trainK)):150);
+  D.j=judge(line,D.out);
+  D.cats=D.lab.filter(Boolean).length;
+  D.major=Math.max(D.cats,N-D.cats)/N;
+  D.pc=pca(D.out);
+}
+
+/* ---------- drawing ---------- */
+function prep(cv,w,h){
+  var d=window.devicePixelRatio||1,pw=Math.round(w*d),ph=Math.round(h*d);
+  if(cv.width!==pw||cv.height!==ph){cv.width=pw;cv.height=ph;cv.style.width=w+"px";cv.style.height=h+"px"}
+  var g=cv.getContext("2d");g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);return g;
+}
+function wid(cv){return Math.floor(cv.parentNode.clientWidth)}
+function txt(g,s,x,y,o){o=o||{};g.font=(o.b?"600 ":"")+(o.s||13)+"px system-ui,sans-serif";g.fillStyle=o.c||INK;g.textAlign=o.a||"center";g.textBaseline=o.v||"middle";g.fillText(s,x,y)}
+function drawA(){
+  var w=wid($("cA"));if(w<40)return;
+  var s=Math.min(w,330),g=prep($("cA"),s,s),u=s/S,i;
+  for(i=0;i<S*S;i++){g.fillStyle=css(rgb(i).map(function(v){return v*255}));g.fillRect((i%S)*u,Math.floor(i/S)*u,u+0.6,u+0.6)}
+  g.strokeStyle="rgba(255,255,255,.85)";g.lineWidth=1.5;g.beginPath();
+  for(i=1;i<D.n;i++){g.moveTo(i*P*u,0);g.lineTo(i*P*u,s);g.moveTo(0,i*P*u);g.lineTo(s,i*P*u)}
+  g.stroke();
+  var a=P*u;g.strokeStyle=INK;g.lineWidth=5;g.strokeRect((sel%D.n)*a+2,Math.floor(sel/D.n)*a+2,a-4,a-4);
+  g.strokeStyle="#ffe600";g.lineWidth=2.5;g.strokeRect((sel%D.n)*a+2,Math.floor(sel/D.n)*a+2,a-4,a-4);
+}
+function cellT(i){
+  if(view==="pca"&&stage>=4)return D.pc[i];
+  if(view==="probe"&&stage>=4)return D.j.pred[i]?1:0;
+  var f=stage>=2?D.out[i]:D.emb[i];return (f[0]-f[1]+1)/2;
+}
+function drawB(){
+  var w=wid($("cB"));if(w<40)return;
+  var s=Math.min(w,330),g=prep($("cB"),s,s),n=D.n,a=s/n,gap=Math.min(5,a*0.1),i;
+  for(i=0;i<D.N;i++){
+    var r=Math.floor(i/n),c=i%n,x=c*a+gap/2,y=r*a+gap/2,q=a-gap,u=q/P;
+    if(fade<1)for(var yy=0;yy<P;yy++)for(var xx=0;xx<P;xx++){
+      g.fillStyle=css(rgb((r*P+yy)*S+c*P+xx).map(function(v){return v*255}));g.fillRect(x+xx*u,y+yy*u,u+0.5,u+0.5)}
+    if(fade>0){
+      var t=cellT(i);
+      g.globalAlpha=fade;g.fillStyle=css(ramp(t));g.fillRect(x,y,q+0.5,q+0.5);
+      var col=t<0.35?"#fff":INK,f=stage>=2?D.out[i]:D.emb[i],cx=x+q/2,cy=y+q/2;
+      if(view==="probe"&&stage>=4)txt(g,a>46?(D.j.pred[i]?"cat":"grass"):(D.j.pred[i]?"C":"G"),cx,cy,{c:col});
+      else{
+        var v=f2(view==="pca"&&stage>=4?D.pc[i]:f[0]);
+        if(a<40)v=v.replace("0.",".");
+        if(a>70&&!(view==="pca"&&stage>=4)){txt(g,"cat "+v,cx,cy-9,{c:col});txt(g,"grass "+f2(f[1]),cx,cy+9,{c:col})}
+        else txt(g,v,cx,cy,{c:col});
+      }
+      g.globalAlpha=1;
+    }
+    if(stage>=4&&D.j.pred[i]!==D.lab[i]){g.strokeStyle=RED;g.lineWidth=3.5;g.strokeRect(x+2,y+2,q-4,q-4)}
+  }
+  var sx=(sel%n+0.5)*a,sy=(Math.floor(sel/n)+0.5)*a;
+  if(stage===2&&mix>0.01){
+    for(i=0;i<D.N;i++){
+      if(i===sel)continue;
+      var ox=(i%n+0.5)*a,oy=(Math.floor(i/n)+0.5)*a,e=D.emb[i];
+      g.strokeStyle="rgba(20,20,20,"+(0.08+0.3*mix)+")";g.lineWidth=0.5+1.5*mix;
+      g.beginPath();g.moveTo(ox,oy);g.lineTo(sx,sy);g.stroke();
+      var k=(phase+(i*0.37)%1)%1,rad=1.5+3.5*mix;
+      g.beginPath();g.arc(ox+(sx-ox)*k,oy+(sy-oy)*k,rad,0,7);
+      g.fillStyle=css(ramp((e[0]-e[1]+1)/2));g.fill();g.strokeStyle=INK;g.lineWidth=1;g.stroke();
+    }
+  }
+  g.strokeStyle=INK;g.lineWidth=3;g.strokeRect(sx-a/2+1.5,sy-a/2+1.5,a-3,a-3);
+  if(stage===2){
+    var lab="reading",bw=62;var bx=clamp(sx-bw/2,0,s-bw),by=sy-a/2-22<0?sy+a/2+2:sy-a/2-22;
+    g.fillStyle="#ffe600";g.fillRect(bx,by,bw,20);txt(g,lab,bx+bw/2,by+10,{b:1});
+  }
+}
+var G=null;
+function drawC(){
+  var w=wid($("cC"));if(w<40)return;
+  var h=Math.min(w,330),g=prep($("cC"),w,h),L=40,B=40,T=8,R=8,pw=w-L-R,ph=h-T-B;
+  var X=function(v){return L+(v+0.15)/1.3*pw},Y=function(v){return T+ph-(v+0.15)/1.3*ph};
+  G={X:X,Y:Y,ix:function(x){return (x-L)/pw*1.3-0.15},iy:function(y){return (T+ph-y)/ph*1.3-0.15}};
+  var probe=stage>=4;
+  g.save();g.beginPath();g.rect(L,T,pw,ph);g.clip();
+  g.fillStyle=probe?"#e6ecfb":"#fafafa";g.fillRect(L,T,pw,ph);
+  if(probe){
+    var dx=line.b[0]-line.a[0],dy=line.b[1]-line.a[1],q=Math.hypot(dx,dy)||1;dx/=q;dy/=q;
+    var A=[line.a[0]-dx*5,line.a[1]-dy*5],C=[line.a[0]+dx*5,line.a[1]+dy*5],nx=dy*5,ny=-dx*5;
+    g.fillStyle="#fff9bd";g.beginPath();g.moveTo(X(A[0]),Y(A[1]));g.lineTo(X(C[0]),Y(C[1]));
+    g.lineTo(X(C[0]+nx),Y(C[1]+ny));g.lineTo(X(A[0]+nx),Y(A[1]+ny));g.closePath();g.fill();
+  }
+  g.strokeStyle="#ddd";g.lineWidth=1;g.beginPath();
+  [0,0.5,1].forEach(function(v){g.moveTo(X(v),T);g.lineTo(X(v),T+ph);g.moveTo(L,Y(v));g.lineTo(L+pw,Y(v))});g.stroke();
+  var m=D.gm;
+  if(stage===3||stage===5){g.strokeStyle="rgba(20,20,20,.18)";g.beginPath();D.out.forEach(function(f){g.moveTo(X(f[0]),Y(f[1]));g.lineTo(X(m[0]),Y(m[1]))});g.stroke()}
+  if(probe){g.strokeStyle=INK;g.lineWidth=2.5;g.beginPath();g.moveTo(X(A[0]),Y(A[1]));g.lineTo(X(C[0]),Y(C[1]));g.stroke()}
+  D.out.forEach(function(f,i){
+    var x=X(f[0]),y=Y(f[1]),big=i===sel||i===hover,r=big?7.5:5;
+    g.beginPath();if(D.lab[i])g.arc(x,y,r,0,7);else g.rect(x-r+0.5,y-r+0.5,2*r-1,2*r-1);
+    g.fillStyle=D.lab[i]?"#ffe600":"#2f5bd3";g.fill();
+    var bad=probe&&D.j.pred[i]!==D.lab[i];
+    g.strokeStyle=bad?RED:INK;g.lineWidth=bad?3:(big?2.5:1);g.stroke();
+  });
+  var x=X(m[0]),y=Y(m[1]);
+  g.beginPath();g.moveTo(x,y-11);g.lineTo(x+11,y);g.lineTo(x,y+11);g.lineTo(x-11,y);g.closePath();g.fillStyle=INK;g.fill();g.strokeStyle="#fff";g.lineWidth=2;g.stroke();
+  if(!probe){g.fillStyle="rgba(255,255,255,.9)";g.fillRect(x+13,y-11,60,22);txt(g,"average",x+16,y,{a:"left",b:1})}
+  if(probe){
+    [line.a,line.b].forEach(function(p){g.beginPath();g.arc(X(p[0]),Y(p[1]),9,0,7);g.fillStyle="#fff";g.fill();g.strokeStyle=INK;g.lineWidth=3;g.stroke()});
+    txt(g,"probe: "+(score(line,[1.12,-0.12])>0?"cat":"grass"),L+pw-6,T+ph-11,{a:"right"});
+    txt(g,"probe: "+(score(line,[-0.12,1.12])>0?"cat":"grass"),L+6,T+12,{a:"left"});
+  }
+  g.restore();
+  g.strokeStyle="#999";g.lineWidth=1;g.strokeRect(L,T,pw,ph);
+  [0,0.5,1].forEach(function(v){txt(g,String(v),X(v),T+ph+11,{c:"#555"});txt(g,String(v),L-5,Y(v),{c:"#555",a:"right"})});
+  txt(g,"cat-ness →",L+pw/2,h-9);
+  g.save();g.translate(9,T+ph/2);g.rotate(-Math.PI/2);txt(g,"grass-ness →",0,0);g.restore();
+}
+function drawZ(){
+  if(wid($("cZ"))<40)return;
+  var s=150,g=prep($("cZ"),s,s),u=s/P,r=Math.floor(sel/D.n),c=sel%D.n;
+  for(var y=0;y<P;y++)for(var x=0;x<P;x++){
+    g.fillStyle=css(rgb((r*P+y)*S+c*P+x).map(function(v){return v*255}));g.fillRect(x*u,y*u,u-1,u-1)}
+}
+function drawMini(cv,j){
+  if(cv.parentNode.clientWidth<40)return;
+  var s=120,g=prep(cv,s,s),a=s/D.n;
+  j.pred.forEach(function(p,i){
+    var x=(i%D.n)*a,y=Math.floor(i/D.n)*a;
+    g.fillStyle=p?"#ffe600":"#2f5bd3";g.fillRect(x+0.5,y+0.5,a-1,a-1);
+    if(p!==D.lab[i]){g.strokeStyle="#fff";g.lineWidth=5;
+      for(var k=0;k<2;k++){g.beginPath();g.moveTo(x+a*0.25,y+a*0.25);g.lineTo(x+a*0.75,y+a*0.75);g.moveTo(x+a*0.75,y+a*0.25);g.lineTo(x+a*0.25,y+a*0.75);g.stroke();g.strokeStyle=RED;g.lineWidth=2.5}}
+  });
+}
+
+/* ---------- words and numbers ---------- */
+var CAP=[
+["Cut the image into patches","A transformer needs a list, but an image is a grid of pixels. So we cut it into squares of P × P pixels, giving (24/P) × (24/P) patches. For video, each piece would usually also cover a couple of neighbouring frames: a little box in space and time."],
+["Turn each patch into a token","List a patch’s pixel values and multiply them by a matrix: out comes one short vector, the patch token. Here it has just two numbers, cat-ness and grass-ness; real tokens have hundreds. Each token is also marked with its position, because a list alone does not say where a patch sat."],
+["Attention lets patches read each other","Every token can pull in information from all the others. That gives useful context, but too much of it drowns out the patch’s own content. Our version reads all patches equally; real attention learns unequal weights."],
+["Average everything: the global feature","Averaging all the patch features gives one vector for the whole picture: the black diamond. Move the mixing slider. The dots rush inward, yet the diamond does not move, so the global summary cannot warn you that the patches have lost their own content."],
+["Test each spot: the dense features","Freeze the features and train a linear probe: one straight line that must separate cat patches from grass patches. Red outlines mark its mistakes. The PCA map is another check: it colours patches along the direction in which they differ most."],
+["The whole mechanism, live","Pixels become tokens, tokens mix, and the same features feed both an average and a per-patch probe. Everything recomputes as you paint, mix, change P or drag the two white handles of the probe line. Can you beat the trained line at 95% mixing?"]];
+function shadeW(v){var a=Math.min(0.55,Math.abs(v)*0.35);return v>=0?"rgba(255,230,0,"+(a+0.1)+")":"rgba(47,91,211,"+a*0.7+")"}
+function where(i){return "row "+(Math.floor(i/D.n)+1)+", column "+(i%D.n+1)}
+function setH(id,h){var e=$(id);if(e._h!==h){e._h=h;e.innerHTML=h}}
+function words(){
+  var n=D.n,i=hover>=0?hover:sel,f=stage>=2?D.out[i]:D.emb[i],e=D.emb[sel],o=D.out[sel],a=D.avg[sel];
+  setH("tB",stage===0?D.N+" patches, cut apart":stage===1?D.N+" patch tokens":D.N+" patch features (dense)");
+  setH("lB",stage===0?"Tap a patch to look at it closely.":
+    view==="pca"&&stage>=4?"Colour and number: position along the first PCA direction, rescaled to 0–1. Real features use the top three as red, green and blue; ours have only two numbers, so we show one.":
+    view==="probe"&&stage>=4?'<span class="sw" style="background:#ffe600"></span>probe says cat (C) &nbsp;<span class="sw" style="background:#2f5bd3"></span>says grass (G) &nbsp;<span class="sw" style="background:#fff;border:2px solid #e4572e"></span>wrong':
+    '<span class="sw" style="background:#ffe600"></span>more cat &nbsp;<span class="sw" style="background:#2f5bd3"></span>more grass'+(n>4?". Number: cat-ness.":"")+(stage>=4?' <span class="sw" style="background:#fff;border:2px solid #e4572e"></span>probe is wrong':""));
+  setH("rB","Patch at "+where(i)+": really "+(D.lab[i]?"cat":"grass")+(stage>0?"; feature "+pair(f):"")+(stage>=4?"; probe says "+(D.j.pred[i]?"cat":"grass"):"")+".");
+  setH("rC","Average of all "+D.N+" patches: <b>"+pair(D.gm)+"</b>"+(stage>=4?"<br>Probe: <b>"+D.j.ok+" of "+D.N+"</b> right ("+pct(D.j.acc)+")"+(auto&&line.loss!==null?", training loss "+f2(line.loss):""):""));
+  setH("lC",stage>=4?" &nbsp; ○ drag to move the probe line":"");
+  setH("probeMode",D.cats===0||D.cats===D.N?"Only one kind of patch, so nothing to train on.":auto?(trainK>0?"Training, step "+Math.round(trainK)+" of 150":"Retrains by itself when features change."):"This is your own line.");
+  setH("tD",stage===0?"Selected patch, enlarged":stage===1?"From pixels to token":stage===2?"What the selected patch ends up with":"Selected patch ("+where(sel)+"): the numbers behind it");
+  setH("dCut","<p>24/"+P+" × 24/"+P+" = "+n+" × "+n+" = <b>"+D.N+" patches</b>.</p><p>This one, at "+where(sel)+", holds "+P+" × "+P+" pixels × 3 colours = <b>"+(P*P*3)+" numbers</b>.</p><p class='note'>Smaller P: finer detail, but a longer list for the transformer.</p>");
+  setH("dEmb","<table><thead><tr><th></th><th>red</th><th>green</th><th>blue</th><th>token</th></tr></thead><tr><th>patch average</th>"+a.map(function(v,k){return "<td style='background:#f1f1f1'>"+f2(v)+"</td>"}).join("")+"<td></td></tr>"+
+    W.map(function(w,k){return "<tr><th>× "+(k?"grass":"cat")+" weights</th>"+w.map(function(v){return "<td style='background:"+shadeW(v)+"'>"+f2(v)+"</td>"}).join("")+"<td class='r'>"+f2(e[k])+"</td></tr>"}).join("")+
+    "</table><p class='note'>Multiply down each column, then add along the row. Our matrix uses the same three weights for every pixel, so colour averages are enough. We chose the weights by hand; real ones are learned.</p>"+(stage===1?"<p class='note'>Position mark: "+where(sel)+".</p>":""));
+  var own=1-mix+mix/D.N;
+  setH("dMix","<table><thead><tr><th></th><th>cat</th><th>grass</th></tr></thead>"+
+    [["own token × "+f2(1-mix),(1-mix)*e[0],(1-mix)*e[1]],["scene average × "+f2(mix),mix*D.embMean[0],mix*D.embMean[1]],["small fixed wobble",D.noise[sel][0],D.noise[sel][1]]].map(function(r){return "<tr><th>"+r[0]+"</th><td style='background:#f1f1f1'>"+f2(r[1])+"</td><td style='background:#f1f1f1'>"+f2(r[2])+"</td></tr>"}).join("")+
+    "<tr><th><b>= output feature</b></th><td class='r'>"+f2(o[0])+"</td><td class='r'>"+f2(o[1])+"</td></tr></table><p class='note'>Attention on itself: "+(own*100).toFixed(1)+"%. On each other patch: "+(mix/D.N*100).toFixed(1)+"%. The wobble stands in for the noise in real features. It averages to zero over the image.</p>");
+  var global=D.gm[0]>0.15?"some cat here":"no clear cat";
+  function card(t,j,m,c){return "<b>"+t+"</b><div>Probe: "+j.ok+" of "+D.N+" right ("+pct(j.acc)+")</div><div class='bar'><i style='width:"+j.acc*100+"%;background:"+c+"'></i></div><div>Global average: "+pair(m)+"<br>Its summary: “"+global+"”</div>"}
+  setH("t0",card("Without mixing",D.sj,mean(D.sharp),"#2f5bd3"));
+  setH("t1",card("With "+pct(mix)+" mixing",D.j,D.gm,RED));
+  var L,mj="Always guessing “"+(D.cats*2>D.N?"cat":"grass")+"” would score "+pct(D.major)+".";
+  if(stage===0)L="With P = "+P+", the image becomes a list of "+D.N+" patches, each holding "+P*P*3+" numbers. "+D.cats+" are mostly cat and "+(D.N-D.cats)+" mostly grass.";
+  else if(stage===1)L="The selected patch is now just "+pair(e)+": cat-ness "+f2(e[0])+", grass-ness "+f2(e[1])+". "+(Math.abs(e[0]-e[1])<0.35?"It holds a bit of both, so its two numbers are close.":"It clearly says “"+(e[0]>e[1]?"cat":"grass")+"”.");
+  else if(stage===2)L="At "+pct(mix)+" mixing, the selected patch went from "+pair(e)+" to "+pair(o)+". "+(mix<0.05?"It still speaks almost only for itself.":mix<0.6?"It now blends its own content with the scene’s.":"It now mostly describes the whole scene, like every other patch.");
+  else if(stage===3)L="At "+pct(mix)+" mixing the average is "+pair(D.gm)+"; with no mixing it was "+pair(mean(D.sharp))+". "+(mix<0.05?"The cat and grass dots sit far apart.":"The dots are "+pct(mix)+" of the way to the average, and the average has not moved.");
+  else L="At "+pct(mix)+" mixing the probe labels "+D.j.ok+" of "+D.N+" patches correctly ("+pct(D.j.acc)+"). "+mj+" The global average is still "+pair(D.gm)+".";
+  setH("live",L);
+  $("mixV").textContent=pct(mix);if(document.activeElement!==$("mix")||playing||tw)$("mix").value=Math.round(mix*100);
+  $("play").textContent=playing?"Pause":"Play";
+}
+function render(){recompute();drawA();drawB();drawC();drawZ();drawMini($("m0"),D.sj);drawMini($("m1"),D.j);words()}
+
+/* ---------- animation loop ---------- */
+var raf=0,last=0;
+function kick(){if(!raf){last=0;raf=requestAnimationFrame(loop)}}
+function loop(ts){
+  raf=0;var dt=last?Math.min(0.05,(ts-last)/1000):0.016;last=ts;
+  var target=stage>0?1:0;
+  if(fade!==target)fade=target>fade?Math.min(1,fade+dt*2):Math.max(0,fade-dt*2);
+  if(playing){mix+=dir*dt*0.2*speed;if(mix>=1){mix=1;dir=-1}if(mix<=0){mix=0;dir=1}}
+  if(tw){tw.t+=dt*speed/tw.d;var k=Math.min(1,tw.t),q=k<0.5?2*k*k:1-Math.pow(-2*k+2,2)/2;mix=tw.a+(tw.b-tw.a)*q;if(k>=1)tw=null}
+  if(playing||tw)phase=(phase+dt*0.5*speed)%1;
+  if(trainK>0){trainK+=dt*(8+trainK*2.5)*speed;if(trainK>=150)trainK=0}
+  render();
+  if(playing||tw||trainK>0||fade!==target)raf=requestAnimationFrame(loop);
+}
+function tweenTo(v,d){playing=false;if(reduce){mix=v;tw=null}else tw={a:mix,b:v,t:0,d:d};kick()}
+function show(id,on){$(id).classList.toggle("hide",!on)}
+function go(s){
+  stage=clamp(s,0,5);tw=null;playing=false;trainK=0;
+  $("stepNo").textContent="Step "+(stage+1)+" of 6";$("capT").textContent=CAP[stage][0];$("cap").textContent=CAP[stage][1];
+  $("back").disabled=stage===0;$("next").disabled=stage===5;
+  show("pC",stage>=3);show("pD",stage<3||stage===5);$("pD").classList.toggle("wide",stage===5);
+  show("zoomW",stage<2);show("dCut",stage===0);show("dEmb",stage===1||stage===5);show("dMix",stage===2||stage===5);
+  show("gM",stage>=2);show("gS",stage>=2);show("views",stage>=4);show("probeRow",stage>=4);
+  show("quiz",stage===4);show("cmp",stage>=4);$("quizOut").textContent="";
+  var key=["pB","pD","pB","pC","pC","cardM"][stage];
+  ["pA","pB","pC","pD","cardM"].forEach(function(id){$(id).classList.toggle("key",id===key)});
+  if(stage<4)auto=true;
+  if(stage===2){mix=0;dir=1;if(reduce)mix=0.5;else playing=true;kick()}
+  else if(stage===5)tweenTo(0.8,1.2);
+  else tweenTo(0,0.6);
+  render();
+}
+
+/* ---------- controls ---------- */
+$("back").onclick=function(){go(stage-1)};
+$("next").onclick=function(){go(stage+1)};
+$("mix").oninput=function(){playing=false;tw=null;mix=this.value/100;render()};
+$("spd").oninput=function(){speed=+this.value;$("spdV").textContent=speed+"×"};
+$("play").onclick=function(){tw=null;playing=!playing;if(playing&&mix>=1)dir=-1;render();kick()};
+$("train").onclick=function(){auto=true;playing=false;tw=null;trainK=reduce||D.cats===0||D.cats===D.N?0:1;render();kick()};
+function setBrush(b){brush=b;$("bCat").classList.toggle("on",b===1);$("bGrass").classList.toggle("on",b===0)}
+$("bCat").onclick=function(){setBrush(1)};
+$("bGrass").onclick=function(){setBrush(0)};
+$("bReset").onclick=function(){resetImage();render()};
+function each(q,fn){Array.prototype.forEach.call(document.querySelectorAll(q),fn)}
+each("[data-p]",function(b){b.onclick=function(){
+  var on=D.n,r=(Math.floor(sel/on)+0.5)/on,c=(sel%on+0.5)/on;
+  P=+b.dataset.p;var n=S/P;sel=Math.floor(r*n)*n+Math.floor(c*n);hover=-1;
+  each("[data-p]",function(o){o.classList.toggle("on",o===b)});render()}});
+each("[data-v]",function(b){b.onclick=function(){view=b.dataset.v;each("[data-v]",function(o){o.classList.toggle("on",o===b)});render()}});
+each("[data-q]",function(b){b.onclick=function(){
+  auto=true;trainK=0;mix=0;recompute();
+  var a0=D.j.acc,pts=features(0.95),a1=judge(fitProbe(pts,150),pts).acc,right=b.dataset.q==="1";
+  $("quizOut").innerHTML="<b>"+(a1<a0?(right?"Yes.":"Not quite."):"On this image, little changes.")+"</b> The average stays at "+pair(mean(pts))+", while the retrained probe goes from "+pct(a0)+" to "+pct(a1)+". Blending toward the average cannot move the average, but it shrinks the cat–grass difference until the wobble hides it.";
+  tweenTo(0.95,2.5)}});
+
+function pos(cv,e){var r=cv.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top,r.width,r.height]}
+function capture(cv,e){try{cv.setPointerCapture(e.pointerId)}catch(_){}}
+var painting=false;
+function paint(e,down){
+  var p=pos($("cA"),e),x=Math.floor(p[0]/p[2]*S),y=Math.floor(p[1]/p[3]*S);
+  if(x<0||y<0||x>=S||y>=S)return;
+  if(down||painting){
+    for(var j=-1;j<=1;j++)for(var i=-1;i<=1;i++){var a=x+i,b=y+j;if(a>=0&&b>=0&&a<S&&b<S)px[b*S+a]=brush}
+    sel=Math.floor(y/P)*D.n+Math.floor(x/P);render();
+  }
+  var q=rgb(y*S+x);setH("rA","Pixel at row "+(y+1)+", column "+(x+1)+": red "+f2(q[0])+", green "+f2(q[1])+", blue "+f2(q[2])+".");
+}
+$("cA").addEventListener("pointerdown",function(e){painting=true;capture(this,e);paint(e,true)});
+$("cA").addEventListener("pointermove",function(e){paint(e,false)});
+["pointerup","pointercancel"].forEach(function(t){$("cA").addEventListener(t,function(){painting=false})});
+function cellAt(e){var p=pos($("cB"),e),c=Math.floor(p[0]/p[2]*D.n),r=Math.floor(p[1]/p[3]*D.n);return c<0||r<0||c>=D.n||r>=D.n?-1:r*D.n+c}
+$("cB").addEventListener("pointermove",function(e){var c=cellAt(e);if(c!==hover){hover=c;render()}});
+$("cB").addEventListener("pointerleave",function(){hover=-1;render()});
+$("cB").addEventListener("pointerdown",function(e){var c=cellAt(e);if(c>=0){sel=c;render()}});
+function handleAt(x,y,rad){
+  if(stage<4||!G)return null;
+  var da=Math.hypot(G.X(line.a[0])-x,G.Y(line.a[1])-y),db=Math.hypot(G.X(line.b[0])-x,G.Y(line.b[1])-y);
+  return Math.min(da,db)>rad?null:(da<db?"a":"b");
+}
+$("cC").addEventListener("touchstart",function(e){
+  var t=e.touches[0],p=pos(this,t);if(handleAt(p[0],p[1],26)&&e.cancelable)e.preventDefault();
+},{passive:false});
+$("cC").addEventListener("pointerdown",function(e){
+  var p=pos(this,e);drag=handleAt(p[0],p[1],26);
+  if(drag){auto=false;trainK=0;capture(this,e);render()}
+});
+$("cC").addEventListener("pointermove",function(e){
+  var p=pos(this,e);
+  if(drag){
+    var v=[clamp(G.ix(p[0]),-0.12,1.12),clamp(G.iy(p[1]),-0.12,1.12)],o=line[drag==="a"?"b":"a"];
+    if(Math.hypot(v[0]-o[0],v[1]-o[1])>0.08){line[drag]=v;line.loss=null;render()}
+    return;
+  }
+  if(!G)return;
+  this.style.cursor=handleAt(p[0],p[1],16)?"grab":"default";
+  var best=-1,bd=12;
+  D.out.forEach(function(f,i){var d=Math.hypot(G.X(f[0])-p[0],G.Y(f[1])-p[1]);if(d<bd){bd=d;best=i}});
+  if(best!==hover){hover=best;render()}
+});
+["pointerup","pointercancel"].forEach(function(t){$("cC").addEventListener(t,function(){drag=null})});
+$("cC").addEventListener("pointerleave",function(){if(!drag&&hover>=0){hover=-1;render()}});
+
+var lastW=0;
+function onSize(){var w=$("root").clientWidth;if(w!==lastW){lastW=w;render()}}
+window.addEventListener("resize",onSize);
+if(window.ResizeObserver)new ResizeObserver(function(){requestAnimationFrame(onSize)}).observe($("root"));
+
+resetImage();
+setH("rA","Drag or tap on the image to paint. Point at a pixel to read its colour values.");
+go(0);
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>
