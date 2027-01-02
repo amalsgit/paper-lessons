@@ -1238,5 +1238,94 @@
       "deep-supervision",
       "knowledge-distillation"
     ]
+  },
+  {
+    "slug": "2027-01-02-thinking-longer-with-the-same-blocks",
+    "date": "2027-01-02",
+    "path": "lessons/2027-01-02-thinking-longer-with-the-same-blocks/",
+    "title": "Thinking longer with the same blocks",
+    "subtitle": "You'll understand how a diffusion model can improve its images by reusing the same layers, how it knows which pass it is on, and where extra passes help most.",
+    "paper_title": "R-DiT: Recursive Diffusion Transformers",
+    "arxiv_id": "2612.48479",
+    "minutes": 25,
+    "tags": [
+      "diffusion models",
+      "diffusion transformers",
+      "efficient generation",
+      "image generation",
+      "weight sharing"
+    ],
+    "model": "Claude (claude-sonnet-5-6)",
+    "glossary": [
+      {
+        "term": "Denoiser",
+        "meaning": "The network that predicts how to make a noisy sample a bit cleaner at each step."
+      },
+      {
+        "term": "Parameters",
+        "meaning": "The adjustable numbers a network learns in training, also called weights. More parameters need more memory."
+      },
+      {
+        "term": "Transformer block",
+        "meaning": "A repeating unit of a transformer that lets positions share information and then processes each one."
+      },
+      {
+        "term": "Latent",
+        "meaning": "A compressed grid of numbers that represents an image."
+      },
+      {
+        "term": "Velocity",
+        "meaning": "The predicted direction and speed a noisy sample should move to get closer to real data."
+      },
+      {
+        "term": "Sampler",
+        "meaning": "The step-by-step procedure that generates a sample by taking the denoising steps."
+      },
+      {
+        "term": "Sampling depth (T)",
+        "meaning": "The number of denoising steps used to generate one sample."
+      },
+      {
+        "term": "Model depth (L)",
+        "meaning": "The number of unique transformer blocks, each with its own parameters."
+      },
+      {
+        "term": "Recursion depth (R)",
+        "meaning": "The number of times the shared blocks are run within one denoising step."
+      },
+      {
+        "term": "Hidden state",
+        "meaning": "The network's internal numbers describing each patch while it works."
+      },
+      {
+        "term": "AdaLN",
+        "meaning": "Adaptive layer normalization: rescaling and shifting features using settings chosen from a condition such as the diffusion time."
+      },
+      {
+        "term": "Recursion modulation",
+        "meaning": "Adjusting the shared computation using both the diffusion time and the pass number."
+      },
+      {
+        "term": "Gate",
+        "meaning": "A learned number between 0 and 1 that sets how strongly a pass updates the hidden state."
+      },
+      {
+        "term": "FID",
+        "meaning": "Fréchet Inception Distance, a score comparing generated images with real ones. Lower is better."
+      },
+      {
+        "term": "VAE",
+        "meaning": "A model that compresses images into a smaller latent grid and converts them back."
+      }
+    ],
+    "concepts": [
+      "transformer-block",
+      "flow-matching",
+      "diffusion-transformer",
+      "adaptive-layernorm",
+      "recursive-weight-sharing",
+      "gated-residual-update",
+      "time-adaptive-compute"
+    ]
   }
 ]

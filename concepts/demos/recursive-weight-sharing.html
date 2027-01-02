@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One block, many passes</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;background:#ffffff;color:#141414;font-family:system-ui,sans-serif;font-size:15px;line-height:1.45}
+.wrap{max-width:1120px;margin:0 auto;padding:16px 12px 20px}
+h1{font-size:17px;margin:0 0 2px;font-weight:700}
+p{margin:0}
+.sub{color:#555}
+.panel{border:1px solid #dedede;border-radius:14px;padding:10px;background:#fff;min-width:0}
+.tour{margin:12px 0;background:#f6f6f6;border-color:#f6f6f6;padding:12px 14px}
+.tourtop{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:6px}
+.tourtop b{flex:1 1 180px}
+.caption{min-height:66px;max-width:900px}
+button{font:inherit;color:#141414;background:#fff;border:1px solid #bbb;border-radius:10px;padding:7px 14px;min-height:38px;cursor:pointer}
+button:hover{border-color:#141414}
+button:disabled{color:#999;border-color:#ddd;cursor:default}
+button.key{background:#ffe600;border-color:#d8c300;font-weight:600}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.grid>*{min-width:0}
+.ptitle{font-weight:600;margin-bottom:4px}
+canvas{display:block;width:100%}
+.small{font-size:14px;color:#555}
+.explain{margin:12px 0;padding:10px 14px;border-left:6px solid #ffe600;background:#fffce0;border-radius:8px;min-height:64px}
+.tiles{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.tile{flex:1 1 140px;background:#f6f6f6;border-radius:10px;padding:8px 10px;font-size:14px}
+.sq{display:inline-block;width:12px;height:12px;border-radius:3px;margin:3px 3px 0 0;border:1px solid #999}
+.controls{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:flex-end}
+.ctl{flex:1 1 190px;min-width:0}
+.ctl label{display:block;font-size:14px}
+input[type=range]{width:100%;height:28px;margin:0;accent-color:#2f5bd3}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.bar{display:grid;grid-template-columns:190px 1fr;gap:10px;align-items:center;margin-top:6px;font-size:14px}
+.bar i{display:block;height:18px;border-radius:5px;min-width:4px;transition:width .3s}
+.track{background:#f1f1f1;border-radius:5px}
+.chal{margin-top:12px}
+.chal .btns{margin:8px 0}
+[hidden]{display:none!important}
+@media(max-width:700px){.grid{grid-template-columns:1fr}.caption{min-height:112px}.explain{min-height:86px}.bar{grid-template-columns:1fr;gap:2px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>One block, many passes: how a recursive transformer reuses its weights</h1>
+  <p class="sub">Try first: drag the yellow dot to choose a starting number, then press Next to send it through the block.</p>
+
+  <div class="panel tour">
+    <div class="tourtop">
+      <b id="stageName"></b>
+      <div class="btns"><button id="back">Back</button><button id="next" class="key">Next</button></div>
+    </div>
+    <p class="caption" id="caption"></p>
+  </div>
+
+  <div class="grid" id="main">
+    <div class="panel">
+      <div class="ptitle">The machine</div>
+      <canvas id="machine" role="img" aria-label="Input feeds a shared block, whose output loops back to its input, then goes to the output head"></canvas>
+      <div class="tiles" id="tiles">
+        <div class="tile"><span id="tW"></span><div id="sW"></div></div>
+        <div class="tile"><span id="tC"></span><div id="sC"></div></div>
+        <div class="tile" id="tileS"><span id="tS"></span><div id="sS"></div></div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="ptitle">The hidden state h after each pass</div>
+      <canvas id="trace" role="img" aria-label="Number line with one row per pass, showing the hidden state moving"></canvas>
+      <p class="small" id="readout"></p>
+    </div>
+  </div>
+
+  <div class="panel" id="comparePanel">
+    <div class="ptitle">Same number of steps, different number of stored weights</div>
+    <canvas id="compare" role="img" aria-label="Shared weight compared with separate weights per layer"></canvas>
+    <p class="small">Drag any bar up or down to change that weight. The separate weights are made-up starting values.</p>
+    <div class="btns" style="margin-top:8px"><button id="copyW">Set every separate weight to the shared w</button></div>
+  </div>
+
+  <div class="explain" id="explain"></div>
+
+  <div class="panel controls">
+    <div class="ctl"><label for="inH">Input (becomes h₀): <b id="vH"></b></label><input id="inH" type="range" min="0" max="8" step="0.1" value="0"></div>
+    <div class="ctl" id="cW"><label for="inW">Shared weight w: <b id="vW"></b></label><input id="inW" type="range" min="0" max="1.5" step="0.05" value="0.5"></div>
+    <div class="ctl" id="cR"><label for="inR">Passes R: <b id="vR"></b></label><input id="inR" type="range" min="1" max="8" step="1" value="3"></div>
+    <div class="ctl" id="cS"><label for="inS">Animation speed: <b id="vS"></b></label><input id="inS" type="range" min="0.5" max="3" step="0.5" value="1"></div>
+    <div class="btns" id="playRow"><button id="play" class="key">Play</button><button id="step">Step</button><button id="restart">Restart</button></div>
+  </div>
+
+  <div class="panel chal" id="costPanel">
+    <div class="ptitle">Real blocks hold several layers</div>
+    <div class="ctl"><label for="inL">Unique layers in the block, L: <b id="vL"></b></label><input id="inL" type="range" min="1" max="6" step="1" value="2"></div>
+    <div id="bars"></div>
+    <p class="small" id="costText" style="margin-top:8px"></p>
+  </div>
+
+  <div class="panel chal" id="chal">
+    <div class="ptitle">Predict: start at 0, set w = 1.2, and run 8 passes. What does h do?</div>
+    <div class="btns" id="answers">
+      <button data-a="0">It settles near 4</button>
+      <button data-a="1">It settles at a larger number</button>
+      <button data-a="2">It runs away, in ever larger jumps</button>
+    </div>
+    <p id="feedback">Pick an answer to see it happen in the drawing above.</p>
+  </div>
+</div>
+
+<script>
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id);};
+var Y='#ffe600',B='#2f5bd3',E='#e4572e',INK='#141414',G='#d4d4d4',MID='#666';
+var FONT='system-ui, sans-serif';
+var S={stage:1,h0:0,w:0.5,R:3,L:2,speed:1,p:0,playing:false,stopAt:0,
+  sep:[0.5,0.9,0.3,0.7,1.1,0.4,0.8,0.6],range:5,hover:-1,drag:null,pending:null};
+var reduce=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+var dirty=true,last=0;
+
+var stages=[
+ ['Encode the input','The input is turned into a starting hidden state, h₀. In a real transformer that is a list of numbers for each token; in this toy it is one number, and encoding simply copies the input. Drag the yellow dot to change it.'],
+ ['Run the block once','The block computes F(h) = w × h + 2. Here w is the only adjustable number, so it is the only weight we store (the 2 is fixed). One trip through the block is one pass.'],
+ ['Loop: feed the output back in','Now h goes back into the very same block, with the very same w. Add passes and watch the blue computation count grow while the weight count stays at 1. Real models may also tell the block the pass number; this toy ignores it.'],
+ ['Read out once','The output head turns a hidden state into an answer. It is used only after the last pass, so the earlier values of h are working notes, not answers. Our made-up head multiplies by 10.'],
+ ['Compare with separate layers','A normal stack gives each layer its own weight. Both designs do the same number of computations, so looping saves storage, not computing time. The price is flexibility: moving the shared bar changes every pass at once.'],
+ ['The whole machine','Encode, loop, read out: every control is now live. Try w below 1, exactly 1, and above 1. Then make a prediction in the challenge below.']
+];
+
+function sub(n){return String(n).split('').map(function(c){return '₀₁₂₃₄₅₆₇₈₉'[+c];}).join('');}
+function fmt(v){var d=Math.abs(v)>=100?1:3;return String(+v.toFixed(d));}
+function passes(){return S.stage===1?0:S.stage===2?1:S.R;}
+function endP(){return S.stage<4?passes():S.R+1;}
+function states(){var a=[S.h0],n=passes();for(var i=0;i<n;i++)a.push(S.w*a[i]+2);return a;}
+function sepStates(){var a=[S.h0];for(var i=0;i<S.R;i++)a.push(S.sep[i]*a[i]+2);return a;}
+function targetRange(){return Math.max(5,Math.max.apply(null,states())*1.08);}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+function ease(t){return t<0.5?2*t*t:1-Math.pow(-2*t+2,2)/2;}
+
+function fit(c,h){
+  var w=c.clientWidth;if(!w)return null;
+  var d=window.devicePixelRatio||1,pw=Math.round(w*d),ph=Math.round(h*d);
+  if(c.width!==pw||c.height!==ph){c.width=pw;c.height=ph;c.style.height=h+'px';}
+  var g=c.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);
+  g.textBaseline='middle';g.lineJoin='round';return {g:g,w:w,h:h};
+}
+function text(g,s,x,y,o){o=o||{};g.font=(o.b?'600 ':'')+(o.s||14)+'px '+FONT;g.textAlign=o.a||'center';g.fillStyle=o.c||INK;g.fillText(s,x,y);}
+function rr(g,x,y,w,h,r,fill,stroke,lw){
+  r=Math.min(r,w/2,h/2);g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();
+  if(fill){g.fillStyle=fill;g.fill();}
+  if(stroke){g.strokeStyle=stroke;g.lineWidth=lw||1.5;g.stroke();}
+}
+function line(g,pts,c,lw,arrow){
+  g.strokeStyle=c;g.lineWidth=lw;g.beginPath();
+  pts.forEach(function(p,i){if(i)g.lineTo(p[0],p[1]);else g.moveTo(p[0],p[1]);});g.stroke();
+  if(arrow){
+    var a=pts[pts.length-2],b=pts[pts.length-1],t=Math.atan2(b[1]-a[1],b[0]-a[0]);
+    g.fillStyle=c;g.beginPath();g.moveTo(b[0],b[1]);
+    g.lineTo(b[0]-9*Math.cos(t-0.45),b[1]-9*Math.sin(t-0.45));
+    g.lineTo(b[0]-9*Math.cos(t+0.45),b[1]-9*Math.sin(t+0.45));g.fill();
+  }
+}
+function along(pts,f){
+  var len=[],tot=0,i;
+  for(i=1;i<pts.length;i++){var l=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]);len.push(l);tot+=l;}
+  var d=f*tot;
+  for(i=0;i<len.length;i++){
+    if(d<=len[i]||i===len.length-1){var t=len[i]?Math.min(1,d/len[i]):0;
+      return {x:pts[i][0]+(pts[i+1][0]-pts[i][0])*t,y:pts[i][1]+(pts[i+1][1]-pts[i][1])*t,seg:i};}
+    d-=len[i];
+  }
+}
+
+function drawMachine(){
+  var c=fit($('machine'),232);if(!c)return;
+  var g=c.g,W=c.w,cy=130,h=states(),R=passes(),st=S.stage;
+  var iw=60,bw=W>430?150:116,hw=66,gap=(W-4-iw-bw-hw)/2;
+  var ix=2,bx=ix+iw+gap,hx=bx+bw+gap,bc=bx+bw/2,off=Math.min(gap/2,40),top=46;
+  var exit=[bx+bw+off,cy],entry=[bx-off,cy],inp=[ix+iw/2,cy],head=[hx+hw/2,cy];
+  var k=Math.floor(S.p),f=S.p-k,atHead=S.p>R&&st>=4,inLoop=k>=1&&k<R&&f>0;
+  line(g,[[ix+iw,cy],[bx-2,cy]],st>=2?MID:G,2,true);
+  line(g,[[bx+bw,cy],[hx-2,cy]],st>=4?MID:G,2,true);
+  if(st>=3){
+    line(g,[exit,[exit[0],top],[entry[0],top],[entry[0],cy-2]],inLoop?B:'#8fa6e3',inLoop?4:2.5,true);
+    text(g,'hidden state goes back in',bc,24,{c:B});
+  }
+  rr(g,ix,cy-46,iw,84,10,st===1?Y:'#f3f3f3','#999');
+  text(g,'Input',ix+iw/2,cy-28);
+  text(g,'h₀ = '+fmt(S.h0),ix,196,{a:'left'});
+  rr(g,bx,cy-54,bw,100,12,st>=2?Y:'#f3f3f3',st>=2?INK:G,st>=2?2:1.5);
+  text(g,'Shared block',bc,cy-40,{b:1,c:st>=2?INK:MID});
+  text(g,'F(h) = w·h + 2',bc,cy-22,{c:st>=2?INK:MID});
+  text(g,'w = '+S.w.toFixed(2),bc,cy+30,{b:1,c:st>=2?INK:MID});
+  if(st>=2){
+    var now=S.p>=R?R:k+1;
+    text(g,S.p>=R?(R===1?'1 pass done':R+' passes done'):'pass '+now+' of '+R,bc,196,{c:B,b:1});
+  }else text(g,'not used yet',bc,196,{c:MID});
+  rr(g,hx,cy-54,hw,100,10,atHead?Y:'#f3f3f3',atHead?INK:(st>=4?'#999':G),atHead?2:1.5);
+  text(g,'Output',hx+hw/2,cy-40,{c:st>=4?INK:MID});text(g,'head',hx+hw/2,cy-23,{c:st>=4?INK:MID});
+  text(g,'× 10',hx+hw/2,cy+30,{c:st>=4?INK:MID});
+  if(st>=4)text(g,S.p>=R+1?'answer = '+fmt(h[R]*10):'waiting for last pass',W-2,218,{a:'right',b:S.p>=R+1,c:S.p>=R+1?INK:MID});
+  var pos,val;
+  if(S.p<=0){pos={x:inp[0],y:cy};val=h[0];}
+  else if(k===0){pos=along([inp,exit],ease(f));val=pos.x>bc?h[1]:h[0];}
+  else if(k<R){pos=along([exit,[exit[0],top],[entry[0],top],entry,exit],ease(f));val=(pos.seg===3&&pos.x>bc)?h[k+1]:h[k];}
+  else{pos=st>=4?along([exit,head],ease(Math.min(1,S.p-R))):{x:exit[0],y:cy};val=h[R];}
+  var s=fmt(val);g.font='600 13px '+FONT;var tw=Math.max(36,g.measureText(s).width+12);
+  var px=clamp(pos.x,tw/2+1,W-tw/2-1);
+  rr(g,px-tw/2,pos.y-12,tw,24,12,'#fff',B,2.5);text(g,s,px,pos.y+1,{s:13,b:1});
+}
+
+var TG={};
+function drawTrace(){
+  var c=fit($('trace'),340);if(!c)return;
+  var g=c.g,W=c.w,h=states(),R=passes(),full=W>440;
+  var L=66,rw=full?150:58,x0=L+8,x1=W-rw-14,y0=48,y1=292;
+  var rh=Math.min(56,(y1-y0)/(R+1));
+  function X(v){return x0+(x1-x0)*v/S.range;}
+  function Yr(r){return y0+rh*(r+0.5);}
+  TG={x0:x0,x1:x1,y0:y0,rh:rh,R:R};
+  text(g,full?'calculation':'value',W-4,14,{a:'right',c:MID});
+  text(g,'row',2,14,{a:'left',c:MID});
+  var raw=S.range/Math.max(2,(x1-x0)/46),mag=Math.pow(10,Math.floor(Math.log10(raw))),q=raw/mag,
+      stp=(q<=1?1:q<=2?2:q<=5?5:10)*mag;
+  for(var v=0;v<=S.range+1e-9;v+=stp){
+    line(g,[[X(v),y0],[X(v),y1]],'#ececec',1);text(g,fmt(v),X(v),y1+14,{s:13,c:MID});
+  }
+  line(g,[[x0,y1],[x1,y1]],'#999',1.5);
+  text(g,'value of h (no units)',(x0+x1)/2,y1+35,{c:MID});
+  var done=Math.min(R,Math.floor(S.p));
+  for(var r=0;r<=R;r++){
+    var y=Yr(r);
+    if(S.stage>=4&&r===R&&S.p>=R)rr(g,0,y-rh/2+1,W,rh-2,6,'rgba(255,230,0,.3)');
+    else if(r===S.hover)rr(g,0,y-rh/2+1,W,rh-2,6,'rgba(47,91,211,.09)');
+    line(g,[[x0,y],[x1,y]],G,1);
+    text(g,r?'pass '+r:'start h₀',2,y,{a:'left',c:r<=done?INK:'#767676'});
+    if(r<=done){
+      var t=full&&r?S.w.toFixed(2)+'×'+fmt(h[r-1])+'+2 = '+fmt(h[r]):fmt(h[r]);
+      text(g,t,W-4,y,{a:'right',s:13,b:!full||!r});
+    }
+  }
+  if(S.stage>=3&&S.w<1){
+    var fp=2/(1-S.w);
+    if(fp<=S.range){
+      g.setLineDash([5,4]);line(g,[[X(fp),y0-12],[X(fp),y1]],MID,1.5);g.setLineDash([]);
+      text(g,'heads to '+fmt(fp),clamp(X(fp),x0+45,x1-25),y0-20,{s:13,c:MID});
+    }
+  }
+  for(r=1;r<=done;r++)line(g,[[X(h[r-1]),Yr(r-1)],[X(h[r]),Yr(r)]],B,2);
+  for(r=0;r<=done;r++){
+    g.beginPath();g.arc(X(h[r]),Yr(r),r?6:10,0,7);g.fillStyle=r?B:Y;g.fill();
+    g.strokeStyle=r?'#fff':INK;g.lineWidth=r?1.5:2;g.stroke();
+  }
+  if(S.p<R&&S.p>done){
+    var f=ease(S.p-done),a=X(h[done]),b=X(h[done+1]),mx=a+(b-a)*f,my=Yr(done)+rh*f;
+    line(g,[[a,Yr(done)],[mx,my]],B,2);
+    g.beginPath();g.arc(mx,my,8,0,7);g.fillStyle=Y;g.fill();g.strokeStyle=INK;g.lineWidth=2;g.stroke();
+  }
+}
+
+var CG=[];
+function drawCompare(){
+  var el=$('compare'),W=el.clientWidth;if(!W)return;
+  var wide=W>=620,sw=wide?(W-30)/2:W,sh=256;
+  var c=fit(el,wide?sh:sh*2+20);if(!c)return;
+  CG=[];side(c.g,0,0,sw,true);side(c.g,wide?sw+30:0,wide?0:sh+20,sw,false);
+}
+function side(g,ox,oy,sw,shared){
+  var R=S.R,cw=Math.min(58,sw/R),tot=cw*R,sx=ox+(sw-tot)/2,base=oy+132,bh=72,col=shared?Y:E;
+  text(g,shared?'Looped: one shared weight':'Normal stack: a weight per layer',ox+sw/2,oy+12,{b:1,s:15});
+  text(g,shared?'stored weight w':(R===1?'stored weight w₁':'stored weights w₁ to w'+sub(R)),ox+sw/2,oy+36,{c:MID});
+  var n=shared?1:R,i;
+  for(i=0;i<n;i++){
+    var x=shared?ox+sw/2:sx+cw*(i+0.5),bw=shared?40:Math.min(34,cw*0.66),v=shared?S.w:S.sep[i],yy=base-bh*v/1.5;
+    rr(g,x-bw/2,base-bh,bw,bh,5,'#f1f1f1',G,1);
+    if(v>0){g.fillStyle=col;g.fillRect(x-bw/2,yy,bw,base-yy);}
+    line(g,[[x-bw/2-2,yy],[x+bw/2+2,yy]],INK,3);
+    text(g,v.toFixed(2),x,base+12,{s:13,b:1});
+    CG.push({x:x,hw:Math.max(bw/2+2,shared?30:cw/2),y0:base-bh-10,y1:base+20,base:base,bh:bh,i:shared?-1:i});
+  }
+  for(i=0;i<R;i++){
+    var cx=sx+cw*(i+0.5),b=Math.min(34,cw-9);
+    line(g,[[shared?ox+sw/2:cx,base+22],[cx,oy+180]],shared?'#c9b500':E,2,true);
+    if(i<R-1)line(g,[[cx+b/2,oy+195],[cx+cw-b/2,oy+195]],MID,2);
+    rr(g,cx-b/2,oy+182,b,26,6,B);text(g,String(i+1),cx,oy+196,{c:'#fff',b:1});
+  }
+  text(g,(shared?'pass number':'layer number')+' (one computation each)',ox+sw/2,oy+222,{c:MID,s:13});
+  var h=shared?states():sepStates();
+  text(g,'final h'+sub(R)+' = '+fmt(h[R]),ox+sw/2,oy+244,{b:1});
+}
+
+function squares(n,c,total){var s='';for(var i=0;i<(total||n);i++)s+='<span class="sq" style="background:'+(i<n?c:'#fff')+'"></span>';return s;}
+function put(id,s){var e=$(id);if(e.innerHTML!==s)e.innerHTML=s;}
+function plural(n,s){return n+' '+s+(n===1?'':'s');}
+
+function trend(h){
+  var R=S.R,w=S.w,fp=w<1?2/(1-w):null;
+  if(w===1)return 'With w = 1, every pass adds exactly 2, so h climbs steadily and never settles.';
+  if(w>1)return 'Because w is above 1, each jump is '+fmt(w)+' times the one before. The dot runs away.';
+  if(Math.abs(S.h0-fp)<1e-9)return 'You started exactly at '+fmt(fp)+', where the block gives back the same number, so h stays put.';
+  if(w===0)return 'With w = 0 the block ignores h and always gives 2.';
+  return 'Each jump is '+fmt(w)+' times the one before, so more passes bring h closer to '+fmt(fp)+'.';
+}
+function updateText(){
+  var h=states(),R=passes(),st=S.stage,done=Math.min(R,Math.floor(S.p)),s;
+  if(st===1)s='The input is '+fmt(S.h0)+', so the starting hidden state h₀ is '+fmt(S.h0)+'. No block has run yet.';
+  else if(st===5){
+    var q=sepStates();
+    s='Both designs run '+plural(R,'computation')+'. The loop stores 1 weight and ends at '+fmt(h[R])+'; the normal stack stores '+plural(R,'weight')+' and ends at '+fmt(q[R])+'. '+
+      (R===1?'With only one pass, sharing saves nothing.':'The loop needs '+R+' times less weight storage, but no less computing.');
+  }
+  else if(S.p<R){
+    s='Pass '+(done+1)+': the block takes h = '+fmt(h[done])+' and computes '+fmt(S.w)+' × '+fmt(h[done])+' + 2 = '+fmt(h[done+1])+'. '+(done?'It is the same w as in pass 1.':'This is the first use of w.');
+  }
+  else if(st===2)s='One pass moved h from '+fmt(h[0])+' to '+fmt(h[1])+', because '+fmt(S.w)+' × '+fmt(h[0])+' + 2 = '+fmt(h[1])+'. Cost: 1 stored weight, 1 computation.';
+  else if(st===4)s=S.p<R+1?'The last pass is done. Only now does h'+sub(R)+' = '+fmt(h[R])+' go to the output head.':'The head ran once: '+fmt(h[R])+' × 10 = '+fmt(h[R]*10)+'. The '+plural(R,'earlier value')+' of h, including h₀, never reached it.';
+  else s='After '+plural(R,'pass').replace('passs','passes')+', h = '+fmt(h[R])+(st===6&&S.p>=R+1?' and the answer is '+fmt(h[R]*10):'')+'. '+trend(h);
+  put('explain',s);
+  put('tW','Block weights stored: <b>1</b>');put('sW',squares(1,Y));
+  put('tC','Block computations: <b>'+done+'</b> of '+R);put('sC',squares(done,B,R));
+  put('tS','Weights if layers were separate: <b>'+R+'</b>');put('sS',squares(R,E));
+  var r=S.hover;
+  if(r>=0&&r<=done)s=r?'Pass '+r+': '+fmt(S.w)+' × '+fmt(h[r-1])+' + 2 = '+fmt(h[r])+', a change of '+fmt(h[r]-h[r-1])+'.':'Start: h₀ = '+fmt(h[0])+'. Drag sideways to change it.';
+  else s='Hover or tap a row for its exact step. Values are rounded to at most 3 decimals.';
+  put('readout',s);
+  put('vH',fmt(S.h0));put('vW',S.w.toFixed(2));put('vR',String(S.R));put('vS',S.speed+'×');put('vL',String(S.L));
+  $('inH').value=S.h0;$('inW').value=S.w;$('inR').value=S.R;
+  put('play',S.playing?'Pause':'Play');
+  if(st===5){
+    var LR=S.L*S.R;
+    put('bars',[['Layers stored, looped',S.L,Y],['Layers stored, separate',LR,E],['Layers computed, either way',LR,B]].map(function(a){
+      return '<div class="bar"><span>'+a[0]+': <b>'+a[1]+'</b></span><div class="track"><i style="background:'+a[2]+';width:'+(a[1]/48*100)+'%"></i></div></div>';}).join(''));
+    put('costText','L × R = '+S.L+' × '+S.R+' = '+LR+' layers of computation, using '+plural(S.L,'stored layer')+' of weights. This is a count only; the toy above has L = 1.');
+  }
+}
+
+function setStage(n){
+  S.stage=clamp(n,1,6);var st=S.stage;S.hover=-1;S.drag=null;
+  put('stageName','Step '+st+' of 6: '+stages[st-1][0]);put('caption',stages[st-1][1]);
+  $('back').disabled=st===1;$('next').disabled=st===6;
+  $('main').hidden=st===5;$('comparePanel').hidden=$('costPanel').hidden=st!==5;
+  $('tiles').hidden=st===1;$('tileS').hidden=st!==6;
+  $('cW').hidden=st<2;$('cR').hidden=st<3;
+  $('playRow').hidden=$('cS').hidden=st===1||st===5;
+  $('chal').hidden=st!==6;
+  S.p=[0,0,1,S.R,S.R+1,0][st-1];
+  if(st===1||st===5){S.playing=false;dirty=true;}else run();
+}
+function run(stop){
+  S.stopAt=stop===undefined?endP():Math.min(stop,endP());
+  if(reduce){S.p=S.stopAt;S.playing=false;}else S.playing=S.p<S.stopAt;
+  dirty=true;
+}
+function settle(){S.playing=false;S.p=endP();dirty=true;}
+
+$('back').onclick=function(){setStage(S.stage-1);};
+$('next').onclick=function(){setStage(S.stage+1);};
+$('play').onclick=function(){
+  if(S.playing){S.playing=false;dirty=true;return;}
+  if(S.p>=endP())S.p=0;run();
+};
+$('step').onclick=function(){if(S.p>=endP())S.p=0;run(Math.floor(S.p)+1);};
+$('restart').onclick=function(){S.playing=false;S.p=0;dirty=true;};
+$('inH').oninput=function(){S.h0=+this.value;settle();};
+$('inW').oninput=function(){S.w=+this.value;settle();};
+$('inR').oninput=function(){
+  var old=S.R;S.R=+this.value;
+  if(S.stage===5||S.stage<3){settle();return;}
+  S.p=Math.min(S.p,old,S.R);run();
+};
+$('inS').oninput=function(){S.speed=+this.value;dirty=true;};
+$('inL').oninput=function(){S.L=+this.value;dirty=true;};
+$('copyW').onclick=function(){for(var i=0;i<8;i++)S.sep[i]=S.w;dirty=true;};
+Array.prototype.forEach.call($('answers').children,function(b){
+  b.onclick=function(){
+    Array.prototype.forEach.call($('answers').children,function(o){o.className=o===b?'key':'';});
+    S.h0=0;S.w=1.2;S.R=8;S.p=0;
+    S.pending=(b.getAttribute('data-a')==='2'?'Correct. ':'Not quite: it runs away. ')+'With w = 1.2, every jump is 1.2 times the last, so h reaches about 33 after 8 passes and would keep growing. Reusing a block does not guarantee that it settles.';
+    put('feedback','Watch the dot…');run();
+  };
+});
+
+function local(el,e){var r=el.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top};}
+function rowAt(q){if(!TG.rh)return -1;var r=Math.floor((q.y-TG.y0)/TG.rh);return r>=0&&r<=TG.R?r:-1;}
+var tr=$('trace'),co=$('compare');
+function dragH(q){S.h0=Math.round(clamp((q.x-TG.x0)/(TG.x1-TG.x0)*S.range,0,8)*10)/10;settle();}
+function capture(el,e){try{el.setPointerCapture(e.pointerId);}catch(_){}}
+tr.addEventListener('pointerdown',function(e){
+  var q=local(tr,e);S.hover=rowAt(q);dirty=true;
+  if(S.hover===0&&q.x>TG.x0-14&&q.x<TG.x1+14){S.drag='h';capture(tr,e);dragH(q);}
+});
+tr.addEventListener('pointermove',function(e){
+  var q=local(tr,e);if(S.drag==='h'){dragH(q);return;}
+  var r=rowAt(q);tr.style.cursor=r===0?'ew-resize':'default';
+  if(r!==S.hover){S.hover=r;dirty=true;}
+});
+tr.addEventListener('pointerleave',function(e){if(!S.drag&&e.pointerType==='mouse'){S.hover=-1;dirty=true;}});
+function barAt(q){for(var i=0;i<CG.length;i++){var b=CG[i];if(Math.abs(q.x-b.x)<=b.hw&&q.y>=b.y0&&q.y<=b.y1)return i;}return -1;}
+function dragBar(i,q){
+  var b=CG[i];if(!b)return;
+  var v=Math.round(clamp((b.base-q.y)/b.bh*1.5,0,1.5)*20)/20;
+  if(b.i<0)S.w=v;else S.sep[b.i]=v;dirty=true;
+}
+co.addEventListener('pointerdown',function(e){var q=local(co,e),i=barAt(q);if(i>=0){S.drag=i;capture(co,e);dragBar(i,q);}});
+co.addEventListener('pointermove',function(e){
+  var q=local(co,e);if(typeof S.drag==='number')dragBar(S.drag,q);
+  else co.style.cursor=barAt(q)>=0?'ns-resize':'default';
+});
+['pointerup','pointercancel'].forEach(function(n){window.addEventListener(n,function(){if(S.drag!==null){S.drag=null;dirty=true;}});});
+// Stop page scrolling only when a touch begins on something draggable.
+tr.addEventListener('touchstart',function(e){if(e.touches[0]&&rowAt(local(tr,e.touches[0]))===0&&e.cancelable)e.preventDefault();},{passive:false});
+co.addEventListener('touchstart',function(e){if(e.touches[0]&&barAt(local(co,e.touches[0]))>=0&&e.cancelable)e.preventDefault();},{passive:false});
+
+function frame(t){
+  var dt=Math.min(0.05,(t-last)/1000||0);last=t;
+  if(S.playing){
+    S.p+=dt*S.speed*0.65;
+    if(S.p>=S.stopAt){S.p=S.stopAt;S.playing=false;}
+    dirty=true;
+  }
+  if(S.drag!=='h'){
+    var tg=targetRange(),d=tg-S.range;
+    if(Math.abs(d)>tg*0.002){S.range+=reduce?d:d*Math.min(1,dt*9);dirty=true;}
+    else if(d!==0){S.range=tg;dirty=true;}
+  }
+  if(S.pending&&S.stage===6&&S.p>=endP()){put('feedback',S.pending);S.pending=null;}
+  if(dirty){dirty=false;updateText();drawMachine();drawTrace();drawCompare();}
+  requestAnimationFrame(frame);
+}
+window.addEventListener('resize',function(){dirty=true;});
+if(window.ResizeObserver)new ResizeObserver(function(){dirty=true;}).observe(document.querySelector('.wrap'));
+setStage(1);
+requestAnimationFrame(frame);
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

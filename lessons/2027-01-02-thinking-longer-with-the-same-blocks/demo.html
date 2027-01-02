@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Give more passes to the less noisy steps</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#ffffff;color:#141414;font:16px/1.5 system-ui,sans-serif;padding:10px}
+.wrap{max-width:1120px;margin:0 auto}
+h1{font-size:23px;line-height:1.25;margin:4px 0}
+.try{margin:0 0 14px;color:#4a4a4a}
+.grid{display:grid;gap:14px;grid-template-columns:minmax(0,1fr);grid-template-areas:"stage" "main" "side"}
+#stage{grid-area:stage}#main{grid-area:main}#side{grid-area:side;display:grid;gap:14px;align-content:start;grid-template-columns:minmax(0,1fr)}
+.card{border:1px solid #dedede;border-radius:14px;padding:10px;background:#fff;min-width:0}
+canvas{display:block;width:100%}
+#cv{touch-action:pan-y;cursor:grab;border-radius:8px}
+#cv:focus-visible{outline:3px solid #2f5bd3}
+h2{font-size:17px;margin:0 0 6px;line-height:1.3}
+p{margin:0 0 10px}
+.small{font-size:14px;color:#4a4a4a}
+button{font:inherit;font-size:15px;padding:8px 14px;border-radius:10px;border:1px solid #bdbdbd;background:#fff;color:#141414;cursor:pointer;min-height:42px}
+button:hover{background:#f4f4f4}
+button.key{background:#ffe600;border-color:#c9b500;font-weight:600}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.dots{display:flex;gap:6px;margin-bottom:8px;align-items:center;font-size:14px;color:#4a4a4a}
+.dots i{width:22px;height:6px;border-radius:3px;background:#dedede;transition:background .3s}
+.dots i.on{background:#ffe600;box-shadow:0 0 0 1px #c9b500}
+#live{background:#f6f6f6;border-left:5px solid #ffe600;border-radius:8px;padding:10px 12px;margin:10px 0;min-height:88px}
+#read{font-size:14px;color:#4a4a4a;min-height:42px;margin:6px 0 0}
+label{font-size:14px}
+input[type=range]{accent-color:#2f5bd3;width:100%;height:30px;margin:0}
+.speed{display:flex;align-items:center;gap:8px;flex:1 1 160px}
+.opts{display:grid;gap:8px}
+.opts button{text-align:left}
+.opts button.right{background:#ffe600;border-color:#c9b500}
+.opts button.wrong{border:2px solid #e4572e}
+.pb{height:26px;border-radius:6px;display:flex;align-items:center;justify-content:flex-end;padding:0 8px;font-weight:600;font-size:14px;margin:2px 0 8px}
+[hidden]{display:none!important}
+@media(min-width:780px){
+ body{padding:18px}
+ .card{padding:16px}
+ .grid{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);grid-template-areas:"main stage" "main side";grid-template-rows:auto 1fr}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Give more passes to the less noisy steps</h1>
+<p class="try">Try first: drag the top block from Step 1 over to Step 3 and watch the leftover error.</p>
+<div class="grid">
+ <section class="card" id="stage">
+  <div class="dots" id="dots"></div>
+  <h2 id="stTitle"></h2>
+  <p id="stText"></p>
+  <div class="row"><button id="back">Back</button><button id="next" class="key">Next</button></div>
+ </section>
+
+ <section class="card" id="main">
+  <canvas id="cv" tabindex="0" role="img" aria-label="Four denoising steps with stacks of pass blocks. Use left and right arrows to choose a step, Enter to pick up a block and Enter again to drop it."></canvas>
+  <p id="read"></p>
+  <div id="live" aria-live="polite"></div>
+  <div class="row">
+   <button id="play" class="key">Play passes</button>
+   <button id="greedy">Make the best single move</button>
+   <button id="reset">Equal split</button>
+   <div class="speed"><label for="speed">Speed</label><input type="range" id="speed" min="1" max="8" step="1" value="3"></div>
+  </div>
+ </section>
+
+ <div id="side">
+  <section class="card" id="quiz">
+   <h2>Predict first</h2>
+   <p id="qText"></p>
+   <div class="opts" id="opts"></div>
+   <p id="qOut" style="margin:10px 0 0" aria-live="polite"></p>
+  </section>
+  <section class="card" id="scoreCard">
+   <h2>Toy error left, all four steps added</h2>
+   <canvas id="sc" role="img" aria-label="Bars comparing the error of the equal split with your split"></canvas>
+   <p class="small" style="margin:6px 0 0">Lower is better. S1 to S4 are the steps. This is an illustrative score, not a paper result.</p>
+  </section>
+  <section class="card" id="tiltCard">
+   <h2>Tilt the whole schedule</h2>
+   <label for="tilt" id="tiltLab"></label>
+   <input type="range" id="tilt" min="-0.75" max="0.75" step="0.25" value="0.5">
+   <canvas id="tc" role="img" aria-label="Curve of toy error against schedule tilt"></canvas>
+  </section>
+  <section class="card" id="paperCard">
+   <h2>What the paper measured</h2>
+   <p class="small">A separate, smaller test with 24 passes in total. FID scores image quality; lower is better.</p>
+   <div class="small">Uniform (6, 6, 6, 6)</div>
+   <div class="pb" style="width:98.75%;background:#e4572e;color:#141414">FID 15.8</div>
+   <div class="small">Late-heavy (1, 7, 8, 8)</div>
+   <div class="pb" style="width:87.5%;background:#ffe600">FID 14.0</div>
+   <p class="small" style="margin:0">One pass was enough for the first step there. The point where starving a step starts to hurt depends on the model, so do not read it off this toy.</p>
+  </section>
+ </div>
+</div>
+</div>
+<script>
+(function(){
+"use strict";
+var $=function(id){return document.getElementById(id);};
+var INK="#141414",YEL="#ffe600",BLUE="#2f5bd3",RED="#e4572e",GREY="#dedede",MID="#555555";
+var still=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ---------- the toy computation: real pixels, real passes ---------- */
+var G=10,CAP=8,BUDGET=16,EQUAL=[4,4,4,4];
+var art=["..........","....##....","...####...","..######..",".########.","..######..","..##..##..","..##..##..","..##..##..",".........."];
+var clean=[];
+art.forEach(function(r){for(var i=0;i<G;i++)clean.push(r[i]==="#"?1:0);});
+var seed=7;
+function rnd(){seed=(seed*16807)%2147483647;return seed/2147483647;}
+function gauss(){return Math.sqrt(-2*Math.log(rnd()+1e-9))*Math.cos(6.283185*rnd());}
+function field(){
+  var a=[],i,m=0,s=0;
+  for(i=0;i<G*G;i++){a.push(gauss());m+=a[i];}
+  m/=a.length;
+  a=a.map(function(v){return v-m;});
+  a.forEach(function(v){s+=v*v;});
+  s=Math.sqrt(s/a.length);
+  return a.map(function(v){return v/s;});
+}
+function blur(img,sig){
+  if(sig<0.1)return img.slice();
+  return img.map(function(_,p){
+    var x=p%G,y=Math.floor(p/G),sum=0,w=0;
+    img.forEach(function(v,q){
+      var dx=q%G-x,dy=Math.floor(q/G)-y,k=Math.exp(-(dx*dx+dy*dy)/(2*sig*sig));
+      sum+=k*v;w+=k;
+    });
+    return sum/w;
+  });
+}
+var NOISE=[0.95,0.7,0.4,0.15];      // share of noise in each step's input
+var SIG=[2.2,1.2,0.6,0];            // early steps can only know a blurry layout
+var START=[10,16,40,36];            // removable error before any pass (chosen for the toy)
+var KEEP=0.7;                       // each pass keeps 70% of the removable error
+var base=field();
+var steps=NOISE.map(function(a,i){
+  var input=clean.map(function(v,p){return (1-a)*v+a*(0.5+0.35*base[p]);});
+  var target=blur(clean,SIG[i]),pat=field();
+  var g=target.map(function(v,p){return v+Math.sqrt(START[i]/100)*pat[p];});
+  var guesses=[],errs=[];
+  for(var n=0;n<=CAP+1;n++){
+    var e=0;
+    g.forEach(function(v,p){e+=(v-target[p])*(v-target[p]);});
+    errs.push(100*e/g.length); guesses.push(g);
+    g=g.map(function(v,p){return v+(1-Math.sqrt(KEEP))*(target[p]-v);});
+  }
+  return {input:input,guesses:guesses,errs:errs};
+});
+function gain(i,k){return steps[i].errs[k]-steps[i].errs[k+1];} // what pass number k+1 removes
+function total(a){return a.reduce(function(s,n,i){return s+steps[i].errs[n];},0);}
+function tilted(t){return [0,1,2,3].map(function(i){return Math.round(4*(1-t+2*t*i/3));});}
+function same(a,b){return a.join()===b.join();}
+function f1(v){return v.toFixed(1);}
+function bestMove(a){
+  var best=null;
+  for(var i=0;i<4;i++)for(var j=0;j<4;j++){
+    if(i===j||a[i]<2||a[j]>=CAP)continue;
+    var lose=gain(i,a[i]-1),win=gain(j,a[j]),net=win-lose;
+    if(net>1e-6&&(!best||net>best.net))best={from:i,to:j,lose:lose,win:win,net:net};
+  }
+  return best;
+}
+
+/* ---------- state ---------- */
+var n=EQUAL.slice(),stage=0,prog=BUDGET,playing=false,fly=null,drag=null,sel=null,keyCol=0,keyOn=false;
+var shown=n.map(function(v,i){return steps[i].errs[v];}),msg="",raf=0,last=0,picked=-1;
+
+function done(i){
+  var c=0;for(var k=0;k<i;k++)c+=n[k];
+  return Math.max(0,Math.min(n[i],prog-c));
+}
+function kick(){if(!raf){last=0;raf=requestAnimationFrame(tick);}}
+function tick(ts){
+  raf=0;
+  var dt=last?Math.min(0.05,(ts-last)/1000):0.016;last=ts;
+  var more=false;
+  if(playing){
+    var before=Math.floor(prog);
+    prog+=dt*(+$("speed").value);
+    if(prog>=BUDGET){prog=BUDGET;playing=false;}else more=true;
+    if(Math.floor(prog)!==before||!playing)refreshText();
+  }
+  if(fly){
+    fly.t+=dt/0.6;
+    if(fly.t>=1)fly=null;else more=true;
+  }
+  for(var i=0;i<4;i++){
+    var t=steps[i].errs[Math.floor(done(i)+1e-9)],d=t-shown[i];
+    if(Math.abs(d)>0.01&&!still){shown[i]+=d*Math.min(1,dt*9);more=true;}else shown[i]=t;
+  }
+  drawAll();
+  if(more)raf=requestAnimationFrame(tick);
+}
+function setAlloc(a,animate){
+  var out=[],inn=[],i,k;
+  for(i=0;i<4;i++){
+    for(k=a[i];k<n[i];k++)out.push([i,k]);
+    for(k=n[i];k<a[i];k++)inn.push([i,k]);
+  }
+  var pairs=out.map(function(o,q){return {a:o,b:inn[q]};}).filter(function(p){return p.b;});
+  fly=(animate&&!still&&pairs.length)?{t:0,pairs:pairs,low:n.map(function(v,q){return Math.min(v,a[q]);})}:null;
+  n=a.slice();playing=false;prog=BUDGET;sel=null;drag=null;msg="";
+  refreshText();kick();
+}
+function move(i,j,animate){
+  if(i===j)return;
+  if(n[i]<2){msg="Every step needs at least one pass, so Step "+(i+1)+" keeps its last block.";sel=null;refreshText();kick();return;}
+  if(n[j]>=CAP){msg="This picture holds at most "+CAP+" passes per step, and Step "+(j+1)+" is full.";sel=null;refreshText();kick();return;}
+  var a=n.slice();a[i]--;a[j]++;setAlloc(a,animate);
+}
+
+/* ---------- drawing ---------- */
+var W=0,cw=0,TH=60,BH=24,TOP=176,BOT=TOP+9*BH,GY=BOT+62,H=GY+TH+28;
+function fit(c,h){
+  var w=c.clientWidth,d=window.devicePixelRatio||1;
+  if(w<10)return null;
+  if(c.width!==Math.round(w*d)||c.height!==Math.round(h*d)){c.width=Math.round(w*d);c.height=Math.round(h*d);c.style.height=h+"px";}
+  var x=c.getContext("2d");x.setTransform(d,0,0,d,0,0);x.clearRect(0,0,w,h);
+  return {x:x,w:w};
+}
+function txt(x,s,px,py,o){
+  o=o||{};
+  x.font=(o.b?"600 ":"")+(o.z||13)+"px system-ui, sans-serif";
+  x.fillStyle=o.c||INK;x.textAlign=o.a||"left";x.textBaseline="alphabetic";x.fillText(s,px,py);
+}
+function rect(x,a,b,w,h,r){
+  x.beginPath();x.moveTo(a+r,b);x.arcTo(a+w,b,a+w,b+h,r);x.arcTo(a+w,b+h,a,b+h,r);x.arcTo(a,b+h,a,b,r);x.arcTo(a,b,a+w,b,r);x.closePath();
+}
+function thumb(x,img,px,py){
+  var s=TH/G;
+  for(var p=0;p<G*G;p++){
+    var v=Math.max(0,Math.min(1,img[p])),c=Math.round(250-230*v);
+    x.fillStyle="rgb("+c+","+c+","+c+")";
+    x.fillRect(px+(p%G)*s,py+Math.floor(p/G)*s,s+0.4,s+0.4);
+  }
+  x.strokeStyle="#999";x.lineWidth=1;x.strokeRect(px-0.5,py-0.5,TH+1,TH+1);
+}
+function slot(i,k){return {x:i*cw+4,y:BOT-(k+1)*BH};}
+function block(x,px,py,g,frac,o){
+  o=o||{};
+  var w=cw-8,h=BH-3;
+  x.save();
+  rect(x,px,py,w,h,5);x.fillStyle=frac>0?"#f3f3f3":"#ffffff";x.fill();
+  if(stage>0||o.ghost){
+    x.save();x.clip();x.fillStyle=o.ghost?"#c9d6f7":YEL;x.fillRect(px,py,w*Math.min(1,g/12)*frac,h);x.restore();
+  }
+  rect(x,px,py,w,h,5);
+  x.strokeStyle=o.edge||"#a8a8a8";x.lineWidth=o.edge?3:1;
+  if(o.ghost)x.setLineDash([4,3]);
+  x.stroke();x.restore();
+  if(o.ghost)txt(x,"next \u2212"+f1(g),px+w/2,py+15,{a:"center",c:"#1f3f99"});
+  else if(stage>0&&frac>0)txt(x,"\u2212"+f1(g),px+w-5,py+15,{a:"right"});
+  else if(stage===0)txt(x,"1 pass",px+w/2,py+15,{a:"center"});
+}
+function drawMain(){
+  var f=fit($("cv"),H);if(!f)return;
+  var x=f.x,i,k;W=f.w;cw=W/4;
+  if(stage===0){rect(x,0,24,W,106,10);x.fillStyle="#fffbd0";x.fill();}
+  txt(x,"Input to each step: noisy \u2192 clean",0,15,{z:14,b:1});
+  txt(x,"Passes: every block costs the same",0,150,{z:14,b:1});
+  txt(x,stage===0?"one block = one pass of computation":stage===1?"yellow width: error that pass removes":"yellow: error removed \u00b7 dashed: next pass",0,168,{c:MID});
+  txt(x,"Each step\u2019s guess after its passes",0,GY-12,{z:14,b:1});
+  var bm=stage>=2&&!playing&&!fly&&!drag?bestMove(n):null;
+  for(i=0;i<4;i++){
+    var cx=i*cw+cw/2,d=done(i),di=Math.floor(d+1e-9);
+    if(drag&&drag.over===i&&i!==drag.from||sel===i||(keyOn&&keyCol===i)){
+      rect(x,i*cw+1,TOP-2,cw-2,BOT-TOP+4,8);x.fillStyle=sel===i?"#fff7a8":"#eaf0ff";x.fill();
+    }
+    txt(x,"Step "+(i+1),cx,40,{a:"center",b:1,z:14});
+    thumb(x,steps[i].input,cx-TH/2,47);
+    txt(x,Math.round(NOISE[i]*100)+"% noise",cx,124,{a:"center",c:MID});
+    x.strokeStyle="#888";x.lineWidth=2;x.beginPath();x.moveTo(i*cw+3,BOT);x.lineTo(i*cw+cw-3,BOT);x.stroke();
+    var vis=fly?fly.low[i]:n[i];
+    if(drag&&drag.moved&&drag.from===i)vis--;
+    for(k=0;k<vis;k++){
+      var s=slot(i,k),edge=bm&&bm.from===i&&k===n[i]-1?RED:null;
+      block(x,s.x,s.y,gain(i,k),Math.max(0,Math.min(1,d-k)),{edge:edge});
+    }
+    if(stage>=2&&!fly&&!playing&&n[i]<CAP&&!(drag&&drag.moved&&drag.from===i)){
+      var q=slot(i,n[i]);
+      block(x,q.x,q.y,gain(i,n[i]),1,{ghost:1,edge:bm&&bm.to===i?BLUE:null});
+    }
+    txt(x,n[i]+(n[i]===1?" pass":" passes"),cx,BOT+18,{a:"center",b:1});
+    thumb(x,steps[i].guesses[di],cx-TH/2,GY);
+    txt(x,f1(steps[i].errs[di])+" left",cx,GY+TH+18,{a:"center",b:1});
+  }
+  if(fly){
+    var e=fly.t<0.5?2*fly.t*fly.t:1-Math.pow(-2*fly.t+2,2)/2;
+    fly.pairs.forEach(function(p){
+      var a=slot(p.a[0],p.a[1]),b=slot(p.b[0],p.b[1]);
+      block(x,a.x+(b.x-a.x)*e,a.y+(b.y-a.y)*e-Math.sin(e*Math.PI)*26,gain(e<0.5?p.a[0]:p.b[0],e<0.5?p.a[1]:p.b[1]),1,{edge:BLUE});
+    });
+  }
+  if(drag&&drag.moved){
+    var o=drag.over,g=o===drag.from?gain(o,n[o]-1):gain(o,Math.min(n[o],CAP));
+    block(x,Math.max(2,Math.min(W-cw+6,drag.x-cw/2+4)),Math.max(TOP-10,Math.min(BOT-BH,drag.y-BH/2)),g,1,{edge:BLUE});
+  }
+}
+function drawScore(){
+  var f=fit($("sc"),124);if(!f)return;
+  var x=f.x,w=f.w,sum=shown.reduce(function(a,b){return a+b;},0),eq=total(EQUAL),max=Math.max(30,sum,eq)*1.03;
+  function bar(y,vals,col,name,val){
+    txt(x,name,0,y,{z:14});txt(x,f1(val),w,y,{z:15,b:1,a:"right"});
+    var px=0;
+    vals.forEach(function(v,i){
+      var bw=v/max*w;
+      x.fillStyle=col;x.fillRect(px,y+7,bw,26);
+      x.strokeStyle="#ffffff";x.lineWidth=2;x.strokeRect(px,y+7,bw,26);
+      if(bw>24)txt(x,"S"+(i+1),px+bw/2,y+25,{a:"center"});
+      px+=bw;
+    });
+  }
+  bar(15,EQUAL.map(function(v,i){return steps[i].errs[v];}),RED,"Equal split (4, 4, 4, 4)",eq);
+  bar(78,shown,YEL,(prog<BUDGET?"Your split so far (":"Your split (")+n.join(", ")+")",sum);
+}
+function drawTilt(){
+  var f=fit($("tc"),226);if(!f)return;
+  var x=f.x,w=f.w,L=34,R=w-12,T=30,B=168,ts=[-0.75,-0.5,-0.25,0,0.25,0.5,0.75];
+  function X(t){return L+12+(t+0.75)/1.5*(R-L-24);}
+  function Y(v){return B-(v-15)/45*(B-T);}
+  txt(x,"Toy error left (lower is better)",0,15,{c:MID});
+  [20,30,40,50].forEach(function(v){
+    x.strokeStyle="#ececec";x.lineWidth=1;x.beginPath();x.moveTo(L,Y(v));x.lineTo(R,Y(v));x.stroke();
+    txt(x,String(v),L-6,Y(v)+4,{a:"right",c:MID});
+  });
+  x.strokeStyle=BLUE;x.lineWidth=2.5;x.beginPath();
+  ts.forEach(function(t,i){var y=Y(total(tilted(t)));if(i)x.lineTo(X(t),y);else x.moveTo(X(t),y);});x.stroke();
+  var hit=false,now=total(n);
+  ts.forEach(function(t){
+    var a=tilted(t),on=same(a,n),y=Y(total(a));hit=hit||on;
+    x.beginPath();x.arc(X(t),y,on?9:4,0,7);x.fillStyle=on?YEL:BLUE;x.fill();
+    if(on){x.strokeStyle=INK;x.lineWidth=2;x.stroke();txt(x,f1(now),X(t),y-15,{a:"center",b:1,z:14});}
+  });
+  if(!hit){
+    x.strokeStyle=INK;x.setLineDash([5,4]);x.lineWidth=1.5;x.beginPath();x.moveTo(L,Y(now));x.lineTo(R,Y(now));x.stroke();x.setLineDash([]);
+    txt(x,"your custom split: "+f1(now),R,Y(now)-7,{a:"right",b:1});
+  }
+  txt(x,"more early",L,B+20,{c:MID});
+  txt(x,"equal",X(0),B+20,{a:"center",c:MID});
+  txt(x,"more late",R,B+20,{a:"right",c:MID});
+  x.strokeStyle=INK;x.lineWidth=1;x.beginPath();x.moveTo(X(0.5),B-2);x.lineTo(X(0.5),B-14);x.stroke();
+  txt(x,"Tick mark: the paper\u2019s 0.5\u00d7 to 1.5\u00d7 rule",w,B+44,{a:"right"});
+}
+function drawAll(){drawMain();drawScore();drawTilt();}
+
+/* ---------- words ---------- */
+var ST=[
+ ["Four steps, four different jobs","Denoising turns noise into a picture in steps. Step 1 sees almost pure noise and can only settle a rough layout; Step 4 sees a nearly clean picture and refines it. Here they share 16 passes, 4 each. A pass is one more round of computation on the same step."],
+ ["Each pass removes some error","Watch the passes run. In this toy, every pass removes 30% of the error that computation can still fix, so repeat passes at one step help less and less. Steps 3 and 4 begin with more fixable error, which mimics the paper\u2019s finding that extra depth helped more late on."],
+ ["Same cost, different payoff","The red outline marks a pass that removes little. The blue outline marks where that same pass would remove more. Moving it costs nothing extra, like shifting a study hour to the chapter where it raises your mark the most. Drag it across, or press \u201cMake the best single move\u201d."],
+ ["Can you push it too far?","Moving passes later helped, so it is tempting to keep going. But the first passes at any step are its most valuable ones. Make a prediction below before you look."],
+ ["The whole idea, all controls live","The paper uses a simple rising line: start at half the average, end at 1.5 times the average, and round. With an average of 4 that gives 2, 3, 5, 6. Tilt the schedule, drag blocks, and look for a split that beats it in this toy."]
+];
+function refreshText(){
+  var s="",now=total(n),eq=total(EQUAL),a=+f1(now),b=+f1(eq);
+  if(prog<BUDGET){
+    var i=0,c=0,p=Math.floor(prog+1e-9);
+    while(i<3&&p>=c+n[i]){c+=n[i];i++;}
+    var left=0;for(var q=0;q<4;q++)left+=steps[q].errs[Math.floor(done(q)+1e-9)];
+    s="Pass "+(p+1)+" of 16 is running: pass "+(p-c+1)+" at Step "+(i+1)+". It will remove "+f1(gain(i,p-c))+" points. Total error left so far: "+f1(left)+".";
+  }else{
+    s="Your split "+n.join(", ")+" uses 16 passes, an average of 4. The toy error left is "+f1(now)+", ";
+    s+=same(n,EQUAL)?"the equal-split baseline.":a===b?"about the same as the equal split.":f1(Math.abs(a-b))+(a<b?" lower":" higher")+" than the equal split\u2019s "+f1(eq)+".";
+    if(stage>=2){
+      var m=bestMove(n);
+      s+=m?" Moving a pass from Step "+(m.from+1)+" to Step "+(m.to+1)+" would give up "+f1(m.lose)+" and gain "+f1(m.win)+".":" No single move can improve it: this is the best split in the toy. Step 4 gets slightly fewer than Step 3 because the toy copies the smaller gain near the very end.";
+    }
+  }
+  $("live").textContent=s;
+  $("play").textContent=playing?"Pause":prog<BUDGET?"Resume":"Play passes";
+  $("read").textContent=msg||(sel!==null?"Picked up a pass from Step "+(sel+1)+". Tap another step to drop it there.":"Drag a top block sideways, or tap one step and then another. Point at a block or pixel for its value.");
+  var tl=null;
+  [-0.75,-0.5,-0.25,0,0.25,0.5,0.75].forEach(function(t){if(same(tilted(t),n))tl=t;});
+  if(tl!==null){
+    $("tilt").value=tl;
+    $("tiltLab").textContent="First step: "+(1-tl)+"\u00d7 the average. Last step: "+(1+tl)+"\u00d7. Rounded: "+n.join(", ")+".";
+  }else $("tiltLab").textContent="Custom split "+n.join(", ")+". Move the slider to return to a straight-line schedule.";
+}
+function setStage(k){
+  stage=Math.max(0,Math.min(4,k));
+  $("stTitle").textContent=ST[stage][0];$("stText").textContent=ST[stage][1];
+  var h="";for(var i=0;i<5;i++)h+='<i class="'+(i<=stage?"on":"")+'"></i>';
+  $("dots").innerHTML=h+"<span>Step "+(stage+1)+" of 5 in this tour</span>";
+  $("back").disabled=stage===0;$("next").textContent=stage===4?"Start again":"Next";
+  $("scoreCard").hidden=stage===0;$("quiz").hidden=stage!==3;
+  $("tiltCard").hidden=$("paperCard").hidden=stage!==4;
+  $("greedy").hidden=stage<2;
+  picked=-1;quiz();
+  setAlloc(stage<3?EQUAL:[2,3,5,6],true);
+  if(stage===1&&!still)startPlay();
+}
+function startPlay(){fly=null;drag=null;sel=null;msg="";if(prog>=BUDGET)prog=0;playing=true;refreshText();kick();}
+
+/* ---------- prediction ---------- */
+var FAR=[1,1,6,8],MIDS=[2,3,5,6];
+var optText=["Even lower than "+f1(total(MIDS)),"Between "+f1(total(MIDS))+" and "+f1(total(EQUAL)),"Higher than "+f1(total(EQUAL))];
+$("qText").textContent="The split 2, 3, 5, 6 leaves "+f1(total(MIDS))+"; the equal split leaves "+f1(total(EQUAL))+". Now strip Steps 1 and 2 down to one pass each: 1, 1, 6, 8. Where does the toy error land?";
+optText.forEach(function(t,i){
+  var b=document.createElement("button");b.textContent=t;
+  b.addEventListener("click",function(){picked=i;quiz();setAlloc(FAR,true);});
+  $("opts").appendChild(b);
+});
+function quiz(){
+  var bs=$("opts").children;
+  for(var i=0;i<bs.length;i++)bs[i].className=picked<0?"":i===2?"right":i===picked?"wrong":"";
+  if(picked<0){$("qOut").textContent="";return;}
+  var lost=0,won=0;
+  for(i=0;i<4;i++){var d=steps[i].errs[FAR[i]]-steps[i].errs[MIDS[i]];if(d>0)lost+=d;else won-=d;}
+  $("qOut").textContent=(picked===2?"Correct. ":"Not quite. ")+"It lands at "+f1(total(FAR))+", worse than splitting equally. The early steps lost valuable first passes (+"+f1(lost)+" error), while the late steps gained only weak extra ones (\u2212"+f1(won)+").";
+}
+
+/* ---------- input ---------- */
+var cv=$("cv");
+function pos(e){var r=cv.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top};}
+function col(x){return Math.max(0,Math.min(3,Math.floor(x/(cw||1))));}
+cv.addEventListener("pointerdown",function(e){
+  keyOn=false;
+  var p=pos(e);if(p.y<TOP-6||p.y>BOT+24)return;
+  if(playing||prog<BUDGET){playing=false;prog=BUDGET;}
+  fly=null;msg="";
+  var i=col(p.x);
+  drag={from:i,over:i,x:p.x,y:p.y,sx:p.x,sy:p.y,moved:false};
+  try{cv.setPointerCapture(e.pointerId);}catch(_){}
+  refreshText();kick();
+});
+cv.addEventListener("pointermove",function(e){
+  var p=pos(e);
+  if(drag){
+    drag.x=p.x;drag.y=p.y;drag.over=col(p.x);
+    if(!drag.moved&&Math.hypot(p.x-drag.sx,p.y-drag.sy)>7&&n[drag.from]>1){drag.moved=true;sel=null;cv.style.cursor="grabbing";}
+    kick();return;
+  }
+  var i=col(p.x),t="",left=i*cw+cw/2-TH/2,gx=Math.floor((p.x-left)/TH*G);
+  if(p.y>=TOP&&p.y<BOT){
+    var k=Math.floor((BOT-p.y)/BH);
+    if(k<n[i])t="Step "+(i+1)+", pass "+(k+1)+": removes "+gain(i,k).toFixed(2)+" points of toy error.";
+    else if(k===n[i]&&k<CAP)t="One more pass at Step "+(i+1)+" would remove "+gain(i,k).toFixed(2)+" points.";
+  }else if(gx>=0&&gx<G){
+    var top=p.y>=47&&p.y<47+TH,low=p.y>=GY&&p.y<GY+TH;
+    if(top||low){
+      var gy=Math.floor((p.y-(top?47:GY))/TH*G),img=top?steps[i].input:steps[i].guesses[Math.floor(done(i)+1e-9)];
+      t="Step "+(i+1)+(top?" input":" guess")+", row "+(gy+1)+", column "+(gx+1)+": "+img[gy*G+gx].toFixed(2)+" (0 = white, 1 = black).";
+    }
+  }
+  if(t)$("read").textContent=t;
+});
+cv.addEventListener("pointerup",function(e){
+  if(!drag)return;
+  var d=drag,i=col(pos(e).x);drag=null;cv.style.cursor="grab";
+  if(d.moved){if(i!==d.from)move(d.from,i,false);}
+  else if(sel!==null&&sel!==i)move(sel,i,true);
+  else pick(i);
+  refreshText();kick();
+});
+cv.addEventListener("pointercancel",function(){drag=null;cv.style.cursor="grab";kick();});
+cv.addEventListener("pointerleave",function(){if(!drag)refreshText();});
+function pick(i){
+  if(sel===i)sel=null;
+  else if(n[i]<2)msg="Every step needs at least one pass, so Step "+(i+1)+" keeps its last block.";
+  else{sel=i;msg="";}
+}
+cv.addEventListener("keydown",function(e){
+  if(e.key==="ArrowLeft"||e.key==="ArrowRight"){keyOn=true;keyCol=(keyCol+(e.key==="ArrowLeft"?3:1))%4;}
+  else if(e.key==="Enter"||e.key===" "){keyOn=true;if(sel!==null&&sel!==keyCol)move(sel,keyCol,true);else pick(keyCol);}
+  else return;
+  e.preventDefault();refreshText();kick();
+});
+cv.addEventListener("blur",function(){keyOn=false;kick();});
+$("back").addEventListener("click",function(){setStage(stage-1);});
+$("next").addEventListener("click",function(){setStage(stage===4?0:stage+1);});
+$("play").addEventListener("click",function(){
+  if(playing){playing=false;refreshText();kick();}else startPlay();
+});
+$("reset").addEventListener("click",function(){setAlloc(EQUAL,true);});
+$("greedy").addEventListener("click",function(){
+  var m=bestMove(n);
+  if(m)move(m.from,m.to,true);
+  else{setAlloc(n,false);msg="No single move helps any more. Press \u201cEqual split\u201d to start over.";refreshText();}
+});
+$("tilt").addEventListener("input",function(){setAlloc(tilted(+this.value),true);});
+window.addEventListener("resize",kick);
+if(window.ResizeObserver){
+  var lw=0;
+  new ResizeObserver(function(){var w=$("main").clientWidth;if(w!==lw){lw=w;kick();}}).observe($("main"));
+}
+setStage(0);
+drawAll();
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

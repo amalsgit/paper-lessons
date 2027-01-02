@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Diffusion Transformer (DiT), step by step</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#141414;font:15px/1.45 system-ui,sans-serif}
+#app{max-width:1180px;margin:0 auto;padding:12px 10px 18px}
+h1{font-size:17px;margin:0 0 2px}
+p{margin:0}
+.sub{color:#555}
+.nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 8px}
+button{font:600 15px system-ui,sans-serif;color:#141414;background:#f3f3f1;border:1px solid #d6d6d2;border-radius:10px;padding:7px 13px;cursor:pointer;min-height:38px}
+button:hover{background:#eaeae6}
+button:disabled{opacity:.4;cursor:default}
+button.on,button.key{background:#ffe600;border-color:#d9c400}
+button:focus-visible,input:focus-visible{outline:3px solid #2f5bd3;outline-offset:2px}
+#ind{font-weight:600;margin:0 4px}
+.dots{display:flex;gap:5px}
+.dots i{width:18px;height:6px;border-radius:3px;background:#ddd}
+.dots i.on{background:#ffe600;box-shadow:0 0 0 1px #b8a600}
+#cap{background:#f7f7f5;border-radius:12px;padding:10px 13px;margin-bottom:8px;min-height:64px}
+#cap b{display:block}
+.ctl{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;margin-bottom:6px}
+.grp{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+label{display:flex;align-items:center;gap:8px}
+input[type=range]{accent-color:#2f5bd3;width:130px;height:28px}
+canvas{display:block;width:100%;touch-action:pan-y}
+#live{border-left:5px solid #ffe600;padding:6px 11px;margin-top:6px;min-height:50px}
+#tip{color:#555;font-size:14px;min-height:22px;margin-top:3px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px;color:#444;margin-top:3px}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:5px;border:1px solid #bbb}
+#lab{border:1px solid #e0e0dc;border-radius:14px;padding:12px;margin-top:12px}
+#lab h2{font-size:16px;margin:0 0 2px}
+.labgrid{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:8px 22px;align-items:start;margin-top:6px}
+.sl label{justify-content:space-between;gap:8px}
+.sl span{flex:1}
+.sl output{min-width:52px;text-align:right;font-weight:600}
+#sum{margin-top:6px;font-size:14px}
+.quiz{background:#f7f7f5;border-radius:12px;padding:10px 12px;margin-top:10px}
+.quiz .grp{margin-top:6px}
+[hidden]{display:none!important}
+@media(max-width:700px){.labgrid{grid-template-columns:minmax(0,1fr)}.sl input{width:110px}}
+</style>
+</head>
+<body>
+<div id="app">
+<h1>Diffusion Transformer: cut noise into tiles, let the tiles talk, glue them back</h1>
+<p class="sub">Try first: press <b>Next</b>, then drag any latent square left or right and watch its token change.</p>
+<div class="nav">
+<button id="back">Back</button><span id="ind"></span><button id="next" class="key">Next</button><span class="dots" id="dots"></span>
+</div>
+<div id="cap" aria-live="polite"></div>
+<div class="ctl">
+<div class="grp"><button id="play">Play</button><button id="step">One step</button><button id="restart">Restart from noise</button><button id="seed">New noise</button></div>
+<label>Speed <input id="speed" type="range" min="0.5" max="3" step="0.5" value="1"><span id="speedv">1×</span></label>
+<label>Timestep t <input id="t" type="range" min="0.1" max="1" step="0.05" value="0.6"><b id="tv"></b></label>
+<div class="grp" id="prompts"><span>Prompt: “night, sun …”</span></div>
+</div>
+<canvas id="cv" aria-label="Interactive drawing of a tiny diffusion transformer"></canvas>
+<div id="live"></div>
+<div id="tip"></div>
+<div class="legend"><span><i style="background:#ffe600"></i>positive value</span><span><i style="background:#fff"></i>zero</span><span><i style="background:#2f5bd3"></i>negative value</span><span>The toy network's weights are set by hand, not trained. Every number is computed live.</span></div>
+
+<section id="lab">
+<h2>At real size: what does the sequence cost?</h2>
+<p class="sub">Drag the two round handles on the video block, or use the sliders. The yellow tile is the area one token covers.</p>
+<div class="labgrid">
+<div class="sl" id="sliders"></div>
+<div><canvas id="cv2" aria-label="Video block cut into tokens, with cost bars"></canvas></div>
+</div>
+<div id="sum"></div>
+<div class="quiz"><b>Predict:</b> start from the lesson's settings and change the patch size from 2 to 1. Attention pairs grow by about…
+<div class="grp" id="quiz"><button data-a="2">2×</button><button data-a="4">4×</button><button data-a="16">16×</button></div>
+<div id="qa" aria-live="polite" style="margin-top:6px"></div></div>
+</section>
+</div>
+<script>
+(function(){
+"use strict";
+var $=function(id){return document.getElementById(id)};
+var INK="#141414",YEL="#ffe600",BLU="#2f5bd3",RED="#e4572e",GR="#d6d6d2",MID="#666";
+var calm=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
+function clamp(x,a,b){return Math.max(a,Math.min(b,x))}
+function ease(x){return x<.5?2*x*x:1-Math.pow(-2*x+2,2)/2}
+function lerp(a,b,f){return a+(b-a)*f}
+function fmt(v,d){var s=Math.abs(v).toFixed(d===undefined?1:d);return (v<0&&+s!==0?"−":"")+s}
+function pct(v){return Math.round(v*100)+"%"}
+
+/* ---------- the tiny DiT: 2 latent frames of 4x4, 2x2 patches, width-12 tokens ---------- */
+var E=[[.5,.5,.5,.5],[.5,-.5,.5,-.5],[.5,.5,-.5,-.5],[.5,-.5,-.5,.5]];
+var ENAME=["half the sum","left − right","top − bottom","diagonal"];
+var PROMPTS={left:[-1,0,0],right:[1,0,0],top:[0,-1,0],later:[0,0,1]};
+function posOf(k){return [(k&1)?1:-1,((k>>1)&1)?1:-1,(k>>2)?1:-1]}
+function cellsOf(k){var o=[],f=k>>2,pr=(k>>1)&1,pc=k&1;for(var i=0;i<4;i++)o.push(f*16+(pr*2+(i>>1))*4+pc*2+(i&1));return o}
+function patchOf(i){var f=i>>4,r=(i>>2)&3,c=i&3;return f*4+(r>>1)*2+(c>>1)}
+function textTokens(place){
+  var p=PROMPTS[place],q=1.78,a=1.26;
+  function w(b){return [b,0,0,0,q*p[0],-q*p[0],q*p[1],-q*p[1],q*p[2],-q*p[2],1,-1]}
+  return [[-2,0,0,0,a,a,-a,-a,0,0,1.1,-1.1],w(2),w(1.8)];
+}
+function cleanOf(place){
+  var p=PROMPTS[place],x=[];
+  for(var i=0;i<32;i++){var s=posOf(patchOf(i));x.push(s[0]*p[0]+s[1]*p[1]+s[2]*p[2]>0?1:-1)}
+  return x;
+}
+function ada(t){return {scale:1+.1*(1-t),shift:1.3+5*t}}
+function net(x,t,place,withText){
+  var h=[],k,i,j,d;
+  for(k=0;k<8;k++){
+    var c=cellsOf(k),p=posOf(k),tok=[];
+    for(d=0;d<4;d++){var s=0;for(i=0;i<4;i++)s+=E[d][i]*x[c[i]];tok.push(s)}
+    h.push(tok.concat([p[0],-p[0],p[1],-p[1],p[2],-p[2],-1,1]));
+  }
+  if(withText)h=h.concat(textTokens(place));
+  var m=ada(t),n=h.length,Q=[],V=[];
+  for(i=0;i<n;i++){
+    var mu=0,va=0;for(d=0;d<12;d++)mu+=h[i][d]/12;
+    for(d=0;d<12;d++)va+=(h[i][d]-mu)*(h[i][d]-mu)/12;
+    var sd=Math.sqrt(va+1e-5),z=h[i].map(function(v){return (v-mu)/sd});
+    for(d=4;d<10;d++)z[d]*=m.scale;
+    z[10]+=m.shift;z[11]-=m.shift;
+    Q.push([(z[4]-z[5])/2,(z[6]-z[7])/2,(z[8]-z[9])/2,(z[10]-z[11])/2]);
+    var b=(z[10]+z[11])/2;V.push([z[0]-b,z[1]-b,z[2]-b,z[3]-b]);
+  }
+  var A=[],out=[];
+  for(i=0;i<n;i++){
+    var sc=[],mx=-1e9;
+    for(j=0;j<n;j++){var q=1.5*(Q[i][0]*Q[j][0]+Q[i][1]*Q[j][1]+Q[i][2]*Q[j][2])+Q[i][3]*Q[j][3];sc.push(q);if(q>mx)mx=q}
+    var z2=0;sc=sc.map(function(q){var e=Math.exp(q-mx);z2+=e;return e});
+    sc=sc.map(function(e){return e/z2});A.push(sc);
+    var o=[];
+    for(d=0;d<4;d++){var a=0;for(j=0;j<n;j++)a+=sc[j]*V[j][d];o.push((h[i][d]-a)/Math.max(t,.1))}
+    out.push(o);
+  }
+  var v=new Array(32);
+  for(k=0;k<8;k++){var cc=cellsOf(k);for(i=0;i<4;i++){var u=0;for(d=0;d<4;d++)u+=E[d][i]*out[k][d];v[cc[i]]=u}}
+  return {h:h,A:A,out:out,v:v};
+}
+function textShare(N){var s=0;for(var i=0;i<8;i++)for(var j=8;j<N.A[i].length;j++)s+=N.A[i][j]/8;return s}
+
+/* ---------- state ---------- */
+var S={stage:1,t:.6,place:"left",seed:7,sel:0,row:0,playing:false,phase:1,speed:1,acc:0,dir:1,steps:0};
+var eps=[],x0=[],X=[],Xn=[],N=null,curve=[],dX=[],dN=[],dV=[];
+function rng(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function makeNoise(){var r=rng(S.seed*7919);eps=[];for(var i=0;i<32;i++)eps.push(clamp(Math.sqrt(-2*Math.log(r()+1e-9))*Math.cos(6.28318*r()),-2.4,2.4))}
+function mix(){X=x0.map(function(c,i){return (1-S.t)*c+S.t*eps[i]});Xn=X.slice()}
+function compute(){
+  N=net(X,S.t,S.place,true);
+  if(S.stage===4){curve=[];for(var i=0;i<=18;i++){var t=.1+i*.05;curve.push([t,textShare(net(X,t,S.place,true))])}}
+  dirty=true;updateText();
+}
+function remix(){x0=cleanOf(S.place);mix();compute()}
+function loopReset(){S.t=1;S.steps=0;S.acc=0;remix()}
+function done(){return S.stage===6&&S.t<1e-6}
+function loopStep(){
+  if(done())return;
+  var dt=Math.min(.1,S.t),a=net(X,S.t,S.place,true).v,b=net(Xn,S.t,S.place,false).v;
+  X=X.map(function(x,i){return x-dt*a[i]});Xn=Xn.map(function(x,i){return x-dt*b[i]});
+  S.t=Math.round((S.t-dt)*1000)/1000;S.steps++;compute();
+}
+function miss(a,b){var s=0;for(var i=0;i<32;i++)s+=Math.abs(a[i]-b[i])/32;return s}
+
+/* ---------- text ---------- */
+var CAP=[
+["Start with a noisy latent","The model never works on pixels: a VAE has already squeezed the video into a small grid of numbers, the latent. In training we blend a clean latent with noise, as shown here. In generation we start at t = 1, which is pure noise."],
+["Patchify: each tile becomes one token","A transformer reads a list, not a grid. So we cut each frame into 2×2 patches, and one linear layer (weighted sums) turns each patch into a token. Extra position numbers record where the tile came from."],
+["Add the text to the same list","A text encoder such as T5 turns the prompt into vectors, and a linear layer makes them the same length as the video tokens. Now words and tiles sit in one sequence, so attention can work across both."],
+["Run a transformer block","Every token looks at every other token and takes in a weighted mix: tiles consult other tiles, other frames and the words. AdaLN feeds in the timestep by scaling and shifting the normalized tokens. Move t to see attention change."],
+["Unpatchify: tokens become a grid again","Each video token is turned back into its own 2×2 patch, and the patches go back where they came from. The result is the same size as the input: a prediction of v, which here means noise minus clean. Text tokens are dropped."],
+["The whole machine, used again and again","Press Play. Each pass predicts v, takes a small step away from the noise, and feeds the new latent back in. Compare with the red version, which has no text tokens. A VAE decoder would turn the final latent into video."]];
+var WORD=function(){return ["night","sun",S.place]};
+function nameOf(j){return j<8?"patch "+(j+1):"“"+WORD()[j-8]+"”"}
+function vec(a){return "["+a.map(function(v){return fmt(v)}).join(", ")+"]"}
+function updateText(){
+  $("tv").textContent=S.t.toFixed(2);$("t").value=S.t;
+  var k=S.sel,v8=Math.min(k,7),pv=cellsOf(v8).map(function(i){return X[i]}),s="";
+  if(S.stage===1){var i=cellsOf(v8)[0];
+    s="At t = "+S.t.toFixed(2)+", each noisy value is "+(1-S.t).toFixed(2)+" × clean + "+S.t.toFixed(2)+" × noise. For the outlined tile's top-left square: "+(1-S.t).toFixed(2)+" × "+fmt(x0[i])+" + "+S.t.toFixed(2)+" × "+fmt(eps[i],2)+" = "+fmt(X[i],2)+"."}
+  else if(S.stage===2)s="Patch "+(v8+1)+" holds "+vec(pv)+". Four weighted sums turn it into "+vec(N.h[v8].slice(0,4))+". In total, 2 × 4 × 4 = 32 latent values became 8 tokens.";
+  else if(S.stage===3)s="The sequence is now 8 video tokens + 3 text tokens = 11 tokens. “sun” and “"+S.place+"” carry a bright value and a place; “night” carries a dark value.";
+  else if(S.stage===4){var a=N.A[k],tx=a[8]+a[9]+a[10],b=0;a.forEach(function(q,j){if(q>a[b])b=j});
+    s=nameOf(k).replace(/^p/,"P")+" takes "+pct(tx)+" of its mix from the words and "+pct(1-tx)+" from video tokens. Its strongest source is "+nameOf(b)+(b===k?" (itself)":"")+", at "+pct(a[b])+"."}
+  else if(S.stage===5){var tv=eps.map(function(e,i){return e-x0[i]});
+    s="Patch "+(v8+1)+"'s output token "+vec(N.out[v8])+" unfolds into four v values: "+vec(cellsOf(v8).map(function(i){return N.v[i]}))+". Across all 32 squares, this toy's guess misses the true v by "+miss(N.v,tv).toFixed(2)+" on average."}
+  else{var m=miss(X,x0).toFixed(2),mn=miss(Xn,x0).toFixed(2);
+    s=(done()?"Finished: no noise left to remove, so the latent would now go to the VAE decoder. ":"Steps taken: "+S.steps+", t = "+S.t.toFixed(2)+". ")+"Average distance from what the prompt asks for: "+m+" with text, "+mn+" without text."}
+  $("live").textContent=s;
+}
+
+/* ---------- main canvas ---------- */
+var cv=$("cv"),g=cv.getContext("2d"),W=0,H=0,dirty=true,hits=[],P={},order=[],clock=0,narrow=false;
+var c2=$("cv2"),g2=c2.getContext("2d"),W2=0,H2=0,dirty2=true;
+var C=34,ctx=g;
+function txt(s,x,y,o){o=o||{};ctx.font=(o.b?"600 ":"")+(o.s||13)+"px system-ui,sans-serif";ctx.textAlign=o.a||"left";ctx.textBaseline="middle";ctx.fillStyle=o.c||INK;ctx.fillText(s,x,y)}
+function rr(x,y,w,h,r){r=Math.min(r,w/2,h/2);ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+function col(v,m){var f=clamp(Math.abs(v)/(m||2),0,1),c=v>=0?[255,230,0]:[47,91,211];return "rgb("+c.map(function(q){return Math.round(255+(q-255)*f)}).join(",")+")"}
+function inkOn(v,m){return v<-(m||2)*.5?"#fff":INK}
+function cell(x,y,w,h,v,label,m){ctx.fillStyle=col(v,m);ctx.fillRect(x,y,w,h);ctx.strokeStyle=GR;ctx.lineWidth=1;ctx.strokeRect(x+.5,y+.5,w-1,h-1);if(label!==undefined)txt(label,x+w/2,y+h/2+.5,{a:"center",c:inkOn(v,m)})}
+function hit(x,y,w,h,type,d,tip){hits.push({x:x,y:y,w:w,h:h,type:type,d:d,tip:tip})}
+
+var FLOW={1:[["clean","noise","lat"],["+","="]],2:[["lat","sum","tok"],[">patch",">token"]],3:[["words","tok"],[">join"]],
+4:[["tok","att","ada"],[">attend","<steers"]],5:[["tok","v","vt"],[">unpatch","vs"]],6:[["lat","tok","v","no"],[">patchify",">unpatch","vs"]]};
+function cw(){return narrow?15:18}
+function size(n){
+  if(n==="tok")return [66+12*cw()+54,64+(S.stage===2?8:11)*24+4];
+  if(n==="sum")return [290,304];
+  if(n==="att")return [296,44+20+264+24];
+  if(n==="ada")return [240,300];
+  if(n==="words")return [250,210];
+  return narrow?[296,206]:[150,374];
+}
+function layout(snap){
+  narrow=W<600;
+  var f=FLOW[S.stage],gap=58,rows=[],cur=null;order=f[0];
+  order.forEach(function(n,i){var s=size(n);
+    if(!cur||narrow||cur.w+gap+s[0]>W){cur={w:s[0],h:s[1],it:[n]};rows.push(cur)}
+    else{cur.w+=gap+s[0];cur.h=Math.max(cur.h,s[1]);cur.it.push(n)}});
+  var y=2,NP={};
+  rows.forEach(function(r,ri){var x=(W-r.w)/2;
+    r.it.forEach(function(n){var s=size(n),o=P[n];
+      NP[n]={tx:x,ty:y,x:o&&!snap?o.x:x,y:o&&!snap?o.y:y,a:o?o.a:(calm?1:0),w:s[0],h:s[1],row:ri};x+=s[0]+gap});
+    y+=r.h+34});
+  P=NP;H=Math.ceil(y-30);
+  var d=window.devicePixelRatio||1;cv.width=Math.round(W*d);cv.height=Math.round(H*d);cv.style.height=H+"px";g.setTransform(d,0,0,d,0,0);dirty=true;
+}
+function gcell(p,i){var f=i>>4,r=(i>>2)&3,c=i&3;return [p.x+(narrow?f*156:5)+c*C+(c>1?4:0),p.y+62+(narrow?0:f*164)+r*C+(r>1?4:0)]}
+function head(p,t,s,c){txt(t,p.x+(narrow?0:5),p.y+10,{s:15,b:1,c:c});txt(s,p.x+(narrow?0:5),p.y+29,{c:MID})}
+function grid(p,title,sub,colr,num,type,o){
+  o=o||{};head(p,title,sub,o.c);
+  for(var f=0;f<2;f++){var q=gcell(p,f*16);txt("Frame "+(f+1),q[0],q[1]-10,{c:MID})}
+  for(var i=0;i<32;i++){var k=patchOf(i);if(o.show&&!o.show(k))continue;
+    var q2=gcell(p,i);cell(q2[0],q2[1],C,C,colr[i],fmt(num[i]));
+    hit(q2[0],q2[1],C,C,type,i,title+", patch "+(k+1)+": "+fmt(num[i],3)+(type==="lat"||type==="noise"?" (drag left or right to change)":""))}
+  for(var k2=0;k2<8;k2++){var a=gcell(p,cellsOf(k2)[0]);
+    var on=k2===S.sel;ctx.lineWidth=on?3:1.5;ctx.strokeStyle=o.c||(on?INK:"#aaa");ctx.strokeRect(a[0]-.5,a[1]-.5,2*C+1,2*C+1);
+    if(S.stage>1){ctx.beginPath();ctx.arc(a[0]+C,a[1]+C,9,0,7);ctx.fillStyle=on?YEL:"#fff";ctx.fill();ctx.lineWidth=1;ctx.strokeStyle="#888";ctx.stroke();txt(String(k2+1),a[0]+C,a[1]+C+.5,{a:"center",b:1})}}
+}
+function rowY(p,k){return p.y+64+k*24}
+function prog(k){
+  if(S.stage===2||S.stage===5)return k<8?clamp((S.phase*10-k)/2,0,1):1;
+  if(S.stage===3)return k>7?clamp((S.phase*5-(k-8))/2,0,1):1;
+  return 1;
+}
+function content(k){return S.stage===5?N.out[k]:N.h[k].slice(0,4)}
+function drawTok(p){
+  var n=S.stage===2?8:11,w=cw(),x=p.x+66,k,d;
+  txt(S.stage===5?"Output tokens":"The token sequence",p.x,p.y+10,{s:15,b:1});
+  txt(S.stage===5?"text rows are dropped":n+" tokens, 12 numbers each",p.x,p.y+29,{c:MID});
+  txt("content",x+2*w,p.y+52,{a:"center",c:MID});txt("position",x+7*w,p.y+52,{a:"center",c:MID});txt("kind",x+11*w,p.y+52,{a:"center",c:MID});
+  for(k=0;k<n;k++){
+    var y=rowY(p,k),f=prog(k),on=k===S.sel,base=ctx.globalAlpha;
+    if(S.stage===5&&k>7)ctx.globalAlpha=base*.3;
+    if(on||(S.stage===3&&k>7)){ctx.fillStyle=on?YEL:"#fff7ad";rr(p.x,y+1,62,21,5);ctx.fill()}
+    txt(k<8?"patch "+(k+1):WORD()[k-8],p.x+5,y+12,{b:on});
+    var c=content(k);
+    for(d=0;d<12;d++){
+      if(f<1){ctx.strokeStyle="#e3e3df";ctx.lineWidth=1;ctx.strokeRect(x+d*w+.5,y+2.5,w-1,19)}
+      else cell(x+d*w,y+2,w,20,d<4?c[d]:N.h[k][d]);
+      hit(x+d*w,y,w,24,"row",k,nameOf(k)+", "+(d<4?"content number "+(d+1)+" ("+ENAME[d]+")":d<10?"position number "+(d-3)+" ("+["column","row","frame"][(d-4)>>1]+")":"kind number "+(d-9)+" (video or text)")+": "+fmt(d<4?c[d]:N.h[k][d],3));
+    }
+    ctx.globalAlpha=base;
+    if(on){ctx.strokeStyle=INK;ctx.lineWidth=2;ctx.strokeRect(x,y+2,12*w,20)}
+    hit(p.x,y,62,24,"row",k,"Select "+nameOf(k));
+  }
+  ctx.strokeStyle="#888";ctx.lineWidth=1.5;[4,10].forEach(function(q){ctx.beginPath();ctx.moveTo(x+q*w,p.y+62);ctx.lineTo(x+q*w,rowY(p,n));ctx.stroke()});
+  if(S.stage===4||(S.stage===6&&!done()))arcs(p,x+12*w+3);
+}
+function arcs(p,x){
+  var a=N.A[S.sel],yi=rowY(p,S.sel)+12;
+  for(var j=0;j<11;j++){
+    if(a[j]<.01)continue;
+    var yj=rowY(p,j)+12,b=x+14+Math.min(50,Math.abs(j-S.sel)*6+14);
+    function path(){ctx.beginPath();if(j===S.sel){ctx.arc(x+9,yi,8,0,7)}else{ctx.moveTo(x,yj);ctx.bezierCurveTo(b,yj,b,yi,x,yi)}}
+    path();ctx.strokeStyle="#77776f";ctx.lineWidth=2.5+8*a[j];ctx.stroke();
+    path();ctx.strokeStyle=j>7?YEL:BLU;ctx.lineWidth=1+8*a[j];ctx.stroke();
+    if(S.playing&&j!==S.sel){var u=(clock*.9*S.speed+j*.13)%1,m=1-u,px=m*m*m*x+3*m*m*u*b+3*m*u*u*b+u*u*u*x,py=m*m*m*yj+3*m*m*u*yj+3*m*u*u*yi+u*u*u*yi;
+      ctx.beginPath();ctx.arc(px,py,2.5+4*a[j],0,7);ctx.fillStyle=INK;ctx.fill()}
+  }
+}
+function drawSum(p){
+  var k=Math.min(S.sel,7),ids=cellsOf(k),c=36,x=p.x,y=p.y+76,r,i;
+  txt("Linear layer on patch "+(k+1),x,p.y+10,{s:15,b:1});txt("weights × patch = token content",x,p.y+29,{c:MID});
+  txt("weights",x+2*c,y-14,{a:"center",c:MID});txt("patch",x+4*c+35,y-14,{a:"center",c:MID});txt("token",x+4*c+107,y-14,{a:"center",c:MID});
+  for(r=0;r<4;r++){
+    for(i=0;i<4;i++){cell(x+i*c,y+r*c,c,c,E[r][i],fmt(E[r][i]),1);hit(x+i*c,y+r*c,c,c,"sumrow",r,"Weight for square "+(i+1)+" in “"+ENAME[r]+"”: "+fmt(E[r][i],1))}
+    cell(x+4*c+17,y+r*c,c,c,X[ids[r]],fmt(X[ids[r]]));hit(x+4*c+17,y+r*c,c,c,"lat",ids[r],"Patch value "+(r+1)+": "+fmt(X[ids[r]],3)+" (drag left or right to change)");
+    cell(x+4*c+86,y+r*c,c+6,c,N.h[k][r],fmt(N.h[k][r]));hit(x+4*c+86,y+r*c,c+6,c,"sumrow",r,"“"+ENAME[r]+"” = "+fmt(N.h[k][r],3));
+  }
+  txt("×",x+4*c+8,y+2*c,{a:"center",s:16});txt("=",x+4*c+69,y+2*c,{a:"center",s:16});
+  ctx.strokeStyle=INK;ctx.lineWidth=2.5;ctx.strokeRect(x,y+S.row*c,4*c,c);ctx.strokeRect(x+4*c+86,y+S.row*c,c+6,c);
+  txt("Row "+(S.row+1)+": "+ENAME[S.row]+" (tap another row)",x,y+4*c+20,{b:1});
+  var parts=ids.map(function(id,q){return (E[S.row][q]<0?"− ":(q?"+ ":""))+".5×"+(X[id]<0?"("+fmt(X[id])+")":fmt(X[id]))});
+  txt(parts.join(" "),x,y+4*c+41);
+  txt("= "+fmt(N.h[k][S.row],2)+"   then add position numbers",x,y+4*c+62);
+}
+function drawWords(p){
+  txt("Prompt → vectors",p.x,p.y+10,{s:15,b:1});txt("hand-made stand-ins for T5 output",p.x,p.y+29,{c:MID});
+  ctx.fillStyle="#f1f1ee";rr(p.x+128,p.y+52,118,142,12);ctx.fill();ctx.strokeStyle=GR;ctx.lineWidth=1;ctx.stroke();
+  ["Text encoder","(such as T5)","then a","linear layer"].forEach(function(s,i){txt(s,p.x+187,p.y+92+i*21,{a:"center",b:i===0||i===3})});
+  WORD().forEach(function(w,j){var y=p.y+58+j*48;ctx.fillStyle=j+8===S.sel?YEL:"#fff7ad";rr(p.x,y,82,34,9);ctx.fill();ctx.strokeStyle="#b8a600";ctx.stroke();txt(w,p.x+41,y+17,{a:"center",s:15,b:1});
+    arrow(p.x+88,y+17,p.x+122,y+17);hit(p.x,y,82,34,"row",j+8,"Word “"+w+"” becomes one text token")});
+}
+function arrow(x1,y1,x2,y2){
+  var a=Math.atan2(y2-y1,x2-x1);ctx.strokeStyle=ctx.fillStyle="#777";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2-5*Math.cos(a),y2-5*Math.sin(a));ctx.stroke();
+  ctx.beginPath();ctx.moveTo(x2,y2);ctx.lineTo(x2-9*Math.cos(a-.5),y2-9*Math.sin(a-.5));ctx.lineTo(x2-9*Math.cos(a+.5),y2-9*Math.sin(a+.5));ctx.fill();
+}
+function drawAtt(p){
+  var s=24,x=p.x+30,y=p.y+64,i,j,sh=function(j){return j<8?String(j+1):WORD()[j-8][0].toUpperCase()};
+  txt("Attention weights",p.x,p.y+10,{s:15,b:1});txt("row = who is looking, column = at whom",p.x,p.y+29,{c:MID});
+  for(j=0;j<11;j++)txt(sh(j),x+j*s+12,y-10,{a:"center",b:j>7});
+  for(i=0;i<11;i++){
+    if(i===S.sel){ctx.fillStyle=YEL;rr(p.x+4,y+i*s+2,22,20,5);ctx.fill()}
+    txt(sh(i),p.x+15,y+i*s+12,{a:"center",b:i>7||i===S.sel});
+    for(j=0;j<11;j++){var a=N.A[i][j];cell(x+j*s,y+i*s,s,s,a,a>=.1?(a>.995?"1":a.toFixed(2).slice(1)):undefined,.8);
+      hit(x+j*s,y+i*s,s,s,"row",i,nameOf(i)+" looks at "+nameOf(j)+" with weight "+a.toFixed(3))}
+  }
+  ctx.strokeStyle=INK;ctx.lineWidth=2.5;ctx.strokeRect(x,y+S.sel*s,11*s,s);
+  ctx.strokeStyle="#777";ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(x+8*s,y);ctx.lineTo(x+8*s,y+11*s);ctx.moveTo(x,y+8*s);ctx.lineTo(x+11*s,y+8*s);ctx.stroke();
+  txt("Letters are words. Each row adds to 1.",p.x,y+11*s+14,{c:MID});
+}
+function drawAda(p){
+  var m=ada(S.t),x=p.x+42,y=p.y+122,w=186,h=116;
+  txt("AdaLN: the timestep input",p.x,p.y+10,{s:15,b:1});txt("t = "+S.t.toFixed(2)+" sets, after normalizing:",p.x,p.y+31,{c:MID});
+  txt("scale × "+m.scale.toFixed(2)+" on position numbers",p.x,p.y+53);txt("shift ± "+m.shift.toFixed(2)+" on kind numbers",p.x,p.y+73);
+  txt("Video tokens' attention on words",p.x,p.y+102,{b:1});
+  ctx.strokeStyle="#999";ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y+h);ctx.lineTo(x+w,y+h);ctx.stroke();
+  txt("100%",x-5,y+4,{a:"right",c:MID});txt("0%",x-5,y+h-2,{a:"right",c:MID});
+  function px(t){return x+(t-.1)/.9*w}
+  ctx.beginPath();curve.forEach(function(q,i){ctx[i?"lineTo":"moveTo"](px(q[0]),y+h-q[1]*h)});ctx.strokeStyle=BLU;ctx.lineWidth=2.5;ctx.stroke();
+  var s=textShare(N),cx=px(clamp(S.t,.1,1)),cy=y+h-s*h;
+  ctx.setLineDash([3,3]);ctx.strokeStyle="#888";ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx,y+h);ctx.stroke();ctx.setLineDash([]);
+  ctx.beginPath();ctx.arc(cx,cy,7,0,7);ctx.fillStyle=YEL;ctx.fill();ctx.strokeStyle=INK;ctx.lineWidth=2;ctx.stroke();
+  txt(pct(s),clamp(cx,x+22,x+w-18),cy>y+h-34?cy-17:cy+19,{a:"center",b:1});
+  txt("0.1",x,y+h+13,{a:"center",c:MID});txt("1",x+w,y+h+13,{a:"center",c:MID});txt("timestep t",x+w/2,y+h+13,{a:"center",c:MID});
+  txt("Same latent, only t changes.",p.x,y+h+37,{c:MID});
+  hit(x,y,w,h,"none",0,"At t = "+S.t.toFixed(2)+", video tokens give "+pct(s)+" of their attention to words");
+}
+function flyers(){
+  var T=P.tok,k,i,f,w=cw();if(!T)return;
+  var G=S.stage===2?P.lat:S.stage===5?P.v:null;
+  if(G)for(k=0;k<8;k++){
+    f=prog(k);if(f<=0||f>=1)continue;
+    var e=ease(f),b=S.stage===2?e:1-e,ids=cellsOf(k),c=content(k);
+    for(i=0;i<4;i++){var q=gcell(G,ids[i]),sz=lerp(C,w,b),hh=lerp(C,20,b),val=lerp(S.stage===2?X[ids[i]]:N.v[ids[i]],c[i],b);
+      cell(lerp(q[0],T.x+66+i*w,b),lerp(q[1],rowY(T,k)+2,b)-Math.sin(Math.PI*f)*18,sz,hh,val);
+      ctx.strokeStyle=INK;ctx.lineWidth=1.5;ctx.strokeRect(lerp(q[0],T.x+66+i*w,b),lerp(q[1],rowY(T,k)+2,b)-Math.sin(Math.PI*f)*18,sz,hh)}
+  }
+  if(S.stage===3&&P.words)for(k=8;k<11;k++){
+    f=prog(k);if(f<=0||f>=1)continue;
+    var j=k-8,A=P.words,sx=A.x+41,sy=A.y+75+j*48,mx=A.x+187,ex=T.x+66+6*w,ey=rowY(T,k)+12,u;
+    if(f<.4){u=ease(f/.4);var xx=lerp(sx,mx,u);ctx.fillStyle=YEL;rr(xx-34,sy-14,68,28,8);ctx.fill();ctx.strokeStyle=INK;ctx.lineWidth=1.5;ctx.stroke();txt(WORD()[j],xx,sy,{a:"center",b:1})}
+    else{u=ease((f-.4)/.6);for(i=0;i<12;i++)cell(lerp(mx,ex,u)+(i-6)*w,lerp(sy,ey,u)-10,w,20,N.h[k][i])}
+  }
+}
+function connectors(){
+  var ops=FLOW[S.stage][1];
+  ops.forEach(function(o,i){
+    var a=P[order[i]],b=P[order[i+1]],al=Math.min(a.a,b.a);ctx.globalAlpha=al;
+    var kind=o[0],lab=(kind===">"||kind==="<")?o.slice(1):o,big=lab.length<3&&kind!=="v";
+    if(a.row===b.row){
+      var x=a.x+a.w+4,x2=b.x-4,y=a.y+150,m=(x+x2)/2;
+      if(kind===">"){arrow(x+3,y,x2-3,y)}else if(kind==="<")arrow(x2-3,y,x+3,y);
+      txt(lab,m,lab===o?y:y-13,{a:"center",s:big?22:13,b:1});
+      if(S.stage===6&&S.playing&&kind===">"){ctx.beginPath();ctx.arc(lerp(x,x2-6,(S.acc/.8+i*.4)%1),y,5,0,7);ctx.fillStyle=YEL;ctx.fill();ctx.strokeStyle=INK;ctx.lineWidth=1.5;ctx.stroke()}
+    }else{
+      var yy=b.y-32,cx=b.x+b.w/2;
+      if(kind===">")arrow(cx-34,yy+2,cx-34,yy+26);else if(kind==="<")arrow(cx-34,yy+26,cx-34,yy+2);
+      txt(lab,cx+(lab===o?0:8),yy+14,{a:"center",s:big?20:13,b:1});
+    }
+  });ctx.globalAlpha=1;
+}
+function draw(){
+  ctx=g;hits=[];g.clearRect(0,0,W,H);
+  connectors();
+  order.forEach(function(n){var p=P[n];g.globalAlpha=p.a;
+    if(n==="clean")grid(p,"Clean latent","what we want",x0,x0,"none");
+    else if(n==="noise")grid(p,"Noise","random values",eps,eps,"noise");
+    else if(n==="lat")grid(p,S.stage===6?"Latent, with text":"Noisy latent",S.stage===6?(done()?"finished":"now at t = "+S.t.toFixed(2)):S.stage===1?"what the DiT gets":"cut into 8 patches",dX,X,"lat");
+    else if(n==="v"){if(done())g.globalAlpha=p.a*.25;grid(p,"Predicted v",done()?"no longer needed":"same size as input",dV,N.v,"none",{show:function(k){return prog(k)>=1}})}
+    else if(n==="vt"){var tv=eps.map(function(e,i){return e-x0[i]});grid(p,"True v","noise − clean",tv,tv,"none")}
+    else if(n==="no")grid(p,"Without text","same starting noise",dN,Xn,"none",{c:RED});
+    else if(n==="tok")drawTok(p);else if(n==="sum")drawSum(p);else if(n==="att")drawAtt(p);else if(n==="ada")drawAda(p);else drawWords(p);
+  });
+  g.globalAlpha=1;flyers();
+}
+
+/* ---------- pointer on main canvas ---------- */
+var drag=null;
+function at(e,c){var r=c.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]}
+function find(q){for(var i=hits.length-1;i>=0;i--){var h=hits[i];if(q[0]>=h.x&&q[0]<h.x+h.w&&q[1]>=h.y&&q[1]<h.y+h.h)return h}return null}
+function setVal(type,i,v){
+  v=clamp(v,-3,3);
+  if(type==="noise"){eps[i]=v;mix()}
+  else if(S.stage===6){X[i]=v;Xn[i]=v}
+  else{eps[i]=clamp((v-(1-S.t)*x0[i])/S.t,-6,6);mix()}
+  compute();
+}
+cv.addEventListener("pointerdown",function(e){
+  var q=at(e,cv),h=find(q);if(!h)return;
+  if(h.type==="row")S.sel=h.d;
+  else if(h.type==="sumrow")S.row=h.d;
+  else if(order.indexOf("ada")<0||h.type!=="none"){S.sel=patchOf(h.d)}
+  if(h.type==="lat"||h.type==="noise"){drag={type:h.type,i:h.d,x:q[0],v:h.type==="lat"?X[h.d]:eps[h.d]};if(S.stage===1||S.stage===6)setPlay(false);try{cv.setPointerCapture(e.pointerId)}catch(_){}}
+  $("tip").textContent=h.tip;dirty=true;updateText();
+});
+cv.addEventListener("pointermove",function(e){
+  var q=at(e,cv);
+  if(drag){setVal(drag.type,drag.i,drag.v+(q[0]-drag.x)/40);$("tip").textContent="Value is now "+fmt(drag.type==="lat"?X[drag.i]:eps[drag.i],2);return}
+  var h=find(q);$("tip").textContent=h?h.tip:"";cv.style.cursor=h?(h.type==="lat"||h.type==="noise"?"ew-resize":h.type==="none"?"default":"pointer"):"default";
+});
+["pointerup","pointercancel"].forEach(function(n){cv.addEventListener(n,function(){drag=null})});
+cv.addEventListener("pointerleave",function(){if(!drag)$("tip").textContent=""});
+
+/* ---------- controls ---------- */
+function setPlay(b){S.playing=b;$("play").textContent=b?"Pause":"Play";dirty=true}
+function go(n){
+  var was=S.stage;S.stage=clamp(n,1,6);
+  if(was===6&&S.stage<6)S.t=.6;
+  if(S.sel>7&&(S.stage===1||S.stage===2||S.stage===5))S.sel=0;
+  if(S.stage===6)loopReset();else remix();
+  dX=X.slice();dN=Xn.slice();dV=N.v.slice();
+  var fly=S.stage===2||S.stage===3||S.stage===5;
+  S.phase=fly&&!calm?0:1;setPlay(fly&&!calm);
+  $("ind").textContent="Step "+S.stage+" of 6";$("back").disabled=S.stage===1;$("next").disabled=S.stage===6;
+  Array.prototype.forEach.call($("dots").children,function(d,i){d.className=i<S.stage?"on":""});
+  $("cap").innerHTML="<b>"+CAP[S.stage-1][0]+"</b>"+CAP[S.stage-1][1];
+  $("step").hidden=$("restart").hidden=$("lab").hidden=S.stage!==6;
+  layout();if(S.stage===6)size2();
+}
+for(var di=0;di<6;di++)$("dots").appendChild(document.createElement("i"));
+$("back").onclick=function(){go(S.stage-1)};$("next").onclick=function(){go(S.stage+1)};
+$("play").onclick=function(){
+  if(!S.playing){if((S.stage===2||S.stage===3||S.stage===5)&&S.phase>=1)S.phase=0;if(done())loopReset();S.acc=0}
+  setPlay(!S.playing)};
+$("step").onclick=function(){if(S.stage!==6)return;setPlay(false);if(done())loopReset();loopStep()};
+$("restart").onclick=function(){if(S.stage!==6)return;setPlay(false);loopReset()};
+$("seed").onclick=function(){S.seed++;makeNoise();if(S.stage===6)loopReset();else remix()};
+$("speed").oninput=function(){S.speed=+this.value;$("speedv").textContent=this.value+"×"};
+$("t").oninput=function(){S.t=+this.value;S.steps=0;if(S.stage===1||S.stage===6)setPlay(false);remix()};
+Object.keys(PROMPTS).forEach(function(n){var b=document.createElement("button");b.textContent=n;b.className=n===S.place?"on":"";b.onclick=function(){S.place=n;Array.prototype.forEach.call($("prompts").querySelectorAll("button"),function(q){q.className=q===b?"on":""});if(S.stage===6)loopReset();else remix()};$("prompts").appendChild(b)});
+
+/* ---------- cost lab ---------- */
+var L={F:17,R:256,ct:4,cs:8,p:2},shown={tok:0,pair:0},timer=0;
+var DEF=[["F","Video frames",[1,9,17,25,33,41,49],""],["R","Width and height",[128,192,256,320,384,448,512]," px"],["ct","VAE shrink in time",[1,2,4,8],"×"],["cs","VAE shrink in space",[1,2,4,8,16],"×"],["p","Patch size",[1,2,4],""]];
+DEF.forEach(function(d){var l=document.createElement("label"),s=document.createElement("span"),i=document.createElement("input"),o=document.createElement("output");
+  s.textContent=d[1];i.type="range";i.min=0;i.max=d[2].length-1;i.step=1;i.setAttribute("aria-label",d[1]);l.appendChild(s);l.appendChild(i);l.appendChild(o);$("sliders").appendChild(l);
+  i.oninput=function(){clearTimeout(timer);L[d[0]]=d[2][+i.value];labUp()};d.push(i,o)});
+function big(n){function q(x){return x>=100?x.toFixed(0):x>=10?x.toFixed(1):x.toFixed(2)}
+  return n<1e6?Math.round(n).toLocaleString("en-US"):n<1e9?q(n/1e6)+" million":n<1e12?q(n/1e9)+" billion":q(n/1e12)+" trillion"}
+function cost(){var lf=1+(L.F-1)/L.ct,ls=L.R/L.cs,pp=ls/L.p,v=lf*pp*pp,raw=L.F*L.R*L.R;return {lf:lf,ls:ls,pp:pp,v:v,n:v+20,pair:(v+20)*(v+20),raw:raw,rawp:(raw+20)*(raw+20)}}
+function labUp(){
+  DEF.forEach(function(d){d[4].value=d[2].indexOf(L[d[0]]);d[5].textContent=L[d[0]]+d[3]});
+  var c=cost();
+  $("sum").innerHTML="Latent frames: 1 + "+(L.F-1)+"/"+L.ct+" = <b>"+c.lf+"</b>. Latent size: "+L.R+"/"+L.cs+" = <b>"+c.ls+"</b>. Patches per frame: "+c.pp+" × "+c.pp+" = <b>"+big(c.pp*c.pp)+"</b>. Video tokens: "+c.lf+" × "+big(c.pp*c.pp)+" = <b>"+big(c.v)+"</b>. With 20 text tokens (a made-up length): <b>"+big(c.n)+"</b>. Attention compares every token with every token: <b>"+big(c.pair)+" pairs</b> per attention layer, about "+big(Math.max(1,c.rawp/c.pair))+"× fewer than using every pixel.";
+  dirty2=true;
+}
+function geo(){var s=L.R/512*170,D=8+(L.F-1)/48*116;return {x:12,y:246,s:s,D:D,dx:D*.7,dy:D*.5}}
+function size2(){
+  var w=c2.parentNode.clientWidth;if(!w)return;W2=w;H2=w<560?440:264;var d=window.devicePixelRatio||1;
+  c2.width=Math.round(W2*d);c2.height=Math.round(H2*d);c2.style.height=H2+"px";g2.setTransform(d,0,0,d,0,0);dirty2=true;
+}
+function quad(a){ctx.beginPath();a.forEach(function(p,i){ctx[i?"lineTo":"moveTo"](p[0],p[1])});ctx.closePath()}
+function draw2(){
+  ctx=g2;g2.clearRect(0,0,W2,H2);
+  var c=cost(),q=geo(),x=q.x,y=q.y,s=q.s,n=c.pp,i,top=y-s,fine=s/n<3;
+  ctx.lineWidth=1;ctx.strokeStyle="#888";
+  ctx.fillStyle="#eef2fc";quad([[x,top],[x+s,top],[x+s+q.dx,top-q.dy],[x+q.dx,top-q.dy]]);ctx.fill();ctx.stroke();
+  ctx.fillStyle="#dde5f8";quad([[x+s,top],[x+s+q.dx,top-q.dy],[x+s+q.dx,y-q.dy],[x+s,y]]);ctx.fill();ctx.stroke();
+  ctx.fillStyle=fine?"#aebfe9":"#fff";ctx.fillRect(x,top,s,s);ctx.strokeRect(x,top,s,s);
+  ctx.strokeStyle="#9fb3e6";ctx.beginPath();
+  if(!fine)for(i=1;i<n;i++){ctx.moveTo(x+i*s/n,top);ctx.lineTo(x+i*s/n,y);ctx.moveTo(x,top+i*s/n);ctx.lineTo(x+s,top+i*s/n)}
+  ctx.stroke();ctx.strokeStyle=BLU;ctx.beginPath();
+  if(q.D/c.lf>=2)for(i=0;i<c.lf-1;i++){var f=(1+i*L.ct)/L.F,a=f*q.dx,b=f*q.dy;ctx.moveTo(x+a,top-b);ctx.lineTo(x+s+a,top-b);ctx.lineTo(x+s+a,y-b)}
+  ctx.stroke();
+  ctx.fillStyle=YEL;ctx.strokeStyle=INK;ctx.lineWidth=1.2;var z=Math.max(s/n,2),ti=Math.floor(n/2)*s/n;ctx.fillRect(x+ti,top+ti,z,z);if(z>4)ctx.strokeRect(x+ti,top+ti,z,z);
+  [[x+s,y],[x+s+q.dx,top-q.dy]].forEach(function(h){ctx.beginPath();ctx.arc(h[0],h[1],9,0,7);ctx.fillStyle="#fff";ctx.fill();ctx.lineWidth=3;ctx.strokeStyle=INK;ctx.stroke()});
+  txt("size",x+s+14,y+2,{b:1});txt("frames",x+s+q.dx+14,top-q.dy,{b:1});
+  var nx=W2<560?4:320,ny=W2<560?276:22,w=Math.min(W2-nx-8,480);
+  txt("Tokens in the sequence: "+big(shown.tok),nx,ny,{s:16,b:1});
+  txt("Blue lines: latent frames. Grid: patches.",nx,ny+22,{c:MID});
+  function bar(yy,label,v,color){txt(label+": "+big(v)+" pairs",nx,yy,{s:14,b:1});ctx.fillStyle="#f1f1ee";ctx.fillRect(nx,yy+11,w,18);ctx.fillStyle=color;ctx.fillRect(nx,yy+11,w*clamp(Math.log10(Math.max(v,1))/15,0,1),18);ctx.strokeStyle="#999";ctx.lineWidth=1;ctx.strokeRect(nx,yy+11,w,18)}
+  bar(ny+50,"Your settings",shown.pair,YEL);bar(ny+96,"Every pixel a token",c.rawp,RED);
+  txt("Log scale: each fifth of the bar is 1,000× more",nx,ny+140,{c:MID});
+}
+var grab=null;
+function near(q){var o=geo(),a=Math.hypot(q[0]-o.x-o.s,q[1]-o.y),b=Math.hypot(q[0]-o.x-o.s-o.dx,q[1]-o.y+o.s+o.dy);return Math.min(a,b)>26?null:a<b?"R":"F"}
+c2.addEventListener("pointerdown",function(e){grab=near(at(e,c2));if(grab){clearTimeout(timer);try{c2.setPointerCapture(e.pointerId)}catch(_){}}});
+c2.addEventListener("pointermove",function(e){var q=at(e,c2);if(!grab){c2.style.cursor=near(q)?"ew-resize":"default";return}
+  if(grab==="R")L.R=clamp(Math.round((q[0]-12)/170*8)*64,128,512);
+  else{var o=geo();L.F=1+8*clamp(Math.round(((q[0]-o.x-o.s)/.7-8)/116*6),0,6)}
+  labUp()});
+["pointerup","pointercancel"].forEach(function(n){c2.addEventListener(n,function(){grab=null})});
+Array.prototype.forEach.call($("quiz").children,function(b){b.onclick=function(){
+  clearTimeout(timer);Array.prototype.forEach.call($("quiz").children,function(q){q.className=q===b?"on":""});
+  L={F:17,R:256,ct:4,cs:8,p:2};labUp();$("qa").textContent="Patch size 2: 1,300 tokens and 1.69 million pairs. Now switching to patch size 1…";
+  timer=setTimeout(function(){L.p=1;labUp();$("qa").textContent=(b.getAttribute("data-a")==="16"?"Yes, about 16×. ":"It is about 16×. ")+"Halving the patch side gives 4× the video tokens, and pairs grow with the square of the length: 5,140² is 26.4 million, 15.6× more."},1100)}});
+
+/* ---------- main loop ---------- */
+function follow(d,s,f){var mv=false;for(var i=0;i<32;i++){var e=s[i]-d[i];if(Math.abs(e)>.004){d[i]+=e*f;mv=true}else d[i]=s[i]}return mv}
+var last=0;
+function tick(now){
+  var dt=Math.min(.05,(now-last)/1000||0);last=now;
+  if(S.playing){
+    clock+=dt;dirty=true;var v=dt*S.speed;
+    if(S.stage===1){S.t+=S.dir*v*.25;if(S.t>=1){S.t=1;S.dir=-1}if(S.t<=.1){S.t=.1;S.dir=1}remix()}
+    else if(S.stage===4){S.acc+=v;if(S.acc>1.6){S.acc=0;S.sel=(S.sel+1)%11;updateText()}}
+    else if(S.stage===6){S.acc+=v;if(S.acc>=.8){S.acc=0;loopStep();if(done())setPlay(false)}}
+    else{S.phase+=v/(S.stage===3?3:5);if(S.phase>=1){S.phase=1;setPlay(false)}}
+  }
+  var f=1-Math.exp(-dt*12);
+  if(follow(dX,X,f)|follow(dN,Xn,f)|follow(dV,N.v,f))dirty=true;
+  order.forEach(function(n){var p=P[n];
+    if(Math.abs(p.tx-p.x)+Math.abs(p.ty-p.y)>.3){p.x+=(p.tx-p.x)*f;p.y+=(p.ty-p.y)*f;dirty=true}else{p.x=p.tx;p.y=p.ty}
+    if(p.a<1){p.a=Math.min(1,p.a+dt*3);dirty=true}});
+  if(dirty&&W>0){dirty=false;draw()}
+  if(S.stage===6){var c=cost(),a=Math.log(c.n),b=Math.log(c.pair),x=Math.log(Math.max(1,shown.tok)),y=Math.log(Math.max(1,shown.pair));
+    if(shown.tok!==c.n||shown.pair!==c.pair){var k=1-Math.exp(-dt*6);if(Math.abs(a-x)+Math.abs(b-y)<.01){shown.tok=c.n;shown.pair=c.pair}else{shown.tok=Math.exp(lerp(x,a,k));shown.pair=Math.exp(lerp(y,b,k))}dirty2=true}
+    if(dirty2&&W2>0){dirty2=false;draw2()}}
+  requestAnimationFrame(tick);
+}
+function resize(){var w=cv.parentNode.clientWidth-20;if(w>0&&w!==W){W=w;layout(true)}if(S.stage===6&&c2.parentNode.clientWidth!==W2)size2()}
+window.addEventListener("resize",resize);
+if(window.ResizeObserver)new ResizeObserver(resize).observe($("app"));
+W=Math.max(300,cv.parentNode.clientWidth-20);
+makeNoise();labUp();go(1);
+requestAnimationFrame(tick);
+})();
+</script>
+<script>(()=>{const s=()=>parent.postMessage({type:'demo-height',h:Math.ceil(document.documentElement.scrollHeight)},'*');
+addEventListener('load',s);addEventListener('resize',s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})();</script></body>
+</html>

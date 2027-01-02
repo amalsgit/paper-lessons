@@ -163,6 +163,12 @@
     "date": "2026-12-26",
     "title": "Text to video: squeeze, mix, attend everywhere",
     "in_this_paper": "The timestep drives a modulation module (the part that produces the scales, shifts and gates) with separate expert AdaLN for vision and text hidden states (token values inside the network)."
+   },
+   {
+    "slug": "2027-01-02-thinking-longer-with-the-same-blocks",
+    "date": "2027-01-02",
+    "title": "Thinking longer with the same blocks",
+    "in_this_paper": "The condition is extended to include the pass number, so the shared blocks know whether this is the first pass or a later one."
    }
   ],
   "videos_checked": "2026-12-26",
@@ -1289,6 +1295,12 @@
     "date": "2026-12-26",
     "title": "Text to video: squeeze, mix, attend everywhere",
     "in_this_paper": "This is the generator's backbone (main network): T5 text embeddings and video patch tokens go through the transformer as one sequence. The paper calls its version an expert transformer because of the separate AdaLN for each modality (type of data)."
+   },
+   {
+    "slug": "2027-01-02-thinking-longer-with-the-same-blocks",
+    "date": "2027-01-02",
+    "title": "Thinking longer with the same blocks",
+    "in_this_paper": "DiT is the base architecture that is made recursive, and it also serves as a comparison baseline (a reference model to measure against)."
    }
   ],
   "videos_checked": "2026-12-26",
@@ -1307,7 +1319,10 @@
     "length": "18:14",
     "why": "A visual overview of how ViT leads to DiT and MMDiT, useful for seeing how the pieces fit together."
    }
-  ]
+  ],
+  "demo": "demos/diffusion-transformer.html",
+  "demo_caption": "A small video cube that the learner can resize, with sliders for compression factors and patch size. A live token counter and attention-pair counter show how quickly cost grows when compression is turned down.",
+  "demo_style": "rich"
  },
  {
   "id": "distribution-matching-distillation",
@@ -1648,6 +1663,12 @@
     "date": "2026-12-20",
     "title": "Stereo Branching and the Donor Chain",
     "in_this_paper": "The text-to-video foundation models (Wan 2.1 and LTX-2.3) use flow matching to generate video latents by integrating velocity fields over continuous timesteps."
+   },
+   {
+    "slug": "2027-01-02-thinking-longer-with-the-same-blocks",
+    "date": "2027-01-02",
+    "title": "Thinking longer with the same blocks",
+    "in_this_paper": "Generation happens over many denoising steps. The paper adds a second, inner loop of repeated passes inside each of those steps."
    }
   ],
   "demo": "demos/flow-matching.html",
@@ -1747,6 +1768,100 @@
   "demo_caption": "Try first: drag the yellow point up and down, then press Next.",
   "videos_checked": "2026-12-21",
   "demo_style": "rich"
+ },
+ {
+  "id": "gated-residual-update",
+  "name": "Gated and Modulated Residual Updates",
+  "level": "core",
+  "one_liner": "Keep the old state and add a proposed change to it, adjusted and then scaled by a learned dial between 0 and 1.",
+  "prereqs": [
+   "transformer-block",
+   "adaptive-layernorm",
+   "recursive-weight-sharing"
+  ],
+  "explain": [
+   "A **residual update** means new state = old state + change. The network only has to learn the correction, and the old information is not thrown away.",
+   "A **gate** controls how much of the change gets in. It is usually made with the **sigmoid** function $\\sigma(a) = \\frac{1}{1+e^{-a}}$, which squashes any number $a$ into the range from 0 to 1. A gate near 0 means \"leave it alone\", and near 1 means \"apply the full change\".",
+   "**Modulation** means stretching and shifting the proposed change before adding it, as AdaLN does to features. The stretch, shift and gate are computed by a small side network from a condition. This lets one set of shared blocks act differently on different passes."
+  ],
+  "how_it_works": [
+   {
+    "step": "Propose a change",
+    "detail": "The backbone (the main shared blocks) reads the current state $h$ and outputs a proposed change $\\Delta$."
+   },
+   {
+    "step": "Compute the controls",
+    "detail": "A small network reads the condition (for example, noise level and pass number) and outputs a scale $\\gamma$, a shift $\\beta$ and a gate score $a$."
+   },
+   {
+    "step": "Modulate",
+    "detail": "Form $m = (1+\\gamma)\\Delta + \\beta$."
+   },
+   {
+    "step": "Gate",
+    "detail": "Turn the score into $g = \\sigma(a)$."
+   },
+   {
+    "step": "Add",
+    "detail": "Set $h_{new} = h + g \\cdot m$."
+   }
+  ],
+  "how_trained": [
+   "The gate and modulation networks are trained together with the backbone, using the same final loss. Nobody supplies a \"correct\" gate value.",
+   "Backpropagation asks: would the final prediction have been better with a bigger or smaller change here? The small networks' weights are nudged to match, and the backbone weights are updated at the same time."
+  ],
+  "example": {
+   "setup": "Made-up numbers: one token with two features, $h = [2, -1]$, and proposed change $\\Delta = [1, 2]$. The controller gives $\\gamma = 0.5$, $\\beta = 0$ and gate score $a = 0$.",
+   "steps": [
+    "Modulate: $m = 1.5 \\times [1, 2] = [1.5, 3]$.",
+    "Gate: $g = \\sigma(0) = 0.5$.",
+    "Scaled change: $0.5 \\times [1.5, 3] = [0.75, 1.5]$.",
+    "Add: $h_{new} = [2, -1] + [0.75, 1.5] = [2.75, 0.5]$.",
+    "Now suppose $a = -2.2$, so $g \\approx 0.1$: $h_{new} \\approx [2.15, -0.7]$."
+   ],
+   "result": "The same proposed change can have a large or small effect, depending on the gate."
+  },
+  "analogy": "A sound mixer: the backbone records a correction track, modulation adjusts its tone, and the gate is the volume slider that decides how much goes into the mix.",
+  "check": {
+   "question": "If $h = 5$, the modulated change is $m = 4$ and the gate score is $a = 0$, what is the new state?",
+   "options": [
+    "5",
+    "9",
+    "7"
+   ],
+   "answer": 2,
+   "why": "$\\sigma(0) = 0.5$, so the new state is $5 + 0.5 \\times 4 = 7$."
+  },
+  "demo_pitch": "A 2D plot with an arrow for the old state and another for the proposed change. The learner drags sliders for $\\gamma$, $\\beta$ and gate score $a$ and watches the new state move; at very negative $a$ the state barely budges however large the change is.",
+  "first_seen": "2027-01-02-thinking-longer-with-the-same-blocks",
+  "lessons": [
+   {
+    "slug": "2027-01-02-thinking-longer-with-the-same-blocks",
+    "date": "2027-01-02",
+    "title": "Thinking longer with the same blocks",
+    "in_this_paper": "Each later pass modulates the backbone's proposed change, scales it by a sigmoid gate and adds it to the previous hidden state."
+   }
+  ],
+  "demo": "demos/gated-residual-update.html",
+  "demo_caption": "A 2D plot with an arrow for the old state and another for the proposed change. The learner drags sliders for $\\gamma$, $\\beta$ and gate score $a$ and watches the new state move; at very negative $a$ the state barely budges however large the change is.",
+  "demo_style": "rich",
+  "videos_checked": "2027-01-02",
+  "videos": [
+   {
+    "id": "w1UsKanMatM",
+    "title": "Residual Networks (ResNet) [Physics Informed Machine Learning]",
+    "channel": "Steve Brunton",
+    "length": "17:26",
+    "why": "Builds the residual idea from basics: keep the input and let the layers learn only the change to add."
+   },
+   {
+    "id": "tOuXgORsXJ4",
+    "title": "Simple Explanation of GRU (Gated Recurrent Units) | Deep Learning Tutorial 37 (Tensorflow & Python)",
+    "channel": "codebasics",
+    "length": "8:15",
+    "why": "Explains GRU gates, the learned 0-to-1 dials that control how much of a proposed update replaces or joins the old state."
+   }
+  ]
  },
  {
   "id": "hierarchical-vision-transformer",
@@ -4016,6 +4131,97 @@
   "demo_style": "rich"
  },
  {
+  "id": "recursive-weight-sharing",
+  "name": "Recursive Transformers and Weight Sharing",
+  "level": "core",
+  "one_liner": "Instead of stacking many different layers, run the same few layers again and again, feeding each output back in.",
+  "prereqs": [
+   "transformer-block"
+  ],
+  "explain": [
+   "A network's **parameters** (also called weights) are its adjustable numbers. Normally every layer has its own set, so a deeper network needs more memory to store and has more to learn.",
+   "**Weight sharing** means using the same parameters in more than one place. A **recursive** (or looped) transformer applies this to depth: one group of blocks is run repeatedly. Each run is called a **pass**.",
+   "What travels between passes is the **hidden state**: the internal list of numbers for each token, before it is turned into an answer. The final layer that produces the answer, called the **output head**, is used only after the last pass.",
+   "With $L$ unique layers and $R$ passes, the input goes through $L \\cdot R$ layers of computation, but only $L$ layers of weights are stored. You save parameters, **not** computing time."
+  ],
+  "how_it_works": [
+   {
+    "step": "Encode the input",
+    "detail": "Turn the input into a starting hidden state $h_0$."
+   },
+   {
+    "step": "Run the shared blocks",
+    "detail": "Compute $h_1 = F(h_0, 1)$, where $F$ is the group of blocks and the second input is the pass number."
+   },
+   {
+    "step": "Loop",
+    "detail": "Compute $h_r = F(h_{r-1}, r)$ for $r = 2, \\dots, R$, using the same weights every time."
+   },
+   {
+    "step": "Read out once",
+    "detail": "Apply the output head to $h_R$ to get the prediction."
+   }
+  ],
+  "how_trained": [
+   "The input goes through all $R$ passes, the prediction is made from the last hidden state, and a **loss** compares it with the correct target. Passes in between need not have their own loss.",
+   "**Backpropagation** (working backwards to find how each weight affected the error) goes through every pass. Since one weight was used $R$ times, it receives $R$ contributions, which are added into a single gradient (the signal for how to change that weight) before one update.",
+   "All shared weights are updated together. Training memory and time still grow with $R$, because the computations of every pass happen and are usually remembered for the backward step."
+  ],
+  "example": {
+   "setup": "Made-up toy: the hidden state is a single number, and the shared block is $F(h) = w h + 2$ with weight $w = 0.5$. We ignore the pass number here.",
+   "steps": [
+    "Start: $h_0 = 0$.",
+    "Pass 1: $h_1 = 0.5 \\times 0 + 2 = 2$.",
+    "Pass 2: $h_2 = 0.5 \\times 2 + 2 = 3$.",
+    "Pass 3: $h_3 = 0.5 \\times 3 + 2 = 3.5$.",
+    "Further passes give $3.75, 3.875, \\dots$, creeping towards $4$.",
+    "Cost: 3 passes use 1 weight $w$ and 3 block computations. Three separate layers would need 3 weights."
+   ],
+   "result": "One reused block can keep refining a value. In this toy, each extra pass changes it less than the one before; a real network is not guaranteed to behave this neatly."
+  },
+  "analogy": "Editing an essay by rereading it several times yourself, instead of hiring a different editor for each round. You pay with time for each reading, but there is only one editor to train.",
+  "check": {
+   "question": "A model has 3 unique layers and runs them 4 times. What is true?",
+   "options": [
+    "It stores 12 layers of weights and computes 3 layers",
+    "It stores 3 layers of weights and computes 12 layers",
+    "It stores 3 layers of weights and computes 3 layers"
+   ],
+   "answer": 1,
+   "why": "Sharing means only the 3 unique layers are stored. Every pass still has to be computed, giving $3 \\times 4 = 12$ layers of work."
+  },
+  "demo_pitch": "A number line with the hidden state as a dot and the block $F(h) = w h + 2$. The learner drags the weight $w$ and the number of passes $R$, watching the dot hop; they should notice that parameter count stays at 1 while compute grows, and that $w > 1$ makes the dot run away.",
+  "first_seen": "2027-01-02-thinking-longer-with-the-same-blocks",
+  "lessons": [
+   {
+    "slug": "2027-01-02-thinking-longer-with-the-same-blocks",
+    "date": "2027-01-02",
+    "title": "Thinking longer with the same blocks",
+    "in_this_paper": "The same transformer blocks are run several times within each denoising step. The recursion works on hidden states, and only the final output is supervised."
+   }
+  ],
+  "demo": "demos/recursive-weight-sharing.html",
+  "demo_caption": "A number line with the hidden state as a dot and the block $F(h) = w h + 2$. The learner drags the weight $w$ and the number of passes $R$, watching the dot hop; they should notice that parameter count stays at 1 while compute grows, and that $w > 1$ makes the dot run away.",
+  "demo_style": "rich",
+  "videos_checked": "2027-01-02",
+  "videos": [
+   {
+    "id": "ZRtNxKWro5Y",
+    "title": "How Looped Transformers Think Longer Without Getting Bigger",
+    "channel": "Jia-Bin Huang",
+    "length": "30:08",
+    "why": "Shows how looping the same transformer layers lets a model do more computation without adding parameters, which is the core idea here."
+   },
+   {
+    "id": "KT4n-z_4QJU",
+    "title": "OpenAI Astra and Recurrent Depth / Looped Transformers",
+    "channel": "Sebastian Raschka",
+    "length": "28:04",
+    "why": "A trusted educator explains recurrent depth and looped transformers, feeding each output back through shared layers."
+   }
+  ]
+ },
+ {
   "id": "ema-target-collapse",
   "name": "Representation Collapse, Stop-Gradient and EMA Target",
   "level": "core",
@@ -5118,6 +5324,80 @@
   ]
  },
  {
+  "id": "time-adaptive-compute",
+  "name": "Time-Adaptive Compute Allocation",
+  "level": "advanced",
+  "one_liner": "Spend a fixed total budget of computation unevenly across the denoising steps, giving some steps more passes than others.",
+  "prereqs": [
+   "flow-matching",
+   "recursive-weight-sharing"
+  ],
+  "explain": [
+   "Generation takes many denoising steps, and they do different jobs. Roughly, early very noisy steps settle the overall layout, while later cleaner steps work on fine detail. There is no reason every step must get the same effort.",
+   "An ordinary network does the same amount of work at every step. A recursive one has an easy dial: the **number of passes** $R$, which can differ from step to step without adding any weights.",
+   "To compare fairly, keep the **average** $\\bar{R}$ fixed, so the total budget stays the same. A **schedule** is the rule saying how many passes each step gets. A linear schedule that favours later steps rises evenly from $0.5\\bar{R}$ to $1.5\\bar{R}$."
+  ],
+  "how_it_works": [
+   {
+    "step": "Set the budget",
+    "detail": "Choose the number of sampling steps $K$ and the average passes $\\bar{R}$, giving about $K\\bar{R}$ passes in total."
+   },
+   {
+    "step": "Number the steps",
+    "detail": "Let $k = 0$ be the noisiest step and $k = K-1$ the cleanest."
+   },
+   {
+    "step": "Compute targets",
+    "detail": "The target depth is $\\bar{R}\\,(0.5 + \\frac{k}{K-1})$."
+   },
+   {
+    "step": "Round",
+    "detail": "Passes must be whole numbers, so round the targets while making sure the total stays $K\\bar{R}$."
+   },
+   {
+    "step": "Sample",
+    "detail": "At step $k$, loop the shared blocks that step's number of times, then move to the next step as usual."
+   }
+  ],
+  "how_trained": [
+   "For each training example, a random noise time is drawn. The schedule looks up how many passes belong to that time, and the model runs exactly that many.",
+   "The loss compares the final prediction with the usual denoising or velocity target, and the shared weights are updated. This way the model practises each noise level at the depth it will use during generation. The schedule itself is a fixed rule, not something learned."
+  ],
+  "example": {
+   "setup": "Made-up budget: $K = 5$ steps with an average of $\\bar{R} = 4$ passes.",
+   "steps": [
+    "Total budget: $5 \\times 4 = 20$ passes.",
+    "Lowest depth: $0.5 \\times 4 = 2$. Highest: $1.5 \\times 4 = 6$.",
+    "Targets rise evenly: $2, 3, 4, 5, 6$.",
+    "Check the total: $2+3+4+5+6 = 20$.",
+    "With $K = 4$ and $\\bar{R} = 2$, the targets are $1, 1.67, 2.33, 3$, which round to $1, 2, 2, 3$ with total $8$."
+   ],
+   "result": "The cleanest step gets three times the passes of the noisiest one, yet the total cost matches using the average everywhere."
+  },
+  "analogy": "You have five hours to paint a picture. You spend less on the rough sketch and more on the finishing details, without working any longer overall.",
+  "check": {
+   "question": "With an average of 6 passes, what depths does the linear schedule run between?",
+   "options": [
+    "From 3 to 9",
+    "From 6 to 12",
+    "From 1 to 6"
+   ],
+   "answer": 0,
+   "why": "It runs from $0.5 \\times 6 = 3$ to $1.5 \\times 6 = 9$, which averages to 6."
+  },
+  "demo_pitch": "A bar chart with one bar per sampling step showing its number of passes, plus a total-budget counter. The learner changes $K$ and $\\bar{R}$ and toggles between flat and linear schedules, noticing the bars tilt while the total stays put.",
+  "first_seen": "2027-01-02-thinking-longer-with-the-same-blocks",
+  "lessons": [
+   {
+    "slug": "2027-01-02-thinking-longer-with-the-same-blocks",
+    "date": "2027-01-02",
+    "title": "Thinking longer with the same blocks",
+    "in_this_paper": "A linear schedule gives later, less noisy steps more recursive passes, from half the average to one and a half times it. The sampler (the step-by-step generating procedure) and its timesteps stay unchanged."
+   }
+  ],
+  "videos_checked": "2027-01-02"
+ },
+ {
   "id": "transformer-attention",
   "name": "Transformer Attention",
   "level": "basic",
@@ -5317,6 +5597,12 @@
     "date": "2026-12-30",
     "title": "Making attention fast enough for live detection",
     "in_this_paper": "The paper shrinks the MLP ratio so more of the computation goes to attention. It uses convolutions with batch normalization in the attention module instead of linear layers with layer normalization."
+   },
+   {
+    "slug": "2027-01-02-thinking-longer-with-the-same-blocks",
+    "date": "2027-01-02",
+    "title": "Thinking longer with the same blocks",
+    "in_this_paper": "A stack of these blocks is the shared backbone (main network) that gets run several times in a row. Because the output shape matches the input shape, it can be fed straight back in."
    }
   ],
   "demo": "demos/transformer-block.html",

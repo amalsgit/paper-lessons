@@ -1,0 +1,1146 @@
+{
+ "title": "Thinking longer with the same blocks",
+ "subtitle": "You'll understand how a diffusion model can improve its images by reusing the same layers, how it knows which pass it is on, and where extra passes help most.",
+ "minutes": 25,
+ "intro": [
+  "An image diffusion model starts from noise and cleans it up over many **denoising steps**, each a small move toward a real-looking image. The network that decides each move is called the **denoiser**. Its **parameters** (also called **weights**) are the adjustable numbers it learns during training, and more of them take more memory to store.",
+  "There are two usual ways to get better images: take more denoising steps, or build a bigger denoiser. The first often stops helping, and the second costs more parameters and memory.",
+  "Today's paper, **R-DiT** (Recursive Diffusion Transformer), tries a third way: inside each step, run the same **transformer blocks** several times before answering. A transformer is a kind of network that lets the parts of an input share information, and its blocks are the repeating processing units it is built from. Quality is often measured with **FID**, a score of how different generated images are from real ones as a group, where **lower is better**."
+ ],
+ "tags": [
+  "diffusion models",
+  "diffusion transformers",
+  "efficient generation",
+  "image generation",
+  "weight sharing"
+ ],
+ "ideas": [
+  {
+   "name": "A third way to add computation",
+   "headline": "Repeating blocks adds thinking without adding new weights",
+   "body": [
+    "A diffusion model has two familiar dials. **Sampling depth** $T$ is how many denoising steps you take. **Model depth** $L$ is how many different transformer blocks the denoiser has, each with its own parameters.",
+    "The third dial is **recursion depth** $R$: how many times you run those blocks inside one denoising step. The computation inside a step then behaves roughly like a network $L \\times R$ blocks deep, while only $L$ blocks are stored.",
+    "A toy example: with $L = 2$ blocks and $R = 3$ passes, each step does 6 block-runs but stores only 2 blocks. You save parameters and memory, but **not computation**, because every run still has to be calculated.",
+    "The paper turns this dial on a 7-block model. At about 4 times the computation, recursion reaches FID 2.55 with 186M (million) parameters. Making the model 28 blocks deep reaches FID 2.47, but model-depth scaling grows the parameters from $173$ M to $674$ M."
+   ],
+   "analogy": "Revising an essay several times yourself, instead of hiring a longer line of different editors. It takes just as much time per revision, but you only pay for one editor.",
+   "check": {
+    "question": "A model has 3 unique blocks and runs them 4 times per step. Which is true?",
+    "options": [
+     "It stores 12 blocks and computes 3 block-runs per step",
+     "It stores 3 blocks and computes 12 block-runs per step",
+     "It stores 3 blocks and computes 3 block-runs per step"
+    ],
+    "answer": 1,
+    "why": "Only the unique blocks hold parameters, but each repeat still costs computation. So memory for weights stays small while work per step grows."
+   }
+  },
+  {
+   "name": "Keep thinking in hidden space",
+   "headline": "Repeat on the internal features and answer only at the end",
+   "body": [
+    "A transformer does not work directly on the image grid it receives. It first turns each patch into a list of numbers holding what the network currently understands about it. This internal working memory is the **hidden state**.",
+    "You could loop in two ways. One is to turn the hidden state back into the input's format after every pass, then feed that in again. The other is to keep the hidden state and pass it straight back into the blocks.",
+    "The first way is like squeezing your rich notes into a short form each round and then rebuilding them. Detail can be lost. The second way keeps everything until you are ready to answer.",
+    "R-DiT takes the second way. It encodes the noisy input once, loops on the hidden state, and uses a small output layer only after the last pass to predict the velocity. In training, only that final answer is graded. The paper's tests found hidden-state looping gave better (lower) FID than looping through the input format at every depth tried."
+   ],
+   "analogy": "Solving a maths problem on one scratchpad and writing only the final answer on the exam sheet, instead of erasing the scratchpad after every line and keeping just a one-line summary.",
+   "check": {
+    "question": "Why might converting to the output format after every pass hurt?",
+    "options": [
+     "The narrow format may drop useful intermediate information that later passes could have used",
+     "It adds many new transformer blocks",
+     "It makes the noise level change during the loop"
+    ],
+    "answer": 0,
+    "why": "The hidden state can carry richer information than the input-sized format. Squeezing through that format each time can throw some of it away."
+   }
+  },
+  {
+   "name": "Recursion modulation",
+   "headline": "Tell the shared blocks which pass they are on, and limit each change",
+   "body": [
+    "Shared weights create a problem. The first pass sees a rough hidden state and a later pass sees a partly refined one, yet the same blocks handle both. Without a clue, they cannot know which job they are doing.",
+    "The fix is to give them **two clocks**: the diffusion time $t$ (how noisy the image is) and the pass number $r$ (how far along the thinking is). Using AdaLN, these numbers stretch and shift the features, so one set of weights can act differently on each pass. This is **recursion modulation**.",
+    "The update is also controlled. The blocks propose a new state, and the proposed **change** is new minus old. A small **controller** (an extra little network that also reads these clues) adjusts that change, then a **gate** scales it. The gate is a number between 0 and 1, produced by a sigmoid (a function that squashes any number into that range).",
+    "With made-up numbers: the old state is 2 and the blocks propose 6, so the change is 4. Suppose the controller halves it to 2 and the gate is 0.5. The new state is $2 + 0.5 \\times 2 = 3$.",
+    "In R-DiT, the first pass is applied directly, and every later pass uses this gated update. Time $t$ stays fixed while $r$ counts up. In one test with 8 passes, FID improved from 22.12 with the original time-only conditioning to 17.01 with the full gated design."
+   ],
+   "analogy": "A painter uses the same hands for every coat but checks a card saying 'coat 1: block in shapes' or 'coat 5: touch up lightly'. The gate is how hard the brush presses.",
+   "check": {
+    "question": "If the gate for some pass were exactly 0, what would that pass do to the hidden state?",
+    "options": [
+     "Replace it with the blocks' proposal",
+     "Reset it to the noisy input",
+     "Leave it unchanged"
+    ],
+    "answer": 2,
+    "why": "The new state is the old state plus the gate times the adjusted change. A gate of 0 adds nothing."
+   }
+  },
+  {
+   "name": "Time-adaptive recursion",
+   "headline": "Give more passes to the less noisy steps",
+   "body": [
+    "Denoising steps do different jobs. Early steps start from near-pure noise and settle the rough layout. Later steps work on a much cleaner image and refine it.",
+    "If extra computation helps some steps more than others, splitting it equally wastes some of it. You can keep the **average** number of passes fixed and move passes from less useful steps to more useful ones.",
+    "A toy example: four steps with an average of 4 passes could use $4,4,4,4$ or $2,3,5,6$. Both total 16 passes, but the second spends more near the end.",
+    "The paper noticed that extra model depth cut prediction error more during late denoising, although the gain shrank near the very end. It uses a simple rising schedule from half the average to 1.5 times the average, rounded to whole passes. In a smaller test, moving from uniform $(6,6,6,6)$ to late-heavy $(1,7,8,8)$ improved FID from $15.8$ to $14.0$."
+   ],
+   "analogy": "A student with a fixed number of study hours gives more of them to the chapters where an extra hour raises the mark the most.",
+   "check": {
+    "question": "What does a time-adaptive schedule change, compared with a uniform one with the same average?",
+    "options": [
+     "Where the passes are spent across the denoising steps",
+     "The number of unique blocks in the model",
+     "The total recursion budget, which becomes much larger"
+    ],
+    "answer": 0,
+    "why": "The average, and so the budget, stays the same. Only the split across steps changes."
+   }
+  }
+ ],
+ "together": {
+  "summary": [
+   "R-DiT is a Diffusion Transformer whose blocks are reused: **recursion as a third axis**. It **stays in hidden space** while looping, uses **recursion modulation** so each pass knows both the noise level and its pass number, and uses **time-adaptive recursion** to give later steps more passes.",
+   "During generation, the denoising steps themselves stay as they were. The change is in how much work happens inside each one."
+  ],
+  "steps": [
+   {
+    "title": "Take the noisy input",
+    "role": "data",
+    "short": "A noisy latent, its time, and a class label",
+    "detail": "The model receives the noisy compressed image grid, the diffusion time $t$ and the class label (which kind of object to draw). These stay fixed while it loops."
+   },
+   {
+    "title": "Pick the pass count",
+    "role": "model",
+    "short": "Later, cleaner steps get more passes",
+    "detail": "A schedule says how many passes this time step gets. The average across steps stays at the chosen budget."
+   },
+   {
+    "title": "Encode once",
+    "role": "model",
+    "short": "Turn the input into an initial hidden state",
+    "detail": "An encoder converts the noisy latent into the network's internal working memory. This happens once per denoising step."
+   },
+   {
+    "title": "Run the first pass",
+    "role": "model",
+    "short": "Shared blocks process the state directly",
+    "detail": "The transformer blocks are applied, conditioned on time, pass number and label. Their output is the first refined state."
+   },
+   {
+    "title": "Refine with gated updates",
+    "role": "model",
+    "short": "Reuse blocks; add a controlled change each time",
+    "detail": "Each later pass works out the proposed change, lets the controller adjust it, scales it by the gate and adds it to the old state. The same block weights are used every time."
+   },
+   {
+    "title": "Predict the velocity",
+    "role": "output",
+    "short": "Read the final hidden state only",
+    "detail": "A prediction layer turns the last state into the velocity, the direction the sample should move. The sampler then takes its usual step."
+   },
+   {
+    "title": "Grade the final answer",
+    "role": "loss",
+    "short": "Training checks only the last pass's prediction",
+    "detail": "The loss, a score of how wrong the prediction is, is applied to the final output only. Its feedback updates the shared weights and the modulation parts."
+   }
+  ]
+ },
+ "built_from": {
+  "summary": "R-DiT takes the Diffusion Transformer design, works in a compressed image space from a VAE (a model that shrinks images into a latent grid and turns them back), and makes the blocks recursive. The shared blocks and the new modulation parts are learned during training; the provided text does not say whether the VAE is frozen (kept unchanged during this training).",
+  "parts": [
+   {
+    "name": "DiT",
+    "what_it_is": "A transformer that serves as the denoising network.",
+    "role": "The base design for controlled experiments and a comparison baseline.",
+    "status": "not stated"
+   },
+   {
+    "name": "VA-VAE",
+    "what_it_is": "A VAE that provides the compressed latent space for images.",
+    "role": "Used for the main image experiments.",
+    "status": "not stated"
+   },
+   {
+    "name": "SD-VAE",
+    "what_it_is": "Another VAE, described by the paper as weaker.",
+    "role": "Used by some of the baselines that R-DiT is compared with.",
+    "status": "not stated"
+   },
+   {
+    "name": "MDLM",
+    "what_it_is": "A method for generating text with diffusion by filling in hidden (masked) pieces.",
+    "role": "The recipe followed in the language experiments.",
+    "status": "not stated"
+   },
+   {
+    "name": "MolHIT",
+    "what_it_is": "An existing model for generating molecules as graphs (dots joined by lines) of atoms and bonds.",
+    "role": "The base model for the molecule experiments.",
+    "status": "not stated"
+   },
+   {
+    "name": "Graph diffusion Transformer",
+    "what_it_is": "A diffusion transformer that works on graphs instead of image patches.",
+    "role": "A 3-block version is made recursive to generate molecules.",
+    "status": "trained from scratch"
+   }
+  ],
+  "training": [
+   {
+    "title": "Draw a noise level",
+    "detail": "Each training example gets its own randomly drawn diffusion time."
+   },
+   {
+    "title": "Assign its depth",
+    "detail": "With adaptive recursion, that time determines how many passes the example gets."
+   },
+   {
+    "title": "Loop and predict",
+    "detail": "The shared blocks run for that many passes, told the time, pass number and label, and a prediction is made from the final state."
+   },
+   {
+    "title": "Update the shared weights",
+    "detail": "Only the final output is graded. The longest runs use up to 1M (million) updates."
+   }
+  ]
+ },
+ "insight": {
+  "question": "Take a model with just **one** unique transformer block and train it for the same 80K (thousand) updates each time. What happens as you raise the average passes per step from 1 to 24?",
+  "options": [
+   "It barely changes, because one block has too little knowledge to gain from repeats",
+   "It gets worse, because repeating the same weights blurs the hidden state",
+   "It improves enormously, even though the parameter count stays the same",
+   "It improves only if new blocks are added along with the passes"
+  ],
+  "answer": 2,
+  "reveal": [
+   "FID falls from 79.60 to 5.67 (lower is better). The Inception Score, another image-quality score where higher is better, rises from 28.10 to 156.56. The model stays at 43M parameters, so the gain comes from reusing what it has, at the price of more computation.",
+   "With longer training of 1M updates, average depth 16 and **recursion self-guidance**, the one-block model reaches FID 2.25. Self-guidance is a trick used while generating: it compares the last pass with the one before and uses that to steer the final prediction. So the 2.25 result is not due to recursion alone."
+  ],
+  "takeaway": "A small set of weights can do far more if it is given more rounds of computation and is trained to use them.",
+  "evidence": {
+   "caption": "FID (lower is better) for one 43M-parameter block on ImageNet 256×256 (a large labelled photo collection) after 80K updates",
+   "unit": "FID",
+   "bars": [
+    {
+     "label": "Average depth 1",
+     "value": 79.6,
+     "highlight": false
+    },
+    {
+     "label": "Average depth 24",
+     "value": 5.67,
+     "highlight": true
+    }
+   ]
+  }
+ },
+ "results": {
+  "title": "Recursion gets close to a much deeper model, while extra steps don't help",
+  "caption": "FID on ImageNet 256×256, same 7-block starting model, with guidance (how hard sampling pushes toward the class label) tuned. Lower is better.",
+  "unit": "FID",
+  "bars": [
+   {
+    "label": "Baseline: 7 blocks, 50 steps",
+    "value": 4.18,
+    "highlight": false
+   },
+   {
+    "label": "More steps: 200",
+    "value": 4.75,
+    "highlight": false
+   },
+   {
+    "label": "Deeper model: 28 blocks",
+    "value": 2.47,
+    "highlight": false
+   },
+   {
+    "label": "Recursion: 7 blocks, average 4 passes",
+    "value": 2.55,
+    "highlight": true
+   }
+  ]
+ },
+ "limits": [
+  {
+   "title": "Compute is not saved",
+   "text": "Recursion saves parameters and memory, but each extra pass still costs arithmetic. Compared with a 28-block model, the 7-block, 4-pass version cut peak memory during generation by 71.1% but took 2.9% longer to process a single input."
+  },
+  {
+   "title": "Gains can level off",
+   "text": "How many passes are useful depends on how capable the blocks are. In one test, the narrower model (fewer numbers per token) stopped improving sooner."
+  },
+  {
+   "title": "Headline numbers need care",
+   "text": "The one-block FID of 2.25 uses long training and self-guidance. Some comparisons with other models also use a different, weaker VAE, so they are not like for like."
+  },
+  {
+   "title": "Simple schedule",
+   "text": "The paper uses a hand-chosen rising schedule. Better ways of splitting passes may exist, though that is our inference and not a tested claim."
+  }
+ ],
+ "quiz": [
+  {
+   "kind": "concept",
+   "question": "Why can a recursive model behave like a deep network while storing few parameters?",
+   "options": [
+    "It compresses the weights after each pass",
+    "The same blocks are applied repeatedly, so computation grows without new weights",
+    "It skips most computation on later passes",
+    "It takes more denoising steps instead of using blocks"
+   ],
+   "answer": 1,
+   "why": "Effective depth is about the number of unique blocks times the number of passes, while only the unique blocks are stored."
+  },
+  {
+   "kind": "concept",
+   "question": "In a transformer block, what do the shortcut connections do, and how does R-DiT's gated update echo this?",
+   "options": [
+    "Both delete the old state so the new output starts fresh",
+    "Both let tokens share information with each other",
+    "Both rescale the noise level",
+    "Both keep the existing state and add a change to it"
+   ],
+   "answer": 3,
+   "why": "A shortcut adds a result back onto its input. The gated update does the same across passes, with a dial on how large the addition is."
+  },
+  {
+   "kind": "concept",
+   "question": "What is AdaLN's role when the same blocks are reused on every pass?",
+   "options": [
+    "It lets the condition, such as time and pass number, change how the same weights behave",
+    "It creates a new set of block weights for each pass",
+    "It removes the need for attention"
+   ],
+   "answer": 0,
+   "why": "AdaLN stretches and shifts features using numbers computed from the condition, so shared weights can act differently."
+  },
+  {
+   "kind": "apply",
+   "question": "You have an audio model that must fit on a phone with little memory, but a bit of extra processing time is acceptable. Which change best matches today's idea?",
+   "options": [
+    "Stack many more unique blocks",
+    "Run a few shared blocks several times, telling them which pass they are on",
+    "Remove the shortcut connections",
+    "Train a separate model for every denoising step"
+   ],
+   "answer": 1,
+   "why": "Reusing blocks trades computation for parameters, and the pass number lets the shared weights do different jobs."
+  },
+  {
+   "kind": "apply",
+   "question": "A video denoiser gains a lot from extra passes in its middle steps and little elsewhere. With a fixed total budget, what should you do?",
+   "options": [
+    "Keep the split uniform, since every step must be equal",
+    "Copy a late-heavy schedule exactly, since it always wins",
+    "Move passes from the less useful steps into the middle steps"
+   ],
+   "answer": 2,
+   "why": "The principle is to spend compute where its added value is highest. Where that is should be measured for each setting."
+  },
+  {
+   "kind": "concept",
+   "question": "In flow matching, what would recursion inside one step change?",
+   "options": [
+    "How carefully the velocity for that step is computed",
+    "The noise level, which rises with every pass",
+    "The number of denoising steps taken by the sampler"
+   ],
+   "answer": 0,
+   "why": "The passes refine the hidden state at a fixed time, and then one velocity is predicted. The sampler's steps stay as they are."
+  },
+  {
+   "kind": "result",
+   "question": "What did the paper find for its 7-block baseline when sampling steps were raised from 50 to 200?",
+   "options": [
+    "FID improved as much as with a deeper model",
+    "FID did not improve and in fact got slightly worse",
+    "The parameter count grew"
+   ],
+   "answer": 1,
+   "why": "FID went $4.18\\to 4.75$, and lower is better. More steps is not always a route to better images."
+  }
+ ],
+ "glossary": [
+  {
+   "term": "Denoiser",
+   "meaning": "The network that predicts how to make a noisy sample a bit cleaner at each step."
+  },
+  {
+   "term": "Parameters",
+   "meaning": "The adjustable numbers a network learns in training, also called weights. More parameters need more memory."
+  },
+  {
+   "term": "Transformer block",
+   "meaning": "A repeating unit of a transformer that lets positions share information and then processes each one."
+  },
+  {
+   "term": "Latent",
+   "meaning": "A compressed grid of numbers that represents an image."
+  },
+  {
+   "term": "Velocity",
+   "meaning": "The predicted direction and speed a noisy sample should move to get closer to real data."
+  },
+  {
+   "term": "Sampler",
+   "meaning": "The step-by-step procedure that generates a sample by taking the denoising steps."
+  },
+  {
+   "term": "Sampling depth (T)",
+   "meaning": "The number of denoising steps used to generate one sample."
+  },
+  {
+   "term": "Model depth (L)",
+   "meaning": "The number of unique transformer blocks, each with its own parameters."
+  },
+  {
+   "term": "Recursion depth (R)",
+   "meaning": "The number of times the shared blocks are run within one denoising step."
+  },
+  {
+   "term": "Hidden state",
+   "meaning": "The network's internal numbers describing each patch while it works."
+  },
+  {
+   "term": "AdaLN",
+   "meaning": "Adaptive layer normalization: rescaling and shifting features using settings chosen from a condition such as the diffusion time."
+  },
+  {
+   "term": "Recursion modulation",
+   "meaning": "Adjusting the shared computation using both the diffusion time and the pass number."
+  },
+  {
+   "term": "Gate",
+   "meaning": "A learned number between 0 and 1 that sets how strongly a pass updates the hidden state."
+  },
+  {
+   "term": "FID",
+   "meaning": "Fréchet Inception Distance, a score comparing generated images with real ones. Lower is better."
+  },
+  {
+   "term": "VAE",
+   "meaning": "A model that compresses images into a smaller latent grid and converts them back."
+  }
+ ],
+ "foundations": [
+  {
+   "id": "transformer-block",
+   "name": "Transformer Block: Feed-Forward Network, Normalization and Shortcuts",
+   "known": true,
+   "recap": "A transformer block first uses attention to let positions (tokens) share information, then runs a small feed-forward network on each position separately. Normalization keeps the numbers well-scaled, and shortcuts add each result back onto the input. Input and output have the same shape, so blocks can be chained.",
+   "in_this_paper": "A stack of these blocks is the shared backbone (main network) that gets run several times in a row. Because the output shape matches the input shape, it can be fed straight back in.",
+   "full": {
+    "id": "transformer-block",
+    "name": "Transformer Block: Feed-Forward Network, Normalization and Shortcuts",
+    "level": "core",
+    "one_liner": "A transformer block is a repeatable unit that mixes information between positions with attention, then processes each position with a small network, helped by normalization and shortcuts.",
+    "prereqs": [
+     "transformer-attention",
+     "convolution",
+     "backpropagation"
+    ],
+    "explain": [
+     "Attention lets positions share information, but it mostly takes averages. A block therefore adds a **feed-forward network** (also called an **MLP**): two layers with a simple nonlinear (not just straight-line) function between them, applied to each position separately. Think of attention as \"talk to others\" and the MLP as \"think on your own\".",
+     "The first MLP layer widens the features and the second narrows them back. The **MLP ratio** is how much wider the middle is: with 10 channels (numbers per position) and ratio 4, the middle has 40. A smaller ratio means less computation spent in the MLP.",
+     "**Normalization** rescales numbers to have a mean near 0 and a similar spread, which keeps training steady. **Layer normalization** uses all the channels of one position. **Batch normalization** takes one channel and uses its values across many positions and images.",
+     "A **residual shortcut** adds a part's input to its output, so each part only has to learn a correction. The layers that make queries, keys and values can be ordinary **linear** layers (a weighted sum per position) or **convolutions**. A $1\\times1$ convolution does the same job while keeping the data in its image-shaped grid."
+    ],
+    "how_it_works": [
+     {
+      "step": "Attend",
+      "detail": "Normalize the features and run attention, so each position gathers information from others."
+     },
+     {
+      "step": "Add shortcut",
+      "detail": "Compute $x' = x + \\text{Attention}(x)$, keeping the original and adding what attention found."
+     },
+     {
+      "step": "Widen",
+      "detail": "At each position, the MLP multiplies by weights to go from $C$ channels to $rC$, where $r$ is the MLP ratio. It then applies a nonlinear function such as keeping positives and zeroing negatives."
+     },
+     {
+      "step": "Narrow and add",
+      "detail": "A second layer goes back to $C$ channels, and the result is added to $x'$."
+     },
+     {
+      "step": "Stack",
+      "detail": "Repeat the block several times so information is mixed and refined again and again."
+     }
+    ],
+    "how_trained": [
+     "An image goes in, passes through the blocks, and the model produces a prediction. A **loss** measures how far it is from the correct answer, and backpropagation (working backward from that error to find how each weight should change) updates the attention weights, MLP weights and normalization scale and shift values.",
+     "Batch normalization also keeps running averages of the mean and spread during training. At use time those stored values stay fixed, so they can be merged into the neighbouring convolution, which saves time."
+    ],
+    "example": {
+     "setup": "Made-up numbers: two positions with two channels each, A = [2, 4] and B = [6, 12].",
+     "steps": [
+      "Layer norm on A: mean is 3 and spread is 1, so A becomes [-1, 1].",
+      "Layer norm on B: mean is 9 and spread is 3, so B also becomes [-1, 1].",
+      "Batch norm on channel 1 (values 2 and 6): mean 4, spread 2, giving -1 and 1.",
+      "Batch norm on channel 2 (values 4 and 12): mean 8, spread 4, giving -1 and 1. So A = [-1, -1] and B = [1, 1].",
+      "Shortcut: if attention outputs [0.5, -1] for A = [2, 4], the result is [2.5, 3].",
+      "MLP size with 10 channels: ratio 4 needs $10\\times40 + 40\\times10 = 800$ weights, while ratio 1.2 needs $10\\times12 + 12\\times10 = 240$."
+     ],
+     "result": "The two normalizations keep different information: layer norm compares channels within a position, batch norm compares positions within a channel. A lower MLP ratio makes the MLP much cheaper."
+    },
+    "analogy": "A team meeting followed by desk work: first everyone shares (attention), then each person works through their own notes (MLP), keeping the original notes and only adding to them (shortcut).",
+    "check": {
+     "question": "What does lowering the MLP ratio do?",
+     "options": [
+      "Makes the widened middle layer of the feed-forward network smaller, so it costs less",
+      "Makes each position attend to fewer other positions",
+      "Removes the residual shortcut"
+     ],
+     "answer": 0,
+     "why": "The ratio sets only the width of the MLP's middle layer. It does not change who attends to whom."
+    },
+    "demo_pitch": "A small table of positions by channels with a toggle between layer norm and batch norm that highlights which cells are averaged together. The learner edits one number and notices that different cells change under each mode, while an MLP-ratio slider shows the weight count growing and shrinking.",
+    "demo": "demos/transformer-block.html",
+    "demo_caption": "A small table of positions by channels with a toggle between layer norm and batch norm that highlights which cells are averaged together. The learner edits one number and notices that different cells change under each mode, while an MLP-ratio slider shows the weight count growing and shrinking.",
+    "videos": [
+     {
+      "id": "db4p0IX2RmM",
+      "title": "What Happens After Attention in Transformers? | Feed-Forward Network (FFN) Explained",
+      "channel": "MyTechNotes",
+      "length": "5:02",
+      "why": "Shows what happens after attention: how the small feed-forward network processes each position on its own."
+     },
+     {
+      "id": "FIT7NDMQEds",
+      "title": "Transformer Block : Residuals and Layer Normalization for Beginners, Why Can Transformers Be So Deep",
+      "channel": "AI Engineering",
+      "length": "4:55",
+      "why": "A beginner-level look at shortcuts (residuals) and layer normalization, and why they let transformers be stacked deep."
+     }
+    ],
+    "videos_checked": "2026-12-30"
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/transformer-block.html",
+    "caption": "A small table of positions by channels with a toggle between layer norm and batch norm that highlights which cells are averaged together. The learner edits one number and notices that different cells change under each mode, while an MLP-ratio slider shows the weight count growing and shrinking."
+   },
+   "videos": [
+    {
+     "id": "db4p0IX2RmM",
+     "title": "What Happens After Attention in Transformers? | Feed-Forward Network (FFN) Explained",
+     "channel": "MyTechNotes",
+     "length": "5:02",
+     "why": "Shows what happens after attention: how the small feed-forward network processes each position on its own."
+    },
+    {
+     "id": "FIT7NDMQEds",
+     "title": "Transformer Block : Residuals and Layer Normalization for Beginners, Why Can Transformers Be So Deep",
+     "channel": "AI Engineering",
+     "length": "4:55",
+     "why": "A beginner-level look at shortcuts (residuals) and layer normalization, and why they let transformers be stacked deep."
+    }
+   ]
+  },
+  {
+   "id": "flow-matching",
+   "name": "Flow Matching",
+   "known": true,
+   "recap": "A network learns a velocity: which direction a noisy sample should move, at a given time, to get closer to real data. To generate, you start from pure noise and take a series of small steps along the predicted velocity. This is a close relative of the denoising process in diffusion models.",
+   "in_this_paper": "Generation happens over many denoising steps. The paper adds a second, inner loop of repeated passes inside each of those steps.",
+   "full": {
+    "id": "flow-matching",
+    "name": "Flow Matching",
+    "level": "core",
+    "one_liner": "A generative modeling framework that trains a neural network to predict straight-line velocities pointing from random noise straight to data.",
+    "prereqs": [],
+    "explain": [
+     "Imagine you want to teach a computer to transform random static noise into a realistic video frame. Traditional diffusion adds tiny bits of noise step-by-step, but **Flow Matching** simplifies this by drawing a straight path from pure noise directly to a real image.",
+     "The neural network's job is not to guess the noise or the image directly, but to act like a velocity field. At any point along the straight line between noise and data, the network predicts the exact vector direction and speed you need to travel to reach the target image.",
+     "During training, we take a real image, pick a random noise sample, and interpolate a point between them. We then ask the network: if you are at this intermediate point, what velocity vector will bring you closer to the real image?"
+    ],
+    "how_it_works": [
+     {
+      "step": "Sample data and noise",
+      "detail": "Take a real data latent (a compressed numerical representation of an image or video) $x_1$ and a random Gaussian noise vector $x_0$."
+     },
+     {
+      "step": "Interpolate",
+      "detail": "Create an intermediate noisy state $x_t = (1 - t)x_0 + tx_1$ at a random time step $t$ between 0 and 1."
+     },
+     {
+      "step": "Compute target velocity",
+      "detail": "The true velocity vector pointing from noise to data is simply $x_1 - x_0$."
+     },
+     {
+      "step": "Network prediction",
+      "detail": "Feed $x_t$ and $t$ into the neural network to predict the velocity vector."
+     },
+     {
+      "step": "Loss calculation",
+      "detail": "Compute mean squared error between the predicted velocity and the true velocity $x_1 - x_0$."
+     }
+    ],
+    "how_trained": [
+     "A neural network backbone (such as a transformer) receives the noisy state $x_t$ and time $t$, and outputs a velocity prediction of the same shape as the data.",
+     "The loss is the Mean Squared Error (MSE) between the predicted velocity and the true vector $x_1 - x_0$.",
+     "Backpropagation updates the weights of the neural network to make its velocity predictions more accurate across all random interpolation times $t$."
+    ],
+    "example": {
+     "setup": "Let real data be $x_1 = 10.0$ and noise be $x_0 = 2.0$ at time $t = 0.5$.",
+     "steps": [
+      "Calculate intermediate state: $x_{0.5} = (1 - 0.5)(2.0) + (0.5)(10.0) = 1.0 + 5.0 = 6.0$.",
+      "Calculate true velocity: target vector = $x_1 - x_0 = 10.0 - 2.0 = 8.0$.",
+      "Suppose the neural network predicts a velocity of $7.5$ given state $6.0$ and time $0.5$.",
+      "Compute squared error loss: $(7.5 - 8.0)^2 = (-0.5)^2 = 0.25$.",
+      "Backpropagate this error to update network weights."
+     ],
+     "result": "The network adjusts its internal weights to predict a velocity closer to 8.0 for state 6.0."
+    },
+    "analogy": "Like teaching an archer: instead of aiming blindly, you show them arrows flying straight from a messy pile of feathers (noise) to a bullseye (data), and train them to point their bow with the exact correct angle and speed from any halfway point.",
+    "check": {
+     "question": "What is the primary target that a flow-matching neural network is trained to predict?",
+     "options": [
+      "The exact future video frame without any noise",
+      "The straight-line velocity vector pointing from noise to data",
+      "The probability distribution of text tokens"
+     ],
+     "answer": 1,
+     "why": "Flow matching specifically trains the model to regress the linear velocity vector (the difference between data and noise) at any intermediate interpolation point."
+    },
+    "demo": "demos/flow-matching.html",
+    "demo_caption": "Try first: drag the grey noise dot or the blue data dot, then press Play.",
+    "videos": [
+     {
+      "id": "DDq_pIfHqLs",
+      "title": "How I Understand Flow Matching",
+      "channel": "Jia-Bin Huang",
+      "length": "16:25",
+      "why": "Offers an exceptionally intuitive visual explanation of probability paths and vector fields from Prof. Jia-Bin Huang."
+     },
+     {
+      "id": "firXjwZ_6KI",
+      "title": "Flow-Matching vs Diffusion Models explained side by side",
+      "channel": "AI Coffee Break with Letitia",
+      "length": "16:08",
+      "why": "Provides a direct side-by-side conceptual comparison between straight-line flow matching and curved diffusion trajectories."
+     }
+    ],
+    "videos_checked": "2026-12-21"
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/flow-matching.html",
+    "caption": "Try first: drag the grey noise dot or the blue data dot, then press Play."
+   },
+   "videos": [
+    {
+     "id": "DDq_pIfHqLs",
+     "title": "How I Understand Flow Matching",
+     "channel": "Jia-Bin Huang",
+     "length": "16:25",
+     "why": "Offers an exceptionally intuitive visual explanation of probability paths and vector fields from Prof. Jia-Bin Huang."
+    },
+    {
+     "id": "firXjwZ_6KI",
+     "title": "Flow-Matching vs Diffusion Models explained side by side",
+     "channel": "AI Coffee Break with Letitia",
+     "length": "16:08",
+     "why": "Provides a direct side-by-side conceptual comparison between straight-line flow matching and curved diffusion trajectories."
+    }
+   ]
+  },
+  {
+   "id": "diffusion-transformer",
+   "name": "Diffusion Transformer (DiT)",
+   "known": true,
+   "recap": "A DiT is a transformer used as the denoising network. It cuts a noisy latent (a compressed grid representing the image) into patches, processes them as tokens, and predicts the noise or velocity. It is also told the noise level and often a class label (which kind of object to draw).",
+   "in_this_paper": "DiT is the base architecture that is made recursive, and it also serves as a comparison baseline (a reference model to measure against).",
+   "full": {
+    "id": "diffusion-transformer",
+    "name": "Diffusion Transformer (DiT)",
+    "level": "core",
+    "one_liner": "A diffusion model whose denoising network is a transformer working on small patches of a latent.",
+    "prereqs": [
+     "transformer-attention",
+     "variational-autoencoder",
+     "diffusion-models",
+     "adaptive-layernorm"
+    ],
+    "explain": [
+     "The denoising network can be any network that takes a noisy input and returns a same-sized prediction. A **DiT** uses a transformer, which scales well to large data and compute.",
+     "A transformer needs a sequence, so the noisy latent is cut into small blocks called **patches**. Each patch is turned into one token by a learned linear layer (a simple weighted-sum step). After the last transformer block, each token is turned back into a patch and the patches are reassembled.",
+     "To follow a prompt, a **text encoder** such as **T5** (a pretrained language model) turns the words into a list of vectors called **embeddings**. One option is to place these in the same sequence as the video tokens, so attention works across both."
+    ],
+    "how_it_works": [
+     {
+      "step": "Get a noisy latent",
+      "detail": "In training, encode a video with the VAE and add noise. In generation, start from random noise."
+     },
+     {
+      "step": "Patchify",
+      "detail": "Cut each latent frame into patches and project each one to a token."
+     },
+     {
+      "step": "Add the text",
+      "detail": "Project the text embeddings to the same length and join them to the video tokens."
+     },
+     {
+      "step": "Run blocks",
+      "detail": "Pass the sequence through many transformer blocks, with AdaLN fed by the timestep."
+     },
+     {
+      "step": "Unpatchify",
+      "detail": "Turn the video tokens back into a latent-shaped prediction of $v$."
+     },
+     {
+      "step": "Decode at the end",
+      "detail": "After all denoising steps, the VAE decoder turns the clean latent into video."
+     }
+    ],
+    "how_trained": [
+     "In: a noisy latent, the timestep and the text embeddings. Out: the predicted $v$. The loss compares it with the true $v$, and the transformer's patch layers, blocks and modulation networks are updated.",
+     "Training often starts at low resolution and continues at higher ones, reusing the learned weights. A final round of **fine-tuning** on high-quality data polishes the results."
+    ],
+    "example": {
+     "setup": "A 17-frame $256 \\times 256$ video, a VAE that shrinks $4\\times$ in time (keeping the first frame on its own) and $8 \\times 8$ in space, and $2 \\times 2$ patches. The text length of 20 tokens and the toy projection are made up.",
+     "steps": [
+      "Latent frames: $1 + 16/4 = 5$.",
+      "Latent frame size: $256 / 8 = 32$, so $32 \\times 32$.",
+      "Patches per frame: $16 \\times 16 = 256$, so video tokens are $5 \\times 256 = 1280$.",
+      "Sequence length with text: $1280 + 20 = 1300$.",
+      "One patch with values $[1, 2, 3, 4]$ and a toy projection (sum, last minus first) becomes the token $[10, 3]$."
+     ],
+     "result": "Compression and patching turn over a million pixel positions ($17 \\times 256 \\times 256$) into a sequence a transformer can handle."
+    },
+    "analogy": "Restoring a huge mosaic with a team: each person holds one tile, everyone can consult everyone else and the written brief, then each fixes their own tile.",
+    "check": {
+     "question": "What does the transformer in a latent DiT output during a denoising step?",
+     "options": [
+      "Finished pixels, directly",
+      "A prediction with the shape of the latent, such as $v$",
+      "A text caption of the video"
+     ],
+     "answer": 1,
+     "why": "It predicts in latent space. Pixels appear only when the VAE decoder runs on the final clean latent."
+    },
+    "demo_pitch": "A small video cube that the learner can resize, with sliders for compression factors and patch size. A live token counter and attention-pair counter show how quickly cost grows when compression is turned down.",
+    "videos": [
+     {
+      "id": "aSLDXdc2hkk",
+      "title": "Scalable Diffusion Models with Transformers | DiT Explanation and Implementation",
+      "channel": "ExplainingAI",
+      "length": "36:55",
+      "why": "Walks through DiT step by step, from latent patches to conditioning blocks, with code you can try in Python."
+     },
+     {
+      "id": "jNPmSjrxGtY",
+      "title": "Diffusion Transformers (ViT, DiT, MMDiT)",
+      "channel": "Julia Turc",
+      "length": "18:14",
+      "why": "A visual overview of how ViT leads to DiT and MMDiT, useful for seeing how the pieces fit together."
+     }
+    ],
+    "videos_checked": "2026-12-26"
+   },
+   "videos": [
+    {
+     "id": "aSLDXdc2hkk",
+     "title": "Scalable Diffusion Models with Transformers | DiT Explanation and Implementation",
+     "channel": "ExplainingAI",
+     "length": "36:55",
+     "why": "Walks through DiT step by step, from latent patches to conditioning blocks, with code you can try in Python."
+    },
+    {
+     "id": "jNPmSjrxGtY",
+     "title": "Diffusion Transformers (ViT, DiT, MMDiT)",
+     "channel": "Julia Turc",
+     "length": "18:14",
+     "why": "A visual overview of how ViT leads to DiT and MMDiT, useful for seeing how the pieces fit together."
+    }
+   ],
+   "concept_demo": {
+    "file": "../../concepts/demos/diffusion-transformer.html",
+    "caption": "A small video cube that the learner can resize, with sliders for compression factors and patch size. A live token counter and attention-pair counter show how quickly cost grows when compression is turned down."
+   }
+  },
+  {
+   "id": "adaptive-layernorm",
+   "name": "Adaptive LayerNorm (AdaLN)",
+   "known": true,
+   "recap": "LayerNorm rescales a token's features to a standard range. AdaLN then stretches and shifts them using numbers computed from a condition, such as the timestep. The same weights can therefore behave differently under different conditions.",
+   "in_this_paper": "The condition is extended to include the pass number, so the shared blocks know whether this is the first pass or a later one.",
+   "full": {
+    "id": "adaptive-layernorm",
+    "name": "Adaptive LayerNorm (AdaLN)",
+    "level": "core",
+    "one_liner": "A normalization step whose rescaling and shifting are chosen by a condition such as the diffusion timestep.",
+    "prereqs": [
+     "transformer-attention",
+     "diffusion-models"
+    ],
+    "explain": [
+     "A **transformer block** has two parts: attention, where tokens share information, and an **MLP** (a small network applied to each token separately). Each part adds its output back onto its input, called a **residual connection**.",
+     "**LayerNorm** comes before each part. It takes one token's numbers, subtracts their mean and divides by their standard deviation, so that values stay in a steady range.",
+     "A denoiser must behave differently at heavy noise and at light noise. **Adaptive** LayerNorm lets a small network read the timestep and output a **scale** $\\gamma$, a **shift** $\\beta$ and a **gate** $\\alpha$ (how strongly to add the block's result). The same transformer then changes its behaviour with $t$.",
+     "When two very different kinds of tokens share a sequence, such as words and video patches, each kind can get its **own** $\\gamma, \\beta, \\alpha$. This is the idea of an **expert** AdaLN."
+    ],
+    "how_it_works": [
+     {
+      "step": "Embed the condition",
+      "detail": "Turn the timestep $t$ into a vector of numbers."
+     },
+     {
+      "step": "Produce settings",
+      "detail": "A small network maps that vector to $\\gamma, \\beta, \\alpha$, separately for each token type if using experts."
+     },
+     {
+      "step": "Normalize",
+      "detail": "For token $x$, compute $n = (x - \\text{mean}) / \\text{std}$."
+     },
+     {
+      "step": "Modulate",
+      "detail": "Compute $h = (1 + \\gamma) n + \\beta$."
+     },
+     {
+      "step": "Run and gate",
+      "detail": "Apply attention or the MLP, $F$, then output $x + \\alpha F(h)$."
+     }
+    ],
+    "how_trained": [
+     "The small settings network is trained together with the whole transformer using the diffusion loss. No one tells it what $\\gamma$ or $\\beta$ should be. It learns whatever values reduce denoising error.",
+     "A common trick is to start it so that $\\alpha = 0$. Every block then begins by passing its input through unchanged, which makes early training stable."
+    ],
+    "example": {
+     "setup": "A video token $x = [3, 7, 3, 7]$. Made-up settings for this timestep: $\\gamma = 0.5$, $\\beta = 2$, $\\alpha = 0.5$, and a toy block $F(h) = 2h$.",
+     "steps": [
+      "Mean is 5 and standard deviation is 2, so $n = [-1, 1, -1, 1]$.",
+      "Modulate: $h = 1.5n + 2 = [0.5, 3.5, 0.5, 3.5]$.",
+      "Run the block: $F(h) = [1, 7, 1, 7]$.",
+      "Gate and add: $x + 0.5F(h) = [3.5, 10.5, 3.5, 10.5]$.",
+      "A text token $[10, 30]$ normalizes to $[-1, 1]$, then uses its own settings."
+     ],
+     "result": "Tokens with very different raw ranges are brought to a common scale, and each type is then adjusted in its own way."
+    },
+    "analogy": "A sound mixer with one set of knobs for the singer and another for the drums. As the song moves along (the timestep), the knobs are turned to new positions.",
+    "check": {
+     "question": "Why give text tokens and video tokens separate AdaLN settings?",
+     "options": [
+      "So that the two can never attend to each other",
+      "So that the learned timestep settings are removed",
+      "So that two very different kinds of data can each be normalized and adjusted to suit them"
+     ],
+     "answer": 2,
+     "why": "The types differ in their statistics and roles. They still share attention, and both still depend on the timestep."
+    },
+    "demo_pitch": "Show bar charts of one video token and one text token. The learner drags $t$ and watches $\\gamma, \\beta, \\alpha$ change, then switches between shared and separate settings and notices the two types can only be tuned independently in the second case.",
+    "demo": "demos/adaptive-layernorm.html",
+    "demo_caption": "Show bar charts of one video token and one text token. The learner drags $t$ and watches $\\gamma, \\beta, \\alpha$ change, then switches between shared and separate settings and notices the two types can only be tuned independently in the second case.",
+    "videos": [
+     {
+      "id": "2V3Uduw1zwQ",
+      "title": "What is Layer Normalization? | Deep Learning Fundamentals",
+      "channel": "AssemblyAI",
+      "length": "5:18",
+      "why": "Teaches plain LayerNorm first, so you know which scale and shift AdaLN later makes depend on a condition."
+     },
+     {
+      "id": "zbX-Wb4ZZmc",
+      "title": "adaLN-Zero in DiT: Adaptive LayerNorm Conditioning Guide",
+      "channel": "Lets learn with Ajay",
+      "length": "6:23",
+      "why": "Shows how the diffusion timestep and other conditions set the scale and shift in adaLN-Zero inside a DiT."
+     }
+    ],
+    "videos_checked": "2026-12-26"
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/adaptive-layernorm.html",
+    "caption": "Show bar charts of one video token and one text token. The learner drags $t$ and watches $\\gamma, \\beta, \\alpha$ change, then switches between shared and separate settings and notices the two types can only be tuned independently in the second case."
+   },
+   "videos": [
+    {
+     "id": "2V3Uduw1zwQ",
+     "title": "What is Layer Normalization? | Deep Learning Fundamentals",
+     "channel": "AssemblyAI",
+     "length": "5:18",
+     "why": "Teaches plain LayerNorm first, so you know which scale and shift AdaLN later makes depend on a condition."
+    },
+    {
+     "id": "zbX-Wb4ZZmc",
+     "title": "adaLN-Zero in DiT: Adaptive LayerNorm Conditioning Guide",
+     "channel": "Lets learn with Ajay",
+     "length": "6:23",
+     "why": "Shows how the diffusion timestep and other conditions set the scale and shift in adaLN-Zero inside a DiT."
+    }
+   ]
+  },
+  {
+   "id": "recursive-weight-sharing",
+   "name": "Recursive Transformers and Weight Sharing",
+   "level": "core",
+   "one_liner": "Instead of stacking many different layers, run the same few layers again and again, feeding each output back in.",
+   "prereqs": [
+    "transformer-block"
+   ],
+   "explain": [
+    "A network's **parameters** (also called weights) are its adjustable numbers. Normally every layer has its own set, so a deeper network needs more memory to store and has more to learn.",
+    "**Weight sharing** means using the same parameters in more than one place. A **recursive** (or looped) transformer applies this to depth: one group of blocks is run repeatedly. Each run is called a **pass**.",
+    "What travels between passes is the **hidden state**: the internal list of numbers for each token, before it is turned into an answer. The final layer that produces the answer, called the **output head**, is used only after the last pass.",
+    "With $L$ unique layers and $R$ passes, the input goes through $L \\cdot R$ layers of computation, but only $L$ layers of weights are stored. You save parameters, **not** computing time."
+   ],
+   "how_it_works": [
+    {
+     "step": "Encode the input",
+     "detail": "Turn the input into a starting hidden state $h_0$."
+    },
+    {
+     "step": "Run the shared blocks",
+     "detail": "Compute $h_1 = F(h_0, 1)$, where $F$ is the group of blocks and the second input is the pass number."
+    },
+    {
+     "step": "Loop",
+     "detail": "Compute $h_r = F(h_{r-1}, r)$ for $r = 2, \\dots, R$, using the same weights every time."
+    },
+    {
+     "step": "Read out once",
+     "detail": "Apply the output head to $h_R$ to get the prediction."
+    }
+   ],
+   "how_trained": [
+    "The input goes through all $R$ passes, the prediction is made from the last hidden state, and a **loss** compares it with the correct target. Passes in between need not have their own loss.",
+    "**Backpropagation** (working backwards to find how each weight affected the error) goes through every pass. Since one weight was used $R$ times, it receives $R$ contributions, which are added into a single gradient (the signal for how to change that weight) before one update.",
+    "All shared weights are updated together. Training memory and time still grow with $R$, because the computations of every pass happen and are usually remembered for the backward step."
+   ],
+   "example": {
+    "setup": "Made-up toy: the hidden state is a single number, and the shared block is $F(h) = w h + 2$ with weight $w = 0.5$. We ignore the pass number here.",
+    "steps": [
+     "Start: $h_0 = 0$.",
+     "Pass 1: $h_1 = 0.5 \\times 0 + 2 = 2$.",
+     "Pass 2: $h_2 = 0.5 \\times 2 + 2 = 3$.",
+     "Pass 3: $h_3 = 0.5 \\times 3 + 2 = 3.5$.",
+     "Further passes give $3.75, 3.875, \\dots$, creeping towards $4$.",
+     "Cost: 3 passes use 1 weight $w$ and 3 block computations. Three separate layers would need 3 weights."
+    ],
+    "result": "One reused block can keep refining a value. In this toy, each extra pass changes it less than the one before; a real network is not guaranteed to behave this neatly."
+   },
+   "analogy": "Editing an essay by rereading it several times yourself, instead of hiring a different editor for each round. You pay with time for each reading, but there is only one editor to train.",
+   "demo_pitch": "A number line with the hidden state as a dot and the block $F(h) = w h + 2$. The learner drags the weight $w$ and the number of passes $R$, watching the dot hop; they should notice that parameter count stays at 1 while compute grows, and that $w > 1$ makes the dot run away.",
+   "in_this_paper": "The same transformer blocks are run several times within each denoising step. The recursion works on hidden states, and only the final output is supervised.",
+   "check": {
+    "question": "A model has 3 unique layers and runs them 4 times. What is true?",
+    "options": [
+     "It stores 12 layers of weights and computes 3 layers",
+     "It stores 3 layers of weights and computes 12 layers",
+     "It stores 3 layers of weights and computes 3 layers"
+    ],
+    "answer": 1,
+    "why": "Sharing means only the 3 unique layers are stored. Every pass still has to be computed, giving $3 \\times 4 = 12$ layers of work."
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/recursive-weight-sharing.html",
+    "caption": "A number line with the hidden state as a dot and the block $F(h) = w h + 2$. The learner drags the weight $w$ and the number of passes $R$, watching the dot hop; they should notice that parameter count stays at 1 while compute grows, and that $w > 1$ makes the dot run away."
+   },
+   "videos": [
+    {
+     "id": "ZRtNxKWro5Y",
+     "title": "How Looped Transformers Think Longer Without Getting Bigger",
+     "channel": "Jia-Bin Huang",
+     "length": "30:08",
+     "why": "Shows how looping the same transformer layers lets a model do more computation without adding parameters, which is the core idea here."
+    },
+    {
+     "id": "KT4n-z_4QJU",
+     "title": "OpenAI Astra and Recurrent Depth / Looped Transformers",
+     "channel": "Sebastian Raschka",
+     "length": "28:04",
+     "why": "A trusted educator explains recurrent depth and looped transformers, feeding each output back through shared layers."
+    }
+   ]
+  },
+  {
+   "id": "gated-residual-update",
+   "name": "Gated and Modulated Residual Updates",
+   "level": "core",
+   "one_liner": "Keep the old state and add a proposed change to it, adjusted and then scaled by a learned dial between 0 and 1.",
+   "prereqs": [
+    "transformer-block",
+    "adaptive-layernorm",
+    "recursive-weight-sharing"
+   ],
+   "explain": [
+    "A **residual update** means new state = old state + change. The network only has to learn the correction, and the old information is not thrown away.",
+    "A **gate** controls how much of the change gets in. It is usually made with the **sigmoid** function $\\sigma(a) = \\frac{1}{1+e^{-a}}$, which squashes any number $a$ into the range from 0 to 1. A gate near 0 means \"leave it alone\", and near 1 means \"apply the full change\".",
+    "**Modulation** means stretching and shifting the proposed change before adding it, as AdaLN does to features. The stretch, shift and gate are computed by a small side network from a condition. This lets one set of shared blocks act differently on different passes."
+   ],
+   "how_it_works": [
+    {
+     "step": "Propose a change",
+     "detail": "The backbone (the main shared blocks) reads the current state $h$ and outputs a proposed change $\\Delta$."
+    },
+    {
+     "step": "Compute the controls",
+     "detail": "A small network reads the condition (for example, noise level and pass number) and outputs a scale $\\gamma$, a shift $\\beta$ and a gate score $a$."
+    },
+    {
+     "step": "Modulate",
+     "detail": "Form $m = (1+\\gamma)\\Delta + \\beta$."
+    },
+    {
+     "step": "Gate",
+     "detail": "Turn the score into $g = \\sigma(a)$."
+    },
+    {
+     "step": "Add",
+     "detail": "Set $h_{new} = h + g \\cdot m$."
+    }
+   ],
+   "how_trained": [
+    "The gate and modulation networks are trained together with the backbone, using the same final loss. Nobody supplies a \"correct\" gate value.",
+    "Backpropagation asks: would the final prediction have been better with a bigger or smaller change here? The small networks' weights are nudged to match, and the backbone weights are updated at the same time."
+   ],
+   "example": {
+    "setup": "Made-up numbers: one token with two features, $h = [2, -1]$, and proposed change $\\Delta = [1, 2]$. The controller gives $\\gamma = 0.5$, $\\beta = 0$ and gate score $a = 0$.",
+    "steps": [
+     "Modulate: $m = 1.5 \\times [1, 2] = [1.5, 3]$.",
+     "Gate: $g = \\sigma(0) = 0.5$.",
+     "Scaled change: $0.5 \\times [1.5, 3] = [0.75, 1.5]$.",
+     "Add: $h_{new} = [2, -1] + [0.75, 1.5] = [2.75, 0.5]$.",
+     "Now suppose $a = -2.2$, so $g \\approx 0.1$: $h_{new} \\approx [2.15, -0.7]$."
+    ],
+    "result": "The same proposed change can have a large or small effect, depending on the gate."
+   },
+   "analogy": "A sound mixer: the backbone records a correction track, modulation adjusts its tone, and the gate is the volume slider that decides how much goes into the mix.",
+   "demo_pitch": "A 2D plot with an arrow for the old state and another for the proposed change. The learner drags sliders for $\\gamma$, $\\beta$ and gate score $a$ and watches the new state move; at very negative $a$ the state barely budges however large the change is.",
+   "in_this_paper": "Each later pass modulates the backbone's proposed change, scales it by a sigmoid gate and adds it to the previous hidden state.",
+   "check": {
+    "question": "If $h = 5$, the modulated change is $m = 4$ and the gate score is $a = 0$, what is the new state?",
+    "options": [
+     "5",
+     "9",
+     "7"
+    ],
+    "answer": 2,
+    "why": "$\\sigma(0) = 0.5$, so the new state is $5 + 0.5 \\times 4 = 7$."
+   },
+   "concept_demo": {
+    "file": "../../concepts/demos/gated-residual-update.html",
+    "caption": "A 2D plot with an arrow for the old state and another for the proposed change. The learner drags sliders for $\\gamma$, $\\beta$ and gate score $a$ and watches the new state move; at very negative $a$ the state barely budges however large the change is."
+   },
+   "videos": [
+    {
+     "id": "w1UsKanMatM",
+     "title": "Residual Networks (ResNet) [Physics Informed Machine Learning]",
+     "channel": "Steve Brunton",
+     "length": "17:26",
+     "why": "Builds the residual idea from basics: keep the input and let the layers learn only the change to add."
+    },
+    {
+     "id": "tOuXgORsXJ4",
+     "title": "Simple Explanation of GRU (Gated Recurrent Units) | Deep Learning Tutorial 37 (Tensorflow & Python)",
+     "channel": "codebasics",
+     "length": "8:15",
+     "why": "Explains GRU gates, the learned 0-to-1 dials that control how much of a proposed update replaces or joins the old state."
+    }
+   ]
+  },
+  {
+   "id": "time-adaptive-compute",
+   "name": "Time-Adaptive Compute Allocation",
+   "level": "advanced",
+   "one_liner": "Spend a fixed total budget of computation unevenly across the denoising steps, giving some steps more passes than others.",
+   "prereqs": [
+    "flow-matching",
+    "recursive-weight-sharing"
+   ],
+   "explain": [
+    "Generation takes many denoising steps, and they do different jobs. Roughly, early very noisy steps settle the overall layout, while later cleaner steps work on fine detail. There is no reason every step must get the same effort.",
+    "An ordinary network does the same amount of work at every step. A recursive one has an easy dial: the **number of passes** $R$, which can differ from step to step without adding any weights.",
+    "To compare fairly, keep the **average** $\\bar{R}$ fixed, so the total budget stays the same. A **schedule** is the rule saying how many passes each step gets. A linear schedule that favours later steps rises evenly from $0.5\\bar{R}$ to $1.5\\bar{R}$."
+   ],
+   "how_it_works": [
+    {
+     "step": "Set the budget",
+     "detail": "Choose the number of sampling steps $K$ and the average passes $\\bar{R}$, giving about $K\\bar{R}$ passes in total."
+    },
+    {
+     "step": "Number the steps",
+     "detail": "Let $k = 0$ be the noisiest step and $k = K-1$ the cleanest."
+    },
+    {
+     "step": "Compute targets",
+     "detail": "The target depth is $\\bar{R}\\,(0.5 + \\frac{k}{K-1})$."
+    },
+    {
+     "step": "Round",
+     "detail": "Passes must be whole numbers, so round the targets while making sure the total stays $K\\bar{R}$."
+    },
+    {
+     "step": "Sample",
+     "detail": "At step $k$, loop the shared blocks that step's number of times, then move to the next step as usual."
+    }
+   ],
+   "how_trained": [
+    "For each training example, a random noise time is drawn. The schedule looks up how many passes belong to that time, and the model runs exactly that many.",
+    "The loss compares the final prediction with the usual denoising or velocity target, and the shared weights are updated. This way the model practises each noise level at the depth it will use during generation. The schedule itself is a fixed rule, not something learned."
+   ],
+   "example": {
+    "setup": "Made-up budget: $K = 5$ steps with an average of $\\bar{R} = 4$ passes.",
+    "steps": [
+     "Total budget: $5 \\times 4 = 20$ passes.",
+     "Lowest depth: $0.5 \\times 4 = 2$. Highest: $1.5 \\times 4 = 6$.",
+     "Targets rise evenly: $2, 3, 4, 5, 6$.",
+     "Check the total: $2+3+4+5+6 = 20$.",
+     "With $K = 4$ and $\\bar{R} = 2$, the targets are $1, 1.67, 2.33, 3$, which round to $1, 2, 2, 3$ with total $8$."
+    ],
+    "result": "The cleanest step gets three times the passes of the noisiest one, yet the total cost matches using the average everywhere."
+   },
+   "analogy": "You have five hours to paint a picture. You spend less on the rough sketch and more on the finishing details, without working any longer overall.",
+   "demo_pitch": "A bar chart with one bar per sampling step showing its number of passes, plus a total-budget counter. The learner changes $K$ and $\\bar{R}$ and toggles between flat and linear schedules, noticing the bars tilt while the total stays put.",
+   "in_this_paper": "A linear schedule gives later, less noisy steps more recursive passes, from half the average to one and a half times it. The sampler (the step-by-step generating procedure) and its timesteps stay unchanged.",
+   "check": {
+    "question": "With an average of 6 passes, what depths does the linear schedule run between?",
+    "options": [
+     "From 3 to 9",
+     "From 6 to 12",
+     "From 1 to 6"
+    ],
+    "answer": 0,
+    "why": "It runs from $0.5 \\times 6 = 3$ to $1.5 \\times 6 = 9$, which averages to 6."
+   }
+  }
+ ],
+ "date": "2027-01-02",
+ "slug": "2027-01-02-thinking-longer-with-the-same-blocks",
+ "model": "Claude (claude-sonnet-5-6)",
+ "paper": {
+  "title": "R-DiT: Recursive Diffusion Transformers",
+  "arxiv_id": "2612.48479",
+  "url": "https://arxiv.org/abs/2612.48479",
+  "upvotes": 27,
+  "venue": null,
+  "citations": null,
+  "authors": "Hojung Jung et al."
+ },
+ "notes": {
+  "removed_numbers": 0,
+  "source": "full text",
+  "why_this_paper": "R-DiT has one clear mechanism, reusing the same Transformer blocks repeatedly to refine a representation, which lets you learn diffusion models, attention and Transformers, conditioning, and weight sharing from the basics, all of which you will meet again throughout computer vision."
+ },
+ "demo": {
+  "where": "idea",
+  "index": 3,
+  "file": "demo.html",
+  "caption": "Four denoising steps, from noisy to clean, share a fixed budget of pass markers. The learner drags markers between steps and watches a toy error score, clearly marked as illustrative, drop as passes move later, then worsen when early steps are starved too far in the toy."
+ },
+ "videos": [
+  {
+   "id": "ji6mYt1oAks",
+   "title": "[EN] R-DiT: Can We Scale Diffusion Quality by Looping Layers?",
+   "channel": "Paper to Podcast",
+   "length": "7:07",
+   "why": "A short audio-style walkthrough of the R-DiT paper itself, useful for an overview of looping layers in diffusion models (very new, with few views)."
+  }
+ ]
+}
